@@ -1,0 +1,822 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static-frame-family-batch22",
+  "cases": [
+    {
+      "id": "giant-ox-exact-crews-using-toughness",
+      "request": {
+        "cardName": "Giant Ox",
+        "typeLine": "Creature — Ox",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature crews Vehicles using its toughness rather than its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "keywordActionContribution"
+              },
+              {
+                "pointer": "/modifiers/0/actions",
+                "equals": [
+                  "crew"
+                ]
+              },
+              {
+                "pointer": "/modifiers/0/contribution",
+                "equals": {
+                  "kind": "toughnessInsteadOfPower"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dragonfly-pilot-exact-crews-as-though-greater",
+      "request": {
+        "cardName": "Dragonfly Pilot",
+        "typeLine": "Creature — Human Pilot",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature crews Vehicles as though its power were 2 greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/contribution",
+                "equals": {
+                  "kind": "powerBonus",
+                  "amount": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-saddles-and-crews-as-though-greater",
+      "request": {
+        "cardName": "Coordinated Pilot Probe",
+        "typeLine": "Creature — Human Pilot",
+        "manaCost": "{1}{R}",
+        "oracleText": "This creature saddles Mounts and crews Vehicles as though its power were 2 greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/actions",
+                "equals": [
+                  "saddle",
+                  "crew"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-plural-subject-power-doubled",
+      "request": {
+        "cardName": "Plural Crew Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Creatures you control crew Vehicles as though their power were doubled.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/contribution",
+                "equals": {
+                  "kind": "powerFactor",
+                  "factor": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-contribution-toughness-rather-than-toughness",
+      "request": {
+        "cardName": "Contribution Near Miss",
+        "typeLine": "Creature — Ox",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature crews Vehicles using its toughness rather than its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.contribution.manner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "opalescence-exact-base-pt-each-equal-to-mana-value",
+      "request": {
+        "cardName": "Opalescence",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Each other non-Aura enchantment is a creature in addition to its other types and has base power and base toughness each equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"manaValueOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"affectedObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "march-of-the-machines-exact-type-change-with-pt",
+      "request": {
+        "cardName": "March of the Machines",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{U}",
+        "oracleText": "Each noncreature artifact is an artifact creature with power and toughness each equal to its mana value. (Equipment that's a creature can't equip a creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setBasePowerToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"affectedObject\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-base-pt-equal-to-power",
+      "request": {
+        "cardName": "Base Stat Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each other non-Aura enchantment is a creature in addition to its other types and has base power and base toughness each equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.base-stats.affected-object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "horizon-explorer-exact-enter-untapped",
+      "request": {
+        "cardName": "Horizon Explorer",
+        "typeLine": "Creature — Human Scout",
+        "manaCost": "{2}{G}",
+        "oracleText": "Lands you control enter untapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "controlledPermanentsEnterUntapped"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "essence-of-the-wild-exact-enter-as-copy",
+      "request": {
+        "cardName": "Essence of the Wild",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{3}{G}{G}{G}",
+        "oracleText": "Creatures you control enter as a copy of this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "permanentsEnterAsCopy"
+              },
+              {
+                "pointer": "/modifiers/0/copyOf",
+                "equals": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-untapped-and-additional-counter",
+      "request": {
+        "cardName": "Untapped Counter Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Artifact creatures you control enter untapped and with an additional +1/+1 counter on them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "controlledPermanentsEnterUntapped"
+              },
+              {
+                "pointer": "/modifiers/1/kind",
+                "equals": "addEnteringCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-enter-tapped-and-untapped",
+      "request": {
+        "cardName": "Entry Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Creatures enter tapped and untapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.entry-modification.consistency"
+          }
+        ]
+      }
+    },
+    {
+      "id": "leyline-of-punishment-exact-damage-cant-be-prevented",
+      "request": {
+        "cardName": "Leyline of Punishment",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "unpreventableDamage",
+                  "damage": "any"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "questing-beast-sibling-combat-damage-by-creatures",
+      "request": {
+        "cardName": "Unpreventable Combat Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Combat damage that would be dealt by creatures you control can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "unpreventableDamage"
+              },
+              {
+                "pointer": "/modifiers/0/damage",
+                "equals": "combat"
+              },
+              {
+                "pointer": "/modifiers/0/sources",
+                "contains": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-combat-damage-cant-be-prevented-without-sources",
+      "request": {
+        "cardName": "Unscoped Kind Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Combat damage can't be prevented by spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.damage-subject.terminator"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ali-from-cairo-exact-life-floor",
+      "request": {
+        "cardName": "Ali from Cairo",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Damage that would reduce your life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "damageLifeTotalFloor",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "floor": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "worship-exact-conditional-life-floor",
+      "request": {
+        "cardName": "Worship",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "damageLifeTotalFloor"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "kind"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "elderscale-wurm-sibling-as-long-as-life-floor",
+      "request": {
+        "cardName": "Elderscale Wurm",
+        "typeLine": "Creature — Wurm",
+        "manaCost": "{4}{G}{G}{G}",
+        "oracleText": "As long as you have 7 or more life, damage that would reduce your life total to less than 7 reduces it to 7 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/floor",
+                "equals": 7
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-life-floor-restated-bound-differs",
+      "request": {
+        "cardName": "Life Floor Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Damage that would reduce your life total to less than 2 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.damage-subject.life-floor.restated-bound"
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-zero-exact-cleanup-retention",
+      "request": {
+        "cardName": "Patient Zero",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{1}{B}",
+        "oracleText": "Damage isn't removed from creatures your opponents control during cleanup steps.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "retainDamageDuringCleanup"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ancient-adamantoise-sibling-cleanup-retention-self",
+      "request": {
+        "cardName": "Ancient Adamantoise",
+        "typeLine": "Creature — Turtle",
+        "manaCost": "{8}{G}{G}",
+        "oracleText": "Damage isn't removed from this creature during cleanup steps.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/objects",
+                "equals": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "collective-damage-scaling-sibling-sources-you-control",
+      "request": {
+        "cardName": "Damage Scaling Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}",
+        "oracleText": "Double all damage that sources you control would deal.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "eon-hub-exact-skip-upkeep",
+      "request": {
+        "cardName": "Eon Hub",
+        "typeLine": "Artifact",
+        "manaCost": "{5}",
+        "oracleText": "Players skip their upkeep steps.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "contains": "\"kind\":\"skipUpkeepStep\""
+              },
+              {
+                "pointer": "/modifiers/0/player",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lich-sibling-dont-lose-for-zero-life",
+      "request": {
+        "cardName": "Waived Loss Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{B}",
+        "oracleText": "You don't lose the game for having 0 or less life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "noLifeTotalLoss",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dont-lose-for-one-life",
+      "request": {
+        "cardName": "Waived Loss Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}{B}",
+        "oracleText": "You don't lose the game for having 1 or less life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.player.waived-loss.condition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mindlock-orb-exact-cant-search-libraries",
+      "request": {
+        "cardName": "Mindlock Orb",
+        "typeLine": "Artifact",
+        "manaCost": "{3}{U}",
+        "oracleText": "Players can't search libraries.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/action",
+                "equals": "searchLibraries"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-players-cant-search",
+      "request": {
+        "cardName": "Search Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{3}{U}",
+        "oracleText": "Players can't search.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.player.prohibition.search"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blood-sun-exact-lose-all-abilities-except-mana",
+      "request": {
+        "cardName": "Blood Sun",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "All lands lose all abilities except mana abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "loseAllAbilitiesExcept"
+              },
+              {
+                "pointer": "/modifiers/0/except",
+                "equals": "manaAbilities"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-lose-all-abilities-except-unknown-class",
+      "request": {
+        "cardName": "Ability Loss Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "All lands lose all abilities except triggered abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.ability-loss.exception"
+          }
+        ]
+      }
+    }
+  ]
+}

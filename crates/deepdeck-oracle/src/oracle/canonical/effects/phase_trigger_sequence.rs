@@ -32,6 +32,17 @@ pub(in crate::oracle::canonical) fn lower_step_event(event: StepEventNode) -> Va
         StepPlayerScope::AttachedPermanentController(_) => {
             json!({ "kind": "controllerOfAttachedPermanent", "attachment": self_ref() })
         }
+        // CR 102.2: every player but the controller, the shared complement.
+        StepPlayerScope::OtherPlayersThanAbilityController => {
+            json!({ "kind": "playersExcept", "player": controller() })
+        }
+        // CR 724.1: the population member who holds the designation, the
+        // shared player filter over the `playerIsMonarch` state atom.
+        StepPlayerScope::Monarch => json!({
+            "kind": "filterPlayers",
+            "players": { "kind": "eachPlayer" },
+            "where": { "kind": "playerIsMonarch", "player": { "kind": "quantifiedPlayer" } },
+        }),
     };
     // CR 505.1: every main phase of the turn is one of the two main steps.
     if event.step == TurnStep::EachMainPhase {

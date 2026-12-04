@@ -216,7 +216,9 @@ fn unsupported_branch_fails_the_whole_cost() {
             Some("additional-cost.optional.alternatives"),
         ),
         (
-            "As an additional cost to cast this spell, discard a card at random.",
+            // A random discard of a counted card is a casting schema; a
+            // variable count read at random has no count producer.
+            "As an additional cost to cast this spell, discard X cards at random.",
             Some("engine.gap.additional-cost-action"),
         ),
     ] {

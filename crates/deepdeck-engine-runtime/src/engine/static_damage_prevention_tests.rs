@@ -413,3 +413,218 @@ fn malformed_static_redirections_are_not_supported() {
         );
     }
 }
+
+struct FirstOption;
+
+impl DecisionProvider for FirstOption {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        (!request.options.is_empty())
+            .then_some(0)
+            .ok_or_else(|| EngineError::new("damage-subject test decision has no option"))
+    }
+}
+
+/// `If you control a creature, damage that would reduce your life total to
+/// less than 1 reduces it to 1 instead.` (Worship, CR 614.1a): the floor
+/// applies only while the rule's condition holds, and only to its
+/// controller.
+#[test]
+fn life_floor_applies_only_while_its_condition_holds() {
+    let mut e = game();
+    let mut rule = static_rule(vec![json!({
+        "kind": "damageLifeTotalFloor",
+        "player": {"kind": "controllerOf", "object": {"kind": "self"}},
+        "floor": 1,
+    })]);
+    rule["condition"] = json!({
+        "kind": "controlsPermanent",
+        "where": {"kind": "cardTypeContains", "value": "Creature"},
+    });
+    put(&mut e, 0, "worship", "Enchantment", vec![rule], None);
+    let guard = put(&mut e, 0, "guard", "Creature - Bear", vec![], None);
+    let enemy = put(&mut e, 1, "enemy", "Creature - Bear", vec![], None);
+    e.state.players[0].life = 3;
+    e.deal_damage_amount_with_kind(player(0), 5, &enemy, false)
+        .unwrap();
+    assert_eq!(e.state.players[0].life, 1, "reduced to the floor instead");
+    e.deal_damage_amount_with_kind(player(0), 4, &enemy, true)
+        .unwrap();
+    assert_eq!(e.state.players[0].life, 1, "combat damage is floored too");
+    e.deal_damage_amount_with_kind(player(1), 25, &guard, false)
+        .unwrap();
+    assert_eq!(e.state.players[1].life, -5, "another player has no floor");
+    e.state.players[0]
+        .battlefield
+        .retain(|card| card.instance_id != guard);
+    e.deal_damage_amount_with_kind(player(0), 2, &enemy, false)
+        .unwrap();
+    assert_eq!(
+        e.state.players[0].life, -1,
+        "without a creature the condition is false"
+    );
+}
+
+/// A floor never raises a life total already below it.
+#[test]
+fn life_floor_keeps_a_total_already_below_it() {
+    let mut e = game();
+    put(
+        &mut e,
+        0,
+        "wurm",
+        "Creature - Wurm",
+        vec![static_rule(vec![json!({
+            "kind": "damageLifeTotalFloor",
+            "player": {"kind": "controllerOf", "object": {"kind": "self"}},
+            "floor": 7,
+        })])],
+        None,
+    );
+    let enemy = put(&mut e, 1, "enemy", "Creature - Bear", vec![], None);
+    e.state.players[0].life = 5;
+    e.deal_damage_amount_with_kind(player(0), 3, &enemy, false)
+        .unwrap();
+    assert_eq!(e.state.players[0].life, 5, "kept, not raised to 7");
+}
+
+/// `Combat damage that would be dealt by creatures you control can't be
+/// prevented.` (Questing Beast, CR 615.12): only the stated kind from the
+/// stated sources ignores a prevention.
+#[test]
+fn unpreventable_filter_reads_its_kind_and_source_slots() {
+    let mut e = game();
+    put(
+        &mut e,
+        0,
+        "beast",
+        "Creature - Beast",
+        vec![static_rule(vec![json!({
+            "kind": "unpreventableDamage",
+            "damage": "combat",
+            "sources": {
+                "kind": "permanents",
+                "controller": {"kind": "controllerOf", "object": {"kind": "self"}},
+                "where": {"kind": "cardTypeContains", "value": "Creature"},
+            },
+        })])],
+        None,
+    );
+    let ally = put(&mut e, 0, "ally", "Creature - Bear", vec![], None);
+    let enemy = put(&mut e, 1, "enemy", "Creature - Bear", vec![], None);
+    let warded = put(
+        &mut e,
+        1,
+        "warded",
+        "Creature - Wall",
+        vec![static_rule(vec![
+            json!({"kind": "preventDamage", "objects": {"kind": "self"}}),
+        ])],
+        None,
+    );
+    e.deal_damage_amount_with_kind(permanent(&warded), 2, &ally, true)
+        .unwrap();
+    assert_eq!(damage(&e, &warded), 2, "combat damage from an ally");
+    e.deal_damage_amount_with_kind(permanent(&warded), 1, &ally, false)
+        .unwrap();
+    assert_eq!(
+        damage(&e, &warded),
+        2,
+        "noncombat damage is still prevented"
+    );
+    e.deal_damage_amount_with_kind(permanent(&warded), 1, &enemy, true)
+        .unwrap();
+    assert_eq!(damage(&e, &warded), 2, "another controller's source");
+}
+
+/// `Damage can't be prevented.` (Leyline of Punishment): no source slot.
+#[test]
+fn unscoped_unpreventable_filter_applies_to_every_source() {
+    let mut e = game();
+    put(
+        &mut e,
+        1,
+        "leyline",
+        "Enchantment",
+        vec![static_rule(vec![
+            json!({"kind": "unpreventableDamage", "damage": "any"}),
+        ])],
+        None,
+    );
+    let enemy = put(&mut e, 1, "enemy", "Creature - Bear", vec![], None);
+    let warded = put(
+        &mut e,
+        0,
+        "warded",
+        "Creature - Wall",
+        vec![static_rule(vec![
+            json!({"kind": "preventDamage", "objects": {"kind": "self"}}),
+        ])],
+        None,
+    );
+    e.deal_damage_amount_with_kind(permanent(&warded), 3, &enemy, false)
+        .unwrap();
+    assert_eq!(damage(&e, &warded), 3);
+}
+
+/// `Damage isn't removed from creatures your opponents control during
+/// cleanup steps.` (Patient Zero, CR 514.2): marked damage on a creature in
+/// scope stays through cleanup and the next untap step; other damage
+/// wears off.
+#[test]
+fn cleanup_retention_keeps_damage_on_objects_in_scope() {
+    let mut e = game();
+    put(
+        &mut e,
+        0,
+        "patient",
+        "Creature - Zombie",
+        vec![static_rule(vec![json!({
+            "kind": "retainDamageDuringCleanup",
+            "objects": {
+                "kind": "permanents",
+                "controller": {"kind": "opponentsOf", "player": {"kind": "controllerOf", "object": {"kind": "self"}}},
+                "where": {"kind": "cardTypeContains", "value": "Creature"},
+            },
+        })])],
+        None,
+    );
+    let ally = put(&mut e, 0, "ally", "Creature - Bear", vec![], None);
+    let enemy = put(&mut e, 1, "enemy", "Creature - Bear", vec![], None);
+    e.deal_damage_amount_with_kind(permanent(&enemy), 2, &ally, false)
+        .unwrap();
+    e.deal_damage_amount_with_kind(permanent(&ally), 1, &enemy, false)
+        .unwrap();
+    e.cleanup(&mut FirstOption).unwrap();
+    assert_eq!(damage(&e, &enemy), 2, "retained on an opponent's creature");
+    assert_eq!(damage(&e, &ally), 0, "removed outside the scope");
+}
+
+#[test]
+fn damage_subject_modifiers_require_their_slots() {
+    for (modifier, supported) in [
+        (
+            json!({"kind": "unpreventableDamage", "damage": "any"}),
+            true,
+        ),
+        (
+            json!({"kind": "unpreventableDamage", "damage": "ranged"}),
+            false,
+        ),
+        (
+            json!({"kind": "damageLifeTotalFloor", "player": {"kind": "controllerOf", "object": {"kind": "self"}}, "floor": 0}),
+            false,
+        ),
+        (json!({"kind": "damageLifeTotalFloor", "floor": 1}), false),
+        (json!({"kind": "retainDamageDuringCleanup"}), false),
+    ] {
+        assert_eq!(
+            battlefield_static_rule_supported(&static_rule(vec![modifier.clone()])),
+            supported,
+            "{modifier}"
+        );
+    }
+}

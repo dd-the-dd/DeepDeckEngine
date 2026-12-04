@@ -119,6 +119,31 @@ impl GameEngine {
             initial_decisions,
         )?;
         let initial_decisions = prepared_initial_decisions.as_ref();
+        // CR 616.1c, 707.9: an entry as a copy applies before every other
+        // entry modification; the copied values then define the rules the
+        // entering object's own replacements read.
+        if let Some(copied) = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .find(|(source, modifier)| {
+                value_kind(modifier) == Some("permanentsEnterAsCopy")
+                    && source.instance_id != card.instance_id
+                    && matches_card_filter(&card.definition, &modifier["objects"]["where"])
+                    && (modifier["objects"]["controller"].is_null()
+                        || self.event_player_reference_matches(
+                            &modifier["objects"]["controller"],
+                            source,
+                            &card.controller,
+                        ))
+            })
+            .map(|(source, _)| Self::copiable_values(&source))
+        {
+            // CR 707.2, 111.1: a token entering as a copy is still a token.
+            let token = card.definition.is_token;
+            card.printed_definition = Some(card.definition.clone());
+            card.definition = copied;
+            card.definition.is_token = token;
+        }
         let entering_counter_modifiers = self
             .battlefield_static_modifiers()
             .into_iter()

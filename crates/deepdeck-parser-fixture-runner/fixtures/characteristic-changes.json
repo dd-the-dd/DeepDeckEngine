@@ -776,7 +776,7 @@
       }
     },
     {
-      "id": "near-miss-copy-exception-replacing-types-has-no-primitive",
+      "id": "sibling-copy-exception-replacing-creature-types",
       "request": {
         "cardName": "Exception Probe",
         "typeLine": "Sorcery",
@@ -786,12 +786,45 @@
         "faces": []
       },
       "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/token/except/0",
+                "equals": {
+                  "kind": "setCreatureSubtypes",
+                  "subtypes": [
+                    "Bird"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-exception-adding-a-card-type-without-in-addition",
+      "request": {
+        "cardName": "Exception Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Create a token that's a copy of target creature, except it's a Bird artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "traceContainsState": "token.copy.except.retention"
+            "code": "oracle_machine_failure",
+            "state": "token.copy.except.replacing-types"
           }
         ]
       }

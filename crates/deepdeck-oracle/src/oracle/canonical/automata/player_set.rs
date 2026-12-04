@@ -15,6 +15,31 @@ pub(in crate::oracle::canonical) enum PlayerSetReferenceNode {
     /// Read only by the partitive population reader, which proves the event
     /// player is the nearest player antecedent.
     OpponentsOfEventPlayer,
+    /// `each other player` after an event that records one player
+    /// (`Whenever a player casts ..., each other player draws a card`): every
+    /// player but the event's player (CR 102.1, 603.2). Read only by the
+    /// performer reader, which proves the trigger binds that player.
+    PlayersOtherThanEventPlayer,
+}
+
+/// The population `each other player` names at the cursor (CR 102.1):
+/// every player but the player the triggering event records when the
+/// enclosing trigger binds one (`Whenever a player casts ..., each other
+/// player draws a card`), otherwise every player but the ability controller.
+/// Returns the population and whether it excludes the controller. When the
+/// event's player is the controller (`Whenever you ...`) both readings name
+/// the same players.
+pub(in crate::oracle::canonical) fn each_other_player_population(
+    cursor: &OracleTokenCursor<'_>,
+) -> (PlayerSetReferenceNode, bool) {
+    if super::installed_binding_environment(cursor)
+        .frame
+        .event_player
+    {
+        (PlayerSetReferenceNode::PlayersOtherThanEventPlayer, false)
+    } else {
+        (PlayerSetReferenceNode::EachPlayer, true)
+    }
 }
 
 /// The width of a partitive player population at the cursor: `each of your
@@ -532,7 +557,15 @@ impl PlayerRelativePredicate {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum MemberHistory {
     LostLife,
-    DealtDamage { combat_only: bool },
+    DealtDamage {
+        combat_only: bool,
+    },
+    /// `attacked [with a creature] this turn` (CR 508.1, 506.3): the member
+    /// was the active player who declared at least one attacking creature
+    /// this turn. Only creatures attack, so the `with a creature` restatement
+    /// is the same event; a defender restriction (`attacked you`) is not
+    /// read here.
+    Attacked,
 }
 
 /// A player population restricted by an exclusion and/or a relative
@@ -577,7 +610,7 @@ pub(in crate::oracle::canonical) fn player_relative_clause_starts(
 fn that_relative_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     word_at(cursor, 0, "that")
         && ([
-            "was", "were", "is", "are", "lost", "controls", "control", "has", "have",
+            "was", "were", "is", "are", "lost", "attacked", "controls", "control", "has", "have",
         ]
         .iter()
         .any(|verb| word_at(cursor, 1, verb))
@@ -1023,8 +1056,9 @@ fn recognize_performance_relative(
     })
 }
 
-/// `lost life this turn`, `was|were dealt [combat] damage this turn` after
-/// `who`: the member's events of this turn. `None` (nothing consumed) for
+/// `lost life this turn`, `was|were dealt [combat] damage this turn`,
+/// `attacked [with a creature] this turn` after `who`: the member's events
+/// of this turn. `None` (nothing consumed) for
 /// another verb, which the proposition grammar reads.
 fn recognize_member_history(
     cursor: &mut OracleTokenCursor<'_>,
@@ -1051,6 +1085,27 @@ fn recognize_member_history(
         }
         cursor.consume("damage")?;
         MemberHistory::DealtDamage { combat_only }
+    } else if word_at(cursor, 0, "attacked") {
+        cursor.enter("player-set.relative.who.attacked");
+        cursor.consume("attacked")?;
+        // CR 506.2: a defender restriction (`attacked you`, `attacked you or
+        // a planeswalker you control`) names the defending player of each
+        // attack; it is not this unrestricted history.
+        cursor.enter("player-set.relative.who.attacked.defender");
+        cursor.require(
+            !word_at(cursor, 0, "you"),
+            "an attack history without a defender restriction",
+        )?;
+        if word_at(cursor, 0, "with") {
+            cursor.enter("player-set.relative.who.attacked.attacker");
+            cursor.consume("with")?;
+            if word_at(cursor, 0, "a") {
+                cursor.consume_phrase(&["a", "creature"])?;
+            } else {
+                cursor.consume_phrase(&["one", "or", "more", "creatures"])?;
+            }
+        }
+        MemberHistory::Attacked
     } else {
         return Ok(None);
     };

@@ -144,10 +144,9 @@
         "diagnostics": [
           {
             "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "condition.cast-choice.keyword-cost.keyword",
-            "found": "additional"
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.additional-cost-paid.source"
           }
         ]
       }

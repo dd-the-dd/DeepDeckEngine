@@ -632,6 +632,17 @@ pub(in crate::oracle::canonical) fn try_recognize_coordinated_object_subjects(
                 return Err(trial.fail("a plural predicate shared by the coordinated subjects"));
             }
         }
+        // One written choice (`each become the color of your choice`) is
+        // one decision shared by every subject (CR 608.2d); the predicate
+        // read once per member would declare it once per member.
+        if let Some(LocalEffectNode::BecomeTypes(change)) = nodes.last()
+            && change.declares_resolution_choice()
+        {
+            trial.enter("object-rule.coordinated-subjects.shared-choice");
+            return Err(trial.fail(
+                "a shared predicate without a resolution choice (one choice for every coordinated subject is not lowered; unsupported)",
+            ));
+        }
         if let Some(previous) = &end {
             trial.enter("object-rule.coordinated-subjects.shared-predicate");
             trial.require(

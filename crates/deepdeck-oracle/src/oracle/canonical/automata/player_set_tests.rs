@@ -149,8 +149,9 @@ fn untyped_relative_clauses_fail_with_their_own_states() {
             "player-set.relative.whose",
         ),
         (
-            "who attacked this turn draws a card.",
-            "player-set.relative.who.verb",
+            // The attack history reads no defender restriction (CR 506.2).
+            "who attacked you this turn draws a card.",
+            "player-set.relative.who.attacked.defender",
         ),
         (
             "who can't discards a card.",

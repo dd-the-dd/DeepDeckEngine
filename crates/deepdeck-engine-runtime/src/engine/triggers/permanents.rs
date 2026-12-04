@@ -767,8 +767,21 @@ impl GameEngine {
                                 }
                                 Some("controlledPermanentManaAbilityActivated") => self
                                     .tapped_for_mana_observed(event, &trigger_source, mana_source),
+                                // CR 605.3a: only an observer of every
+                                // activated ability sees a mana ability
+                                // (`an ability of a creature`); `that isn't
+                                // a mana ability`, a loyalty or a labelled
+                                // ability never is one. The activating
+                                // player is the mana source's controller.
                                 Some("abilityActivated") => {
-                                    trigger_source.controller == mana_source.controller
+                                    event["includesManaAbilities"].as_bool() == Some(true)
+                                        && event["loyaltyOnly"].as_bool() != Some(true)
+                                        && event.get("abilityClass").is_none()
+                                        && player_event_matchers::activation_player_observed(
+                                            event,
+                                            &trigger_source,
+                                            &mana_source.controller,
+                                        )
                                         && matches_card_filter(
                                             &mana_source.definition,
                                             &event["where"],

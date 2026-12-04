@@ -2316,8 +2316,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "entry-frame",
-            "state": "token.copy.except.name.link",
-            "found": "Superior"
+            "state": "replacement.entry-frame.complete",
+            "found": "When"
           }
         ]
       }

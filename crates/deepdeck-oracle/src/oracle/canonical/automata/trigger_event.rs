@@ -1270,6 +1270,7 @@ pub(in crate::oracle::canonical) fn recognize_card_played_event(
         triggering_player: TriggeringPlayerBinding,
         source_spell: false,
         also_copy: false,
+        also_cycle: false,
         targets: None,
         origin: from_exile.then_some(super::SpellOriginNode {
             zone: "exile",

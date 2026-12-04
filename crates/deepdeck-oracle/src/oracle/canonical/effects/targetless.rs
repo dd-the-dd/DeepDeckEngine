@@ -136,6 +136,28 @@ pub(in crate::oracle::canonical) fn lower_targetless_damage_recipient(
     match recipient {
         DamageRecipientNode::Player(LocalPlayerReference::Controller) => Ok(controller()),
         DamageRecipientNode::PlayerSet(players) => Ok(lower_player_set_reference(*players)),
+        // CR 102.3: `each other player` is every player but the controller;
+        // a relative predicate filters the members when the damage resolves.
+        DamageRecipientNode::Population(query) => {
+            if query.excluding_controller
+                && query.except.is_none()
+                && query.predicate.is_none()
+                && query.players == PlayerSetReferenceNode::EachPlayer
+            {
+                Ok(json!({"kind": "playersExcept", "player": controller()}))
+            } else if !query.excluding_controller
+                && query.except.is_none()
+                && query.predicate.is_none()
+                && !query.unique
+            {
+                // An unrestricted population (`each other player` after an
+                // event that records one player) is its own player set.
+                Ok(lower_player_set_reference(query.players))
+            } else {
+                lower_player_population_query(query, None)
+                    .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
+            }
+        }
         DamageRecipientNode::Targets(_)
         | DamageRecipientNode::Divided(_)
         | DamageRecipientNode::Player(

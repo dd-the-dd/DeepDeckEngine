@@ -1,0 +1,478 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-language-batch22",
+  "cases": [
+    {
+      "id": "exact-erratic-explosion-revealed-card-mana-value",
+      "request": {
+        "cardName": "Erratic Explosion",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose any target. Reveal cards from the top of your library until you reveal a nonland card. Erratic Explosion deals damage equal to that card's mana value to that permanent or player. Put the revealed cards on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "revealFromTopUntilCount"
+          },
+          {
+            "pointer": "",
+            "contains": "stopCardBind"
+          },
+          {
+            "pointer": "",
+            "contains": "manaValueOf"
+          },
+          {
+            "pointer": "",
+            "contains": "singleBoundObject"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-machinist-revealed-card-mana-value",
+      "request": {
+        "cardName": "Goblin Machinist",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{4}{R}",
+        "oracleText": "{2}{R}: Reveal cards from the top of your library until you reveal a nonland card. This creature gets +X/+0 until end of turn, where X is that card's mana value. Put the revealed cards on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "stopCardBind"
+          },
+          {
+            "pointer": "",
+            "contains": "manaValueOf"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-erratic-mutation-revealed-card-mana-value",
+      "request": {
+        "cardName": "Erratic Mutation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Choose target creature. Reveal cards from the top of your library until you reveal a nonland card. That creature gets +X/-X until end of turn, where X is that card's mana value. Put all cards revealed this way on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "stopCardBind"
+          },
+          {
+            "pointer": "",
+            "contains": "manaValueOf"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-creature-card-power-gains-life",
+      "request": {
+        "cardName": "Revealed Power Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal cards from the top of your library until you reveal a creature card. You gain life equal to that card's power. Put the revealed cards on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "stopCardBind"
+          },
+          {
+            "pointer": "",
+            "contains": "powerOf"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unread-reveal-until-binds-no-stop-card",
+      "request": {
+        "cardName": "Unread Reveal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "revealFromTopUntilCount"
+          },
+          {
+            "pointer": "",
+            "notContains": "stopCardBind"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-matching-cards-have-no-single-result",
+      "request": {
+        "cardName": "Plural Reveal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Reveal cards from the top of your library until you reveal two nonland cards. You gain life equal to that card's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-cards-power-without-a-producer",
+      "request": {
+        "cardName": "Producerless Power Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain life equal to that card's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shadowborn-demon-fewer-than-six",
+      "request": {
+        "cardName": "Shadowborn Demon",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Flying\nWhen this creature enters, destroy target non-Demon creature.\nAt the beginning of your upkeep, if there are fewer than six creature cards in your graveyard, sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "Creature"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-warring-triad-fewer-than-eight",
+      "request": {
+        "cardName": "The Warring Triad",
+        "typeLine": "Legendary Artifact Creature — God",
+        "manaCost": "{3}",
+        "oracleText": "Flying, trample, haste\nAs long as there are fewer than eight cards in your graveyard, The Warring Triad isn't a creature.\n{T}, Mill a card: Target player adds one mana of any color. (Activate only as an instant.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tomb-tyrant-at-least-three",
+      "request": {
+        "cardName": "Tomb Tyrant",
+        "typeLine": "Creature — Zombie Noble",
+        "manaCost": "{3}{B}",
+        "oracleText": "Other Zombies you control get +1/+1.\n{2}{B}, {T}, Sacrifice a creature: Return a Zombie creature card at random from your graveyard to the battlefield. Activate only during your turn and only if there are at least three Zombie creature cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "Zombie"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-more-than-one-card-in-hand-singular-noun",
+      "request": {
+        "cardName": "Hand Threshold Probe",
+        "typeLine": "Creature — Test",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of your upkeep, if there are more than one card in your hand, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-at-most-two-land-cards-in-graveyard",
+      "request": {
+        "cardName": "Graveyard Threshold Probe",
+        "typeLine": "Creature — Test",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, if there are at most two land cards in your graveyard, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-fewer-than-six-singular-noun",
+      "request": {
+        "cardName": "Agreement Probe",
+        "typeLine": "Creature — Test",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, if there are fewer than six creature card in your graveyard, sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tomb-of-urami-sacrifice-all-lands",
+      "request": {
+        "cardName": "Tomb of Urami",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {B}. Tomb of Urami deals 1 damage to you if you don't control an Ogre.\n{2}{B}{B}, {T}, Sacrifice all lands you control: Create Urami, a legendary 5/5 black Demon Spirit creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "costChosenAmount"
+          },
+          {
+            "pointer": "",
+            "contains": "countPermanents"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrifice-all-artifacts-you-control",
+      "request": {
+        "cardName": "Universal Sacrifice Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, Sacrifice all artifacts you control: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "costChosenAmount"
+          },
+          {
+            "pointer": "",
+            "contains": "countPermanents"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tap-all-untapped-creatures-keeps-failing",
+      "request": {
+        "cardName": "Universal Tap Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Tap all untapped creatures you control: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unless-sacrifice-all-lands-is-no-resolution-cost",
+      "request": {
+        "cardName": "Universal Unless Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller sacrifices all lands they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

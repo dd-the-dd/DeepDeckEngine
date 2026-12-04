@@ -270,9 +270,19 @@ impl GameEngine {
             })
             .last()
             .map(|(source, modifier)| {
+                // CR 611.3a: an amount naming the affected object (`each
+                // equal to its mana value`) is evaluated for this permanent.
                 (
-                    self.static_numeric_expression(source, &modifier["power"]),
-                    self.static_numeric_expression(source, &modifier["toughness"]),
+                    self.static_numeric_expression_for_object(
+                        source,
+                        &modifier["power"],
+                        permanent,
+                    ),
+                    self.static_numeric_expression_for_object(
+                        source,
+                        &modifier["toughness"],
+                        permanent,
+                    ),
                 )
             })
             .or_else(|| self.characteristic_defining_power_toughness(permanent))

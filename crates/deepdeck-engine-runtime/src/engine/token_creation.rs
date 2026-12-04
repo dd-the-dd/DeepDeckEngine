@@ -302,6 +302,13 @@ impl GameEngine {
                 }
             }
         };
+        // CR 506.3e: the attacking creature the tokens enter blocking, read
+        // once as the effect resolves. A creature no longer there leaves
+        // the tokens entering, but never blocking.
+        let blocked_attacker = match effect.get("blockingAttacker") {
+            None => None,
+            Some(object) => self.token_copy_source_id(object, stack_object, bindings, decisions)?,
+        };
         let mut prepared = Vec::new();
         for _ in 0..quantity {
             let mut created = created.clone();
@@ -344,6 +351,9 @@ impl GameEngine {
                     bindings,
                     provider,
                 )?;
+            }
+            if let Some(attacker_id) = &blocked_attacker {
+                self.put_token_onto_battlefield_blocking(&instance_id, attacker_id);
             }
             if effect["sacrificeAtNextEndStep"].as_bool().unwrap_or(false) {
                 self.state.rule_modifiers.push(json!({
@@ -585,6 +595,36 @@ impl GameEngine {
                         format!("{} - {}", definition.type_line, added.join(" "))
                     };
                 }
+            }
+            // CR 205.1a, 707.9b: `except it's a 4/4 black Zombie`: the
+            // stated creature types replace the copied creature types; its
+            // card types and other subtypes are kept.
+            Some("setCreatureSubtypes") => {
+                let stated = exception["subtypes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>();
+                let (types, subtypes) = split_type_line(&definition.type_line)
+                    .map(|(types, subtypes)| (types.to_string(), subtypes.to_string()))
+                    .unwrap_or_else(|| (definition.type_line.clone(), String::new()));
+                let mut kept = subtypes
+                    .split_whitespace()
+                    .filter(|subtype| !super::object_predicate::is_creature_subtype(subtype))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>();
+                for subtype in stated {
+                    if !kept.contains(&subtype) {
+                        kept.push(subtype);
+                    }
+                }
+                definition.type_line = if kept.is_empty() {
+                    types
+                } else {
+                    format!("{types} - {}", kept.join(" "))
+                };
             }
             Some("setColors") => {
                 // The copy's colors are a copiable value: the same color-set
@@ -843,6 +883,43 @@ impl GameEngine {
         )
     }
 
+    /// CR 506.3e, 509.1g-h: a creature put onto the battlefield blocking an
+    /// attacking creature is a blocking creature only when that creature is
+    /// attacking its controller (or a planeswalker or battle of that
+    /// player); it is never declared as a blocker, so no `blocks` ability
+    /// triggers (CR 509.3a-b). The attacker it blocks is a blocked creature
+    /// (CR 509.1h). Otherwise the token stays on the battlefield, never
+    /// blocking.
+    fn put_token_onto_battlefield_blocking(&mut self, token_id: &str, attacker_id: &str) {
+        let Some(defending_player_id) = self
+            .state
+            .combat
+            .attackers
+            .iter()
+            .find(|attack| attack.attacker_id == attacker_id)
+            .map(|attack| attack.defending_player_id.clone())
+        else {
+            return;
+        };
+        if self.permanent_position(attacker_id).is_none() {
+            return;
+        }
+        let Some((player_index, card_index)) = self.permanent_position(token_id) else {
+            return;
+        };
+        let token = &mut self.state.players[player_index].battlefield[card_index];
+        if token.controller != defending_player_id
+            || !type_line_contains(&token.definition.type_line, "Creature")
+        {
+            return;
+        }
+        token.flags.insert("blocking".to_string(), true);
+        self.state.combat.blockers.push(DeclaredBlocker {
+            attacker_id: attacker_id.to_string(),
+            blocker_id: token_id.to_string(),
+        });
+    }
+
     #[cfg(test)]
     pub(super) fn create_tokens(
         &mut self,
@@ -860,3 +937,7 @@ impl GameEngine {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "token_creation_blocking_tests.rs"]
+mod blocking_tests;

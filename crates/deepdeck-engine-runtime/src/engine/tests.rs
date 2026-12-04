@@ -40,6 +40,8 @@ mod action_result_domains_countables_runtime;
 
 #[path = "tests/antecedent_producers_batch11_runtime.rs"]
 mod antecedent_producers_batch11_runtime;
+#[path = "tests/card_action_copy_lowering_b22_runtime.rs"]
+mod card_action_copy_lowering_b22_runtime;
 #[path = "tests/card_collections_lowering_batch13_runtime.rs"]
 mod card_collections_lowering_batch13_runtime;
 #[path = "tests/card_zone_operands_runtime.rs"]
@@ -248,6 +250,9 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/shared_group_action_result_runtime.rs"]
+mod shared_group_action_result_runtime;
+
 #[path = "tests/fatal_push_runtime.rs"]
 mod fatal_push_runtime;
 
@@ -431,6 +436,12 @@ mod temporary_continuous_rules_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
+#[path = "tests/card_zone_chosen_type_runtime.rs"]
+mod card_zone_chosen_type_runtime;
+#[path = "tests/casting_payment_schema_runtime.rs"]
+mod casting_payment_schema_runtime;
+#[path = "tests/declared_target_controllers_runtime.rs"]
+mod declared_target_controllers_runtime;
 
 #[path = "tests/activated_rule_execution.rs"]
 mod activated_rule_execution;
@@ -20807,9 +20818,13 @@ mod clause_subject_verb_cells_b19_runtime;
 mod condition_atoms_batch19_runtime;
 #[path = "tests/condition_referenced_object_predicates_runtime.rs"]
 mod condition_referenced_object_predicates_runtime;
+#[path = "tests/event_slot_tails_b22_runtime.rs"]
+mod event_slot_tails_b22_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
 #[path = "tests/postnominal_operand_continuation_b21_runtime.rs"]
 mod postnominal_operand_continuation_b21_runtime;
+#[path = "tests/review_followups_b22_runtime.rs"]
+mod review_followups_b22_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;

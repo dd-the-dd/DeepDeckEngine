@@ -301,10 +301,12 @@ fn player_action_lemmas_lower_to_their_activation_observers() {
         failure("Whenever an opponent completes a dungeon, draw a card.").state,
         "engine.gap.event-matcher"
     );
-    // A bare ability names no kind the activation record distinguishes.
+    // A bare ability is every activation, mana abilities included
+    // (CR 605.3a); the record observes both paths.
     assert_eq!(
-        failure("Whenever you activate an ability, draw a card.").state,
-        "event.player.ability-query.relative"
+        event("Whenever you activate an ability, draw a card."),
+        json!({"kind": "abilityActivated", "player": controller(),
+            "includesManaAbilities": true})
     );
 }
 

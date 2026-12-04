@@ -359,16 +359,17 @@ impl GameEngine {
         }
     }
 
-    /// The caster's per-turn ordinal of this spell among the spells that
-    /// satisfy `filter` (the spell itself is already logged).
-    fn cast_turn_ordinal(&self, caster: &str, filter: &Value) -> usize {
+    /// The per-turn ordinal of this spell among the spells that satisfy
+    /// `filter` (the spell itself is already logged): the caster's own
+    /// spells, or every player's when `caster` is `None`.
+    fn cast_turn_ordinal(&self, caster: Option<&str>, filter: &Value) -> usize {
         self.state
             .events
             .iter()
             .filter(|recorded| {
                 recorded.turn_number == self.state.turn_number
                     && recorded.kind == "spellCast"
-                    && recorded.player_id.as_deref() == Some(caster)
+                    && caster.is_none_or(|caster| recorded.player_id.as_deref() == Some(caster))
                     && (filter.is_null() || spell_cast_event_matches_filter(recorded, filter))
             })
             .count()
@@ -407,9 +408,25 @@ impl GameEngine {
             || *active_player_id == source.controller;
         let own_zone_matches = event["fromOwnZone"].as_bool() != Some(true)
             || record.owner == Some(source.controller.as_str());
+        // `your second spell each turn` counts the caster's spells; `the
+        // fourth spell of a turn` (scope `turn`) every player's.
         let ordinal_matches = integer_value(&event["spellCastOrdinal"]).is_none_or(|ordinal| {
-            self.cast_turn_ordinal(casting_player_id, &event["where"]) == ordinal.max(0) as usize
+            let caster = (event["spellCastOrdinalScope"].as_str() != Some("turn"))
+                .then_some(casting_player_id);
+            self.cast_turn_ordinal(caster, &event["where"]) == ordinal.max(0) as usize
         });
+        // `another SPELL` (CR 109.2): the observer is not the cast card,
+        // the newest stack object of this caster with this definition.
+        let other_than_source = event["excludeSource"].as_bool() != Some(true)
+            || self
+                .state
+                .stack
+                .iter()
+                .rev()
+                .find(|object| {
+                    object.controller == casting_player_id && object.card.definition.id == spell.id
+                })
+                .is_none_or(|object| object.card.instance_id != source.instance_id);
         // `from your starting deck`: a card the ability controller owns that
         // was not created during the game (conjured). A card another player
         // owns is from that player's deck, never from the controller's.
@@ -501,6 +518,7 @@ impl GameEngine {
             && turn_matches
             && controller_turn_matches
             && ordinal_matches
+            && other_than_source
             && starting_deck_matches
             && prepared_matches
             && parity_matches

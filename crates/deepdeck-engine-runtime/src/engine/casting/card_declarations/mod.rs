@@ -81,6 +81,11 @@ impl GameEngine {
                 card,
                 controller_id,
                 &assignment.decisions,
+            ) && self.casting_payment_declaration_payable(
+                card,
+                controller_id,
+                assignment,
+                casting_source,
             ) && assignment.target_order.iter().all(|target_id| {
                 assignment.targets.get(target_id).is_some_and(|target| {
                     self.declared_target_is_legal(card, controller_id, target)

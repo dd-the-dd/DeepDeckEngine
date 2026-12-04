@@ -334,6 +334,11 @@ struct SequenceMemory {
     open_iteration: Option<OpenIteration>,
     /// Closed iteration frames in written order (CR 608.2c).
     iterations: Vec<super::IterationFrameNode>,
+    /// The declared player possessors written so far in the sentence being
+    /// read, keyed by its first action: two of them (`tap all creatures
+    /// target player controls and all lands target opponent controls`)
+    /// leave a later `that player` ambiguous.
+    sentence_possessors: Option<(usize, usize)>,
 }
 
 /// A distributive frame whose body sentence is being read. The antecedents
@@ -2913,6 +2918,30 @@ fn recognize_effect_sequence_attempt_scoped(
                         super::ChoiceDomainNode::DeclaredTargets(_) => memory.last_target = None,
                     }
                 }
+                // `tap all permanents target opponent controls`: the query's
+                // possessor is the player target this action declares (CR
+                // 115.1, 601.2c); lowering records it under this action's
+                // binding, so a later `that player` names it (CR 608.2c). A
+                // nested optional program declares its own actions, and two
+                // possessors of one action leave the anaphor ambiguous.
+                if !matches!(&effect, LocalEffectNode::OptionalSequence(_)) {
+                    let possessors = unquoted_declared_possessors(
+                        cursor
+                            .token_slice(effect_start, cursor.position())
+                            .iter()
+                            .map(|token| token.raw.as_str()),
+                    );
+                    let written = match memory.sentence_possessors {
+                        Some((sentence, written)) if sentence == memory.sentence_start => written,
+                        _ => 0,
+                    } + possessors;
+                    memory.sentence_possessors = Some((memory.sentence_start, written));
+                    if possessors == 1 && written == 1 {
+                        memory.last_player_target = Some(PlayerTargetBinding { effect_index });
+                    } else if possessors > 0 {
+                        memory.last_player_target = None;
+                    }
+                }
                 // `look at target player's hand`, `reveal the top card of
                 // target opponent's library`: the declared zone owner is the
                 // player a later `that player` names (CR 115.1, 608.2c).
@@ -3171,14 +3200,19 @@ fn recognize_effect_sequence_attempt_scoped(
                     .is_some_and(|frame| frame.end_effect == memory.effects.len());
                 // `unless they pay {E}{E} (two energy counters).`: reminder
                 // text that closes the payment has no rules meaning (CR
-                // 207.2); the sentence end must follow it.
-                if closes_unless && cursor.peek() == Some("(") && {
-                    let mut trial = cursor.clone();
-                    skip_balanced_parenthetical(&mut trial).is_ok()
-                        && matches!(trial.peek(), None | Some("."))
-                } {
-                    cursor.enter("sequence.unless.reminder-text");
-                    skip_balanced_parenthetical(cursor)?;
+                // 207.2), but it must restate that payment; the sentence end
+                // must follow it.
+                if closes_unless
+                    && cursor.peek() == Some("(")
+                    && let Some(frame) = memory.unless.last()
+                    && {
+                        let mut trial = cursor.clone();
+                        skip_balanced_parenthetical(&mut trial).is_ok()
+                            && matches!(trial.peek(), None | Some("."))
+                    }
+                {
+                    let clause = frame.clause.clone();
+                    super::recognize_unless_payment_reminder(cursor, &clause)?;
                 }
                 // An `unless` clause closes its guarded actions: only the
                 // sentence end or a postposed `where X` may follow it.
@@ -3209,7 +3243,7 @@ fn recognize_effect_sequence_attempt_scoped(
                     cursor.peek().map(str::to_ascii_lowercase)
                 };
                 match sentence_head.as_deref() {
-                    Some(",") if super::where_x_definition_starts(cursor) => {
+                    Some("," | "where") if super::where_x_definition_starts(cursor) => {
                         // CR 107.3: the sentence parent owns the scope of X;
                         // the child only reads the postposed definition.
                         // `where X is its power`: the object of the clause it closes.
@@ -5650,6 +5684,34 @@ fn selector_names_permanents(selector: &super::TargetSelector) -> bool {
         | super::TargetSelector::Player(_)
         | super::TargetSelector::StackItem(_) => false,
     }
+}
+
+/// The declared player possessors (`target player controls`, `target
+/// opponent owns`, `target player casts`) written outside a granted quoted
+/// ability, the heads the selector reads as an embedded player target.
+fn unquoted_declared_possessors<'a>(words: impl Iterator<Item = &'a str>) -> usize {
+    let mut quoted = false;
+    let mut window: [&str; 3] = ["", "", ""];
+    let mut count = 0;
+    for word in words {
+        match word {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            _ => {}
+        }
+        window = [window[1], window[2], if quoted { "" } else { word }];
+        if window[0].eq_ignore_ascii_case("target")
+            && (window[1].eq_ignore_ascii_case("player")
+                || window[1].eq_ignore_ascii_case("opponent"))
+            && ["controls", "owns", "casts"]
+                .iter()
+                .any(|verb| window[2].eq_ignore_ascii_case(verb))
+        {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Whether `until` occurs among the words of an effect outside its quoted

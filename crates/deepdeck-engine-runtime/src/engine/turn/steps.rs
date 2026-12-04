@@ -230,9 +230,12 @@ impl GameEngine {
                 untapped_permanent_ids.push(instance_id);
             }
         }
+        let retained = self.damage_retaining_permanents();
         for permanent in &mut self.state.players[active].battlefield {
             permanent.summoning_sick = false;
-            permanent.damage_marked = 0;
+            if !retained.contains(&permanent.instance_id) {
+                permanent.damage_marked = 0;
+            }
         }
         let active_player_id = self.state.players[active].id.clone();
         self.state.players[active].land_plays_remaining =
@@ -455,9 +458,13 @@ impl GameEngine {
                 ))
             })
             .collect::<BTreeMap<_, _>>();
+        // CR 514.2: a static rule may keep marked damage.
+        let retained = self.damage_retaining_permanents();
         for player in &mut self.state.players {
             for permanent in &mut player.battlefield {
-                permanent.damage_marked = 0;
+                if !retained.contains(&permanent.instance_id) {
+                    permanent.damage_marked = 0;
+                }
                 permanent.power_modifier = 0;
                 permanent.toughness_modifier = 0;
                 if permanent.definition.printed_rules().iter().any(|rule| {
@@ -599,8 +606,15 @@ impl GameEngine {
         if self.state.outcome.is_some() {
             return Ok(());
         }
-        self.enqueue_step_triggers("upkeep");
-        self.run_priority_window(provider)?;
+        // CR 500.11: a skipped upkeep step doesn't happen; nothing triggers
+        // at its beginning and no player receives priority in it.
+        let active_player_id = self.state.players[self.state.active_player].id.clone();
+        if self.player_has_battlefield_static_modifier(&active_player_id, "skipUpkeepStep") {
+            self.record_event("upkeepStepSkipped", Some(active_player_id), None, json!({}));
+        } else {
+            self.enqueue_step_triggers("upkeep");
+            self.run_priority_window(provider)?;
+        }
         if self.finish_forced_turn(provider)? {
             return Ok(());
         }

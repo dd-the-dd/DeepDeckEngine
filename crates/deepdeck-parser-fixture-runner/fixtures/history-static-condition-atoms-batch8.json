@@ -542,8 +542,8 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.cast-choice.keyword-cost.keyword"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.additional-cost-paid.source"
           }
         ]
       }

@@ -386,6 +386,13 @@ pub(in crate::oracle::canonical) fn read_with_entry_action_result<T>(
 /// `You can't reveal this card or any other cards that are entering the
 /// battlefield at the same time as this card.` after a counted reveal
 /// (CR 702.38a). Read only after a reveal, as the body's last sentence.
+///
+/// The prohibited verb restates the counted action. Its object is the
+/// source itself coordinated with the other cards that the shared relative
+/// clause relates to the source by the pending entry event (`that are
+/// entering the battlefield at the same time as ANCHOR`); the anchor must
+/// be the source. Another verb, object, relation or anchor is not the
+/// exclusion this action records and fails here.
 pub(in crate::oracle::canonical) fn recognize_entering_cards_restriction(
     cursor: &mut OracleTokenCursor<'_>,
     action: &mut EntryCountedActionNode,
@@ -398,11 +405,39 @@ pub(in crate::oracle::canonical) fn recognize_entering_cards_restriction(
         action.verb == EntryCountedVerb::Reveal,
         "a restriction of the revealed cards only after a counted reveal",
     )?;
-    cursor.consume_phrase(&["you", "can't", "reveal"])?;
-    cursor.enter("replacement.entry-action.restriction.objects");
-    cursor.consume_phrase(&["this", "card", "or", "any", "other", "cards"])?;
-    cursor.consume_phrase(&["that", "are", "entering", "the", "battlefield"])?;
-    cursor.consume_phrase(&["at", "the", "same", "time", "as", "this", "card", "."])?;
+    cursor.consume_phrase(&["you", "can't"])?;
+    cursor.enter("replacement.entry-action.restriction.verb");
+    cursor.require(
+        counted_verb_at(cursor, 0) == Some(action.verb),
+        "the verb of the counted entry action",
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&raw)?;
+    cursor.enter("replacement.entry-action.restriction.source");
+    let names = cursor.source_names().to_vec();
+    let source = super::recognize_source_reference(cursor, &names, None)?;
+    cursor.require(
+        source == LocalObjectReference::SourceSelf,
+        "the entering source itself",
+    )?;
+    cursor.enter("replacement.entry-action.restriction.others");
+    cursor.consume_phrase(&["or", "any", "other", "cards"])?;
+    let relation = super::recognize_relative_clause(cursor)?;
+    cursor.enter("replacement.entry-action.restriction.relation");
+    cursor.require(
+        matches!(
+            &relation,
+            ObjectPredicate::Relation(super::ObjectRelation::Related(super::RelatedObject {
+                kind: super::ObjectRelationKind::EnteringBattlefieldWith,
+                anchor: super::RelationAnchor::Object(PermanentEffectReference::Source(
+                    LocalObjectReference::SourceSelf
+                )),
+            }))
+        ),
+        "the cards entering the battlefield at the same time as the source",
+    )?;
+    cursor.enter("replacement.entry-action.restriction.terminator");
+    cursor.consume(".")?;
     action.excludes_entering_cards = true;
     Ok(())
 }

@@ -338,7 +338,11 @@ impl GameEngine {
         stored_decisions: &BTreeMap<String, Value>,
         respect_targeting_restrictions: bool,
     ) -> Option<Vec<TargetRef>> {
-        let candidates: &Value = &self.bind_candidate_amounts(candidates, controller_id);
+        let candidates = self.bind_declared_target_controllers(
+            self.bind_candidate_amounts(candidates, controller_id),
+            stored_decisions,
+        )?;
+        let candidates: &Value = &candidates;
         let can_select_permanent = |card: &CardInstance| {
             !card.flags.get("phasedOut").copied().unwrap_or(false)
                 && (!respect_targeting_restrictions

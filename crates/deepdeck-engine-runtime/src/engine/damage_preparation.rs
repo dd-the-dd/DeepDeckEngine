@@ -156,8 +156,25 @@ impl GameEngine {
             TargetRef::Permanent { instance_id } => Some(instance_id.as_str()),
             _ => None,
         };
-        let damage_cannot_be_prevented =
-            self.has_ecc_static_ability("damageCannotBePrevented", None);
+        let source_card = if let Some(profile) = source_snapshot {
+            if profile.card.instance_id != source {
+                return Err(EngineError::new("damage source profile identity mismatch"));
+            }
+            Some(profile.card.clone())
+        } else {
+            self.state
+                .players
+                .iter()
+                .flat_map(|player| player.battlefield.iter())
+                .chain(self.state.stack.iter().map(|object| &object.card))
+                .find(|card| card.instance_id == source)
+                .cloned()
+        };
+        // CR 615.12: the unscoped rule, or a filter over this source and kind
+        // (`static_damage_prevention.rs`).
+        let damage_cannot_be_prevented = self
+            .has_ecc_static_ability("damageCannotBePrevented", None)
+            || self.scoped_damage_cannot_be_prevented(source_card.as_ref(), Some(combat));
         if !damage_cannot_be_prevented
             && combat
             && self.state.rule_modifiers.iter().any(|modifier| {
@@ -203,20 +220,6 @@ impl GameEngine {
                 counter_removals: Vec::new(),
             });
         }
-        let source_card = if let Some(profile) = source_snapshot {
-            if profile.card.instance_id != source {
-                return Err(EngineError::new("damage source profile identity mismatch"));
-            }
-            Some(profile.card.clone())
-        } else {
-            self.state
-                .players
-                .iter()
-                .flat_map(|player| player.battlefield.iter())
-                .chain(self.state.stack.iter().map(|object| &object.card))
-                .find(|card| card.instance_id == source)
-                .cloned()
-        };
         if !damage_cannot_be_prevented
             && let TargetRef::Permanent { instance_id } = &target
             && let Some(source_card) = &source_card
@@ -604,7 +607,10 @@ impl GameEngine {
         if let TargetRef::Permanent { instance_id } = &target {
             if let Some((p, c)) = self.permanent_position(instance_id) {
                 let permanent = &self.state.players[p].battlefield[c];
-                if source_is_creature
+                // CR 615.12: no prevention applies to damage that can't be
+                // prevented, static or otherwise.
+                if !damage_cannot_be_prevented
+                    && source_is_creature
                     && self.permanent_has_self_static_modifier(
                         permanent,
                         "preventCreatureDamageToSelf",
@@ -624,9 +630,13 @@ impl GameEngine {
                 }
                 // CR 615.1a: a static prevention may be restricted to combat
                 // damage; other damage to the same permanent is still dealt.
-                if self.static_modifier_applies_to_where("preventDamage", permanent, |modifier| {
-                    combat || !modifier["combatOnly"].as_bool().unwrap_or(false)
-                }) {
+                if !damage_cannot_be_prevented
+                    && self.static_modifier_applies_to_where(
+                        "preventDamage",
+                        permanent,
+                        |modifier| combat || !modifier["combatOnly"].as_bool().unwrap_or(false),
+                    )
+                {
                     events.record_event(
                         "damagePrevented",
                         None,

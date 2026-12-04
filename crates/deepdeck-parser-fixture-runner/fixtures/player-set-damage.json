@@ -429,7 +429,7 @@
       }
     },
     {
-      "id": "unsupported-player-relative-condition",
+      "id": "sibling-each-opponent-with-more-life-than-you",
       "request": {
         "cardName": "Unsupported Population Spark",
         "typeLine": "Sorcery",
@@ -439,12 +439,44 @@
         "faces": []
       },
       "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/recipient/comparedWithController/operator",
+                "equals": ">"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-life-comparison-with-another-player-than-you",
+      "request": {
+        "cardName": "Unsupported Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "This spell deals 2 damage to each opponent who has more life than target player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "condition.player.controller-comparison.other"
           }
         ]
       }

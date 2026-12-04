@@ -31,24 +31,51 @@ impl GameEngine {
                     .ok_or(Failure::GrammarRejected)
             })
             .transpose()?;
-        let maximum = match explicit_maximum {
-            // `X can't be greater than N` (CR 107.3) bounds the announced
-            // X; when X is paid as {X} of the mana cost (CR 601.2f), the
-            // mana available still bounds what can be paid. An X the mana
-            // cost does not pay keeps its explicit maximum alone.
-            Some(maximum) if id == "xValue" && card.mana_cost.contains("{X}") => {
-                let budget =
-                    resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)?;
-                maximum.min(budget as i32)
-            }
-            Some(maximum) => maximum,
-            None if id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION => {
-                resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)? as i32
-            }
-            None => (MAX_DECLARATION_OPTIONS - 1) as i32,
+        // An X paid as {X} of the mana cost (CR 601.2f) is bounded by the
+        // mana available plus the generic reductions the declaration
+        // already announced (`{2} less for each card exiled this way`).
+        let paid_by_mana_x = id == "xValue" && card.mana_cost.contains("{X}");
+        let budget = if paid_by_mana_x
+            || (explicit_maximum.is_none()
+                && (id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION))
+        {
+            Some(resolve_budget(controller_id, Some(card)).map_err(Failure::Dependency)? as i32)
+        } else {
+            None
         };
         let mut next = Vec::new();
         for assignment in &assignments {
+            // CR 107.3: one announced number is the same number in every
+            // rule of the face that declares it; it is never re-announced.
+            if let Some(announced) = assignment.decisions.get(id).and_then(Value::as_i64) {
+                if announced >= i64::from(minimum)
+                    && explicit_maximum.is_none_or(|maximum| announced <= i64::from(maximum))
+                {
+                    next.push(assignment.clone());
+                }
+                continue;
+            }
+            let budget = budget.map(|budget| {
+                if paid_by_mana_x {
+                    budget.saturating_add(self.declared_cost_reduction_allowance(
+                        card,
+                        controller_id,
+                        &assignment.decisions,
+                    ))
+                } else {
+                    budget
+                }
+            });
+            let maximum = match (explicit_maximum, budget) {
+                // `X can't be greater than N` (CR 107.3) bounds the
+                // announced X; when X is paid as {X} of the mana cost, what
+                // can be paid still bounds it. An X the mana cost does not
+                // pay keeps its explicit maximum alone.
+                (Some(maximum), Some(budget)) if paid_by_mana_x => maximum.min(budget),
+                (Some(maximum), _) => maximum,
+                (None, Some(budget)) => budget,
+                (None, None) => (MAX_DECLARATION_OPTIONS - 1) as i32,
+            };
             for value in minimum..=maximum {
                 let mut expanded = assignment.clone();
                 expanded.decisions.insert(id.clone(), Value::from(value));

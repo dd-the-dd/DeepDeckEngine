@@ -163,8 +163,24 @@ pub(in crate::oracle::canonical) fn lower_copiable_characteristic_changes<Subjec
         operations.push(json!({ "kind": "addCardType", "cardType": card_type.ir_name() }));
     }
     if !node.subtypes.is_empty() {
+        // CR 205.1a: without `in addition to its other types`, stated
+        // creature types replace the copied creature types (`except it's a
+        // 4/4 black Zombie`); a replaced card type or land type has no
+        // copiable-value operation here.
+        let kind = if node.retention.retains_prior_types() {
+            "addSubtypes"
+        } else if node.card_types.is_empty()
+            && node
+                .subtypes
+                .iter()
+                .all(|subtype| matches!(subtype, TypeChangeSubtype::Creature(_)))
+        {
+            "setCreatureSubtypes"
+        } else {
+            return Err("an additive type exception, or replacing creature types only");
+        };
         operations.push(json!({
-            "kind": "addSubtypes",
+            "kind": kind,
             "subtypes": node.subtypes.iter().map(|subtype| subtype.ir_name()).collect::<Vec<_>>(),
         }));
     }

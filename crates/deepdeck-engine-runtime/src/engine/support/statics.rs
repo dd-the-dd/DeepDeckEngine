@@ -116,9 +116,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
     if !union_selector_reader_supported(modifier) {
         return false;
     }
-    // Only the P/T bonus evaluates an amount for each affected object.
-    if value_kind(modifier) != Some("modifyPowerToughness")
-        && static_affected_object::reads_affected_object(modifier)
+    // Only the P/T bonus and the base P/T evaluate an amount for each
+    // affected object.
+    if !matches!(
+        value_kind(modifier),
+        Some("modifyPowerToughness" | "setBasePowerToughness")
+    ) && static_affected_object::reads_affected_object(modifier)
     {
         return false;
     }
@@ -132,6 +135,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         return supported;
     }
     if let Some(supported) = static_damage_prevention::modifier_supported(modifier) {
+        return supported;
+    }
+    if let Some(supported) = creature_tap_cost::keyword_action_contribution_supported(modifier) {
         return supported;
     }
     if let Some(supported) = land_mana_replacement::modifier_supported(modifier) {
@@ -657,6 +663,14 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             value_kind(&modifier["object"]) == Some("self")
         }
         Some("permanentsEnterTapped") => static_object_selector_supported(&modifier["objects"]),
+        // CR 707.9, 616.1c: each entering permanent of the collection enters
+        // as a copy of the modifier's source.
+        Some("permanentsEnterAsCopy") => {
+            value_kind(&modifier["objects"]) == Some("permanents")
+                && static_object_selector_supported(&modifier["objects"])
+                && modifier["objects"].get("ownership").is_none()
+                && value_kind(&modifier["copyOf"]) == Some("self")
+        }
         Some("playLandsFromGraveyard") => player_reference_supported(&modifier["player"]),
         Some("preventDamage") => {
             static_object_selector_supported(&modifier["objects"])
@@ -752,8 +766,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("setAllColors") => static_object_selector_supported(&modifier["objects"]),
         Some("setBasePowerToughness") => {
             static_object_selector_supported(&modifier["objects"])
-                && numeric_expression_supported(&modifier["power"])
-                && numeric_expression_supported(&modifier["toughness"])
+                && static_affected_object::affected_object_amount_supported(&modifier["power"])
+                && static_affected_object::affected_object_amount_supported(&modifier["toughness"])
                 && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("setCardTypes" | "modifySubtypeSet") => {

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch22/declared-target-controllers",
+  "cases": [
+    {
+      "id": "exact-mutiny-second-target-controlled-by-first-targets-controller",
+      "request": {
+        "cardName": "Mutiny",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature an opponent controls deals damage equal to its power to another target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/id",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "/declaration/decisions/1/distinctFrom/0",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-combination-artifact-creature-first-target",
+      "request": {
+        "cardName": "Probe Relative Target",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target artifact creature an opponent controls deals damage equal to its power to another target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/controller/object/id",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "/declaration/decisions/1/distinctFrom/0",
+                "equals": "targetPermanent1"
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-second-target-you-control-is-not-relative",
+      "request": {
+        "cardName": "Probe Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target creature an opponent controls deals damage equal to its power to another target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/1/candidates",
+                "notContains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "declaredTargetAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

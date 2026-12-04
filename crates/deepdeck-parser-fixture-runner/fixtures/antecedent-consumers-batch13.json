@@ -727,7 +727,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "numeric.genitive.antecedent"
+            "state": "lower.program.reflexive-result.producer"
           }
         ]
       }

@@ -210,6 +210,20 @@ pub(crate) fn validate_native_contextual_bindings(
 ) {
     crate::oracle::entry_choice_binding::bind_entry_choices(abilities);
     bind_cost_paid_objects(abilities);
+    bind_additional_cost_paid_reads(abilities);
+    // CR 601.2b: an X a spell's casting declaration announces (an
+    // additional cost's `exile X cards`) is the X of that whole spell face;
+    // its other spell abilities read the same announcement.
+    let faces_announcing_x = abilities
+        .iter()
+        .filter(|ability| {
+            ability.status == "canonical"
+                && ability.rule.as_ref().is_some_and(|rule| {
+                    rule["kind"].as_str() == Some("spellAbility") && declares_number(rule, X_VALUE)
+                })
+        })
+        .map(|ability| ability.source.face_id.clone())
+        .collect::<Vec<_>>();
     for ability in abilities {
         if ability.status != "canonical" || ability.recognizer != RecognizerProvenance::Native {
             continue;
@@ -419,6 +433,11 @@ pub(crate) fn validate_native_contextual_bindings(
             continue;
         }
         if !references_decision(rule, X_VALUE) || declares_number(rule, X_VALUE) {
+            continue;
+        }
+        if rule["kind"].as_str() == Some("spellAbility")
+            && faces_announcing_x.contains(&ability.source.face_id)
+        {
             continue;
         }
 
@@ -1101,6 +1120,130 @@ mod equal_amount_card_tests;
 #[cfg(test)]
 #[path = "control_copy_players_card_tests.rs"]
 mod control_copy_players_card_tests;
+
+/// The pending reader of `this spell's additional cost was paid` / `a
+/// QUALITY was beheld` (`CastChoice::AdditionalCostPaid`): the announcement
+/// of an optional additional cost, a decision of another rule of the face.
+pub(crate) const ADDITIONAL_COST_PAID_READER: &str = "pendingAdditionalCostPaid";
+
+/// The announcement decision of a spell's optional or alternative
+/// additional cost (`additional_cost_native.rs`).
+const ADDITIONAL_COST_MODE: &str = "additionalCostMode";
+
+/// Whether `rule` is a spell declaration announcing one optional additional
+/// cost as `decline` / `pay` (CR 601.2b).
+fn declares_optional_additional_cost(rule: &Value) -> bool {
+    rule["kind"].as_str() == Some("spellAbility")
+        && rule["declaration"]["decisions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|decision| {
+                decision["id"].as_str() == Some(ADDITIONAL_COST_MODE)
+                    && decision["kind"].as_str() == Some("chooseModes")
+                    && decision["options"] == serde_json::json!(["decline", "pay"])
+            })
+}
+
+/// Whether the optional cost of `producer` beholds objects of exactly the
+/// card quality `quality` (CR 701.4a): its card choice from hand, declared
+/// only when the cost is announced.
+fn beholds_quality(producer: &Value, quality: &Value) -> bool {
+    producer["declaration"]["decisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|decision| {
+            decision["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("additionalCostBeholdCard"))
+                && decision["kind"].as_str() == Some("chooseObjects")
+                && decision["candidates"]["where"] == *quality
+                && references_decision(&decision["condition"], ADDITIONAL_COST_MODE)
+        })
+}
+
+/// Replaces every pending additional-cost reader under `target` with the
+/// producer's announcement (`selectionContains(additionalCostMode, pay)`).
+/// False when a `beheld` quality differs from the producer's behold cost.
+fn rewrite_additional_cost_paid(target: &mut Value, producer: &Value) -> bool {
+    if target["kind"].as_str() == Some(ADDITIONAL_COST_PAID_READER) {
+        if let Some(quality) = target.get("beheld")
+            && !beholds_quality(producer, quality)
+        {
+            return false;
+        }
+        *target = serde_json::json!({
+            "kind": "selectionContains",
+            "selection": { "kind": "decisionResult", "decisionId": ADDITIONAL_COST_MODE },
+            "value": "pay",
+        });
+        return true;
+    }
+    match target {
+        Value::Array(values) => values
+            .iter_mut()
+            .all(|child| rewrite_additional_cost_paid(child, producer)),
+        Value::Object(values) => values
+            .values_mut()
+            .all(|child| rewrite_additional_cost_paid(child, producer)),
+        _ => true,
+    }
+}
+
+/// Binds `this spell's additional cost was paid` / `a Dragon was beheld` in
+/// a spell's effects (CR 601.2b, 608.2) to the announcement of the unique
+/// optional additional cost of the same face. A reader outside a spell
+/// ability's effects (the permanent the spell became does not keep the
+/// announcement; a casting declaration is not ordered after it),
+/// a face with no or several such costs, a waterbend keyword cost, and a
+/// beheld quality the cost does not behold are binding failures.
+fn bind_additional_cost_paid_reads(abilities: &mut [ParsedOracleAbility]) {
+    for index in 0..abilities.len() {
+        let ability = &abilities[index];
+        let Some(rule) = ability.rule.as_ref() else {
+            continue;
+        };
+        if ability.status != "canonical" || !references_kind(rule, ADDITIONAL_COST_PAID_READER) {
+            continue;
+        }
+        // Read by the spell's effects as it resolves (CR 608.2), never by
+        // its own casting declaration (a mode-count upgrade), whose order
+        // against the cost announcement is not established.
+        let spell = rule["kind"].as_str() == Some("spellAbility")
+            && !references_kind(&rule["declaration"], ADDITIONAL_COST_PAID_READER);
+        let face = &ability.source.face_id;
+        let producers = abilities
+            .iter()
+            .enumerate()
+            .filter(|(other, candidate)| {
+                *other != index
+                    && &candidate.source.face_id == face
+                    && candidate.status == "canonical"
+                    && candidate
+                        .rule
+                        .as_ref()
+                        .is_some_and(declares_optional_additional_cost)
+            })
+            .filter_map(|(_, candidate)| candidate.rule.clone())
+            .collect::<Vec<_>>();
+        let bound = match (spell, producers.as_slice()) {
+            (true, [producer]) => abilities[index]
+                .rule
+                .as_mut()
+                .is_some_and(|rule| rewrite_additional_cost_paid(rule, producer)),
+            _ => false,
+        };
+        if !bound {
+            reject_binding(
+                &mut abilities[index],
+                "binding.additional-cost-paid.source",
+                "a spell ability of a face with exactly one optional additional cost (beholding the restated quality)",
+                "The spell reads whether its additional cost was paid, but no unique optional additional cost of the same face announces it.",
+            );
+        }
+    }
+}
 
 /// Whether a pending action-result reader is left anywhere other than as
 /// the whole value of a `bind` (the deferred `where X` form the engine's

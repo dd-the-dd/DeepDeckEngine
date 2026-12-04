@@ -1,0 +1,420 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "event-slot-tails-batch22",
+  "cases": [
+    {
+      "id": "exact-glorious-end-delayed-step-paragraph-continues-the-spell",
+      "request": {
+        "cardName": "Glorious End",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)\nAt the beginning of your next end step, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-pact-unless-payment-delayed-upkeep-paragraph",
+      "request": {
+        "cardName": "Pact Probe",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Counter target spell.\nAt the beginning of your next upkeep, you lose the game unless you pay {3}{U}{U}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sorcery-labelless-next-end-step-paragraph",
+      "request": {
+        "cardName": "Delayed Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw two cards.\nAt the beginning of the next end step, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-well-of-ideas-each-other-players-draw-step",
+      "request": {
+        "cardName": "Well of Ideas",
+        "typeLine": "Enchantment",
+        "manaCost": "{5}{U}",
+        "oracleText": "When this enchantment enters, draw two cards.\nAt the beginning of each other player's draw step, that player draws an additional card.\nAt the beginning of your draw step, draw two additional cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "stepBegan"
+              },
+              {
+                "pointer": "/event/step",
+                "equals": "draw"
+              },
+              {
+                "pointer": "/event/player/kind",
+                "equals": "playersExcept"
+              },
+              {
+                "pointer": "/event/player/player/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-archivist-of-gondor-monarchs-end-step",
+      "request": {
+        "cardName": "Monarch Probe",
+        "typeLine": "Creature — Human Advisor",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of the monarch's end step, that player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "stepBegan"
+              },
+              {
+                "pointer": "/event/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/event/player/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/event/player/where/kind",
+                "equals": "playerIsMonarch"
+              },
+              {
+                "pointer": "/event/player/where/player/kind",
+                "equals": "quantifiedPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-other-players-upkeep-unused-combination",
+      "request": {
+        "cardName": "Upkeep Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of each other player's upkeep, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/step",
+                "equals": "upkeep"
+              },
+              {
+                "pointer": "/event/player/kind",
+                "equals": "playersExcept"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-monarchs-turn-is-no-step",
+      "request": {
+        "cardName": "Monarch Turn Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of the monarch's turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-francisco-one-or-more-pirates-deal-damage-to-a-player",
+      "request": {
+        "cardName": "Pirate Probe",
+        "typeLine": "Creature — Bird Pirate",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever one or more Pirates you control deal damage to a player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/lemma",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/event/aggregation",
+                "equals": "sourceBatch"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "permanents"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-wistful-puppeteer-artifact-creatures-combat-damage-to-an-opponent",
+      "request": {
+        "cardName": "Puppeteer Probe",
+        "typeLine": "Creature — Human Artificer",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever one or more artifact creatures you control deal combat damage to an opponent, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/aggregation",
+                "equals": "sourceBatch"
+              },
+              {
+                "pointer": "/event/combatOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-one-or-more-creatures-deal-damage-gain-that-much",
+      "request": {
+        "cardName": "Batch Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever one or more creatures you control deal damage to a player, you gain that much life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/aggregation",
+                "equals": "sourceBatch"
+              },
+              {
+                "pointer": "/event/source/controller/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-or-more-damage-sources-count-sources",
+      "request": {
+        "cardName": "Two Sources Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever two or more creatures you control deal damage to a player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-batch-to-a-recipient-batch",
+      "request": {
+        "cardName": "Double Batch Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever one or more creatures you control deal damage to one or more creatures, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-opponents-creature-dealt-damage-this-turn-dies",
+      "request": {
+        "cardName": "Dealt Damage Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature an opponent controls that was dealt damage this turn dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-creature-dealt-damage-without-a-time-anchor-dies",
+      "request": {
+        "cardName": "Dealt Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature dealt damage dies, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    }
+  ]
+}

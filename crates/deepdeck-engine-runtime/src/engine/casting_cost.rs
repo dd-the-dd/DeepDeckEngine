@@ -862,6 +862,9 @@ impl GameEngine {
             .iter()
             .filter(|rule| casting_static_rule_supported(rule))
             .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
+            // CR 601.2f: a reduction the casting declaration states, scaled
+            // by what its payment announced.
+            .chain(casting_payment_schema::declared_cost_reductions(card))
         {
             if value_kind(modifier) != Some("reduceOwnGenericCastingCost")
                 || modifier.get("targetWhere").is_some()

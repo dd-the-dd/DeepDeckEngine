@@ -521,7 +521,12 @@ impl GameEngine {
             .printed_rules()
             .iter()
             .filter(|rule| {
-                triggered_rule_supported(rule) && value_kind(&rule["event"]) == Some("sourceCycled")
+                // `When you cast or cycle this card`: the cycling branch of
+                // an occurrence union observes the same cycle.
+                triggered_rule_supported(rule)
+                    && triggered_event_variants(&rule["event"])
+                        .iter()
+                        .any(|event| value_kind(event) == Some("sourceCycled"))
             })
             .cloned()
             .collect::<Vec<_>>()

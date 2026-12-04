@@ -27,6 +27,8 @@ fn supports_known_effect(effect: &Value) -> bool {
                     &effect["where"],
                 )
                 && effect["bind"].is_string()
+                // The matching card a later `that card` reads (CR 701.20a).
+                && effect.get("stopCardBind").is_none_or(Value::is_string)
         }
         _ => false,
     }
@@ -142,6 +144,7 @@ impl GameEngine {
                     };
                 let mut matched = 0;
                 let mut revealed = Vec::new();
+                let mut matching = Vec::new();
                 for card in self.state.players[player_index].library.iter().rev() {
                     if matched >= wanted {
                         break;
@@ -161,6 +164,7 @@ impl GameEngine {
                     };
                     if card_matches {
                         matched += 1;
+                        matching.push(card.instance_id.clone());
                     }
                 }
                 if let Some(binding_id) = effect["bind"].as_str() {
@@ -168,6 +172,9 @@ impl GameEngine {
                         binding_id.to_string(),
                         RuntimeBinding::Objects(revealed.clone()),
                     );
+                }
+                if let Some(binding_id) = effect["stopCardBind"].as_str() {
+                    bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(matching));
                 }
                 self.record_event(
                     "cardsRevealed",

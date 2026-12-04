@@ -643,7 +643,7 @@
       }
     },
     {
-      "id": "known-gap-the-tale-of-tamiyo-shared-type-of-milled-cards",
+      "id": "exact-the-tale-of-tamiyo-shared-type-of-milled-cards",
       "request": {
         "cardName": "The Tale of Tamiyo",
         "typeLine": "Legendary Enchantment — Saga",
@@ -653,12 +653,36 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "condition.threshold.direction"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/1/condition/left/function",
+                "equals": "mostCommon"
+              },
+              {
+                "pointer": "/effects/0/effects/1/condition/left/property",
+                "equals": "cardTypes"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "createCardCopy"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "castAnyNumber"
+              }
+            ]
           }
         ]
       }

@@ -407,7 +407,7 @@
       }
     },
     {
-      "id": "known-gap-giant-regrowth-targeted-card-move-antecedent",
+      "id": "exact-giant-regrowth-targeted-card-move-antecedent",
       "request": {
         "cardName": "Giant Regrowth",
         "typeLine": "Instant",
@@ -417,19 +417,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.perpetual-change.cards"
+            "pointer": "",
+            "contains": "\"kind\":\"perpetual"
           }
         ]
       }
     },
     {
-      "id": "known-gap-arcane-bombardment-linked-exile-copy",
+      "id": "exact-arcane-bombardment-linked-exile-copy",
       "request": {
         "cardName": "Arcane Bombardment",
         "typeLine": "Enchantment",
@@ -439,13 +438,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.copy"
+            "pointer": "",
+            "contains": "\"kind\":\"createCardCopy\""
           }
         ]
       }

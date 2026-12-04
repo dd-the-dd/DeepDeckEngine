@@ -100,6 +100,10 @@ pub(super) struct DamageEventPattern<'a> {
     aggregated: bool,
     /// The dealt amount's bound (`exactly N`, `N or more`).
     amount: Option<DamageAmountBound>,
+    /// `one or more SOURCES deal damage [to RECIPIENT]` (CR 603.2c): one
+    /// trigger per simultaneous event (and per recipient when one is
+    /// written) for every matching source together, with their total.
+    source_batch: bool,
     pub group: DamageGroup,
 }
 
@@ -130,6 +134,9 @@ pub(super) enum DamageTriggerMode {
     /// One trigger per recipient and simultaneous event, once its total
     /// reaches the minimum.
     PerRecipientEvent { minimum: i64 },
+    /// One trigger per simultaneous event for a batch of sources, and per
+    /// recipient of that event when the pattern writes one (CR 603.2c).
+    PerSourceBatch { per_recipient: bool },
 }
 
 impl DamageEventPattern<'_> {
@@ -161,6 +168,9 @@ impl DamageEventPattern<'_> {
         match self.amount {
             Some(bound) if bound.recipient_total => DamageTriggerMode::PerRecipientEvent {
                 minimum: bound.minimum,
+            },
+            _ if self.source_batch => DamageTriggerMode::PerSourceBatch {
+                per_recipient: self.recipient != DamageRecipientPattern::Any,
             },
             _ if self.aggregated => DamageTriggerMode::PerSourceEvent,
             _ => DamageTriggerMode::PerRecord,
@@ -304,6 +314,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
                 amount: None,
+                source_batch: false,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -327,9 +338,12 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
             }
             // `deals damage to one or more PERMANENTS`: one trigger per
             // source and simultaneous event for a written recipient too.
-            let batch = match event.get("aggregation") {
-                None => false,
-                Some(aggregation) if aggregation.as_str() == Some("oneOrMore") => true,
+            // `one or more SOURCES deal damage`: every matching source of
+            // one simultaneous event together (`sourceBatch`).
+            let (batch, source_batch) = match event.get("aggregation").map(Value::as_str) {
+                None => (false, false),
+                Some(Some("oneOrMore")) => (true, false),
+                Some(Some("sourceBatch")) => (false, true),
                 Some(_) => return None,
             };
             let recipient = match event.get("recipient") {
@@ -348,6 +362,17 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
             if batch && source.is_none() {
                 return None;
             }
+            // A source batch names a source population and bounds no amount
+            // (the batch total is the bound's own concern).
+            if source_batch
+                && (event.get("amount").is_some()
+                    || !matches!(
+                        source,
+                        Some(DamageSourcePattern::Permanents(_) | DamageSourcePattern::Objects(_))
+                    ))
+            {
+                return None;
+            }
             // A recipient total needs one written recipient and no source
             // batch: it counts every source's damage to that recipient.
             let amount = damage_amount_bound(event)?;
@@ -358,10 +383,11 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
             }
             Some(DamageEventPattern {
                 source,
-                aggregated: batch || recipient == DamageRecipientPattern::Any,
+                aggregated: !source_batch && (batch || recipient == DamageRecipientPattern::Any),
                 recipient,
                 combat: damage_kind_flags(event)?,
                 amount,
+                source_batch,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -374,6 +400,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
                 amount: None,
+                source_batch: false,
                 group: DamageGroup::ControlledRecipient,
             })
         })(),
@@ -385,6 +412,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 combat: damage_kind_flags(event)?,
                 aggregated: false,
                 amount: None,
+                source_batch: false,
                 group: DamageGroup::RecipientSelf,
             })
         })(),
@@ -401,6 +429,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 combat: Some(true),
                 aggregated: false,
                 amount: None,
+                source_batch: false,
                 group: DamageGroup::CombatToPlayer,
             })
         })(),
@@ -595,6 +624,47 @@ impl GameEngine {
         merged
     }
 
+    /// A source-batch trigger already published for this simultaneous event
+    /// (and this recipient, when the pattern writes one): its amount grows
+    /// by the new damage instead of triggering again. Damage outside any
+    /// simultaneous event is its own event and never merges.
+    fn merge_source_batch_damage_trigger(
+        &mut self,
+        observer: &CardInstance,
+        rule: &Value,
+        record: &DamageEventRecord,
+        per_recipient: bool,
+    ) -> bool {
+        let Some(batch) = record.batch else {
+            return false;
+        };
+        let (binding, recipient) = recipient_binding(&record.recipient);
+        let mut merged = false;
+        for pending in self.state.stack.iter_mut().filter(|object| {
+            object.card.instance_id == observer.instance_id
+                && object.ability_rule.as_ref() == Some(rule)
+                && object
+                    .decisions
+                    .get(DAMAGE_EVENT_BATCH)
+                    .and_then(Value::as_u64)
+                    == Some(batch)
+                && (!per_recipient
+                    || object.decisions.get(binding).and_then(Value::as_str) == Some(recipient))
+        }) {
+            let total = pending
+                .decisions
+                .get("damageAmount")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                + i64::from(record.amount);
+            pending
+                .decisions
+                .insert("damageAmount".to_string(), Value::from(total));
+            merged = true;
+        }
+        merged
+    }
+
     /// An aggregated trigger already published for this source in this
     /// event: its amount grows by the new damage instead of triggering again.
     pub(super) fn merge_aggregated_damage_trigger(
@@ -741,6 +811,24 @@ impl GameEngine {
                     ("damageAmount".to_string(), Value::from(total)),
                     (binding.to_string(), Value::String(recipient.to_string())),
                 ]);
+                if let Some(batch) = record.batch {
+                    decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
+                }
+                decisions
+            } else if let DamageTriggerMode::PerSourceBatch { per_recipient } = mode {
+                // A later record of the same simultaneous event (and
+                // recipient) grows the published trigger's total instead.
+                if self.merge_source_batch_damage_trigger(&observer, &rule, record, per_recipient) {
+                    continue;
+                }
+                // Several sources share the event: only the amount and the
+                // recipient (when written) are bound.
+                let mut decisions =
+                    BTreeMap::from([("damageAmount".to_string(), Value::from(record.amount))]);
+                if per_recipient {
+                    let (binding, recipient) = recipient_binding(&record.recipient);
+                    decisions.insert(binding.to_string(), Value::String(recipient.to_string()));
+                }
                 if let Some(batch) = record.batch {
                     decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
                 }

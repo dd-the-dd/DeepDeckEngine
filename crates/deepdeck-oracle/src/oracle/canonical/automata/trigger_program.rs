@@ -447,6 +447,27 @@ pub(in crate::oracle::canonical) fn event_card_zone(
     {
         return Some(CardZoneName::Graveyard);
     }
+    // `when enchanted artifact is put into a graveyard|exile`: the card the
+    // attached permanent became in that zone (CR 400.7, 603.10a).
+    if let GenericTriggerEventNode::Local(LocalTriggerEventNode::AttachedObjectDeparture {
+        destination: Some(destination),
+        ..
+    }) = event
+    {
+        return match *destination {
+            "graveyard" => Some(CardZoneName::Graveyard),
+            "exile" => Some(CardZoneName::Exile),
+            _ => None,
+        };
+    }
+    // `whenever you sacrifice another creature`: one record per sacrificed
+    // permanent of a query, which a sacrifice puts into its owner's
+    // graveyard (CR 701.21a). The runtime binds the card where the record
+    // found it, while it is that object (CR 400.7). A sacrifice of the
+    // source alone keeps the source as its pronoun antecedent.
+    if let GenericTriggerEventNode::Sacrificed(node) = event {
+        return (!node.one_or_more && node.object.is_some()).then_some(CardZoneName::Graveyard);
+    }
     // `a creature an opponent controls is put into exile`: the card the
     // departed permanent became in exile (CR 400.7).
     if let GenericTriggerEventNode::Object(

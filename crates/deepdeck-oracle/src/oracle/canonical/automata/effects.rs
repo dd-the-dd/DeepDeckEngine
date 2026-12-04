@@ -679,7 +679,8 @@ fn distribute_over_player_set(
         }
         super::PlayerSetReferenceNode::EachPlayer => None,
         super::PlayerSetReferenceNode::OpponentsOtherThanEventPlayer
-        | super::PlayerSetReferenceNode::OpponentsOfEventPlayer => return None,
+        | super::PlayerSetReferenceNode::OpponentsOfEventPlayer
+        | super::PlayerSetReferenceNode::PlayersOtherThanEventPlayer => return None,
     };
     Some(DamageRecipientNode::EachPermanent(collection))
 }
@@ -729,6 +730,12 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
         let environment = super::installed_binding_environment(cursor);
         return super::recognize_bound_object_reference(cursor, &environment)
             .map(DamageRecipientNode::BoundObject);
+    }
+    // `each other player`, `each opponent who attacked this turn`: a
+    // restricted player population (`damage_clause.rs`).
+    if super::damage_player_population_starts(cursor) {
+        return super::recognize_damage_player_population(cursor)
+            .map(|query| DamageRecipientNode::Population(Box::new(query)));
     }
     // `to each of those creatures`, `to them`: the object set the preceding
     // action declared or produced (CR 608.2c); each member is dealt the full
@@ -811,7 +818,9 @@ pub(in crate::oracle::canonical) fn recognize_damage_recipient_group(
             },
         ));
     }
-    let targets = super::recognize_target_list_with_choosers(
+    // A player slot's relative restriction (`target player who attacked
+    // this turn`) is lowered onto the slot's candidates with the slot.
+    let targets = super::recognize_target_list_with_choosers_and_player_restrictions(
         cursor,
         super::TargetCountSupport::Literal,
         super::TargetChooserSupport::Delegated,

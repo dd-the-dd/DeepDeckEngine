@@ -372,7 +372,63 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/candidates/zone/player",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              },
+              {
+                "pointer": "/effects/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "shuffleZone"
+              },
+              {
+                "pointer": "/effects/3/performer",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              },
+              {
+                "pointer": "/effects/4/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/4/action/kind",
+                "equals": "play"
+              },
+              {
+                "pointer": "/effects/4/action/card",
+                "equals": {
+                  "decisionId": "searchedCards",
+                  "kind": "decisionResult"
+                }
+              },
+              {
+                "pointer": "/effects/4/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -447,7 +503,7 @@
         "cardName": "Who Probe",
         "typeLine": "Sorcery",
         "manaCost": "{2}",
-        "oracleText": "Each player who attacked this turn draws a card.",
+        "oracleText": "Each player who attacked you this turn draws a card.",
         "layout": "normal",
         "faces": []
       },
@@ -458,7 +514,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "player-set.relative.who.verb"
+            "state": "player-set.relative.who.attacked.defender"
           }
         ]
       }

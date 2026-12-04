@@ -17,7 +17,10 @@ impl GameEngine {
         let mut multiplicative = false;
         let mut fixed_prevention = 0_usize;
         let mut full_prevention = 0_usize;
-        let cannot_prevent = self.has_ecc_static_ability("damageCannotBePrevented", None);
+        // A kind-scoped unpreventable filter is not applied without the
+        // damage kind; counting its preventions stays conservative.
+        let cannot_prevent = self.has_ecc_static_ability("damageCannotBePrevented", None)
+            || self.scoped_damage_cannot_be_prevented(Some(source_card), None);
         for (owner, modifier) in &modifiers {
             if owner.controller == source_controller {
                 match value_kind(modifier) {

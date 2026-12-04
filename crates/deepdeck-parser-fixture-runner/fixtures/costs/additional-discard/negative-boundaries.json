@@ -3,7 +3,7 @@
   "id": "additional-discard/synthetic-negative-boundaries",
   "cases": [
     {
-      "id": "random-payment-explicitly-unsupported",
+      "id": "sibling-random-discard-payment-is-a-random-selection",
       "request": {
         "cardName": "Synthetic Additional Discard Boundary",
         "typeLine": "Sorcery",
@@ -13,19 +13,25 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "expectedContains": "random casting payment"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/selection/kind",
+                "equals": "random"
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "unbound-quantity-explicitly-unsupported",
+      "id": "sibling-discard-x-cost-declares-the-announced-x",
       "request": {
         "cardName": "Synthetic Additional Discard Boundary",
         "typeLine": "Sorcery",
@@ -35,13 +41,45 @@
         "faces": []
       },
       "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "discard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-discard-of-x-cards-has-no-count-producer",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "As an additional cost to cast this spell, discard X cards at random.\nDraw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
-        "abilityCount": 1,
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "expectedContains": "literal number of objects chosen while casting"
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.additional-cost-action"
           }
         ]
       }

@@ -636,8 +636,12 @@ impl GameEngine {
                 ));
             }
             if let Some(binding) = cost["bindPowerAs"].as_str() {
-                stack_decisions
-                    .insert(binding.to_string(), Value::from(self.current_power(target)));
+                // CR 702.184a: a station's tapped creature contributes its
+                // power as the keyword action reads it.
+                stack_decisions.insert(
+                    binding.to_string(),
+                    Value::from(self.keyword_cost_power(&rule, target)),
+                );
             }
             stack_decisions.insert(
                 format!("{target_id}InstanceId"),

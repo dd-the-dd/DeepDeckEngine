@@ -277,7 +277,10 @@ impl GameEngine {
                         .entry("poison".to_string())
                         .or_default() += amount.max(0);
                 } else if !life_total_cannot_change {
-                    self.state.players[player_index].life -= amount;
+                    // CR 614.1a: an active life-total floor bounds the loss.
+                    let life_before = self.state.players[player_index].life;
+                    self.state.players[player_index].life =
+                        self.life_after_damage(&player_id, life_before, amount)?;
                 } else {
                     self.record_event(
                         "lifeChangePrevented",

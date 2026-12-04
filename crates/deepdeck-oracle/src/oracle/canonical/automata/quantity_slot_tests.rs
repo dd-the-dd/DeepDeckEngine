@@ -276,7 +276,10 @@ fn a_counter_cost_reads_the_universal_determiner_as_the_number_the_holder_fixes(
             .state,
         "activation.remove-counters.chosen-kind"
     );
-    assert!(payment("Sacrifice all creatures you control").is_err());
+    // `all` of a sacrificed object query is the exhaustive payable count
+    // the cost parent fixes; a tapped-status operand is never read as `all`.
+    assert!(payment("Sacrifice all creatures you control").is_ok());
+    assert!(payment("Tap all untapped creatures you control").is_err());
     assert_eq!(
         payment("Remove all charge counter from this artifact")
             .unwrap_err()

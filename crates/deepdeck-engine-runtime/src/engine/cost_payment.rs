@@ -696,7 +696,7 @@ impl GameEngine {
     /// Discards N cards selected at random from the payer's hand (CR 701.9b),
     /// never the source card itself. The selection is published with the
     /// same `cardsRandomlySelected` event as a resolving random choice.
-    fn discard_random_cards_as_cost(
+    pub(super) fn discard_random_cards_as_cost(
         &mut self,
         player_id: &str,
         source_id: &str,

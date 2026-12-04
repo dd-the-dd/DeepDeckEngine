@@ -90,6 +90,13 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["effects"].as_array().is_some_and(|effects| {
                     !effects.is_empty() && effects.iter().all(effect_supported)
                 })
+                // `If COND, you may X instead.`: the replaced program runs
+                // when X is not performed (CR 608.2c).
+                && effect.get("onDeclined").is_none_or(|effects| {
+                    effects
+                        .as_array()
+                        .is_some_and(|effects| effects.iter().all(effect_supported))
+                })
         }
         Some("chooseOneEffect") => {
             player_reference_supported(&effect["player"])
@@ -244,13 +251,34 @@ impl GameEngine {
                 )?;
             }
             Some("optionalEffects") => {
+                // The program performed instead when the optional effects
+                // are not (`If COND, you may X instead.`, CR 608.2c).
+                let declined = effect.get("onDeclined").cloned();
                 let Some(player_id) =
                     self.resolve_player(&effect["player"], stack_object, bindings)
                 else {
+                    if let Some(declined) = &declined {
+                        self.execute_effects(
+                            declined,
+                            stack_object,
+                            bindings,
+                            decisions,
+                            provider,
+                        )?;
+                    }
                     return Ok(());
                 };
                 if self.once_per_turn_spent(effect, stack_object) {
                     self.record_once_per_turn_unavailable(effect, stack_object);
+                    if let Some(declined) = &declined {
+                        self.execute_effects(
+                            declined,
+                            stack_object,
+                            bindings,
+                            decisions,
+                            provider,
+                        )?;
+                    }
                     return Ok(());
                 }
                 let effects = effect["effects"].as_array().cloned().unwrap_or_default();
@@ -279,6 +307,15 @@ impl GameEngine {
                     )?
                 };
                 if !perform {
+                    if let Some(declined) = &declined {
+                        self.execute_effects(
+                            declined,
+                            stack_object,
+                            bindings,
+                            decisions,
+                            provider,
+                        )?;
+                    }
                     return Ok(());
                 }
                 self.record_once_per_turn(effect, stack_object);

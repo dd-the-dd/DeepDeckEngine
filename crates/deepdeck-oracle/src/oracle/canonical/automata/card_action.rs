@@ -711,6 +711,50 @@ fn card_pronoun_object_antecedent(
     }
 }
 
+/// The subject of a perpetual change (`it perpetually gets +3/+3`): the
+/// shared card operand, except that a bare `it` with no nearer antecedent
+/// names the program's one declared card target like `that card` does. A
+/// perpetual change follows the card into whatever zone the program moved it
+/// to (Alchemy perpetual effects), so the declared card is still the one the
+/// change reaches (`Return target card from your graveyard to your hand. If
+/// it's a creature card, it perpetually gets +3/+3`). An observed collection
+/// of the lowered program stays the nearer antecedent
+/// (`observed_collection_reading`).
+fn perpetual_subject_operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode> {
+    let start = cursor.position();
+    let bare_it = peek_word(cursor, 0, "it");
+    let node = operand(cursor)?;
+    if !bare_it
+        || cursor.position() != start + 1
+        || node != CardOperandNode::Reference(CardCollectionReferenceNode::Selected)
+    {
+        return Ok(node);
+    }
+    let Some(environment) = cursor.binding_environment() else {
+        return Ok(node);
+    };
+    if environment.frame.event_card.is_some() || environment.object.is_some() {
+        return Ok(node);
+    }
+    let declared_card = environment
+        .card_target
+        .as_ref()
+        .filter(|target| {
+            environment
+                .result_object
+                .as_ref()
+                .is_none_or(|result| result.reference.effect_index <= target.binding.effect_index)
+        })
+        .map(|target| PermanentEffectReference::Target(target.binding));
+    Ok(match declared_card {
+        Some(object) => CardOperandNode::ObjectAntecedent {
+            reference: CardCollectionReferenceNode::Selected,
+            object,
+        },
+        None => node,
+    })
+}
+
 /// `None` means this child made no claim; candidate failure is transactional at
 /// the sequence parent. Ellipsis is admitted only after a preceding move action.
 pub(in crate::oracle::canonical) fn recognize_card_action(
@@ -736,7 +780,8 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
     // `that card perpetually gets +1/+1`, `creature cards in your hand
     // perpetually gain ...`: committed once a card subject and the lifetime
     // adverb are read.
-    match try_recognize_perpetual_card_change(cursor, supplied_duration, operand) {
+    match try_recognize_perpetual_card_change(cursor, supplied_duration, perpetual_subject_operand)
+    {
         PerpetualCardChangeAttempt::Recognized(node) => {
             return Ok(Some(CardActionNode::PerpetualChange(node)));
         }
@@ -1274,10 +1319,25 @@ fn imperative_cast_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_word(cursor, 0, "cast")
 }
 
-/// `copy CARD` over a card reference (`it`, `that card`, `the exiled card`,
-/// `those cards`). A stack object (`copy target spell`, `copy that spell`,
-/// `copy it` naming the cast spell of the event) stays with the stack-copy
-/// frame. Pure lookahead.
+/// Whether the shared card operand names cards the copy verb reads (CR
+/// 707.12): a card reference (`it`, `that card`, `the exiled card`, `those
+/// cards`), a selection among observed or linked cards (`a card exiled with
+/// this artifact`, `each card exiled with this enchantment`) or a pronoun
+/// with a typed card antecedent. Declared targets, zone queries and hidden
+/// choices have no card-copy reading here.
+fn copied_card_operand(operand: &CardOperandNode) -> bool {
+    matches!(
+        operand,
+        CardOperandNode::Reference(_)
+            | CardOperandNode::Selection(_)
+            | CardOperandNode::ObjectAntecedent { .. }
+    )
+}
+
+/// `copy CARD` over the shared card operand (`copied_card_operand`). A
+/// stack object (`copy target spell`, `copy that spell`, `copy it` naming
+/// the cast spell of the event) stays with the stack-copy frame. Pure
+/// lookahead.
 fn card_copy_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     if !peek_word(cursor, 0, "copy") || super::copy_stack_object_starts(cursor) {
         return false;
@@ -1286,10 +1346,7 @@ fn card_copy_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     if trial.consume("copy").is_err() {
         return false;
     }
-    matches!(
-        try_recognize_card_collection_reference(&mut trial),
-        CollectionOperandAttempt::Recognized(_)
-    )
+    operand(&mut trial).is_ok_and(|operand| copied_card_operand(&operand))
 }
 
 /// `copy CARD [twice|thrice|N times]` (CR 707.12). The copy exists only to
@@ -1300,14 +1357,11 @@ fn recognize_card_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Card
     cursor.enter("card-action.copy.verb");
     cursor.consume("copy")?;
     cursor.enter("card-action.copy.card");
-    let cards = match try_recognize_card_collection_reference(cursor) {
-        CollectionOperandAttempt::Recognized(fragment) => CardOperandNode::Reference(fragment.node),
-        CollectionOperandAttempt::NotClaimed => {
-            return Err(cursor.fail("a bound card to copy (it, that card, the exiled card)"));
-        }
-        CollectionOperandAttempt::RejectedCandidate(failure)
-        | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
-    };
+    let cards = operand(cursor)?;
+    cursor.require(
+        copied_card_operand(&cards),
+        "a bound card or a selection of observed cards to copy (it, that card, the exiled card, a card exiled with this)",
+    )?;
     // `copy the exiled card` names one card (CR 707.12); the plural `the
     // exiled cards` is no single copied object, whichever exile it names.
     if cards == CardOperandNode::Reference(CardCollectionReferenceNode::Exiled) {

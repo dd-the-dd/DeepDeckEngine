@@ -62,6 +62,15 @@ pub(in crate::oracle::canonical) struct TokenCreationBodyNode {
     /// (CR 111.3, 303.4f), read by the shared contextual permanent operand
     /// grammar (a target, the source, a bound reference).
     pub attached_to: Option<PermanentOperandNode>,
+    /// `that attack(s) [DEFENDER] this turn|each combat if able` after a
+    /// written description (CR 508.1d): the requirement each created token
+    /// has, read by the shared token relative-clause reader. A copy keeps
+    /// its own on [`TokenCopyNode::attack_requirement`].
+    pub attack_requirement: Option<super::TokenAttackRequirementNode>,
+    /// `that's|that are blocking OBJECT`: the tokens enter blocking that
+    /// attacking creature (CR 509.1, 506.4), read by the shared contextual
+    /// permanent operand grammar (the block record's counterpart, a target).
+    pub blocking: Option<PermanentOperandNode>,
 }
 
 impl TokenCreationBodyNode {
@@ -89,12 +98,15 @@ impl TokenCreationBodyNode {
         }
     }
 
-    /// The object operand the creation reads: the copied object or the
-    /// object the tokens enter attached to. A program declares its target.
+    /// The object operand the creation reads: the copied object, the
+    /// object the tokens enter attached to, or the attacking creature they
+    /// enter blocking. The body reads at most one of the last two. A program
+    /// declares its target.
     pub(in crate::oracle::canonical) fn object_operand(&self) -> Option<&PermanentOperandNode> {
         self.copy_of()
             .map(|copy| &copy.object)
             .or(self.attached_to.as_ref())
+            .or(self.blocking.as_ref())
     }
 }
 
@@ -192,6 +204,8 @@ fn prior_creation_body(effects: &[LocalEffectNode]) -> Option<(usize, TokenCreat
                     name: None,
                     legendary: false,
                     attached_to: None,
+                    attack_requirement: None,
+                    blocking: None,
                 }),
                 // One identity among several is no single kind of token.
                 NamedTokenCreationPattern::OneOf(_) => None,
@@ -277,6 +291,9 @@ pub(in crate::oracle::canonical) fn recognize_token_count_anaphor(
     }
     if let Some(attached) = body.attached_to.take() {
         body.attached_to = Some(restated_object_operand(cursor, &attached, effect_index)?);
+    }
+    if let Some(blocked) = body.blocking.take() {
+        body.blocking = Some(restated_object_operand(cursor, &blocked, effect_index)?);
     }
     let singular = matches!(quantity, NumericExpression::Atom(NumericAtom::Integer(1)));
     body.quantity = quantity;
@@ -652,6 +669,8 @@ fn recognize_token_body_head(
             legendary: false,
             attached_to: None,
             attack_defender: None,
+            attack_requirement: None,
+            blocking: None,
         })));
     }
     trial.enter("token.creation.supertype");
@@ -718,6 +737,8 @@ fn recognize_token_body_head(
         legendary,
         attached_to: None,
         attack_defender: None,
+        attack_requirement: None,
+        blocking: None,
     };
     Ok(Some(TokenBodyHead {
         body,
@@ -785,6 +806,8 @@ fn recognize_predefined_token_head(
         legendary: false,
         attached_to: None,
         attack_defender: None,
+        attack_requirement: None,
+        blocking: None,
     })))
 }
 
@@ -901,6 +924,7 @@ fn recognize_token_body_tail(
     let mut tapped = head.tapped;
     let mut attacking = head.attacking;
     let mut attack_defender = head.attack_defender.clone();
+    let mut attack_requirement = None;
     loop {
         trial.enter("token.creation.modifier");
         if !with_read && word_at(trial, 0, "with") {
@@ -919,6 +943,33 @@ fn recognize_token_body_tail(
             trial.enter("token.creation.given-name");
             trial.consume("named")?;
             name = Some(recognize_given_token_name(trial)?);
+            continue;
+        }
+        // `an Aura enchantment token named NAME attached to target land`:
+        // the written Aura enters attached (CR 111.3, 303.4f), the same
+        // attachment a catalog Aura token states.
+        if head.attached_to.is_none() && word_at(trial, 0, "attached") && word_at(trial, 1, "to") {
+            trial.require(
+                head.blocking.is_none(),
+                "one object the created tokens enter attached to or blocking",
+            )?;
+            head.attached_to = Some(recognize_token_attachment(trial, objects)?);
+            continue;
+        }
+        // `... token that attacks that player each combat if able`.
+        if attack_requirement.is_none()
+            && let Some(requirement) = super::recognize_token_attack_requirement(trial, singular)?
+        {
+            attack_requirement = Some(requirement);
+            continue;
+        }
+        // `... token with vigilance that's blocking that creature`.
+        if head.blocking.is_none() && token_blocking_clause_starts(trial) {
+            trial.require(
+                head.attached_to.is_none(),
+                "one object the created tokens enter attached to or blocking",
+            )?;
+            head.blocking = Some(recognize_token_blocking(trial, objects, singular)?);
             continue;
         }
         if !entry_clause_read && let Some(state) = recognize_token_entry_clause(trial, singular)? {
@@ -1001,8 +1052,56 @@ fn recognize_token_body_tail(
         tapped,
         attacking,
         attack_defender,
+        attack_requirement,
         ..head
     })
+}
+
+/// Whether `that's|that is|that are blocking` starts the blocking relative
+/// clause of created tokens.
+fn token_blocking_clause_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ((word_at(cursor, 0, "that's") || word_at(cursor, 0, "that\u{2019}s"))
+        && word_at(cursor, 1, "blocking"))
+        || (word_at(cursor, 0, "that")
+            && (word_at(cursor, 1, "is") || word_at(cursor, 1, "are"))
+            && word_at(cursor, 2, "blocking"))
+}
+
+/// `that's|that are blocking OBJECT` (CR 509.1, 506.4): the attacking
+/// creature the created tokens enter blocking, read by the shared
+/// contextual permanent operand grammar (`that creature` of a block record,
+/// `target creature attacking you`). The copula agrees with the token
+/// quantity; one attacking creature, never a collection.
+fn recognize_token_blocking(
+    trial: &mut OracleTokenCursor<'_>,
+    objects: Option<TokenObjectContext<'_>>,
+    singular: bool,
+) -> super::super::MachineResult<PermanentOperandNode> {
+    trial.enter("token.blocking.copula");
+    let width = if word_at(trial, 0, "that") { 2 } else { 1 };
+    let plural_copula = width == 2 && word_at(trial, 1, "are");
+    trial.require(
+        plural_copula != singular,
+        "a relative copula agreeing with the token quantity",
+    )?;
+    trial.advance_to(trial.position() + width)?;
+    trial.consume("blocking")?;
+    trial.enter("token.blocking.attacker");
+    let objects = trial.require_value(
+        objects,
+        "the effect context of the attacking creature the tokens enter blocking",
+    )?;
+    let object = recognize_contextual_permanent_operand(
+        trial,
+        objects.name_links,
+        objects.name_failure,
+        objects.context,
+    )?;
+    trial.require(
+        !matches!(object, PermanentOperandNode::Collection { .. }),
+        "one attacking creature for the created tokens to block",
+    )?;
+    Ok(object)
 }
 
 /// `attached to OBJECT`: the object an Aura token enters attached to
@@ -1048,9 +1147,10 @@ fn defines_power_and_toughness(rule: &serde_json::Value) -> bool {
 }
 
 /// The words of a given token name (CR 111.4, 201.2): capitalized words,
-/// joined by lowercase particles only between capitalized words (`Kobolds
-/// of Kher Keep`). It ends at punctuation or at the next lowercase word.
-fn recognize_given_token_name(
+/// joined by runs of lowercase particles only between capitalized words
+/// (`Kobolds of Kher Keep`, `Mark of the Rani`). It ends at punctuation or
+/// at the next lowercase word.
+pub(in crate::oracle::canonical) fn recognize_given_token_name(
     trial: &mut OracleTokenCursor<'_>,
 ) -> super::super::MachineResult<String> {
     let capitalized = |raw: &str| {
@@ -1060,6 +1160,11 @@ fn recognize_given_token_name(
                 .chars()
                 .all(|character| character.is_alphanumeric() || "'\u{2019}-".contains(character))
     };
+    let particle = |raw: &str| {
+        ["of", "the"]
+            .iter()
+            .any(|particle| raw.eq_ignore_ascii_case(particle))
+    };
     let mut words = Vec::new();
     loop {
         match trial.peek() {
@@ -1067,15 +1172,19 @@ fn recognize_given_token_name(
                 words.push(raw.to_string());
                 trial.advance_to(trial.position() + 1)?;
             }
-            Some(raw)
-                if !words.is_empty()
-                    && ["of", "the"]
-                        .iter()
-                        .any(|particle| raw.eq_ignore_ascii_case(particle))
-                    && trial.peek_ahead(1).is_some_and(capitalized) =>
-            {
-                words.push(raw.to_string());
-                trial.advance_to(trial.position() + 1)?;
+            Some(raw) if !words.is_empty() && particle(raw) => {
+                // A run of particles (`of the`) joins the name only when a
+                // capitalized word follows it.
+                let run = (0..)
+                    .take_while(|offset| trial.peek_ahead(*offset).is_some_and(particle))
+                    .count();
+                if !trial.peek_ahead(run).is_some_and(capitalized) {
+                    break;
+                }
+                for _ in 0..run {
+                    words.push(trial.peek().unwrap_or_default().to_string());
+                    trial.advance_to(trial.position() + 1)?;
+                }
             }
             _ => break,
         }

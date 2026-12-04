@@ -709,6 +709,16 @@ fn producer_plan(lowered: &mut [Value], effect_index: usize) -> Option<ActionRes
     {
         return Some(ActionResultObjectPlan::Bound(stop.to_owned()));
     }
+    // `reveal cards ... until you reveal a nonland card`: the one matching
+    // card the reveal stopped at (CR 701.20a); a reader installs its
+    // `stopCardBind` (`result_binding_field`).
+    if let Some(reveal) = lowered.iter_mut().find(|effect| {
+        effect.get("kind").and_then(Value::as_str) == Some("revealFromTopUntilCount")
+            && effect["count"] == json!({"kind":"integer", "value":1})
+    }) {
+        reveal[ACTION_RESULT_MARKER] = json!(effect_index);
+        return Some(ActionResultObjectPlan::Marked);
+    }
     let mut bound: Option<ActionResultObjectPlan> = None;
     for effect in lowered.iter() {
         for field in ["cards", "objects"] {
@@ -845,6 +855,16 @@ fn collect_action_result_readers(value: &Value, found: &mut Vec<usize>) {
     }
 }
 
+/// The field of a marked producer that records its one result object: a
+/// reveal-until binds every revealed card with `bind` and the matching card
+/// it stopped at with `stopCardBind`; a recording action binds its own.
+fn result_binding_field(producer: &serde_json::Map<String, Value>) -> &'static str {
+    match producer.get("kind").and_then(Value::as_str) {
+        Some("revealFromTopUntilCount") => "stopCardBind",
+        _ => "bind",
+    }
+}
+
 /// Installs the `bind` of the marked recording action of `effect_index`,
 /// or reads the one it already has.
 fn bind_marked_producer(value: &mut Value, effect_index: usize, found: &mut Option<String>) {
@@ -855,11 +875,12 @@ fn bind_marked_producer(value: &mut Value, effect_index: usize, found: &mut Opti
                 .and_then(Value::as_u64)
                 .is_some_and(|marked| marked == effect_index as u64)
             {
-                let binding = match map.get("bind").and_then(Value::as_str) {
+                let field = result_binding_field(map);
+                let binding = match map.get(field).and_then(Value::as_str) {
                     Some(existing) => existing.to_owned(),
                     None => {
                         let binding = action_result_binding(effect_index);
-                        map.insert("bind".to_owned(), json!(binding));
+                        map.insert(field.to_owned(), json!(binding));
                         binding
                     }
                 };
@@ -1013,10 +1034,11 @@ fn bind_marked_producer_as(
                 .and_then(Value::as_u64)
                 .is_some_and(|marked| marked == effect_index as u64)
             {
-                let bound = match map.get("bind").and_then(Value::as_str) {
+                let field = result_binding_field(map);
+                let bound = match map.get(field).and_then(Value::as_str) {
                     Some(existing) => existing.to_owned(),
                     None => {
-                        map.insert("bind".to_owned(), json!(binding));
+                        map.insert(field.to_owned(), json!(binding));
                         binding.to_owned()
                     }
                 };

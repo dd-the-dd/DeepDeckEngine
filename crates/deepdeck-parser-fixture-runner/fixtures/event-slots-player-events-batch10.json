@@ -1097,7 +1097,7 @@
       }
     },
     {
-      "id": "near-miss-activation-that-may-be-a-mana-ability",
+      "id": "sibling-activation-of-a-creature-includes-mana-abilities",
       "request": {
         "cardName": "Synthetic Overseer",
         "typeLine": "Creature — Synthetic",
@@ -1107,13 +1107,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "event.player.ability-query.relative",
-            "abilityIndex": 0
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "abilityActivated"
+              },
+              {
+                "pointer": "/event/includesManaAbilities",
+                "equals": true
+              }
+            ]
           }
         ]
       }

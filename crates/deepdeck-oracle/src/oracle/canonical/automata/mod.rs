@@ -1745,6 +1745,10 @@ pub(super) enum DamageRecipientNode {
     /// `divided as you choose among TARGETS` (CR 601.2d): one declared slot
     /// whose targets share the amount (`damage_clause.rs`).
     Divided(DividedDamageNode),
+    /// `each other player`, `each opponent who attacked this turn` (CR
+    /// 102.1-102.3): a restricted player population, read when the damage
+    /// resolves; every member is dealt the full amount.
+    Population(Box<PlayerPopulationQueryNode>),
 }
 
 impl DamageRecipientNode {

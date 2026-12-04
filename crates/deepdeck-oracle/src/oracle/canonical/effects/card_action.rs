@@ -61,6 +61,19 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// The declared target slots of the enclosing program, by binding: a
     /// card pronoun whose antecedent is a declared target reads its slot.
     object_bindings: Vec<(TargetBinding, String)>,
+    /// The declared target slots of the sequences enclosing a nested
+    /// sequence (`Put target creature on top of its owner's library. If
+    /// that creature is red, you may put it on the bottom ... instead.`):
+    /// the `you may` sentence is lowered as its own sequence, and a card
+    /// pronoun in it still names the enclosing declaration (CR 608.2c). A
+    /// slot the nested sequence declares itself is the nearer antecedent.
+    inherited_object_bindings: Vec<(TargetBinding, String)>,
+    /// The branch of a two-way conditional being lowered is exclusive with
+    /// the branch before it (`If ..., A. Otherwise, B.`, `A. If ..., B
+    /// instead.`): exactly one of them runs, so a battlefield entry of this
+    /// branch may bind the same moved-onto-battlefield result the other
+    /// branch bound (CR 608.2c). Cleared once claimed or the conditional ends.
+    exclusive_branch_moved_onto_battlefield: bool,
     /// The outcome body that follows this sequence in the same scope (`If
     /// you do, return that card ...`) reads a card collection reference, so
     /// the sequence's last action observes what it moved as if a later
@@ -206,6 +219,7 @@ impl CardCollectionMemory {
         for id in std::mem::take(&mut self.step_instruction_ids) {
             self.allocated_ids.remove(&id);
         }
+        self.exclusive_branch_moved_onto_battlefield = false;
         if self.allocated_ids.remove(MOVED_ONTO_BATTLEFIELD_BINDING) {
             self.earlier_step_results
                 .insert(MOVED_ONTO_BATTLEFIELD_BINDING.to_string());
@@ -586,8 +600,38 @@ impl CardCollectionMemory {
     /// same single allocation a battlefield-entry card move takes). `false`
     /// when another producer already holds it.
     pub(in crate::oracle::canonical) fn allocate_moved_onto_battlefield(&mut self) -> bool {
+        if std::mem::take(&mut self.exclusive_branch_moved_onto_battlefield) {
+            return true;
+        }
         self.allocated_ids
             .insert(MOVED_ONTO_BATTLEFIELD_BINDING.to_string())
+    }
+
+    /// Whether a battlefield entry may claim the moved-onto-battlefield
+    /// binding now (`allocate_moved_onto_battlefield` would succeed).
+    fn moved_onto_battlefield_available(&self) -> bool {
+        self.exclusive_branch_moved_onto_battlefield
+            || !self.allocated_ids.contains(MOVED_ONTO_BATTLEFIELD_BINDING)
+    }
+
+    /// Starts the branch of a two-way conditional that excludes the branch
+    /// lowered since `before` (an `Otherwise` branch, or the replacing
+    /// branch of `... instead`): the antecedents are the ones before the
+    /// conditional, and a battlefield entry the excluded branch bound may be
+    /// bound again by this one, since only one of them runs (CR 608.2c).
+    pub(in crate::oracle::canonical) fn begin_exclusive_branch(&mut self, before: &Self) {
+        let claimed_by_other_branch = !before
+            .allocated_ids
+            .contains(MOVED_ONTO_BATTLEFIELD_BINDING)
+            && self.allocated_ids.contains(MOVED_ONTO_BATTLEFIELD_BINDING);
+        self.restore_scope(before);
+        self.exclusive_branch_moved_onto_battlefield = claimed_by_other_branch;
+    }
+
+    /// Ends a conditional: a later battlefield entry of the sentence never
+    /// reuses a branch's binding.
+    pub(in crate::oracle::canonical) fn end_exclusive_branches(&mut self) {
+        self.exclusive_branch_moved_onto_battlefield = false;
     }
 
     /// Records the decision IDs a library search lowered from its parse-time
@@ -633,7 +677,39 @@ impl CardCollectionMemory {
         &mut self,
         bindings: &[(TargetBinding, String)],
     ) {
-        self.object_bindings = bindings.to_vec();
+        let mut object_bindings = bindings.to_vec();
+        for (binding, id) in &self.inherited_object_bindings {
+            if !object_bindings.iter().any(|(local, _)| local == binding) {
+                object_bindings.push((*binding, id.clone()));
+            }
+        }
+        self.object_bindings = object_bindings;
+    }
+
+    /// Enters a nested sequence of the current one (a `you may` sentence):
+    /// the declared slots `enclosing` lowered so far stay nameable by its
+    /// card pronouns, after the nested sequence's own declarations. Returns
+    /// the previous inheritance, which `leave_nested_object_scope` restores
+    /// once the nested sequence is lowered.
+    pub(in crate::oracle::canonical) fn enter_nested_object_scope(
+        &mut self,
+        enclosing: &[(TargetBinding, String)],
+    ) -> Vec<(TargetBinding, String)> {
+        let mut inherited = enclosing.to_vec();
+        for (binding, id) in &self.inherited_object_bindings {
+            if !inherited.iter().any(|(nearer, _)| nearer == binding) {
+                inherited.push((*binding, id.clone()));
+            }
+        }
+        std::mem::replace(&mut self.inherited_object_bindings, inherited)
+    }
+
+    /// Leaves the nested sequence `enter_nested_object_scope` entered.
+    pub(in crate::oracle::canonical) fn leave_nested_object_scope(
+        &mut self,
+        previous: Vec<(TargetBinding, String)>,
+    ) {
+        self.inherited_object_bindings = previous;
     }
 
     /// A card pronoun with a typed object antecedent names the program's
@@ -1978,38 +2054,21 @@ impl CardCollectionMemory {
 
     /// `copy CARD [N times]` (CR 707.12): each copy is created in exile, the
     /// zone the copied card is in, and bound for the cast frame that must
-    /// follow. The copied card is one card this program exiled.
+    /// follow. The copied cards are what the shared card operand names: one
+    /// card or several this program observed in exile (an exile of this
+    /// program, a choice among such cards, a selection of the cards a
+    /// linked ability exiled). Every copied card is copied `count` times; a
+    /// card copy outside exile has no writer (explicit failure).
     fn lower_card_copy(
         &mut self,
         cursor: &mut OracleTokenCursor<'_>,
         cards: &CardOperandNode,
         count: &NumericExpression,
+        declarations: TargetlessDeclarationSupport,
         effects: &mut Vec<Value>,
+        target_decisions: &mut Vec<Value>,
     ) -> MachineResult<()> {
         cursor.enter("lower.card-action.copy");
-        let CardOperandNode::Reference(reference) = cards else {
-            return Err(cursor.fail("a bound card to copy"));
-        };
-        let (copied, maximum) = self.reference(cursor, *reference)?;
-        let linked = *reference == CardCollectionReferenceNode::Exiled
-            && copied == json!({"kind":"cardsExiledWithSource", "link": "pair"});
-        let copied = if linked {
-            // `copy the exiled card` without an exile of this program: the
-            // one card the paired linked ability exiled (CR 607.2a, Imprint
-            // CR 702.68a), read where it is in exile. The parser admitted
-            // only the singular noun.
-            json!({"kind":"cardExiledWithSource", "link": "pair"})
-        } else {
-            cursor.require(
-                maximum == Some(1) && self.view_zone == Some(CardZoneName::Exile),
-                "one card this program exiled as the copied card",
-            )?;
-            cursor.require(
-                value_kind_name(&copied) == Some("boundObjects"),
-                "an exiled card bound by its exile action",
-            )?;
-            json!({"kind":"boundObject", "binding":copied["binding"]})
-        };
         let NumericExpression::Atom(NumericAtom::Integer(count)) = count else {
             return Err(cursor.fail("a literal number of card copies"));
         };
@@ -2017,12 +2076,82 @@ impl CardCollectionMemory {
             (1..=MAXIMUM_CARD_COPIES).contains(count),
             "a positive literal number of card copies within the copy bound",
         )?;
+        // The zone the copied cards are in is proved before the operand is
+        // read: a selection's choice becomes the scope's antecedent.
+        let (copied, maximum) = match cards {
+            CardOperandNode::Reference(reference) => {
+                let (copied, maximum) = self.reference(cursor, *reference)?;
+                if *reference == CardCollectionReferenceNode::Exiled
+                    && copied == json!({"kind":"cardsExiledWithSource", "link": "pair"})
+                {
+                    // `copy the exiled card` without an exile of this
+                    // program: the one card the paired linked ability
+                    // exiled (CR 607.2a, Imprint CR 702.68a), read where it
+                    // is in exile. The parser admitted only the singular.
+                    (
+                        json!({"kind":"cardExiledWithSource", "link": "pair"}),
+                        Some(1),
+                    )
+                } else {
+                    let zone = self.observed_cast_zone(cursor, *reference)?;
+                    cursor.require(
+                        zone == CardZoneName::Exile,
+                        "cards this program observed in exile as the copied cards",
+                    )?;
+                    self.mention((copied.clone(), maximum));
+                    (copied, maximum)
+                }
+            }
+            CardOperandNode::Selection(selection) => {
+                // `an instant card exiled this way`: the restated producer's
+                // collection is the one whose zone is proved.
+                if let Some(via) = selection.via {
+                    self.reinstate_restated(via);
+                }
+                let zone = self.observed_cast_zone(cursor, selection.from)?;
+                cursor.require(
+                    zone == CardZoneName::Exile,
+                    "a selection among cards in exile as the copied cards",
+                )?;
+                self.operand(cursor, cards, declarations, effects, target_decisions)?
+            }
+            // The typed object a pronoun names is copied only once this
+            // program exiled it (CR 400.7): the card it became in exile.
+            CardOperandNode::ObjectAntecedent { object, .. } => {
+                cursor.require(
+                    self.exiled_antecedents
+                        .iter()
+                        .any(|(exiled, _)| exiled == object),
+                    "an object this program exiled as the copied card",
+                )?;
+                self.operand(cursor, cards, declarations, effects, target_decisions)?
+            }
+            _ => {
+                return Err(cursor.fail(
+                    "a card or a selection of cards this program observed in exile to copy",
+                ));
+            }
+        };
+        cursor.require(maximum != Some(0), "at least one copied card")?;
+        // One bound card is read as that object; any other collection
+        // (several cards, a choice result, a filter of a linked exile) is
+        // read as the object set it evaluates to when the copy resolves.
+        let copied_field = match value_kind_name(&copied) {
+            Some("cardExiledWithSource") => ("card", copied.clone()),
+            Some("boundObjects") if maximum == Some(1) => (
+                "card",
+                json!({"kind":"boundObject", "binding":copied["binding"]}),
+            ),
+            _ => ("cards", copied.clone()),
+        };
         let mut copies = Vec::new();
         for _ in 0..*count {
             let id = fresh("cardCopy", &mut self.next_copy);
             self.allocated_ids.insert(id.clone());
-            effects.push(json!({"kind":"createCardCopy", "card":copied.clone(),
-                "fromZone":"exile", "player":controller(), "to":"exile", "bind":id}));
+            let mut copy = json!({"kind":"createCardCopy", "fromZone":"exile",
+                "player":controller(), "to":"exile", "bind":id});
+            copy[copied_field.0] = copied_field.1.clone();
+            effects.push(copy);
             copies.push(bound(&id));
         }
         let copies = if copies.len() == 1 {
@@ -2030,7 +2159,8 @@ impl CardCollectionMemory {
         } else {
             json!({"kind":"union", "sets":copies})
         };
-        self.last_copies = Some((copies, Some(*count)));
+        let created = maximum.and_then(|maximum| maximum.checked_mul(*count));
+        self.last_copies = Some((copies, created));
         Ok(())
     }
 
@@ -2978,7 +3108,14 @@ impl CardCollectionMemory {
                     "zone":{"kind":"library", "player":controller()}}));
             }
             CardActionNode::Copy { cards, count } => {
-                self.lower_card_copy(cursor, cards, count, &mut effects)?;
+                self.lower_card_copy(
+                    cursor,
+                    cards,
+                    count,
+                    declarations,
+                    &mut effects,
+                    target_decisions,
+                )?;
             }
             CardActionNode::Permit(permit) if self.casts_during_resolution(cursor, permit) => {
                 return self.lower_resolution_cast(
@@ -3423,8 +3560,7 @@ impl CardCollectionMemory {
                         | CardOperandNode::CommandZone { .. } => false,
                     };
                     cursor.require(
-                        proved_operand
-                            && !self.allocated_ids.contains(MOVED_ONTO_BATTLEFIELD_BINDING),
+                        proved_operand && self.moved_onto_battlefield_available(),
                         "one battlefield entry of chosen, targeted, exiled or zone-queried cards",
                     )?;
                     to["tapped"] = json!(destination.tapped);
@@ -3472,8 +3608,7 @@ impl CardCollectionMemory {
                         }
                         None => None,
                     };
-                    self.allocated_ids
-                        .insert(MOVED_ONTO_BATTLEFIELD_BINDING.to_string());
+                    self.allocate_moved_onto_battlefield();
                     effects.push(json!({"kind":"moveCards", "cards":cards, "to":to,
                         "bind":MOVED_ONTO_BATTLEFIELD_BINDING}));
                     if let Some(recipient) = attachment {

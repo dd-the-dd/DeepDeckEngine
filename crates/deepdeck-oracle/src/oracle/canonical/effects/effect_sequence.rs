@@ -1432,12 +1432,19 @@ fn lower_local_effect_sequence_with_collections(
                     &declared_player_targets,
                 ));
                 let before = collections.clone();
-                let mut lowered = lower_local_effect_sequence_with_collections(
+                // A card pronoun of the `you may` sentence may name a slot
+                // this sequence declared (CR 608.2c).
+                let enclosing_objects = collections.enter_nested_object_scope(
+                    &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
+                );
+                let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
                     context,
                     collections,
-                )?;
+                );
+                collections.leave_nested_object_scope(enclosing_objects);
+                let mut lowered = lowered?;
                 // `you may choose a card type. If you do, ...`: the type the
                 // optional sentence chose is the one later sentences read.
                 if let Some(reader) =
@@ -4112,6 +4119,10 @@ fn lower_local_effect_sequence_with_collections(
     }
     super::resolve_relation_target_anchors(cursor, &mut effects, &target_bindings)
         .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    // A later target slot's candidates can name an earlier slot's object
+    // (`another target creature that player controls`, CR 601.2c).
+    super::resolve_relation_target_anchors(cursor, &mut decisions, &target_bindings)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     super::resolve_bound_player_anchors(cursor, &mut effects, &declared_player_targets)
         .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
     cursor.enter("lower.action-result.object");
@@ -4332,6 +4343,7 @@ impl ConditionalScopes {
                 // A producer of one branch is no restated antecedent after
                 // the conditional instruction (CR 608.2c).
                 collections.restore_restated(before);
+                collections.end_exclusive_branches();
             }
         }
         for (index, conditional) in sequence.conditionals.iter().enumerate() {
@@ -4340,7 +4352,7 @@ impl ConditionalScopes {
                 let before = self.before[index]
                     .as_ref()
                     .expect("a conditional scope opens before its other branch");
-                collections.restore_scope(before);
+                collections.begin_exclusive_branch(before);
             }
         }
         for (index, conditional) in sequence.conditionals.iter().enumerate() {
@@ -4354,7 +4366,7 @@ impl ConditionalScopes {
                 let before = self.before[index]
                     .as_ref()
                     .expect("a replaced sentence opens its conditional scope");
-                collections.restore_scope(before);
+                collections.begin_exclusive_branch(before);
             }
         }
         for (index, conditional) in sequence.conditionals.iter().enumerate() {
@@ -4444,8 +4456,9 @@ impl ConditionalScopes {
             };
             let (then, otherwise) = if conditional.replaced_first().is_some() {
                 // `instead`: the replaced sentence is the other branch.
-                let then = effects.drain(then_from..then_to).collect::<Vec<_>>();
+                let mut then = effects.drain(then_from..then_to).collect::<Vec<_>>();
                 let otherwise = effects.drain(start_from..then_from).collect::<Vec<_>>();
+                decline_to_replaced(cursor, &mut then, &otherwise)?;
                 (then, otherwise)
             } else {
                 let otherwise = effects.drain(then_to..else_to).collect::<Vec<_>>();
@@ -4481,6 +4494,43 @@ impl ConditionalScopes {
             effects.splice(start_from..start_from, initializers);
         }
         Ok(())
+    }
+}
+
+/// `If COND, you may X instead.` (CR 608.2c, 609.3): `instead` replaces the
+/// earlier instruction only when X is performed, so a player who declines
+/// the optional replacing instruction performs the replaced one. The
+/// replacing branch is then one optional instruction whose declined outcome
+/// is the replaced program. Any other optional shape inside the replacing
+/// branch (an optional step beside others, or one that already owns a
+/// declined outcome) has no single declined program and fails explicitly.
+fn decline_to_replaced(
+    cursor: &mut OracleTokenCursor<'_>,
+    then: &mut [Value],
+    replaced: &[Value],
+) -> Result<(), EffectSequenceLoweringFailure> {
+    let optional = |effect: &Value| {
+        matches!(
+            effect["kind"].as_str(),
+            Some("optionalEffects" | "optionalAction")
+        )
+    };
+    if !then.iter().any(optional) {
+        return Ok(());
+    }
+    cursor.enter("lower.sentence-conditional.instead.optional");
+    match then {
+        [effect] if effect.get("onDeclined").is_none() => {
+            if !replaced.is_empty() {
+                effect["onDeclined"] = Value::Array(replaced.to_vec());
+            }
+            Ok(())
+        }
+        _ => Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+            cursor.fail(
+                "one optional replacing instruction whose declined outcome is the replaced instruction",
+            ),
+        )),
     }
 }
 

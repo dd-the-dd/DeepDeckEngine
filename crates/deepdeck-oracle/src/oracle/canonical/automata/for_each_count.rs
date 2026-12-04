@@ -2009,6 +2009,8 @@ fn scaled_catalog_creation(
             name: None,
             legendary: false,
             attached_to: None,
+            attack_requirement: None,
+            blocking: None,
         },
         additional: Vec::new(),
     })
