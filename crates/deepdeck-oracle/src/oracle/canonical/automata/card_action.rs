@@ -435,6 +435,7 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
                     predicate: None,
                     from: fragment.node,
                     via: None,
+                    random: false,
                 }));
             }
             if let Some(object) = card_pronoun_object_antecedent(cursor, fragment.node, nominal) {
@@ -1501,6 +1502,9 @@ fn hidden_choice_signal(cursor: &OracleTokenCursor<'_>) -> bool {
                 && peek_word(cursor, offset + 1, "the")
                 && peek_word(cursor, offset + 2, "game"))
                 || (peek_word(cursor, offset, "at") && peek_word(cursor, offset + 1, "random"))
+                // `a random creature card`: the selection mode written as
+                // an adjective of the determiner.
+                || (offset > 0 && peek_word(cursor, offset, "random"))
         })
 }
 
@@ -1520,7 +1524,7 @@ fn try_recognize_hidden_card_choice(
         trial.enter("card-action.hidden-choice.cards");
         let phrase = recognize_object_noun_phrase(
             &mut trial,
-            ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
+            ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]).allowing_random(),
         )?;
         let quantity = match &phrase.determiner {
             Some(ObjectDeterminer::Chosen {
@@ -1542,6 +1546,64 @@ fn try_recognize_hidden_card_choice(
             !phrase.exclude_source && phrase.domain == Some(ObjectKind::Card),
             "a card-domain query without a source exclusion",
         )?;
+        // `a random creature card from your library` (CR 608.2d): the random
+        // selection mode as a determiner adjective, the same pick (and the
+        // same node) as the postfix `at random`. The origin is the shared
+        // one-owner zone, the source's linked exile or outside the game.
+        if phrase.random {
+            trial.enter("card-action.hidden-choice.random-determiner");
+            trial.require(
+                !(peek_word(&trial, 0, "at") && peek_word(&trial, 1, "random")),
+                "one random selection mode, not `random` and `at random`",
+            )?;
+            let outside = peek_word(&trial, 0, "from")
+                && peek_word(&trial, 1, "outside")
+                && peek_word(&trial, 2, "the")
+                && peek_word(&trial, 3, "game");
+            if !outside {
+                trial.require(
+                    phrase.query.relations().is_empty(),
+                    "no player relation on cards chosen at random from a zone",
+                )?;
+                let predicate = phrase.query.predicate().clone();
+                let relative = (peek_word(&trial, 0, "that")
+                    && (peek_word(&trial, 1, "was") || peek_word(&trial, 1, "were")))
+                .then_some(2)
+                .unwrap_or(0);
+                if peek_word(&trial, relative, "exiled") && peek_word(&trial, relative + 1, "with")
+                {
+                    trial.enter("card-action.hidden-choice.random-determiner.linked-exile");
+                    trial.advance_to(trial.position() + relative)?;
+                    committed = true;
+                    super::recognize_card_location(&mut trial)?;
+                    return Ok(HiddenCardChoiceNode {
+                        quantity,
+                        predicate,
+                        source: HiddenCardSourceNode::LinkedExile,
+                        random: true,
+                    });
+                }
+                trial.enter("card-action.hidden-choice.random-determiner.zone");
+                let relation = trial
+                    .peek()
+                    .filter(|raw| {
+                        raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("in")
+                    })
+                    .map(str::to_owned)
+                    .ok_or_else(|| {
+                        trial.fail("`from|in ZONE` or `exiled with SOURCE` after a random card")
+                    })?;
+                trial.consume(&relation)?;
+                committed = true;
+                let (zone, owner) = random_choice_zone(&mut trial)?;
+                return Ok(HiddenCardChoiceNode {
+                    quantity,
+                    predicate,
+                    source: HiddenCardSourceNode::Zone { zone, owner },
+                    random: true,
+                });
+            }
+        }
         // `a permanent card from your graveyard at random` (CR 608.2d): the
         // zone first, then the shared postfix selection method. The same
         // random pick among one zone as `at random from ZONE`.
@@ -1616,22 +1678,29 @@ fn try_recognize_hidden_card_choice(
             });
         }
         trial.enter("card-action.hidden-choice.outside-game");
+        let phrase_random = phrase.random;
         trial.consume_phrase(&["from", "outside", "the", "game"])?;
         committed = true;
         // CR 400.11a: outside the game is the choosing player's sideboard,
         // which holds only cards they own; the phrase states that owner.
         trial.enter("card-action.hidden-choice.outside-game.owner");
         let related = phrase.query.into_related_query(&mut trial)?;
+        // `you own` restates the rule itself; without it the cards are the
+        // same ones (CR 400.11a: a player's outside-the-game cards are
+        // their own). Another owner, or a control relation, is no sideboard.
         trial.require(
             related.objects.controller.is_none()
-                && related.ownership == Some(ObjectOwnershipScope::AbilityController),
-            "cards `you own` from outside the game",
+                && matches!(
+                    related.ownership,
+                    None | Some(ObjectOwnershipScope::AbilityController)
+                ),
+            "cards `you own` (or no stated owner) from outside the game",
         )?;
         Ok(HiddenCardChoiceNode {
             quantity,
             predicate: related.objects.predicate,
             source: HiddenCardSourceNode::OutsideGame,
-            random: false,
+            random: phrase_random,
         })
     })();
     match result {
@@ -1666,16 +1735,11 @@ fn postfix_random_zone_choice_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 fn random_choice_zone(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<(CardZoneName, CardZoneOwnerNode)> {
-    let (zone, owner) = match recognize_permitted_card_origin(cursor)? {
-        PermittedCardOrigin::Zone {
-            zone,
-            owner,
-            additional,
-        } if additional.is_empty() => (zone, owner),
-        _ => {
-            return Err(cursor.fail("one hand, graveyard or library to choose from at random"));
-        }
-    };
+    let (owner, zone, additional) = recognize_owned_zone_union(cursor)?;
+    cursor.require(
+        additional.is_empty(),
+        "one hand, graveyard or library to choose from at random",
+    )?;
     cursor.require(
         matches!(
             zone,
@@ -2123,6 +2187,35 @@ fn recognize_permitted_card_origin(
         cursor.consume_phrase(&["the", "command", "zone"])?;
         return Ok(PermittedCardOrigin::CommandZone);
     }
+    let (owner, zone, additional) = recognize_owned_zone_union(cursor)?;
+    cursor.enter("card-action.permit.origin.zone-kind");
+    cursor.require(
+        std::iter::once(&zone).chain(additional.iter()).all(|zone| {
+            matches!(
+                zone,
+                CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Exile
+            )
+        }),
+        "a hand, graveyard or exile origin of the permitted cards",
+    )?;
+    cursor.require(
+        !matches!(owner, CardZoneOwnerNode::Players(_))
+            || (zone == CardZoneName::Graveyard && additional.is_empty()),
+        "a population of owners only for the public graveyard (CR 400.2)",
+    )?;
+    Ok(PermittedCardOrigin::Zone {
+        zone,
+        owner,
+        additional,
+    })
+}
+
+/// `OWNER ZONE [or ZONE]`: one owner and their zones, as the shared origin
+/// readers (a permission's `from`, a random pick's `from`) name them. The
+/// caller decides which zones it can read; the owner grammar is shared.
+fn recognize_owned_zone_union(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(CardZoneOwnerNode, CardZoneName, Vec<CardZoneName>)> {
     cursor.enter("card-action.permit.origin.zone");
     let owner = if peek_word(cursor, 0, "your") {
         cursor.consume("your")?;
@@ -2175,26 +2268,7 @@ fn recognize_permitted_card_origin(
         )?;
         additional.push(other);
     }
-    cursor.enter("card-action.permit.origin.zone-kind");
-    cursor.require(
-        std::iter::once(&zone).chain(additional.iter()).all(|zone| {
-            matches!(
-                zone,
-                CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Exile
-            )
-        }),
-        "a hand, graveyard or exile origin of the permitted cards",
-    )?;
-    cursor.require(
-        !matches!(owner, CardZoneOwnerNode::Players(_))
-            || (zone == CardZoneName::Graveyard && additional.is_empty()),
-        "a population of owners only for the public graveyard (CR 400.2)",
-    )?;
-    Ok(PermittedCardOrigin::Zone {
-        zone,
-        owner,
-        additional,
-    })
+    Ok((owner, zone, additional))
 }
 
 /// CR 601.2a: a card becomes a spell with the same characteristics, so a
@@ -2542,7 +2616,11 @@ fn recognize_permitted_noun_phrase(
         ObjectQueryContext::ORDINARY,
         ObjectQueryContext::resolution(frame.source_available),
     ] {
-        let expectation = ObjectNounPhraseExpectation { domains, context };
+        let expectation = ObjectNounPhraseExpectation {
+            domains,
+            context,
+            allow_random: false,
+        };
         let mut trial = cursor.clone();
         match recognize_object_noun_phrase(&mut trial, expectation) {
             Ok(phrase) => {
@@ -2621,6 +2699,58 @@ fn try_recognize_permitted_card_query(
             },
             _ => return Err(trial.fail("a selection quantity or a bare plural of permitted cards")),
         };
+        // `a card you own from outside the game` (CR 400.11a): the card
+        // query of the shared hidden choice, whose source is the acting
+        // player's cards outside the game. The permission is committed at
+        // its origin.
+        if peek_word(&trial, 0, "from")
+            && peek_word(&trial, 1, "outside")
+            && peek_word(&trial, 2, "the")
+            && peek_word(&trial, 3, "game")
+        {
+            trial.enter("card-action.permit.query.outside-game");
+            trial.consume_phrase(&["from", "outside", "the", "game"])?;
+            committed = true;
+            trial.require(
+                !phrase.exclude_source,
+                "a card query without a source exclusion",
+            )?;
+            let domain = phrase.domain;
+            let predicate = match domain {
+                Some(ObjectKind::Spell) => {
+                    trial.require(
+                        verb == CardPermissionVerb::Cast,
+                        "`cast` for a permitted spell query",
+                    )?;
+                    spell_query_as_card_query(phrase.query.predicate())
+                }
+                Some(ObjectKind::Card) => phrase.query.predicate().clone(),
+                _ => return Err(trial.fail("a spell or card query")),
+            };
+            let related = phrase.query.into_related_query(&mut trial)?;
+            trial.require(
+                related.objects.controller.is_none()
+                    && matches!(
+                        related.ownership,
+                        None | Some(ObjectOwnershipScope::AbilityController)
+                    ),
+                "cards `you own` (or no stated owner) from outside the game",
+            )?;
+            let predicate = match comparison {
+                Some(comparison) => intersect_predicate(predicate, comparison),
+                None => predicate,
+            };
+            trial.require(
+                predicate.is_in_domain(ObjectKind::Card),
+                "a card-domain query over the permitted cards",
+            )?;
+            return Ok(CardOperandNode::HiddenChoice(HiddenCardChoiceNode {
+                quantity,
+                predicate,
+                source: HiddenCardSourceNode::OutsideGame,
+                random: false,
+            }));
+        }
         trial.require(
             !phrase.exclude_source && phrase.query.relations().is_empty(),
             "an unscoped spell or card query without a source exclusion",
@@ -2668,6 +2798,7 @@ fn try_recognize_permitted_card_query(
                     predicate,
                     from,
                     via,
+                    random: false,
                 })
             }
             PermittedCardOrigin::Zone {
@@ -3204,6 +3335,7 @@ fn recognize_card_permission_frame(
                 predicate: qualifier,
                 from,
                 via,
+                random: false,
             }),
             PermittedCardOrigin::Zone {
                 zone,
@@ -3296,6 +3428,7 @@ fn recognize_card_permission_frame(
                 | CardOperandNode::Targets(_)
                 | CardOperandNode::CardCopies { .. }
                 | CardOperandNode::CommandZone { .. }
+                | CardOperandNode::HiddenChoice(_)
         ),
         "a bound card collection, declared card targets, card copies, your commander or a quantified card query as the cast object",
     )?;

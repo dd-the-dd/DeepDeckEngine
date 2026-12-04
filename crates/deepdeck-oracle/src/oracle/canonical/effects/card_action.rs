@@ -2061,6 +2061,16 @@ impl CardCollectionMemory {
         if let Some(predicate) = predicate {
             choose["where"] = predicate;
         }
+        // `a random creature card from among them` (CR 608.2d): the same
+        // candidates and count, picked with the engine's replayable random
+        // source instead of by the acting player.
+        if selection.random {
+            cursor.require(
+                exact,
+                "an exact number of cards picked at random from the collection",
+            )?;
+            choose["selection"] = json!({"kind":"random"});
+        }
         effects.push(choose);
         let result = decision_result(&id);
         self.selected.push(result.clone());
@@ -3464,6 +3474,22 @@ impl CardCollectionMemory {
                     ),
                     "the source card's own cast only while the ability resolves",
                 )?;
+                // CR 400.11a: a card the player owns outside the game is
+                // chosen from their sideboard. The runtime admits no card
+                // from outside the game onto the stack or the battlefield by
+                // a play or cast permission yet; the reading is complete and
+                // the missing runtime capability is reported as such.
+                if let CardOperandNode::HiddenChoice(choice) = &permit.cards {
+                    cursor.enter("lower.card-action.permit.hidden-choice");
+                    cursor.require(
+                        matches!(choice.source, HiddenCardSourceNode::OutsideGame),
+                        "cards outside the game as the hidden source of a permission",
+                    )?;
+                    return Err(cursor.engine_gap(
+                        crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,
+                        "a play or cast permission over a card chosen from outside the game",
+                    ));
+                }
                 cursor.require(
                     matches!(
                         permit.cards,

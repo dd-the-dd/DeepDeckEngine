@@ -60,6 +60,10 @@ pub(in crate::oracle::canonical) struct CardSelectionOperandNode {
     /// (`all cards revealed this way`, `a spell from among cards exiled this
     /// way`). The lowerer proves the scope's collection came from that verb.
     pub via: Option<CardCollectionVerb>,
+    /// `a random creature card from among them`: the game picks the cards
+    /// with its replayable random source instead of the acting player (CR
+    /// 608.2d). The same candidates and quantity as the player's choice.
+    pub random: bool,
 }
 
 /// `that weren't cast [this way]` / `not cast this way` after a restated
@@ -239,6 +243,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 predicate: None,
                 from: CardCollectionReferenceNode::Antecedent,
                 via: Some(via),
+                random: false,
             });
         }
         // The shared object determiner reads the quantity; a phrase without
@@ -265,6 +270,19 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 ));
             }
         };
+        // `a random creature card from among them` (CR 608.2d): the random
+        // selection mode of an exact chosen quantity, as for a hidden zone.
+        let random = trial
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("random"));
+        if random {
+            trial.enter("collection.selection.random-determiner");
+            trial.require(
+                matches!(quantity, CardSelectionQuantityNode::Exactly(_)),
+                "an exact number of cards picked at random",
+            )?;
+            trial.consume("random")?;
+        }
         trial.enter("collection.selection.predicate-or-source");
         // `put one into your hand and the other into your graveyard`: a bare
         // count before the destination names that many members of the
@@ -283,6 +301,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 predicate: None,
                 from: CardCollectionReferenceNode::Antecedent,
                 via: None,
+                random,
             });
         }
         let mut quantity = quantity;
@@ -382,6 +401,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 predicate,
                 from: CardCollectionReferenceNode::Zone,
                 via: None,
+                random,
             });
         }
         if linked_source {
@@ -391,6 +411,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 predicate,
                 from: CardCollectionReferenceNode::Linked,
                 via: None,
+                random,
             });
         }
         if via.is_some() {
@@ -400,6 +421,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 predicate,
                 from: CardCollectionReferenceNode::Antecedent,
                 via,
+                random,
             });
         }
         trial.enter("collection.selection.source");
@@ -411,8 +433,16 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 return Err(trial.fail("a bound card collection reference"));
             }
         };
+        // `any number of cards exiled with this creature`: after `of`, the
+        // collection reference may restate the source's linked exile or the
+        // exiled cards, which the lowerer's selection source reads like a
+        // bound collection; other roles (`it`, `the rest`) are no collection.
         trial.require(
-            from == CardCollectionReferenceNode::Antecedent,
+            from == CardCollectionReferenceNode::Antecedent
+                || (matches!(
+                    from,
+                    CardCollectionReferenceNode::Linked | CardCollectionReferenceNode::Exiled
+                ) && matches!(quantity, CardSelectionQuantityNode::AnyNumber)),
             "the antecedent collection after of/from among",
         )?;
         let predicate = continue_selection_predicate(&mut trial, predicate, &quantity)?;
@@ -421,6 +451,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
             predicate,
             from,
             via: None,
+            random,
         })
     })();
     match result {

@@ -74,6 +74,13 @@ pub(in crate::oracle::canonical) fn recognize_chosen_permanent_operand(
         !word_at(cursor, 0, "target") && !word_at(cursor, 0, "other"),
         "a resolution choice; a `target` head is a declaration read by the target list",
     )?;
+    // `a random creature you control`: the random selection mode written as
+    // the determiner's adjective; the same pick as the postfix `at random`.
+    let preposed_random = word_at(cursor, 0, "random");
+    if preposed_random {
+        cursor.enter("chosen-operand.selection.preposed-random");
+        cursor.consume("random")?;
+    }
     cursor.enter("chosen-operand.query");
     let query_start = cursor.position();
     let mut query = recognize_object_query(cursor)?;
@@ -107,7 +114,12 @@ pub(in crate::oracle::canonical) fn recognize_chosen_permanent_operand(
     cursor.enter("chosen-operand.selection");
     let chosen =
         word_at(cursor, 0, "chosen") && word_at(cursor, 1, "at") && word_at(cursor, 2, "random");
-    let random = chosen || (word_at(cursor, 0, "at") && word_at(cursor, 1, "random"));
+    let postfix_random = chosen || (word_at(cursor, 0, "at") && word_at(cursor, 1, "random"));
+    cursor.require(
+        !(preposed_random && postfix_random),
+        "one random selection mode, not `random` and `at random`",
+    )?;
+    let random = postfix_random || preposed_random;
     if random {
         cursor.require(
             quantity.minimum == quantity.maximum,
@@ -116,7 +128,9 @@ pub(in crate::oracle::canonical) fn recognize_chosen_permanent_operand(
         if chosen {
             cursor.consume("chosen")?;
         }
-        cursor.consume_phrase(&["at", "random"])?;
+        if postfix_random {
+            cursor.consume_phrase(&["at", "random"])?;
+        }
     }
     let selector = match query.controller {
         Some(controller) => TargetSelector::ControlledObject {

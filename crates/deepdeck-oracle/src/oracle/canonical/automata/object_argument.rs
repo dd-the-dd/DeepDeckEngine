@@ -76,6 +76,10 @@ impl ObjectDeterminer {
 pub(in crate::oracle::canonical) struct ObjectNounPhraseExpectation<'a> {
     pub domains: &'a [ObjectKind],
     pub context: ObjectQueryContext,
+    /// Whether the parent can execute a `random` selection (`a random
+    /// creature card`): the game picks among the candidates instead of the
+    /// acting player. A parent that cannot keeps the explicit diagnostic.
+    pub allow_random: bool,
 }
 
 impl<'a> ObjectNounPhraseExpectation<'a> {
@@ -83,6 +87,16 @@ impl<'a> ObjectNounPhraseExpectation<'a> {
         Self {
             domains,
             context: ObjectQueryContext::ORDINARY,
+            allow_random: false,
+        }
+    }
+
+    /// The same expectation for a parent that executes a `random` selection
+    /// mode (the game's replayable random source picks the candidates).
+    pub(in crate::oracle::canonical) const fn allowing_random(self) -> Self {
+        Self {
+            allow_random: true,
+            ..self
         }
     }
 }
@@ -97,6 +111,10 @@ pub(in crate::oracle::canonical) struct ObjectNounPhrase {
     pub query: RecognizedObjectQuery,
     /// The first expected domain the phrase is in (CR 109.2a), or `None`.
     pub domain: Option<ObjectKind>,
+    /// `a random QUERY`: the selection mode of a chosen determiner. The same
+    /// candidates as `QUERY at random`; the game, not a player, picks (CR
+    /// 608.2d). Only read when the parent expects it.
+    pub random: bool,
 }
 
 impl ObjectNounPhrase {
@@ -269,6 +287,16 @@ pub(in crate::oracle::canonical) fn recognize_object_noun_phrase(
     expected: ObjectNounPhraseExpectation<'_>,
 ) -> MachineResult<ObjectNounPhrase> {
     let determiner = recognize_object_determiner(cursor)?;
+    // `a random creature card`, `three random cards`: the selection mode of
+    // a chosen determiner, written between the count and the noun phrase. A
+    // universal or target determiner has no selection to randomize.
+    let random = expected.allow_random
+        && matches!(determiner, Some(ObjectDeterminer::Chosen { .. }))
+        && word_at(cursor, 0, "random");
+    if random {
+        cursor.enter("noun-phrase.determiner.random");
+        cursor.consume("random")?;
+    }
     let (query, exclude_source) = match &determiner {
         None | Some(ObjectDeterminer::Universal { .. }) => {
             cursor.enter("noun-phrase.collection");
@@ -321,6 +349,7 @@ pub(in crate::oracle::canonical) fn recognize_object_noun_phrase(
         exclude_source,
         query,
         domain,
+        random,
     })
 }
 
