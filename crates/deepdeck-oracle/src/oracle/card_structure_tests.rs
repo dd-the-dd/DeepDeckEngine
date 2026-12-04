@@ -198,3 +198,43 @@ fn attraction_faces_are_typed_from_the_subtype_words() {
         assert_eq!(plan.attraction_face, expected, "{type_line}");
     }
 }
+
+/// A reversible card prints the same card on both sides, with one shared
+/// identity: one part is planned from its first side and its abilities are
+/// read once. Sides naming different cards (or differing in any printed
+/// characteristic) are refused, never merged or chosen between.
+#[test]
+fn reversible_cards_plan_one_printing_and_refuse_different_sides() {
+    let mut card = request(Some("reversible_card"), &["Sorcery", "Sorcery"]);
+    for face in &mut card.faces {
+        face.id = "same-oracle-id".to_string();
+        face.name = "Printed Twice".to_string();
+    }
+    let plan = plan_card_structure(&card).expect("a reversible printing");
+    assert_eq!(plan.kind, CardStructureKind::Reversible);
+    assert_eq!(plan.parts.len(), 1);
+    assert_eq!(plan.parts[0].face_index, Some(0));
+    assert_eq!(plan.parts[0].role, CardPartRole::Primary);
+    // The sides' abilities are one ability set: the shared text is read
+    // once, from the planned side, and keeps its abilities (no empty path).
+    let parsed = parse_oracle_card_native(card.clone());
+    assert_eq!(parsed.abilities.len(), 1);
+    assert_eq!(parsed.abilities[0].status, "canonical");
+    assert_eq!(
+        parsed.abilities[0].source.face_id.as_deref(),
+        Some("same-oracle-id")
+    );
+
+    // Near-misses: another side (a different name, another text) or a
+    // single printed side.
+    let mut other_name = card.clone();
+    other_name.faces[1].name = "Another Card".to_string();
+    let mut other_text = card.clone();
+    other_text.faces[1].oracle_text = "Draw two cards.".to_string();
+    let mut one_side = card.clone();
+    one_side.faces.truncate(1);
+    for probe in [other_name, other_text, one_side] {
+        let failure = plan_card_structure(&probe).expect_err("not one card printed twice");
+        assert_eq!(failure.code, "card_face_structure_invalid");
+    }
+}
