@@ -109,6 +109,11 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
         start: TurnOrderStart,
         sentence: EffectSequenceNode,
     },
+    /// A pile separation or a villainous choice: a procedure of a player
+    /// over collections or programs it reads in sentences of its own
+    /// (CR 700.3). The lowering composes shared card choices, the pile
+    /// choice and ordinary moves, or wraps the two options.
+    ChoiceProcedure(Box<ChoiceProcedureNode>),
 }
 
 /// The part of an instruction producer an outcome connector observes.
@@ -164,6 +169,7 @@ impl EffectProgramNode {
             Self::CreatedReplacement { sentence, .. }
             | Self::Modal { sentence, .. }
             | Self::TurnOrder { sentence, .. } => sentence,
+            Self::ChoiceProcedure(frame) => frame.inner_sequence(),
             Self::OncePerTurn { body } => body.inner_sequence(),
         }
     }
@@ -215,6 +221,7 @@ impl EffectProgramNode {
             Self::OncePerTurn { body } => body.action_count(),
             Self::Modal { modal, .. } => modal.action_count(),
             Self::TurnOrder { sentence, .. } => sentence.effects.len(),
+            Self::ChoiceProcedure(frame) => frame.action_count(),
         }
     }
 }
@@ -246,6 +253,18 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
     // sentences are ordinary program steps.
     if super::turn_order_frame_starts(cursor) {
         return recognize_turn_order_program(cursor, name_links, name_failure, context);
+    }
+    // `PRODUCER. ACTOR separates those cards into two piles. ...` and
+    // `FACING faces a villainous choice — OPTION, or OPTION.`: a procedure
+    // that owns sentences of its own (CR 700.3).
+    if let Some(start) = super::choice_procedure_frame_start(cursor) {
+        return recognize_choice_procedure_program(
+            cursor,
+            start,
+            name_links,
+            name_failure,
+            context,
+        );
     }
     // `PROGRAM. Do this only once each turn.`: the rider limits the
     // instruction of the sentences before it; later sentences are ordinary
@@ -478,6 +497,56 @@ fn recognize_turn_order_program(
         name_failure,
         context,
     )
+}
+
+/// `[LEADING.] FRAME. [STEPS]`: the sentences before the frame (absolute
+/// `start`) are an ordinary bounded program; the frame owns its own
+/// sentences; every later sentence is an independent step. A text the
+/// frame does not read as a procedure but the shared sequence reads whole
+/// keeps that reading; otherwise the frame's own diagnostic is reported.
+fn recognize_choice_procedure_program(
+    cursor: &mut OracleTokenCursor<'_>,
+    start: usize,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<EffectProgramNode> {
+    cursor.enter("program.choice-procedure");
+    let framed = cursor.attempt(|attempt| {
+        let mut steps = Vec::new();
+        if start > attempt.position() {
+            attempt.enter("program.choice-procedure.leading");
+            let leading = attempt.bounded(start, |leading| {
+                recognize_effect_program_with_context(leading, name_links, name_failure, context)
+            })?;
+            push_program_steps(&mut steps, leading);
+        }
+        let frame =
+            super::recognize_choice_procedure_frame(attempt, name_links, name_failure, context)?;
+        let block = EffectProgramNode::ChoiceProcedure(Box::new(frame));
+        push_program_steps(
+            &mut steps,
+            complete_outcome_block(attempt, block, name_links, name_failure, context)?,
+        );
+        Ok(match steps.len() {
+            1 => steps.remove(0),
+            _ => EffectProgramNode::Steps(steps),
+        })
+    });
+    let failure = match framed {
+        Ok(program) => return Ok(program),
+        Err(failure) => failure,
+    };
+    // Only a complete reading displaces the frame's diagnostic: a prefix
+    // the shared sequence reads would hide why the frame stopped.
+    let mut trial = cursor.clone();
+    match recognize_effect_sequence_with_context(&mut trial, name_links, name_failure, context) {
+        Ok(sequence) if trial.peek().is_none() => {
+            *cursor = trial;
+            Ok(EffectProgramNode::Sequence(sequence))
+        }
+        _ => Err(failure),
+    }
 }
 
 /// `PROGRAM. Do this only once each turn. [STEPS]`: the program before the

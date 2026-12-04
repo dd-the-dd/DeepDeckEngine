@@ -114,6 +114,7 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
         }
         | EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => false,
     }
@@ -144,6 +145,7 @@ pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgr
         }
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => return false,
     };
@@ -452,6 +454,13 @@ fn lower_unlimited_program_step<E>(
     if let EffectProgramNode::CreatedReplacement { replacement, .. } = step {
         return lower_created_replacement_step(cursor, replacement).map_err(program_failure);
     }
+    // `FACING faces a villainous choice — OPTION, or OPTION.`: two isolated
+    // programs, one chosen by the facing player (the frame reads no cards).
+    if let EffectProgramNode::ChoiceProcedure(frame) = step
+        && let ChoiceProcedureNode::Villainous(choice) = frame.as_ref()
+    {
+        return lower_villainous_choice(cursor, choice, &mut lower_isolated, &program_failure);
+    }
     // Every other sentence reads the program's lexical scope.
     let mut lower = |cursor: &mut OracleTokenCursor<'_>,
                      sequence: &EffectSequenceNode,
@@ -467,6 +476,14 @@ fn lower_unlimited_program_step<E>(
         }
         Ok(lowered)
     };
+    // `PRODUCER. ACTOR separates those cards into two piles. ...`: the
+    // producer reads the program's scope, and the procedure consumes the
+    // cards it observed.
+    if let EffectProgramNode::ChoiceProcedure(frame) = step
+        && let ChoiceProcedureNode::Piles(piles) = frame.as_ref()
+    {
+        return lower_pile_procedure(cursor, piles, scope, &mut lower, &program_failure);
+    }
     if let EffectProgramNode::Outcome {
         permission,
         producer: OutcomeProducer::Cost(cost),
@@ -1752,6 +1769,10 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
         EffectProgramNode::Alternatives { .. } => {
             cursor.enter("lower.program.alternatives");
             Err(cursor.fail("coordinated alternatives lowered with their options"))
+        }
+        EffectProgramNode::ChoiceProcedure(_) => {
+            cursor.enter("lower.program.choice-procedure");
+            Err(cursor.fail("a choice procedure lowered as its own program step"))
         }
         EffectProgramNode::Offer { .. } => {
             cursor.enter("lower.program.offer");
