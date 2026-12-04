@@ -432,7 +432,12 @@ pub(crate) fn validate_native_contextual_bindings(
             );
             continue;
         }
-        if !references_decision(rule, X_VALUE) || declares_number(rule, X_VALUE) {
+        // An activated ability whose `X is NUMERIC.` sentence defines X
+        // determines it on activation (CR 107.3, 602.2b).
+        if !references_decision(rule, X_VALUE)
+            || declares_number(rule, X_VALUE)
+            || rule.get("activationXValue").is_some()
+        {
             continue;
         }
         if rule["kind"].as_str() == Some("spellAbility")

@@ -993,6 +993,44 @@ fn linked_exiled_card_mana_value_fixes_activated_x_declarations() {
 }
 
 #[test]
+fn defined_x_reads_the_source_counters_when_the_ability_is_activated() {
+    // `{X}{X}, {T}: ... X is the number of pin counters on this artifact.`
+    // (CR 107.3, 602.2b): the definition fixes X instead of a chosen value.
+    let mut engine = test_engine(2);
+    let mut source = test_instance(
+        "doll-source",
+        test_definition("doll-source", "Artifact"),
+        "player-0",
+    );
+    source.counters.insert("pin".to_string(), 2);
+    engine.state.players[0].battlefield.push(source);
+    let rule = json!({
+        "kind": "activatedAbility",
+        "source": { "kind": "self" },
+        "costs": [
+            { "kind": "payMana", "manaCost": "{X}{X}" },
+            { "kind": "tap", "object": { "kind": "self" } },
+        ],
+        "declaration": { "kind": "castingDeclaration", "decisions": [] },
+        "activationXValue": {
+            "kind": "countCounters",
+            "object": { "kind": "self" },
+            "counter": "pin",
+        },
+        "effects": [{
+            "kind": "untapPermanent",
+            "permanent": { "kind": "self" },
+        }],
+    });
+
+    let declarations = engine
+        .declarations_for_activated_rule(&rule, "player-0", "doll-source")
+        .expect("defined X declarations are generated");
+    assert_eq!(declarations.len(), 1);
+    assert_eq!(declarations[0].decisions["xValue"], 2);
+}
+
+#[test]
 fn hob_batch10_conditional_flash_requires_the_declared_permanent() {
     let mut spell = test_definition("company", "Creature - Human Citizen");
     spell.rules = vec![json!({

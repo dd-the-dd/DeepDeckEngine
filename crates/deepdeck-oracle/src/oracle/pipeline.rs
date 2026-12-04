@@ -388,10 +388,12 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                 abilities.push(ability);
                 continue;
             }
-            // CR 107.3, 601.2b: a final `X can't be BOUND.` sentence bounds
-            // the X its ability announces. The ability is parsed without it
-            // and the bound is written onto its own declaration; a paragraph
-            // that is only the sentence amends the ability announcing X.
+            // CR 107.3, 601.2b, 602.2b: the sentences that declare X (`X
+            // can't be BOUND.`, `X is NUMERIC.`, a mana type every mode
+            // repeats) belong to the ability announcing X. The ability is
+            // parsed without them and they are written onto its own
+            // declaration; a paragraph of only such sentences amends the
+            // ability announcing X.
             // The paragraph is tokenized once; only a constraint that
             // shortens the ability re-tokenizes the remaining body.
             let paragraph_entities = recognize_oracle_entities(&source.text);
@@ -426,7 +428,7 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                         abilities.push(unsupported(source, diagnostic));
                         continue;
                     }
-                    if sentence.start == 0 {
+                    if sentence.covers_paragraph(&source.text) {
                         let same_face = |ability: &ParsedOracleAbility| {
                             ability.source.face_id == source.face_id
                         };
@@ -498,7 +500,7 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                         continue;
                     }
                     let body = AbilitySource {
-                        text: source.text[..sentence.start].trim_end().to_string(),
+                        text: sentence.remaining_text(&source.text),
                         ..source.clone()
                     };
                     original_source = Some(source);

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch23/x-declaration-sentences",
+  "cases": [
+    {
+      "id": "exact-voodoo-doll-x-defined-by-source-counters",
+      "request": {
+        "cardName": "Voodoo Doll",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "At the beginning of your upkeep, put a pin counter on this artifact.\nAt the beginning of your end step, if this artifact is untapped, destroy this artifact and it deals damage to you equal to the number of pin counters on it.\n{X}{X}, {T}: This artifact deals damage equal to the number of pin counters on it to any target. X is the number of pin counters on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationXValue/kind",
+                "equals": "countCounters"
+              },
+              {
+                "pointer": "/activationXValue/counter",
+                "equals": "pin"
+              },
+              {
+                "pointer": "/declaration/decisions",
+                "notContains": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-katara-water-tribes-hope-nonfinal-x-cannot-be-zero",
+      "request": {
+        "cardName": "Katara, Water Tribe's Hope",
+        "typeLine": "Legendary Creature — Human Warrior Ally",
+        "manaCost": "{2}{W}{U}{U}",
+        "oracleText": "Vigilance\nWhen Katara enters, create a 1/1 white Ally creature token.\nWaterbend {X}: Creatures you control have base power and toughness X/X until end of turn. X can't be 0. Activate only during your turn. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions",
+                "contains": "\"minimum\":1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-atalya-samite-master-x-mana-type-repeated-by-every-mode",
+      "request": {
+        "cardName": "Atalya, Samite Master",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "{X}, {T}: Choose one —\n• Prevent the next X damage that would be dealt to target creature this turn. Spend only white mana on X.\n• You gain X life. Spend only white mana on X.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/xManaRestriction/mana",
+                "equals": "W"
+              },
+              {
+                "pointer": "/xManaRestriction/amount/decisionId",
+                "equals": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-modal-activation-x-cannot-be-zero-repeated-by-every-mode",
+      "request": {
+        "cardName": "Modal X Bound Sibling",
+        "typeLine": "Creature — Elemental Beast",
+        "manaCost": "{R}{G}{W}",
+        "oracleText": "{X}, Remove X +1/+1 counters from this creature: Choose one —\n• Put X +1/+1 counters on target creature. X can't be 0.\n• This creature deals X damage to any target. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions",
+                "contains": "\"minimum\":1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-nonfinal-x-definition-before-activation-restriction",
+      "request": {
+        "cardName": "Defined X Sibling",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "{X}, {T}: Draw a card. X is the number of +1/+1 counters on this creature. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationXValue/kind",
+                "equals": "countCounters"
+              },
+              {
+                "pointer": "/activationXValue/counter",
+                "equals": "+1/+1"
+              },
+              {
+                "pointer": "",
+                "contains": "sorceryTiming"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-definition-without-x-cost",
+      "request": {
+        "cardName": "Defined X Near Miss",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Draw a card. X is the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "x_value_constraint_unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-mana-type-in-only-one-mode",
+      "request": {
+        "cardName": "Mode X Mana Near Miss",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "{X}, {T}: Choose one —\n• Prevent the next X damage that would be dealt to target creature this turn. Spend only white mana on X.\n• You gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-definition-on-a-spell",
+      "request": {
+        "cardName": "Defined Spell X Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}",
+        "oracleText": "Draw X cards. X is the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "x_value_constraint_unsupported"
+          }
+        ]
+      }
+    }
+  ]
+}
