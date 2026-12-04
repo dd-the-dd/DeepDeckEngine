@@ -233,11 +233,6 @@ impl CardCollectionMemory {
         self.later_restated = verbs;
     }
 
-    /// The verbs a later step of the program restates.
-    pub(in crate::oracle::canonical) fn later_restated(&self) -> Vec<CardCollectionVerb> {
-        self.later_restated.clone()
-    }
-
     /// Whether a later step of the program restates `verb`.
     pub(in crate::oracle::canonical) fn later_step_restates(
         &self,
