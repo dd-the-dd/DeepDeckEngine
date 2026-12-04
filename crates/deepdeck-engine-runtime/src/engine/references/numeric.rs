@@ -768,6 +768,7 @@ impl GameEngine {
                     | "randomOutcomeValue"
                     | "recordedMemberValue"
                     | "greatestRecordedMemberValue"
+                    | "totalRecordedMemberValue"
                     | "countBoundObjects"
                     | "decisionResult"
                     | "countDecisionCardsMatching"

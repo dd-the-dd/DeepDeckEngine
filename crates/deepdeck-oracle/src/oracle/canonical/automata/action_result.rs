@@ -559,13 +559,15 @@ impl ActionResultQuantity {
             // `Sacrifice any number of Mountains. NAME deals that much
             // damage ...`: after an action that affects objects, `that
             // much` restates how many it affected, as `that many` does.
+            // The one fixed permanent of `sacrificePermanent` (`sacrifice
+            // NAME and it deals that much damage`) measures no amount: its
+            // `that much` restates another quantity and is refused here.
             (
                 Self::Amount,
                 "discardCards"
                 | "mill"
                 | "moveCards"
                 | "exilePermanent"
-                | "sacrificePermanent"
                 | "sacrificePermanents"
                 | "tapPermanent",
             ) => Some(ActionResultField::Objects),

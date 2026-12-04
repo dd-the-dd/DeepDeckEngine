@@ -281,6 +281,10 @@ struct SequenceMemory {
     /// The previous action declared the object of a `the owner|controller
     /// of TARGET` subject: its performed verb follows without a connector.
     subject_continuation: bool,
+    /// An explicit source sacrifice (`sacrifice this creature and it deals
+    /// ...`) opened the sacrificed-source subject: it reaches only the
+    /// coordinated clauses of its own sentence.
+    sacrificed_source_subject: bool,
     /// Where the clause whose head writes an inline resolution choice (`of
     /// the creature type of your choice`) began: its `choose` instruction is
     /// already emitted, so the clause itself is read next.
@@ -381,6 +385,23 @@ impl SequenceMemory {
         self.last_player_target = snapshot.last_player_target;
         self.current_player_subject = snapshot.current_player_subject;
         self.last_object_set = snapshot.last_object_set;
+    }
+
+    /// Ends the sacrificed-source subject at its sentence boundary, unless a
+    /// later action already replaced it. A pronoun of the next sentence has
+    /// no proven antecedent (the sacrificed source, the event object and the
+    /// ability's source compete) and is refused rather than guessed.
+    fn end_sacrificed_source_subject(&mut self) {
+        if std::mem::take(&mut self.sacrificed_source_subject)
+            && matches!(
+                self.permanent_subject_scope,
+                super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Source(
+                    _
+                )))
+            )
+        {
+            self.permanent_subject_scope = super::PermanentSubjectScope::Local(None);
+        }
     }
 
     /// Closes the conditional sentence being read at the current action count.
@@ -2872,9 +2893,14 @@ fn recognize_effect_sequence_attempt_scoped(
                 // pronoun of the coordinated clause names the sacrificed
                 // source, read by last known information (CR 608.2h), as
                 // the pronoun of a reflexive `When you do, it ...` does.
+                // A source sacrifice is read only from an explicit self
+                // reference or a pronoun whose one proven antecedent is the
+                // source (`source_pronoun_antecedent`). The subject ends with
+                // the sentence (`sequence.sentence-boundary`).
                 if let LocalEffectNode::Sacrifice(super::SacrificeEffectNode::Source(node)) =
                     &effect
                 {
+                    memory.sacrificed_source_subject = true;
                     memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
                         super::PermanentEffectReference::Source(node.source),
                     ));
@@ -3402,6 +3428,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 }
                             }
                             attempt_frame.clear();
+                            memory.end_sacrificed_source_subject();
                             memory.connectors.push(EffectConnector::Then);
                             memory.sentence_start = memory.effects.len();
                             memory.sentence_anaphors = Some(memory.anaphor_snapshot());

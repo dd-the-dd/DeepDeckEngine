@@ -720,7 +720,10 @@ fn lower_attachment_host_event(
     {
         let host = host.ok_or_else(|| cursor.fail("the permanent of the attachment event"))?;
         let predicate = &host.query.predicate;
+        // `another permanent` (`exclude_source`) has no host matcher field:
+        // it is refused rather than dropped.
         if host.query.controller.is_some()
+            || host.query.exclude_source
             || predicate.contains_numeric_comparison()
             || !domain_filter_is_representable(predicate)
         {

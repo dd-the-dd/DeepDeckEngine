@@ -251,17 +251,135 @@ fn names_player_population(reference: &Value) -> bool {
 /// creature they control`, `deals damage to each player equal to the number
 /// of lands they control`). Nested primitives bind first; a placeholder no
 /// enclosing primitive binds stays in the rule and the runtime refuses it.
+///
+/// A wrapped primitive that records a result (`bind`) records it in each
+/// member's own scope, which the loop drops (CR 608.2c). A later integer
+/// reader outside the loop (`You gain life equal to the life lost this
+/// way`) reads the total over all members: the loop records each member's
+/// value (`recordMemberValues`) and the reader becomes their sum
+/// (`totalRecordedMemberValue`). Any other outside reader of that result
+/// has no member total, so the primitive is left unwrapped: its pending
+/// acting player stays explicit and the runtime refuses the rule.
 pub(in crate::oracle::canonical) fn bind_pending_acting_players(value: &mut Value) {
+    let mut wrapped = Vec::new();
+    wrap_pending_acting_players(value, &mut wrapped);
+    for (binding, original) in wrapped {
+        hoist_member_result(value, &binding, original);
+    }
+}
+
+/// The member total a reader outside the loop reads in place of `binding`.
+fn member_total_record(binding: &str) -> String {
+    format!("{binding}:memberTotal")
+}
+
+/// The loop that wraps the primitive recording `binding`.
+fn is_member_loop_of(value: &Value, binding: &str) -> bool {
+    value.get("kind").and_then(Value::as_str) == Some("forEachPlayer")
+        && value.get("bind").and_then(Value::as_str) == Some(ACTING_PLAYER_BINDING)
+        && value["effects"].as_array().is_some_and(|effects| {
+            effects.len() == 1 && effects[0].get("bind").and_then(Value::as_str) == Some(binding)
+        })
+}
+
+/// Whether a reader outside the member loop names `binding`: `(integer
+/// readers, other readers)`.
+fn outside_readers(value: &Value, binding: &str) -> (usize, usize) {
+    match value {
+        _ if is_member_loop_of(value, binding) => (0, 0),
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("boundValue")
+                && map.get("id").and_then(Value::as_str) == Some(binding)
+            {
+                return (1, 0);
+            }
+            map.iter().fold((0, 0), |(integers, others), (key, child)| {
+                if key != "bind" && child.as_str() == Some(binding) {
+                    return (integers, others + 1);
+                }
+                let (child_integers, child_others) = outside_readers(child, binding);
+                (integers + child_integers, others + child_others)
+            })
+        }
+        Value::Array(items) => items.iter().fold((0, 0), |(integers, others), child| {
+            let (child_integers, child_others) = outside_readers(child, binding);
+            (integers + child_integers, others + child_others)
+        }),
+        _ => (0, 0),
+    }
+}
+
+/// Rewrites the outside integer readers of `binding` into the member total,
+/// records it on the member loop, or restores the unwrapped `original`.
+fn hoist_member_result(value: &mut Value, binding: &str, original: Value) {
+    let (integers, others) = outside_readers(value, binding);
+    if integers == 0 && others == 0 {
+        return;
+    }
+    let record = member_total_record(binding);
+    let total = json!({ "kind": "totalRecordedMemberValue", "record": record });
+    fn rewrite(
+        value: &mut Value,
+        binding: &str,
+        record: &str,
+        total: &Value,
+        original: &mut Option<Value>,
+    ) {
+        if is_member_loop_of(value, binding) {
+            match original.take() {
+                Some(original) => *value = original,
+                None => {
+                    let entry = json!({
+                        "as": record,
+                        "value": { "kind": "boundValue", "id": binding },
+                    });
+                    match value
+                        .get_mut("recordMemberValues")
+                        .and_then(Value::as_array_mut)
+                    {
+                        Some(records) => records.push(entry),
+                        None => value["recordMemberValues"] = json!([entry]),
+                    }
+                }
+            }
+            return;
+        }
+        match value {
+            Value::Object(map) => {
+                if original.is_none()
+                    && map.get("kind").and_then(Value::as_str) == Some("boundValue")
+                    && map.get("id").and_then(Value::as_str) == Some(binding)
+                {
+                    *value = total.clone();
+                    return;
+                }
+                for child in map.values_mut() {
+                    rewrite(child, binding, record, total, original);
+                }
+            }
+            Value::Array(items) => {
+                for child in items.iter_mut() {
+                    rewrite(child, binding, record, total, original);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut original = (others > 0).then_some(original);
+    rewrite(value, binding, &record, &total, &mut original);
+}
+
+fn wrap_pending_acting_players(value: &mut Value, wrapped: &mut Vec<(String, Value)>) {
     match value {
         Value::Array(items) => {
             for item in items.iter_mut() {
-                bind_pending_acting_players(item);
+                wrap_pending_acting_players(item, wrapped);
             }
             return;
         }
         Value::Object(map) => {
             for child in map.values_mut() {
-                bind_pending_acting_players(child);
+                wrap_pending_acting_players(child, wrapped);
             }
         }
         _ => return,
@@ -288,6 +406,9 @@ pub(in crate::oracle::canonical) fn bind_pending_acting_players(value: &mut Valu
             return;
         }
         let member = json!({"kind": "boundValue", "id": ACTING_PLAYER_BINDING});
+        if let Some(binding) = value.get("bind").and_then(Value::as_str) {
+            wrapped.push((binding.to_owned(), value.clone()));
+        }
         let mut body = value.take();
         body[slot] = member.clone();
         bind_acting_player(&mut body, &member);

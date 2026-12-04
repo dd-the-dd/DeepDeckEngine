@@ -136,12 +136,12 @@
       }
     },
     {
-      "id": "unused-combination-named-source-sacrifice-then-it-deals-damage-on-a-cast",
+      "id": "unused-combination-named-source-sacrifice-and-it-deals-damage-on-a-cast",
       "request": {
         "cardName": "Probe Pyre",
         "typeLine": "Enchantment",
         "manaCost": "{1}",
-        "oracleText": "Whenever you cast a creature spell, sacrifice this enchantment. It deals 1 damage to you.",
+        "oracleText": "Whenever you cast a creature spell, sacrifice this enchantment and it deals 1 damage to you.",
         "layout": "normal",
         "faces": []
       },
@@ -246,6 +246,258 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "state": "ability-frame.keyword.list-separator"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tellah-that-much-after-a-single-self-sacrifice-is-refused",
+      "request": {
+        "cardName": "Tellah, Great Sage",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{3}{U}{R}",
+        "oracleText": "Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.action-result.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-much-never-counts-one-sacrificed-source",
+      "request": {
+        "cardName": "Probe Ox",
+        "typeLine": "Creature — Ox",
+        "manaCost": "{1}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature and it deals that much damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.action-result.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-much-counts-a-selected-sacrifice",
+      "request": {
+        "cardName": "Landslide",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Sacrifice any number of Mountains. Landslide deals that much damage to target player or planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanents"
+              },
+              {
+                "pointer": "/effects/1/amount/kind",
+                "equals": "countObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrificed-source-subject-ends-at-the-sentence",
+      "request": {
+        "cardName": "Probe Altar",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "Whenever a creature you control enters, sacrifice this artifact. It deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start",
+            "found": "It"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrificed-source-subject-reaches-its-coordinated-clause",
+      "request": {
+        "cardName": "Probe Ox",
+        "typeLine": "Creature — Ox",
+        "manaCost": "{1}",
+        "oracleText": "{T}: Sacrifice this creature and it deals 2 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/1/source",
+                "equals": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "gul-dukat-gains-the-total-life-lost-by-each-opponent",
+      "request": {
+        "cardName": "Gul Dukat, Colonial Prefect",
+        "typeLine": "Legendary Creature — Cardassian Rogue",
+        "manaCost": "{4}{B}{B}{B}",
+        "oracleText": "Menace\nAt the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way. (Damage causes loss of life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/0/recordMemberValues/0/value",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "actionResult:0"
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "gainLife"
+              },
+              {
+                "pointer": "/effects/1/amount",
+                "equals": {
+                  "kind": "totalRecordedMemberValue",
+                  "record": "actionResult:0:memberTotal"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-member-life-loss-total-of-a-spell",
+      "request": {
+        "cardName": "Probe Drain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent loses life equal to the number of creatures they control. You gain life equal to the life lost this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/0/recordMemberValues/0/value",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "actionResult:0"
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "gainLife"
+              },
+              {
+                "pointer": "/effects/1/amount",
+                "equals": {
+                  "kind": "totalRecordedMemberValue",
+                  "record": "actionResult:0:memberTotal"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attachment-host-other-is-refused-not-dropped",
+      "request": {
+        "cardName": "Probe Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}",
+        "oracleText": "Enchant permanent\nWhenever this Aura becomes attached to another permanent, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "event.source.attachment.object",
+            "found": "another"
           }
         ]
       }

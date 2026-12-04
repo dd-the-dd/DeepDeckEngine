@@ -77,8 +77,9 @@ fn member_record_value(
 
 /// The readers of a member record: the value of one member
 /// (`recordedMemberValue`, a later loop's own member) or the greatest value
-/// of all members (`greatestRecordedMemberValue`). `None` for any other
-/// expression.
+/// of all members (`greatestRecordedMemberValue`), or their total
+/// (`totalRecordedMemberValue`, `the life lost this way` after a loop of
+/// members each losing life). `None` for any other expression.
 pub(super) fn member_record_value_supported(expression: &Value) -> Option<bool> {
     let record = || {
         expression["record"]
@@ -89,7 +90,7 @@ pub(super) fn member_record_value_supported(expression: &Value) -> Option<bool> 
         Some("recordedMemberValue") => {
             Some(record() && player_reference_supported(&expression["player"]))
         }
-        Some("greatestRecordedMemberValue") => Some(record()),
+        Some("greatestRecordedMemberValue" | "totalRecordedMemberValue") => Some(record()),
         _ => None,
     }
 }
@@ -288,7 +289,10 @@ impl GameEngine {
         bindings: &BTreeMap<String, RuntimeBinding>,
     ) -> Option<Option<i32>> {
         let kind = value_kind(expression).filter(|kind| {
-            matches!(*kind, "recordedMemberValue" | "greatestRecordedMemberValue")
+            matches!(
+                *kind,
+                "recordedMemberValue" | "greatestRecordedMemberValue" | "totalRecordedMemberValue"
+            )
         })?;
         let Some(record) = expression["record"].as_str() else {
             return Some(None);
@@ -296,6 +300,14 @@ impl GameEngine {
         let Some(RuntimeBinding::Objects(members)) = bindings.get(record) else {
             return Some(None);
         };
+        if kind == "totalRecordedMemberValue" {
+            return Some(Some(
+                members
+                    .iter()
+                    .map(|member| member_record_value(bindings, record, member))
+                    .sum(),
+            ));
+        }
         if kind == "greatestRecordedMemberValue" {
             return Some(Some(
                 members
