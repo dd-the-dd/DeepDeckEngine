@@ -88,6 +88,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
     /// reads its producer's, a `you may` sentence its sequence's.
     inherited_player_targets: Vec<(PlayerTargetBinding, String)>,
+    /// The permanent targets the enclosing sequence declared, under the
+    /// bindings its own actions are keyed by: a `you may` sentence that
+    /// declares no target of its own reads them (`Tap target creature. You
+    /// may put a stun counter on it.`, CR 601.2c, 608.2c).
+    inherited_permanent_targets: Vec<(TargetBinding, String)>,
     /// A later step of the same program shuffles a library (`... put it
     /// into your hand. If ..., put that card onto the battlefield instead.
     /// Then shuffle.`): a search of this step that ends at its selection is
@@ -179,6 +184,23 @@ impl CardCollectionMemory {
         &self,
     ) -> Vec<(PlayerTargetBinding, String)> {
         self.inherited_player_targets.clone()
+    }
+
+    /// The permanent targets the enclosing sequence declared for the
+    /// `you may` sentence lowered next.
+    pub(in crate::oracle::canonical) fn inherited_permanent_targets(
+        &self,
+    ) -> Vec<(TargetBinding, String)> {
+        self.inherited_permanent_targets.clone()
+    }
+
+    /// Publishes the permanent targets of the enclosing sequence for the
+    /// optional sentence lowered next (empty restores the default).
+    pub(in crate::oracle::canonical) fn set_inherited_permanent_targets(
+        &mut self,
+        targets: Vec<(TargetBinding, String)>,
+    ) {
+        self.inherited_permanent_targets = targets;
     }
 
     /// Publishes the player targets the enclosing scope declared for the

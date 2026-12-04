@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "take-remove-all-counters-draws-that-many-batch26",
+  "seed": 260101,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/antecedent-producers-batch26.json",
+    "case": "exact-take-remove-all-counters-draw-that-many",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "take-spell",
+            "name": "Take Fixture",
+            "typeLine": "Sorcery",
+            "manaCost": "{U}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-1",
+            "name": "Library Card 1",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-2",
+            "name": "Library Card 2",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-3",
+            "name": "Library Card 3",
+            "typeLine": "Sorcery"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "counter-holder",
+            "name": "Counter Holder",
+            "typeLine": "Creature — Test",
+            "manaCost": "{2}{G}",
+            "power": "1",
+            "toughness": "1",
+            "counters": {
+              "+1/+1": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "take-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "counter-holder",
+      "counter": "+1/+1",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

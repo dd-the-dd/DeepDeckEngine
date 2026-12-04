@@ -474,7 +474,7 @@
       }
     },
     {
-      "id": "known-gap-solitude-up-to-one-target-controller",
+      "id": "exact-solitude-up-to-one-target-controller",
       "request": {
         "cardName": "Solitude",
         "typeLine": "Creature — Elemental Incarnation",
@@ -484,15 +484,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "lower.player-action.object-relation"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     }
   ]
