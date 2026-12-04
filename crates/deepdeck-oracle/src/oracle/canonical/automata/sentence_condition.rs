@@ -3815,13 +3815,46 @@ fn resolve_typed_object_anaphor(
         // spell or `any target`, an action result, the cast record).
         [] => {
             let environment = condition_binding_environment(cursor, program.effects);
-            resolve_condition_pronoun(&environment)
-                .map(ConditionObjectReference::from_antecedent)
-                .map(ObjectAnaphor::one)
-                .map_err(|expected| cursor.fail(expected))
+            match resolve_condition_pronoun(&environment) {
+                Ok(antecedent) => Ok(ObjectAnaphor::one(
+                    ConditionObjectReference::from_antecedent(antecedent),
+                )),
+                Err(expected) => event_subject_source(&environment, program.effects)
+                    .map(ObjectAnaphor::one)
+                    .ok_or_else(|| cursor.fail(expected)),
+            }
         }
         _ => Err(cursor.fail("exactly one proven antecedent for the pronoun, not several")),
     }
+}
+
+/// The source a trigger's event names as its subject (`Whenever this
+/// creature attacks`, `When you cycle this card`) is the frame antecedent of
+/// a condition pronoun once an earlier action closed the program's lexical
+/// object scope without publishing an object of its own (`Whenever Viv
+/// attacks, draw a card if her power is 4 or greater`, CR 603.2, 608.2c).
+/// Any declared target, singular or plural action result, other event
+/// subject or cast record keeps its own reading: `None`, and the caller's
+/// diagnostic stands.
+fn event_subject_source(
+    environment: &BindingEnvironment,
+    effects: &EffectRecognitionContext,
+) -> Option<ConditionObjectReference> {
+    let SourceAnaphorBinding::EventSubject(source) = effects.source_anaphor_binding else {
+        return None;
+    };
+    (environment.declared_target.is_none()
+        && environment.result_object.is_none()
+        && environment.object.is_none()
+        && !environment.frame.event_spell
+        && environment
+            .frame
+            .event_object
+            .as_ref()
+            .is_none_or(|slot| !slot.subject))
+    .then_some(ConditionObjectReference::Permanent(
+        PermanentEffectReference::Source(source),
+    ))
 }
 
 /// The card a pronoun may name instead of its default antecedent when that
