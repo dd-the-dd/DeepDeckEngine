@@ -418,3 +418,45 @@ fn another_permanent_turned_face_up_binds_the_triggering_permanent() {
         "other"
     );
 }
+
+#[test]
+fn a_turned_face_up_record_binds_the_source_and_another_permanent_alike() {
+    // `Whenever this creature or another creature you control is turned face
+    // up, untap that creature`: the record binds the permanent turned face
+    // up (CR 708.8) whether it is the source or another permanent, so the
+    // shared `that creature` reads one triggering permanent either way.
+    let rule = json!({
+        "kind": "triggeredAbility",
+        "source": {"kind": "self"},
+        "event": {
+            "kind": "oneOf",
+            "events": [
+                {"kind": "turnedFaceUp", "object": {"kind": "self"}},
+                {"kind": "turnedFaceUp", "object": {"kind": "permanents", "controller": controller(), "excludeSource": true}},
+            ],
+        },
+        "effects": [{"kind": "untapPermanent", "permanent": {"kind": "triggeringPermanent"}}],
+    });
+    let mut engine = engine();
+    let observer = instance(
+        "observer",
+        definition("observer", "Creature - Shapeshifter", vec![rule]),
+        "player-0",
+    );
+    let other = creature("other", "player-0");
+    engine.state.players[0].battlefield = vec![observer.clone(), other.clone()];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture construction precedes references");
+    for (turned, expected) in [(&observer, "observer"), (&other, "other")] {
+        engine.state.stack.clear();
+        engine.publish_turned_face_up_observers(turned);
+        let bound = engine
+            .state
+            .stack
+            .iter()
+            .filter_map(|object| object.decisions.get("triggeringPermanentId"))
+            .collect::<Vec<_>>();
+        assert_eq!(bound, vec![&json!(expected)], "{expected}");
+    }
+}
