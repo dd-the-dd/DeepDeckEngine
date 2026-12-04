@@ -48,6 +48,8 @@ impl GameEngine {
             QuantityEvent {
                 amount,
                 origin: QuantityOrigin::Effect,
+                // CR 111.2: the creating player controls the tokens.
+                performer: Some(controller),
                 recipient: QuantityRecipient::Token {
                     controller,
                     definition,

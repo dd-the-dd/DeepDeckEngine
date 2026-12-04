@@ -193,6 +193,7 @@ mod player_damage_batch;
 mod player_damage_observation;
 mod player_damage_replacement_order;
 mod player_event_matchers;
+mod player_event_replacement;
 mod player_iteration;
 mod player_quantifier;
 mod player_query;

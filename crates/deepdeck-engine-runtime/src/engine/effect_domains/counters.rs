@@ -916,10 +916,23 @@ impl GameEngine {
                 };
                 let player_index = self.player_index(&player_id)?;
                 let counter = effect["counter"].as_str().unwrap_or_default().to_string();
-                let count = self
+                let requested = self
                     .runtime_numeric_expression(&effect["count"], stack_object, bindings, decisions)
                     .unwrap_or(0)
                     .max(0);
+                // CR 122.1, 614.1a: the counters the player gets once every
+                // quantity replacement has modified the placement.
+                let count = if counter.is_empty() || requested == 0 {
+                    0
+                } else {
+                    self.player_counter_quantity(
+                        &player_id,
+                        &counter,
+                        requested,
+                        &stack_object.controller,
+                        provider,
+                    )?
+                };
                 if !counter.is_empty() && count > 0 {
                     *self.state.players[player_index]
                         .counters

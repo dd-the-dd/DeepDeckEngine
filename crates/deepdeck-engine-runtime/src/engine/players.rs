@@ -279,6 +279,19 @@ impl GameEngine {
     }
 
     pub(super) fn check_life_totals(&mut self) {
+        // A game-loss replacement that needs a decision fails explicitly on
+        // this provider-less path; the outer transaction reports it.
+        if let Err(error) = self.check_life_totals_with_provider(None) {
+            self.defer_quantity_failure(error);
+        }
+    }
+
+    /// CR 704.5a-c, 704.6c: the state-based losses, each first offered to
+    /// the game-loss replacements (CR 104.3, 614.1a).
+    pub(super) fn check_life_totals_with_provider(
+        &mut self,
+        provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
         let life_losers = self
             .state
             .players
@@ -342,8 +355,12 @@ impl GameEngine {
             } else {
                 GameEndReason::Poison
             };
-            self.eliminate_players(reason, losers);
+            let losers = self.replace_game_losses(losers, provider)?;
+            if !losers.is_empty() {
+                self.eliminate_players(reason, losers);
+            }
         }
+        Ok(())
     }
 
     pub(super) fn record_commander_combat_damage(

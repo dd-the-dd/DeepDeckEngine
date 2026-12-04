@@ -318,6 +318,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "installQuantityReplacement"
             | "installDamageReplacement"
             | "installDrawReplacement"
+            | "installPlayerEventReplacement"
             | "installLeaveBattlefieldExileReplacement"
             | "installRuleModifier"
             | "installCreatureDeathLifeGainUntilEndOfTurn"
