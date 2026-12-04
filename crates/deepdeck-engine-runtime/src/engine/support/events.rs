@@ -13,6 +13,10 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
     if let Some(supported) = observed_state_events::observed_state_event_supported(event) {
         return supported;
     }
+    // CR 108.4: a created trigger's loss of control of its followed object.
+    if let Some(supported) = created_trigger_sites::control_lost_event_supported(event) {
+        return supported;
+    }
     if let Some(supported) = command_zone::command_zone_event_supported(event) {
         return supported;
     }

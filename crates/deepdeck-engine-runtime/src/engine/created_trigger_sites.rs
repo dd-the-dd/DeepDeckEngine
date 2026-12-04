@@ -14,6 +14,11 @@
 //!   observed-state site itself (`observed_state_events.rs`), which reads
 //!   the same matcher for printed and created observers.
 //!
+//! - A followed permanent whose control its trigger's controller loses
+//!   (`when you lose control of the creature`, CR 108.4): every control
+//!   change goes through `change_permanent_controller`, which publishes it
+//!   here with the permanent and its previous controller.
+//!
 //! A created trigger's source is the source of the ability that created it,
 //! with that ability's controller (CR 603.7d-e); its occurrence is published
 //! as a delayed trigger, exactly as the other created sites publish theirs.
@@ -43,12 +48,35 @@ fn departure_variant_published(event: &Value) -> bool {
         .is_some_and(|pattern| pattern.group == ZoneChangeGroup::Departure)
 }
 
+/// `controlLost`: the trigger's controller stops controlling the observed
+/// permanent, written `{kind: controlLost, object: self}` with the followed
+/// object in the source role (CR 108.4, 603.7c).
+const CONTROL_LOST: &str = "controlLost";
+
+/// The control-loss pattern; `None` for any other event. Only a created
+/// trigger observes it: no printed trigger is published this event.
+pub(super) fn control_lost_event_supported(event: &Value) -> Option<bool> {
+    (value_kind(event) == Some(CONTROL_LOST)).then(|| {
+        value_kind(&event["object"]) == Some("self")
+            && event.as_object().is_some_and(|object| {
+                object
+                    .keys()
+                    .all(|key| matches!(key.as_str(), "kind" | "object"))
+            })
+    })
+}
+
+fn control_lost_variant_published(event: &Value) -> bool {
+    control_lost_event_supported(event) == Some(true)
+}
+
 /// Whether one alternative of a created trigger's event reaches a
 /// publication site of this module.
 pub(super) fn created_site_variant_published(event: &Value) -> bool {
     tapped_for_mana_variant_published(event)
         || observed_state_variant_published(event)
         || departure_variant_published(event)
+        || control_lost_variant_published(event)
 }
 
 impl GameEngine {
@@ -89,6 +117,45 @@ impl GameEngine {
                 })
         });
         self.publish_created_site_occurrences(triggers, decisions);
+    }
+
+    /// CR 108.4, 603.7c: created triggers whose controller lost control of
+    /// their observed permanent `instance_id`, which `previous_controller`
+    /// controlled before the change. The observer is the followed object
+    /// seen with the trigger's controller (`created_trigger_observer`): the
+    /// trigger's controller is the player who lost control of it.
+    pub(super) fn publish_created_control_lost_triggers(
+        &mut self,
+        instance_id: &str,
+        previous_controller: &str,
+    ) {
+        let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
+            return;
+        };
+        let new_controller = self.state.players[player_index].battlefield[card_index]
+            .controller
+            .clone();
+        if new_controller == previous_controller {
+            return;
+        }
+        let triggers = self.take_created_triggers(|_, observer, rule| {
+            observer.instance_id == instance_id
+                && observer.controller == previous_controller
+                && triggered_event_variants(&rule["event"])
+                    .iter()
+                    .any(|event| control_lost_variant_published(event))
+        });
+        let decisions = BTreeMap::from([
+            (
+                "triggeringPermanentId".to_string(),
+                Value::String(instance_id.to_string()),
+            ),
+            (
+                "triggeringPlayerId".to_string(),
+                Value::String(previous_controller.to_string()),
+            ),
+        ]);
+        self.publish_created_site_occurrences(triggers, &decisions);
     }
 
     /// CR 603.10a, 603.7: created triggers observing a departure from the

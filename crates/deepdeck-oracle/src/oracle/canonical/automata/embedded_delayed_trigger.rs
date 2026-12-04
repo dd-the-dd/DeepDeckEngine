@@ -5,6 +5,8 @@
 //! CreatedRule := DelayedStepTiming                       -- `delayed_step_timing.rs`
 //!              | [PreposedLifetime ","] ("when" | "whenever") DelayedEvent [Lifetime] ","
 //!              | ("when" | "whenever") FollowedObject ObjectEvent [Lifetime] ","
+//!              | [PreposedLifetime ","] ("when" | "whenever") "you lose control of"
+//!                  ("the" Noun | BoundObject) [Lifetime] ","  -- control loss
 //!              | "if" BoundObject "would die" Lifetime "," -- replacement (614.1a)
 //!              | "if" BoundObject "would leave the battlefield" ","
 //!                                         -- replacement over the object (614.1a)
@@ -21,6 +23,9 @@
 //!                 `attacks`, `becomes blocked`, `becomes tapped`), read
 //!                 with the followed object in the subject role
 //! Lifetime     := "this" "turn"     -- unwritten: no stated duration (603.7c)
+//!                 -- an unwritten lifetime is admitted for `when` only: a
+//!                 -- followed object bounds it, otherwise it triggers once;
+//!                 -- `whenever` without a lifetime is refused (never ends)
 //! PreposedLifetime := "until" "end" "of" "turn" | "until" "your" "next" "turn"
 //!                   | "until" ["the" "beginning" "of"] "your" "next" "upkeep"
 //! ```
@@ -104,6 +109,9 @@ impl EffectCreatedRuleNode {
                     event_object: None,
                     ..super::event_frame(event)
                 },
+                // The object whose control was lost stays the program's own
+                // antecedent (`tap it`); the event binds nothing else.
+                DelayedTriggerEventNode::ControlLoss { .. } => FrameBindings::default(),
             }),
         }
     }
@@ -215,6 +223,12 @@ pub(in crate::oracle::canonical) enum DelayedTriggerEventNode {
         event: GenericTriggerEventNode,
         condition: Option<EventTimeConditionNode>,
     },
+    /// `you lose control of OBJECT` over a permanent the program bound
+    /// (`When you lose control of the creature, tap it.`): the controller
+    /// of the created trigger stops controlling that object while it stays
+    /// on the battlefield (CR 108.4, 603.7c). The object is followed while
+    /// it is the same object (CR 400.7); a zone change ends the trigger.
+    ControlLoss { object: PermanentEffectReference },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -363,8 +377,9 @@ fn specialized_event_follows(cursor: &OracleTokenCursor<'_>) -> bool {
 /// Lexical lookahead for a created rule introduced by `when` / `whenever`
 /// (a delayed trigger), a preposed lifetime before them, or `if ... would
 /// die` (a replacement). An outcome connector (`When you do,`, CR 603.12)
-/// belongs to the program parent; a trigger word without a followed object,
-/// next spell or lifetime is a printed trigger, never claimed here.
+/// and a reflexive `When ... this way,` belong to the program parent. The
+/// sequence asks only where its ordinary readers declined a sentence of a
+/// resolving program, where a trigger word always creates a rule.
 pub(in crate::oracle::canonical) fn effect_created_rule_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -388,7 +403,15 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
         if reflexive_clause_closes(cursor) {
             return false;
         }
-        return specialized_event_follows(cursor) || inline_lifetime_offset(cursor).is_some();
+        // Inside a resolving program a `when` sentence the ordinary readers
+        // declined creates a triggered ability (CR 603.7): without a stated
+        // duration it lasts until it triggers once (CR 603.7c). A
+        // `whenever` needs a followed object, a next spell or a lifetime;
+        // without one it would never end and is not claimed.
+        return word_at(cursor, 0, "when")
+            || control_loss_follows(cursor)
+            || specialized_event_follows(cursor)
+            || inline_lifetime_offset(cursor).is_some();
     }
     if word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && word_at(cursor, 2, "time") {
         // `The next time PLAYER would draw a card this turn, ...` is a
@@ -470,6 +493,12 @@ pub(in crate::oracle::canonical) fn recognize_effect_created_rule(
     let preposed = recognize_preposed_lifetime(cursor)?;
     cursor.enter("created-rule.trigger-word");
     let repeats = word_at(cursor, 0, "whenever");
+    // `When you lose control of the creature,`: the controller's loss of
+    // control of an object the program bound.
+    if control_loss_follows(cursor) {
+        return recognize_control_loss_trigger(cursor, preposed, repeats)
+            .map(EffectCreatedRuleNode::Trigger);
+    }
     // `Whenever that creature deals combat damage to a player this turn,`:
     // any other event of a followed object, under any lifetime.
     if followed_object_event_follows(cursor) {
@@ -540,9 +569,12 @@ fn recognize_created_event_trigger(
         (Some(_), Some(_)) => {
             return Err(cursor.fail("one lifetime for the created trigger"));
         }
+        // `When EVENT,` with no stated duration: a one-shot trigger lasts
+        // until it triggers (CR 603.7c).
+        (None, None) if !repeats => CreatedRuleLifetime::Unstated,
         (None, None) => {
             return Err(cursor.fail(
-                "the created trigger's lifetime: `this turn` or a preposed `Until end of turn,`",
+                "the created trigger's lifetime: `this turn` or a preposed `Until end of turn,` (a `whenever` trigger without one never ends)",
             ));
         }
     };
@@ -916,6 +948,63 @@ fn this_way_closes_event(cursor: &OracleTokenCursor<'_>) -> bool {
                 && word_at(cursor, offset + 1, "way")
                 && word_at(cursor, offset + 2, ",")
         })
+}
+
+/// Lexical lookahead at the trigger word for `you lose control of`.
+fn control_loss_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    (word_at(cursor, 0, "when") || word_at(cursor, 0, "whenever"))
+        && word_at(cursor, 1, "you")
+        && word_at(cursor, 2, "lose")
+        && word_at(cursor, 3, "control")
+        && word_at(cursor, 4, "of")
+}
+
+/// `when|whenever you lose control of OBJECT [this turn]` (CR 108.4,
+/// 603.7c). OBJECT is a permanent the program bound: a pronoun or `that
+/// NOUN` (the shared binding environment) or the definite description `the
+/// NOUN` naming the same antecedent. Without a stated duration the trigger
+/// lasts while that object is the same object (CR 400.7); `when` triggers
+/// once.
+fn recognize_control_loss_trigger(
+    cursor: &mut OracleTokenCursor<'_>,
+    preposed: Option<CreatedRuleLifetime>,
+    repeats: bool,
+) -> MachineResult<EmbeddedDelayedTriggerNode> {
+    cursor.enter("delayed-trigger.control-loss");
+    cursor.consume(if repeats { "whenever" } else { "when" })?;
+    cursor.consume_phrase(&["you", "lose", "control", "of"])?;
+    let object = if word_at(cursor, 0, "the") {
+        cursor.enter("delayed-trigger.control-loss.object");
+        let environment = cursor
+            .binding_environment()
+            .cloned()
+            .ok_or_else(|| cursor.fail("a binding environment naming the antecedent object"))?;
+        let object = super::recognize_definite_object_reference(cursor, &environment)?;
+        cursor.require(
+            matches!(object, PermanentEffectReference::Target(_)),
+            "a declared target as the object whose control is lost",
+        )?;
+        object
+    } else {
+        recognize_bound_object(cursor, "delayed-trigger.control-loss.object")?
+    };
+    cursor.enter("delayed-trigger.control-loss.lifetime");
+    let lifetime = match (preposed, word_at(cursor, 0, "this")) {
+        (Some(_), true) => return Err(cursor.fail("one lifetime for the created trigger")),
+        (Some(lifetime), false) => lifetime,
+        (None, true) => recognize_lifetime(cursor, "delayed-trigger.control-loss.lifetime")?,
+        (None, false) => CreatedRuleLifetime::Unstated,
+    };
+    cursor.enter("delayed-trigger.event-boundary");
+    cursor.require(
+        cursor.peek() == Some(","),
+        "the comma that opens the created trigger's actions",
+    )?;
+    Ok(EmbeddedDelayedTriggerNode {
+        event: DelayedTriggerEventNode::ControlLoss { object },
+        lifetime,
+        repeats,
+    })
 }
 
 /// `you next cast SPELL` / `you cast your next SPELL`.

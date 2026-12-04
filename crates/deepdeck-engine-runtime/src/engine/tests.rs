@@ -174,6 +174,9 @@ mod created_rules_lifetimes_b19_runtime;
 #[path = "tests/followed_object_triggers_b20_runtime.rs"]
 mod followed_object_triggers_b20_runtime;
 
+#[path = "tests/control_loss_created_triggers_b25_runtime.rs"]
+mod control_loss_created_triggers_b25_runtime;
+
 #[path = "tests/coin_flip_streak_b20_runtime.rs"]
 mod coin_flip_streak_b20_runtime;
 
