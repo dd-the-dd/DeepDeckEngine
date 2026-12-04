@@ -1,0 +1,479 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-rows-emdash-costs-batch25",
+  "cases": [
+    {
+      "id": "gathan-raiders-exact-morph-dash-discard-cost",
+      "request": {
+        "cardName": "Gathan Raiders",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Hellbent — This creature gets +2/+2 as long as you have no cards in hand.\nMorph—Discard a card. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"morph\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"discardCard\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"payMana\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "putrid-raptor-exact-morph-dash-discard-typed-card",
+      "request": {
+        "cardName": "Putrid Raptor",
+        "typeLine": "Creature — Zombie Dinosaur Beast",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Morph—Discard a Zombie card. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"morph\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"discardCard\""
+              },
+              {
+                "pointer": "",
+                "contains": "Zombie"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-morph-dash-return-permanent-no-code-combination",
+      "request": {
+        "cardName": "Probe Bird Shifter",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{3}{U}",
+        "oracleText": "Flying\nMorph—Return a Bird you control to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"morph\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"returnPermanentToOwnersHand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-megamorph-dash-pay-life",
+      "request": {
+        "cardName": "Probe Life Shifter",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "Megamorph—Pay 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"morph\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"putCounterWhenTurnedFaceUp\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"payLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-morph-dash-reveal-cost-fails-at-the-cost-item",
+      "request": {
+        "cardName": "Probe Reveal Shifter",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}{U}",
+        "oracleText": "Morph—Reveal a blue card in your hand. (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-squad-dash-cost-is-not-read",
+      "request": {
+        "cardName": "Probe Squad Leader",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "Squad—Sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sunscourge-champion-exact-eternalize-dash-cost-sequence",
+      "request": {
+        "cardName": "Sunscourge Champion",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, you gain life equal to its power.\nEternalize—{2}{W}{W}, Discard a card. ({2}{W}{W}, Discard a card, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Human Wizard with no mana cost. Eternalize only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{2}{W}{W}"
+              },
+              {
+                "pointer": "",
+                "contains": "discard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sinuous-striker-exact-eternalize-dash-cost-sequence",
+      "request": {
+        "cardName": "Sinuous Striker",
+        "typeLine": "Creature — Snake Warrior",
+        "manaCost": "{2}{U}",
+        "oracleText": "{U}: This creature gets +1/-1 until end of turn.\nEternalize—{3}{U}{U}, Discard a card. ({3}{U}{U}, Discard a card, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Warrior with no mana cost. Eternalize only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{3}{U}{U}"
+              },
+              {
+                "pointer": "",
+                "contains": "discard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "grim-harvest-exact-recover-mana-cost",
+      "request": {
+        "cardName": "Grim Harvest",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Return target creature card from your graveyard to your hand.\nRecover {2}{B} (When a creature is put into your graveyard from the battlefield, you may pay {2}{B}. If you do, return this card from your graveyard to your hand. Otherwise, exile this card.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{2}{B}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-recover-on-a-sorcery-without-reminder",
+      "request": {
+        "cardName": "Probe Recovering Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw two cards.\nRecover {1}{U}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{1}{U}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-recover-dash-cost-is-paid-inside-a-sentence",
+      "request": {
+        "cardName": "Probe Recover Dash",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card.\nRecover—Sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sandbar-crocodile-exact-phasing",
+      "request": {
+        "cardName": "Sandbar Crocodile",
+        "typeLine": "Creature — Crocodile",
+        "manaCost": "{4}{U}",
+        "oracleText": "Phasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keywordAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"phasing\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-phasing-artifact-with-flying",
+      "request": {
+        "cardName": "Probe Phasing Kite",
+        "typeLine": "Artifact Creature — Thopter",
+        "manaCost": "{3}",
+        "oracleText": "Flying\nPhasing",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"phasing\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-phasing-on-an-instant-is-not-a-permanent-keyword",
+      "request": {
+        "cardName": "Probe Phasing Instant",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Phasing\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tamiyo-compleated-sage-exact-compleated",
+      "request": {
+        "cardName": "Tamiyo, Compleated Sage",
+        "typeLine": "Legendary Planeswalker — Tamiyo",
+        "manaCost": "{2}{G}{G/U/P}{U}",
+        "oracleText": "Compleated ({G/U/P} can be paid with {G}, {U}, or 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.)\n+1: Tap up to one target artifact or creature. It doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keywordAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"compleated\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-compleated-single-color-phyrexian",
+      "request": {
+        "cardName": "Probe Compleated Walker",
+        "typeLine": "Legendary Planeswalker — Probe",
+        "manaCost": "{2}{B}{B/P}",
+        "oracleText": "Compleated ({B/P} can be paid with {B} or 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.)\n+1: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"compleated\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-compleated-on-a-creature-is-not-a-planeswalker-keyword",
+      "request": {
+        "cardName": "Probe Compleated Beast",
+        "typeLine": "Creature — Phyrexian Beast",
+        "manaCost": "{2}{B}{B/P}",
+        "oracleText": "Compleated ({B/P} can be paid with {B} or 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.)\nTrample",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

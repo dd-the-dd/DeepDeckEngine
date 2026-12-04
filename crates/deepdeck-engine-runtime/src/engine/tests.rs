@@ -20889,3 +20889,6 @@ mod review_followups_b22_runtime;
 mod review_followups_b23_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
+
+#[path = "tests/keyword_rows_emdash_costs_b25_runtime.rs"]
+mod keyword_rows_emdash_costs_b25_runtime;
