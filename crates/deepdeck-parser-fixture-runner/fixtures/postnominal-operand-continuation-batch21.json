@@ -1,0 +1,456 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch21/postnominal-operand-continuation",
+  "cases": [
+    {
+      "id": "exact-body-double-entry-copy-of-graveyard-card",
+      "request": {
+        "cardName": "Body Double",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature card in a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseGraveyardCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"copyEnteringGraveyardCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-activated-sleeper-graveyard-copy-history-relative-and-type-exception",
+      "request": {
+        "cardName": "Activated Sleeper",
+        "typeLine": "Creature — Phyrexian Shapeshifter",
+        "manaCost": "{2}{B}",
+        "oracleText": "Flash\nYou may have this creature enter as a copy of any creature card in a graveyard that was put there from the battlefield this turn, except it's a Phyrexian in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseGraveyardCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"addTypes\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-entry-copy-of-creature-card-in-your-graveyard-tapped",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}",
+        "oracleText": "You may have this creature enter tapped as a copy of a creature card in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"graveyardOf\":\"enteringController\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"copyEnteringGraveyardCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entry-copy-graveyard-subtype-exception-unsupported",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}",
+        "oracleText": "You may have this creature enter as a copy of a land card in a graveyard, except it's a Cave in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-myojin-of-grim-betrayal-put-there-from-anywhere-this-turn",
+      "request": {
+        "cardName": "Myojin of Grim Betrayal",
+        "typeLine": "Legendary Creature — Spirit",
+        "manaCost": "{5}{B}{B}{B}",
+        "oracleText": "Myojin of Grim Betrayal enters with an indestructible counter on it if you cast it from your hand.\nRemove an indestructible counter from Myojin of Grim Betrayal: Put onto the battlefield under your control all creature cards in all graveyards that were put there from anywhere this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"putThereThisTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shadow-of-the-grave-cycled-or-discarded-this-turn",
+      "request": {
+        "cardName": "Shadow of the Grave",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Return to your hand all cards in your graveyard that you cycled or discarded this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"cycledThisTurn\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"discardedThisTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-all-cards-discarded-this-turn",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Exile all cards in each opponent's graveyard that were discarded this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"discardedThisTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-unused-combination-history-relative-then-plural-other-than",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return to your hand all creature cards in your graveyard that were put there from anywhere this turn other than Zombie cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"putThereThisTurn\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"Zombie\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-discard-relative-without-this-turn-is-not-a-history-atom",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return to your hand all cards in your graveyard that you discarded.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-starting-a-new-sentence-is-not-eaten",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "Return to your hand all cards in your graveyard that you cycled this turn. That player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-haunting-echoes-other-than-basic-land-cards",
+      "request": {
+        "cardName": "Haunting Echoes",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Exile all cards from target player's graveyard other than basic land cards. For each card exiled this way, search that player's library for all cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-other-than-singular-characteristic-is-rejected",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Exile all cards from target player's graveyard other than basic land card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cleric-of-the-forward-order-named-joiner-chain",
+      "request": {
+        "cardName": "Cleric of the Forward Order",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this creature enters, you gain 2 life for each creature you control named Cleric of the Forward Order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"Cleric of the Forward Order\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-urborg-panther-named-spirit-of-the-night",
+      "request": {
+        "cardName": "Urborg Panther",
+        "typeLine": "Creature — Nightstalker Cat",
+        "manaCost": "{2}{B}",
+        "oracleText": "{B}, Sacrifice this creature: Destroy target creature blocking it.\nSacrifice a creature named Feral Shadow, a creature named Breathstealer, and this creature: Search your library for a card named Spirit of the Night, put that card onto the battlefield, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"Spirit of the Night\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-marauding-maulhorn-named-advocate-of-the-beast",
+      "request": {
+        "cardName": "Marauding Maulhorn",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "This creature attacks each combat if able unless you control a creature named Advocate of the Beast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"Advocate of the Beast\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-of-not-followed-by-name-part",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Creature — Cleric",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, you gain 2 life for each creature you control named Keeper of the.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-titans-nest-without-x-in-mana-cost",
+      "request": {
+        "cardName": "Titans' Nest",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}{G}{U}",
+        "oracleText": "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)\nExile a card from your graveyard: Add {C}. Spend this mana only to cast a spell that's one or more colors without {X} in its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-midnight-arsonist-without-mana-abilities",
+      "request": {
+        "cardName": "Midnight Arsonist",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{3}{R}",
+        "oracleText": "When this creature enters, destroy up to X target artifacts without mana abilities, where X is the number of Vampires you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-destroy-all-artifacts-without-mana-abilities",
+      "request": {
+        "cardName": "Postnominal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy all artifacts without mana abilities.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-braids-arisen-nightmare-of-their-choice-that-shares",
+      "request": {
+        "cardName": "Braids, Arisen Nightmare",
+        "typeLine": "Legendary Creature — Nightmare",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-secluded-courtyard-creature-source-of-the-chosen-type",
+      "request": {
+        "cardName": "Secluded Courtyard",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-indigo-faerie-color-in-addition-to-its-other-colors",
+      "request": {
+        "cardName": "Indigo Faerie",
+        "typeLine": "Creature — Faerie Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flying\n{U}: Target permanent becomes blue in addition to its other colors until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-navigators-compass-basic-land-type-of-your-choice-in-addition",
+      "request": {
+        "cardName": "Navigator's Compass",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "When this artifact enters, you gain 3 life.\n{T}: Until end of turn, target land you control becomes the basic land type of your choice in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

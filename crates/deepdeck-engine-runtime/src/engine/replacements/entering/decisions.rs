@@ -322,12 +322,21 @@ impl GameEngine {
         decision_id: &str,
         decisions: &mut BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
+        // `in your graveyard` reads the entering controller's graveyard only
+        // (CR 404.1); a zone-history atom of the filter (`that was put there
+        // from the battlefield this turn`) is bound per card instance.
+        let controller_only = decision["graveyardOf"].as_str() == Some("enteringController");
         let candidates = self
             .state
             .players
             .iter()
+            .filter(|player| !controller_only || player.id == card.controller)
             .flat_map(|player| player.graveyard.iter())
-            .filter(|candidate| matches_card_filter(&candidate.definition, &decision["where"]))
+            .filter(|candidate| {
+                let filter =
+                    self.bind_card_history_leaves(&candidate.instance_id, &decision["where"]);
+                matches_card_filter(&candidate.definition, &filter)
+            })
             .map(|candidate| candidate.instance_id.clone())
             .collect::<Vec<_>>();
         let mut selections = candidates

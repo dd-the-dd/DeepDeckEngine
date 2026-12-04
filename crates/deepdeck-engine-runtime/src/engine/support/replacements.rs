@@ -13,15 +13,38 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     .is_none_or(|operations| operations.iter().all(replacement_operation_supported))
         }
         Some("copyEnteringEquipment") => true,
+        // CR 707.2, 707.9b: a graveyard card's copiable values, with the
+        // stated exceptions: a name, literal base power and toughness (both
+        // or neither), added subtypes and keywords; each is optional.
         Some("copyEnteringGraveyardCard") => {
             operation["decisionId"].is_string()
-                && operation["name"].is_string()
-                && integer_value(&operation["basePower"]).is_some()
-                && integer_value(&operation["baseToughness"]).is_some()
-                && operation["addTypes"]
-                    .as_array()
-                    .is_some_and(|types| !types.is_empty() && types.iter().all(Value::is_string))
-                && operation["exileChosenCard"].is_boolean()
+                && operation.get("name").is_none_or(Value::is_string)
+                && (operation.get("basePower").is_some()
+                    == operation.get("baseToughness").is_some())
+                && operation
+                    .get("basePower")
+                    .is_none_or(|value| integer_value(value).is_some())
+                && operation
+                    .get("baseToughness")
+                    .is_none_or(|value| integer_value(value).is_some())
+                && operation.get("addTypes").is_none_or(|types| {
+                    types.as_array().is_some_and(|types| {
+                        !types.is_empty() && types.iter().all(Value::is_string)
+                    })
+                })
+                && operation
+                    .get("exileChosenCard")
+                    .is_none_or(Value::is_boolean)
+                && operation.get("tapped").is_none_or(Value::is_boolean)
+                && operation.get("grantKeywords").is_none_or(|keywords| {
+                    keywords.as_array().is_some_and(|keywords| {
+                        keywords.iter().all(|keyword| {
+                            keyword.as_str().is_some_and(|kind| {
+                                keyword_kind_supported(&json!({ "kind": kind }))
+                            })
+                        })
+                    })
+                })
         }
         Some("copyEnteringPermanent") => {
             operation["decisionId"].is_string()
@@ -136,6 +159,9 @@ pub(in crate::engine) fn replacement_rule_supported(rule: &Value) -> bool {
                         Some("chooseGraveyardCard") => {
                             decision["optional"].as_bool().is_some()
                                 && card_filter_supported(&decision["where"])
+                                && decision
+                                    .get("graveyardOf")
+                                    .is_none_or(|holder| holder == "enteringController")
                         }
                         Some("chooseOpponentHand" | "chooseWhether") => true,
                         Some("chooseOption") => {

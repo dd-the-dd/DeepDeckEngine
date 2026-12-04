@@ -58,6 +58,13 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `[cards in a graveyard] that were milled this turn` (CR 701.13b):
     /// the card's latest arrival in its zone this turn was a mill.
     MilledThisTurn,
+    /// `[cards in a graveyard] that you discarded this turn` (CR 701.8a):
+    /// the card's latest arrival in its zone this turn was a discard.
+    DiscardedThisTurn,
+    /// `[cards in a graveyard] that you cycled this turn` (CR 702.29a): the
+    /// card's latest arrival this turn was the discard paying its cycling
+    /// cost.
+    CycledThisTurn,
     /// `goaded` (CR 701.15b): a goad effect of some player applies to the
     /// creature now. A battlefield state of the permanent.
     Goaded,
@@ -119,6 +126,8 @@ impl ObjectStatus {
             Self::PutThereFromBattlefieldThisTurn => ("putThereFromBattlefieldThisTurn", false),
             Self::PutThereThisTurn => ("putThereThisTurn", false),
             Self::MilledThisTurn => ("milledThisTurn", false),
+            Self::DiscardedThisTurn => ("discardedThisTurn", false),
+            Self::CycledThisTurn => ("cycledThisTurn", false),
             Self::Goaded => ("isGoaded", false),
             Self::Transformed => ("isTransformed", false),
             Self::Suspended => ("isSuspended", false),
@@ -135,6 +144,8 @@ impl ObjectStatus {
             Self::PutThereFromBattlefieldThisTurn
             | Self::PutThereThisTurn
             | Self::MilledThisTurn
+            | Self::DiscardedThisTurn
+            | Self::CycledThisTurn
             | Self::Suspended => domain == ObjectKind::Card,
             Self::FaceUp => matches!(domain, ObjectKind::Permanent | ObjectKind::Card),
             // A printed layout fact (CR 712.1): a card, the spell or the

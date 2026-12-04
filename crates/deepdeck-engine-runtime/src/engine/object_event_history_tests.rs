@@ -4,6 +4,7 @@
 //! from the battlefield matches.
 
 use super::super::*;
+use super::{CYCLED_THIS_TURN, DISCARDED_THIS_TURN};
 use serde_json::json;
 
 fn definition(id: &str) -> CardDefinition {
@@ -136,4 +137,47 @@ fn binding_replaces_history_leaves_and_keeps_other_filters_borrowed() {
         engine.bind_card_history_leaves("returned", &plain),
         std::borrow::Cow::Borrowed(_)
     ));
+}
+
+fn record_discard(engine: &mut GameEngine, id: &str, cycling: bool) {
+    let detail = if cycling {
+        json!({ "reason": "cost", "cycling": true })
+    } else {
+        json!({})
+    };
+    engine.record_event("cardDiscarded", None, Some(id.to_string()), detail);
+    let mut card = engine.state.players[0].library[0].clone();
+    card.instance_id = id.to_string();
+    engine.record_event(
+        "cardsEnteredGraveyard",
+        Some("player-0".to_string()),
+        None,
+        event_history::graveyard_arrival_detail_from(&[card], Some("hand")),
+    );
+}
+
+#[test]
+fn discard_history_atoms_follow_the_latest_arrival_of_this_turn() {
+    // Shadow of the Grave: `cards in your graveyard that you cycled or
+    // discarded this turn` (CR 701.8a, 702.29a).
+    let mut engine = engine();
+    record_discard(&mut engine, "discarded-last-turn", false);
+    engine.state.turn_number += 1;
+    record_discard(&mut engine, "discarded", false);
+    record_discard(&mut engine, "cycled", true);
+    record(&mut engine, "cardMilled", "milled");
+    // A discarded card that later died this turn arrived from the battlefield.
+    record_discard(&mut engine, "discarded-then-died", false);
+    record_departure(&mut engine, "discarded-then-died");
+
+    let discarded = |id: &str| engine.card_history_matches(id, DISCARDED_THIS_TURN);
+    assert_eq!(discarded("discarded"), Some(true));
+    assert_eq!(discarded("cycled"), Some(true));
+    assert_eq!(discarded("discarded-last-turn"), Some(false));
+    assert_eq!(discarded("milled"), Some(false));
+    assert_eq!(discarded("discarded-then-died"), Some(false));
+    let cycled = |id: &str| engine.card_history_matches(id, CYCLED_THIS_TURN);
+    assert_eq!(cycled("cycled"), Some(true));
+    assert_eq!(cycled("discarded"), Some(false));
+    assert_eq!(cycled("never-moved"), Some(false));
 }
