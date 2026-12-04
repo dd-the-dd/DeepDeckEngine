@@ -227,7 +227,11 @@ impl GameEngine {
             .as_str()
             .ok_or_else(|| EngineError::new("escape exile decision id is missing"))?;
         if !uses_escape {
-            if action.decisions.contains_key(decision_id) {
+            if action.decisions.contains_key(decision_id)
+                || action
+                    .decisions
+                    .contains_key(&payment_count_key(decision_id))
+            {
                 return Err(EngineError::new(
                     "escape cards were selected without using escape",
                 ));

@@ -111,12 +111,8 @@ fn escape_casts_from_the_graveyard_by_exiling_exactly_its_count_of_other_cards()
                 && action.decisions.get("useEscape").and_then(Value::as_bool) == Some(true)
         })
         .collect::<Vec<_>>();
-    assert_eq!(escapes.len(), 3, "each pair of the three other cards");
-    assert!(escapes.iter().all(|action| {
-        action.decisions["escapeExileCards"]
-            .as_array()
-            .is_some_and(|cards| cards.len() == 2)
-    }));
+    assert_eq!(escapes.len(), 1, "the exile count, not each pair of cards");
+    assert_eq!(escapes[0].decisions["escapeExileCardsCount"], json!(2));
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");

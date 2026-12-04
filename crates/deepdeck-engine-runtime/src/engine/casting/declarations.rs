@@ -349,13 +349,33 @@ impl GameEngine {
         let exile_cost = ability["costs"].as_array()?.get(1)?;
         let decision_id = exile_cost["decisionId"].as_str()?;
         let player_index = self.player_index(controller_id).ok()?;
-        let candidates = self.state.players[player_index]
-            .graveyard
-            .iter()
-            .filter(|card| card.instance_id != casting_card.instance_id)
-            .filter(|card| matches_card_filter(&card.definition, &exile_cost["where"]))
-            .map(|card| card.instance_id.clone())
-            .collect::<Vec<_>>();
+        let candidates = self.escape_payment_candidates(
+            exile_cost,
+            controller_id,
+            Some(casting_card.instance_id.as_str()),
+        );
+        // Exiling exactly N cards is payable whenever N candidates exist;
+        // which ones is chosen while paying (CR 601.2h, 702.138a).
+        if let Some(count) = keyword_programs::escape_exact_exile_count(exile_cost) {
+            if candidates.len() < count {
+                return Some(Vec::new());
+            }
+            return Some(
+                assignments
+                    .into_iter()
+                    .map(|mut assignment| {
+                        assignment
+                            .decisions
+                            .insert("useEscape".to_string(), Value::Bool(true));
+                        assignment
+                            .decisions
+                            .insert(payment_count_key(decision_id), Value::from(count));
+                        assignment
+                    })
+                    .take(MAX_DECLARATION_OPTIONS)
+                    .collect(),
+            );
+        }
         let mut valid_selections = Vec::new();
         for count in keyword_programs::escape_selection_sizes(exile_cost, candidates.len()) {
             for selection in

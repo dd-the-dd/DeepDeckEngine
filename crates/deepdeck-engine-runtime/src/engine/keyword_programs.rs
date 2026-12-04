@@ -570,6 +570,15 @@ pub(super) fn escape_selection_sizes(
     }
 }
 
+/// The number of cards an escape exile takes when it exiles exactly N other
+/// cards; an aggregate condition over the chosen set has no fixed count.
+pub(super) fn escape_exact_exile_count(exile_cost: &Value) -> Option<usize> {
+    match escape_exile_quantity(exile_cost) {
+        Some(EscapeExileQuantity::Exactly(count)) => Some(count),
+        _ => None,
+    }
+}
+
 /// Whether the chosen graveyard cards pay the escape exile.
 pub(super) fn escape_selection_satisfies<'a>(
     exile_cost: &Value,
