@@ -435,22 +435,19 @@ impl TriggerZone {
     /// zone. The battlefield and the stack keep their event lowering; a
     /// graveyard and the command zone share the card-zone publications
     /// ([`card_zone_observes`]), the command zone adding its own variant
-    /// events; the hand and exile have no observer of a printed triggered
-    /// ability (an explicit engine gap).
+    /// events; the hand has no observer of a printed triggered ability (an
+    /// explicit engine gap).
     fn observes(self, event: &Value) -> bool {
         match self {
             Self::Battlefield | Self::Stack => true,
             Self::Graveyard => card_zone_observes(event),
-            // Exiled cards publish only step beginnings to their own
-            // triggered abilities (`enqueue_step_triggers`, CR 113.6k);
-            // any other event has no exile observer.
-            Self::Exile => step_observed(event),
+            // Exiled cards (`if this card is suspended`, CR 113.6k) and a
+            // commander in the command zone (eminence) observe step
+            // beginnings (`enqueue_step_triggers`) and every card-zone
+            // publication (`engine::card_zone_observers`).
+            Self::Exile | Self::CommandZoneOrBattlefield => step_or_card_zone_observed(event),
             Self::Hand => false,
             Self::Command => command_zone_observes(event),
-            // The command zone publishes only step beginnings to such a
-            // source (`enqueue_step_triggers`); any other event would be
-            // observed on the battlefield alone.
-            Self::CommandZoneOrBattlefield => step_observed(event),
         }
     }
 }
@@ -586,6 +583,17 @@ fn event_binds_scheme(event: &Value) -> bool {
             .is_some_and(|events| !events.is_empty() && events.iter().all(event_binds_scheme)),
         Some("schemeSetInMotion") => event.get("object").is_none(),
         _ => false,
+    }
+}
+
+/// Whether every alternative of an event is a step beginning or a
+/// card-zone publication.
+fn step_or_card_zone_observed(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("oneOf") => event["events"].as_array().is_some_and(|events| {
+            !events.is_empty() && events.iter().all(step_or_card_zone_observed)
+        }),
+        _ => step_observed(event) || card_zone_observes(event),
     }
 }
 

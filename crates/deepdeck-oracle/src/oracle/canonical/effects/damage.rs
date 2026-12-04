@@ -626,6 +626,10 @@ fn lower_local_effect_sequence(
             }
         }
     }
+    // `each creature target opponent controls`: a query possessor is a
+    // player target of the spell like any other (CR 115.1, 601.2c).
+    super::declare_embedded_player_targets(&mut effects, &mut decisions, &mut Vec::new())
+        .map_err(|_| DamageFamilySequenceLoweringError::ExistingUnsupported)?;
 
     let trace = transitions
         .iter()

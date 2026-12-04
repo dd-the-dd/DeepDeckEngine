@@ -47,6 +47,7 @@ mod band_gate;
 mod battlefield_departure;
 mod battlefield_entry_batch;
 mod card_movement;
+mod card_zone_observers;
 mod card_zone_transition;
 mod cast_events;
 mod casting_cost;

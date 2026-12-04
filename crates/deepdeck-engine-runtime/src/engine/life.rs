@@ -36,10 +36,14 @@ pub(super) fn prohibited_player_set_supported(reference: &Value) -> bool {
     }
 }
 
-/// Player actions a static prohibition can forbid: gaining life (CR 119.8)
-/// and playing lands (CR 305.1), each checked where the action happens.
+/// Player actions a static prohibition can forbid: gaining life (CR 119.8),
+/// playing lands (CR 305.1) and searching libraries (CR 701.23), each
+/// checked where the action happens.
 pub(super) fn prohibited_player_action_supported(action: &Value) -> bool {
-    matches!(action.as_str(), Some("gainLife" | "playLand"))
+    matches!(
+        action.as_str(),
+        Some("gainLife" | "playLand" | "searchLibraries")
+    )
 }
 
 /// Validates direct `gainLife` and `loseLife` IR nodes.

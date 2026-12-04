@@ -4090,6 +4090,14 @@ fn lower_local_effect_sequence_with_collections(
         &mut conditional_scopes.conditions,
         &mut effects,
     )?;
+    // `where X is the number of creature cards in target player's
+    // graveyard`: the definition's possessor is a player target too.
+    declare_query_possessor_targets(
+        cursor,
+        &mut effects,
+        &mut decisions,
+        &mut declared_player_targets,
+    )?;
     // `where X is the number of cards revealed this way`: a definition of X
     // restating an earlier action's objects is bound like any other count
     // read by its action (CR 608.2c).

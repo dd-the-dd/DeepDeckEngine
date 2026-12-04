@@ -193,6 +193,9 @@ impl GameEngine {
             {
                 for rule in self.effective_rules(&source).iter().filter(|rule| {
                     triggered_rule_supported(rule)
+                        // A rule stating exile as its zone of function is
+                        // read by the card-zone observers (`card_zone_observers`).
+                        && !zone_of_function::card_zone_trigger_rule(rule, "exile")
                         && triggered_event_variants(&rule["event"])
                             .iter()
                             .any(|event| {
