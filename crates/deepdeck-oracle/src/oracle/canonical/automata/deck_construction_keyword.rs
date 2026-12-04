@@ -10,10 +10,13 @@
 //!              [ "(" REMINDER ")" ]
 //! ```
 //!
-//! `Partner with [name]` also represents an enters trigger (CR 702.124j); it
-//! is recognized as a partner ability and then fails explicitly until that
-//! trigger is composed. Companion is not a partner ability: it grants a
-//! special action during the game (CR 702.139a, 116.2g).
+//! `Partner with [name]` represents two abilities (CR 702.124j): the partner
+//! ability naming its pair and an enters trigger. This frame reads the name
+//! (every token up to the reminder or the end of the line) and the printed
+//! reminder, whose short name must be a leading part of the printed name; the
+//! effects parent composes the trigger through the ordinary ability parser.
+//! Companion is not a partner ability: it grants a special action during the
+//! game (CR 702.139a, 116.2g).
 //!
 //! A card's own deck-construction rules are read by the same frame:
 //!
@@ -41,6 +44,9 @@ pub(in crate::oracle::canonical) enum DeckConstructionKeyword {
     /// `Spell commander`: this card can be your commander (CR 903.3), and
     /// in Limited it can partner like a monocolored legend.
     SpellCommander,
+    /// `partner with NAME` (CR 702.124j): the printed full name of the
+    /// partner, as the enters trigger names the card to search for.
+    PartnerWith { name: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,22 +91,41 @@ pub(in crate::oracle::canonical) fn deck_construction_keyword_starts(
         || (at_word(cursor, 0, "spell") && at_word(cursor, 1, "commander"))
 }
 
-/// The reminder printed for each partner ability, word for word.
-fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static str] {
+/// The printed renderings of each partner ability's reminder, word for word.
+/// The first is the primary wording; the others are printed variants of the
+/// same rule (CR 702.124h-i), each validated exactly. `partner with` has no
+/// fixed wording: its reminder is the enters trigger and is read separately.
+fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static [&'static str]] {
     match keyword {
         DeckConstructionKeyword::Partner => &[
-            "you",
-            "can",
-            "have",
-            "two",
-            "commanders",
-            "if",
-            "both",
-            "have",
-            "partner",
-            ".",
+            &[
+                "you",
+                "can",
+                "have",
+                "two",
+                "commanders",
+                "if",
+                "both",
+                "have",
+                "partner",
+                ".",
+            ],
+            // The printing that spells out the pairing (`if they both have`).
+            &[
+                "you",
+                "can",
+                "have",
+                "two",
+                "commanders",
+                "if",
+                "they",
+                "both",
+                "have",
+                "partner",
+                ".",
+            ],
         ],
-        DeckConstructionKeyword::PartnerVariant(_) => &[
+        DeckConstructionKeyword::PartnerVariant(_) => &[&[
             "you",
             "can",
             "have",
@@ -112,8 +137,8 @@ fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static str] 
             "this",
             "ability",
             ".",
-        ],
-        DeckConstructionKeyword::ChooseABackground => &[
+        ]],
+        DeckConstructionKeyword::ChooseABackground => &[&[
             "you",
             "can",
             "have",
@@ -124,8 +149,8 @@ fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static str] 
             "second",
             "commander",
             ".",
-        ],
-        DeckConstructionKeyword::DoctorsCompanion => &[
+        ]],
+        DeckConstructionKeyword::DoctorsCompanion => &[&[
             "you",
             "can",
             "have",
@@ -138,8 +163,8 @@ fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static str] 
             "the",
             "doctor",
             ".",
-        ],
-        DeckConstructionKeyword::SpellCommander => &[
+        ]],
+        DeckConstructionKeyword::SpellCommander => &[&[
             "this",
             "card",
             "can",
@@ -158,8 +183,75 @@ fn reminder_words(keyword: &DeckConstructionKeyword) -> &'static [&'static str] 
             "monocolored",
             "legends",
             ".",
-        ],
+        ]],
+        DeckConstructionKeyword::PartnerWith { .. } => &[],
     }
+}
+
+/// The reminder of `partner with NAME` (CR 702.124j): the enters trigger
+/// naming the partner by a leading part of its printed name (`Trynn` for
+/// `Trynn, Champion of Freedom`). The subject is the permanent's own type
+/// noun; every other word is the rule's, so an altered effect fails here.
+fn recognize_partner_with_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_words: &[String],
+) -> MachineResult<()> {
+    cursor.enter("keyword.partner-with.reminder");
+    cursor.consume("(")?;
+    let expectation = "the canonical reminder of this partner ability";
+    for (offset, expected) in ["when", "this"].iter().enumerate() {
+        cursor.require(at_word(cursor, offset, expected), expectation)?;
+    }
+    cursor.advance_to(cursor.position() + 2)?;
+    cursor.enter("keyword.partner-with.reminder.subject");
+    let noun = cursor
+        .peek()
+        .map(word)
+        .ok_or_else(|| cursor.fail("the permanent type that enters"))?;
+    cursor.require(
+        noun == "permanent"
+            || crate::oracle::characteristic_vocabulary::lookup_permanent_card_type(
+                &noun,
+                crate::oracle::characteristic_vocabulary::AcceptedForms::SingularOnly,
+            )
+            .is_some(),
+        "the singular permanent type of the card that enters",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.enter("keyword.partner-with.reminder.trigger");
+    let trigger = ["enters", ",", "target", "player", "may", "put"];
+    for (offset, expected) in trigger.iter().enumerate() {
+        cursor.require(at_word(cursor, offset, expected), expectation)?;
+    }
+    cursor.advance_to(cursor.position() + trigger.len())?;
+    cursor.enter("keyword.partner-with.reminder.name");
+    let mut length = 0;
+    while cursor
+        .peek_ahead(length)
+        .is_some_and(|raw| word(raw) != "into")
+    {
+        length += 1;
+    }
+    cursor.require(
+        length > 0
+            && length <= name_words.len()
+            && (0..length).all(|offset| {
+                cursor
+                    .peek_ahead(offset)
+                    .is_some_and(|raw| word(raw) == name_words[offset])
+            }),
+        "the partner's printed name or its leading words",
+    )?;
+    cursor.advance_to(cursor.position() + length)?;
+    cursor.enter("keyword.partner-with.reminder.zones");
+    let tail = [
+        "into", "their", "hand", "from", "their", "library", ",", "then", "shuffle", ".",
+    ];
+    for (offset, expected) in tail.iter().enumerate() {
+        cursor.require(at_word(cursor, offset, expected), expectation)?;
+    }
+    cursor.advance_to(cursor.position() + tail.len())?;
+    cursor.consume(")")
 }
 
 /// Recognizes one complete partner ability line.
@@ -168,6 +260,7 @@ pub(in crate::oracle::canonical) fn recognize_deck_construction_keyword(
 ) -> MachineResult<DeckConstructionKeyword> {
     let mut state = DeckKeywordState::Keyword;
     let mut keyword = None;
+    let mut partner_name_words: Vec<String> = Vec::new();
     loop {
         state = match state {
             DeckKeywordState::Keyword => {
@@ -175,12 +268,29 @@ pub(in crate::oracle::canonical) fn recognize_deck_construction_keyword(
                 if at_word(cursor, 0, "partner") {
                     consume_words(cursor, &["partner"])?;
                     if at_word(cursor, 0, "with") {
-                        cursor.enter("keyword.partner-with.trigger");
-                        return Err(cursor.fail(
-                            "a composed enters trigger for `partner with [name]` (CR 702.124j)",
-                        ));
-                    }
-                    if cursor.peek() == Some("\u{2014}") {
+                        cursor.enter("keyword.partner-with.name");
+                        consume_words(cursor, &["with"])?;
+                        let start = cursor.position();
+                        let mut end = start;
+                        while cursor
+                            .peek_ahead(end - start)
+                            .is_some_and(|raw| !matches!(raw, "(" | ")" | "." | ":" | ";" | "\""))
+                        {
+                            end += 1;
+                        }
+                        cursor.require(
+                            end > start && end - start <= 8,
+                            "the printed name of the partner card",
+                        )?;
+                        let name_tokens = cursor.token_slice(start, end);
+                        partner_name_words =
+                            name_tokens.iter().map(|token| word(&token.raw)).collect();
+                        keyword = Some(DeckConstructionKeyword::PartnerWith {
+                            name: super::source_text(name_tokens),
+                        });
+                        cursor.advance_to(end)?;
+                        DeckKeywordState::ReminderOrComplete
+                    } else if cursor.peek() == Some("\u{2014}") {
                         cursor.consume("\u{2014}")?;
                         DeckKeywordState::PartnerVariant
                     } else {
@@ -237,20 +347,35 @@ pub(in crate::oracle::canonical) fn recognize_deck_construction_keyword(
             }
             DeckKeywordState::Reminder => {
                 cursor.enter("keyword.deck-construction.reminder");
-                let expected = reminder_words(
+                let renderings = reminder_words(
                     keyword
                         .as_ref()
                         .ok_or_else(|| cursor.fail("a recognized partner ability"))?,
                 );
-                cursor.consume("(")?;
-                for (offset, expected_word) in expected.iter().enumerate() {
-                    cursor.require(
-                        at_word(cursor, offset, expected_word),
-                        "the canonical reminder of this partner ability",
-                    )?;
+                if matches!(keyword, Some(DeckConstructionKeyword::PartnerWith { .. })) {
+                    recognize_partner_with_reminder(cursor, &partner_name_words)?;
+                } else {
+                    cursor.consume("(")?;
+                    // The primary wording decides the diagnostic: a variant
+                    // that also fails reports the primary's expectation.
+                    let matched = renderings.iter().find(|expected| {
+                        expected
+                            .iter()
+                            .enumerate()
+                            .all(|(offset, expected_word)| at_word(cursor, offset, expected_word))
+                    });
+                    let Some(expected) = matched.or(renderings.first()) else {
+                        return Err(cursor.fail("a registered reminder of this partner ability"));
+                    };
+                    for (offset, expected_word) in expected.iter().enumerate() {
+                        cursor.require(
+                            at_word(cursor, offset, expected_word),
+                            "the canonical reminder of this partner ability",
+                        )?;
+                    }
+                    cursor.advance_to(cursor.position() + expected.len())?;
+                    cursor.consume(")")?;
                 }
-                cursor.advance_to(cursor.position() + expected.len())?;
-                cursor.consume(")")?;
                 DeckKeywordState::Complete
             }
             DeckKeywordState::Complete => {
