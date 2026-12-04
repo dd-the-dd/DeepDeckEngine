@@ -40,17 +40,42 @@ impl WhereXBindingNode {
 }
 
 /// True at `, where X is`: the comma, `where`, the variable and the copula.
+/// Oracle punctuation writes that comma inside the closing quotation marks
+/// of a quoted ability (`with "This token can't block," where X is ...`):
+/// it is the same separator (`quoted_separator_precedes`).
 pub(in crate::oracle::canonical) fn where_x_definition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    [",", "where", "x", "is"]
-        .iter()
-        .enumerate()
-        .all(|(i, word)| {
+    let words = |offset: usize, expected: &[&str]| {
+        expected.iter().enumerate().all(|(i, word)| {
             cursor
-                .peek_ahead(i)
+                .peek_ahead(offset + i)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
         })
+    };
+    words(0, &[",", "where", "x", "is"])
+        || (quoted_separator_precedes(cursor) && words(0, &["where", "x", "is"]))
+}
+
+/// Whether the cursor follows a comma that closing quotation marks follow
+/// (`... can't block,"`): the enclosing sentence's separator, which
+/// American punctuation moves inside the quotation (the quoted ability
+/// itself ends before it, CR 113.1). It separates what follows exactly as a
+/// bare comma does.
+pub(in crate::oracle::canonical) fn quoted_separator_precedes(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let previous = cursor.token_slice(0, cursor.position());
+    let closing = previous
+        .iter()
+        .rev()
+        .take_while(|token| matches!(token.raw.as_str(), "\"" | "\u{201D}" | "'" | "\u{2019}"))
+        .count();
+    closing > 0
+        && previous
+            .len()
+            .checked_sub(closing + 1)
+            .is_some_and(|index| previous[index].raw == ",")
 }
 
 /// A bound on the announced value of X (CR 107.3).
@@ -209,7 +234,14 @@ pub(in crate::oracle::canonical) fn recognize_where_x_definition(
         state = match state {
             WhereXState::Separator => {
                 cursor.enter("numeric.where-x.separator");
-                cursor.consume(",")?;
+                if cursor.peek() == Some(",") {
+                    cursor.consume(",")?;
+                } else {
+                    cursor.require(
+                        quoted_separator_precedes(cursor),
+                        "a comma before `where X is`, bare or inside closing quotation marks",
+                    )?;
+                }
                 WhereXState::Where
             }
             WhereXState::Where => {

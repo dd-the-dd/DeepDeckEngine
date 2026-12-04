@@ -72,10 +72,18 @@ pub(in crate::oracle::canonical) fn lower_token_creation_with_object(
         (TokenSpecNode::CopyOf(_), None) => Err("the copied object of a token copy"),
         (_, object) => {
             let mut effect = lower_token_creation_body(node, player, quantity)?;
-            match (node.attached_to.is_some(), object) {
-                (true, Some(object)) => effect["attachTo"] = object,
-                (false, None) => {}
-                _ => return Err("the object an Aura token enters attached to"),
+            // The one object operand of a written or catalog body: the object
+            // an Aura token enters attached to (CR 303.4f), or the attacking
+            // creature the tokens enter blocking (CR 509.1, 506.4).
+            match (node.attached_to.is_some(), node.blocking.is_some(), object) {
+                (true, false, Some(object)) => effect["attachTo"] = object,
+                (false, true, Some(object)) => effect["blockingAttacker"] = object,
+                (false, false, None) => {}
+                _ => {
+                    return Err(
+                        "the object an Aura token enters attached to or the attacker it blocks",
+                    );
+                }
             }
             Ok(effect)
         }
@@ -128,6 +136,9 @@ pub(in crate::oracle::canonical) fn lower_token_creation_body(
         effect["token"]["toughness"] = stat(&statistics.toughness)?;
     }
     lower_entry_state(&mut effect, node);
+    if let Some(requirement) = &node.attack_requirement {
+        effect["combatRequirement"] = lower_token_attack_requirement(requirement)?;
+    }
     if let Some(name) = &node.name {
         effect["token"]["name"] = json!(name);
     }
@@ -157,18 +168,24 @@ fn lower_entry_state(effect: &mut Value, node: &TokenCreationBodyNode) {
     }
 }
 
-/// `that attacks [DEFENDER] this turn if able` (CR 508.1d): the attack
-/// requirement installed on each created token for this turn, directed at
-/// the one player the shared attacking-entry policy lowers, else at any
-/// defender. A planeswalker alternative or an unlowerable player fails.
+/// `that attacks [DEFENDER] this turn|each combat if able` (CR 508.1d): the
+/// attack requirement installed on each created token for this turn, or for
+/// as long as the token is that permanent (`each combat`, CR 400.7),
+/// directed at the one player the shared attacking-entry policy lowers,
+/// else at any defender. A planeswalker alternative or an unlowerable
+/// player fails.
 fn lower_token_attack_requirement(
     requirement: &TokenAttackRequirementNode,
 ) -> Result<Value, &'static str> {
     let policy = super::lower_entering_attack_policy(&requirement.defender)
         .ok_or("an attacked player the program binds")?;
+    let window = match requirement.window {
+        TokenAttackRequirementWindow::ThisTurn => "untilEndOfCurrentTurn",
+        TokenAttackRequirementWindow::EachCombat => "whileOnBattlefield",
+    };
     let mut lowered = json!({
         "requirement": "attack",
-        "window": { "kind": "untilEndOfCurrentTurn" },
+        "window": { "kind": window },
     });
     match policy["kind"].as_str() {
         Some("anyDefender") => {}

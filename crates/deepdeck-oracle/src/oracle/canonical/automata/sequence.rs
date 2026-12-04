@@ -3225,7 +3225,7 @@ fn recognize_effect_sequence_attempt_scoped(
                     cursor.peek().map(str::to_ascii_lowercase)
                 };
                 match sentence_head.as_deref() {
-                    Some(",") if super::where_x_definition_starts(cursor) => {
+                    Some("," | "where") if super::where_x_definition_starts(cursor) => {
                         // CR 107.3: the sentence parent owns the scope of X;
                         // the child only reads the postposed definition.
                         // `where X is its power`: the object of the clause it closes.

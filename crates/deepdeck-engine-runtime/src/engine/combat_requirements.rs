@@ -80,14 +80,19 @@ pub(super) fn combat_requirement_effect_supported(effect: &Value) -> bool {
 
 /// `createTokens.combatRequirement`: the attack requirement each created
 /// token has for this turn (`a token ... that attacks that opponent this
-/// turn if able`, CR 508.1d), toward one player or any defender.
+/// turn if able`, CR 508.1d), or for as long as it is that permanent (`...
+/// that attacks that player each combat if able`, CR 400.7), toward one
+/// player or any defender.
 pub(super) fn created_token_requirement_supported(requirement: &Value) -> bool {
     requirement["requirement"].as_str() == Some("attack")
         && requirement.get("attacker").is_none()
         && requirement
             .get("defender")
             .is_none_or(player_reference_supported)
-        && value_kind(&requirement["window"]) == Some("untilEndOfCurrentTurn")
+        && matches!(
+            value_kind(&requirement["window"]),
+            Some("untilEndOfCurrentTurn" | "whileOnBattlefield")
+        )
 }
 
 /// True for a requirement installed for the current combat only: the
@@ -622,6 +627,12 @@ impl GameEngine {
                 None => return Ok(()),
             },
         };
+        // `each combat`: the requirement lasts while the token is the same
+        // permanent; its zone identity ends it when the token leaves.
+        let expires_after_turn = match value_kind(&requirement["window"]) {
+            Some("whileOnBattlefield") => u64::MAX,
+            _ => u64::from(self.state.turn_number),
+        };
         for creature_id in created_ids {
             let Some((player_index, card_index)) = self.permanent_position(creature_id) else {
                 continue;
@@ -632,7 +643,7 @@ impl GameEngine {
                 "requirement": "attack",
                 "creatureId": creature_id,
                 "zoneIdentity": Self::incarnation_binding(creature),
-                "expiresAfterTurn": self.state.turn_number,
+                "expiresAfterTurn": expires_after_turn,
                 "untilEndOfCombat": false,
                 "sourceCardInstanceId": stack_object.card.instance_id,
             });

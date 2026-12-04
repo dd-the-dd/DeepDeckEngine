@@ -72,6 +72,12 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("attachTo").is_none_or(|object| {
                     copied_object_supported(object) || object_expression_supported(object)
                 })
+                // CR 506.3e: the tokens enter blocking one attacking creature
+                // (the block record's counterpart, a target, a bound object).
+                && effect.get("blockingAttacker").is_none_or(|object| {
+                    effect.get("attachTo").is_none()
+                        && (copied_object_supported(object) || object_expression_supported(object))
+                })
                 // CR 205.4: supertypes named by the effect precede the types.
                 && effect["token"].get("supertypes").is_none_or(|supertypes| {
                     supertypes.as_array().is_some_and(|supertypes| {
