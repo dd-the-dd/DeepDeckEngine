@@ -947,6 +947,32 @@ fn try_recognize_antecedent_characteristic(
     cursor: &mut OracleTokenCursor<'_>,
     context: &EffectRecognitionContext,
 ) -> Option<PermanentActionAttempt> {
+    // `this creature's base power becomes ...`, `NAME's base power and
+    // toughness become ...`: the possessor is the shared genitive operand
+    // (`recognize_possessed_permanent`), the verb agrees with this clause.
+    let agreement = if context.subject_verb_agreement == SubjectVerbAgreement::BareInfinitive {
+        VerbAgreement::Base
+    } else {
+        VerbAgreement::ThirdPersonSingular
+    };
+    if super::become_types::possessed_base_stats_starts(cursor, agreement) {
+        cursor.enter("permanent-action.possessed-base-stats");
+        let mut trial = cursor.clone();
+        return Some(
+            match super::become_types::recognize_possessed_base_stats(
+                &mut trial,
+                |cursor| recognize_possessed_permanent(cursor, context),
+                agreement,
+                context.preposed_duration.as_ref(),
+            ) {
+                Ok(fragment) => {
+                    *cursor = trial;
+                    PermanentActionAttempt::Parsed(LocalEffectNode::BecomeTypes(fragment.node))
+                }
+                Err(failure) => PermanentActionAttempt::FailedCommitted(failure),
+            },
+        );
+    }
     let possessed = super::become_types::possessed_base_power_toughness_starts(cursor);
     let contracted = cursor
         .peek()

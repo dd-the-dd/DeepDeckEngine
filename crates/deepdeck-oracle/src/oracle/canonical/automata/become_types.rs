@@ -35,7 +35,7 @@
 //! is carried as data (CR 205.1b), never inferred again by a lowering parent.
 //! The final `It's still a TYPE` sentence belongs to this effect; the
 //! enclosing sequence keeps its own final terminator.
-use crate::oracle::canonical::automata::{VerbAgreement, VerbForm, VerbLemma, is_verb_form};
+use crate::oracle::canonical::automata::{VerbAgreement, VerbLemma, is_verb_form};
 use crate::oracle::characteristic_vocabulary::{
     AcceptedForms, lookup_permanent_card_type, lookup_supertype,
 };
@@ -456,6 +456,86 @@ pub(in crate::oracle::canonical) fn possessed_base_power_toughness_starts(
         .enumerate()
         .all(|(offset, word)| word_at(cursor, offset, word))
         && (verb_at(cursor, 5, VerbLemma::Become, VerbAgreement::Base) || word_at(cursor, 5, "are"))
+}
+
+/// The base characteristic a possessed subject names (CR 613.4b): the pair
+/// `base power and toughness`, or `base power` alone. A base toughness alone
+/// has no layer-7b node and is no claim of this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PossessedBaseStats {
+    Pair,
+    Power,
+}
+
+/// The token length of a genitive possessor at the cursor: `its`, the
+/// source's own `NAME's` (CR 201.5), or `this|target|each NOUN's`. Which
+/// object the possessor names is the parent's shared possessed-operand
+/// reader; this is the lexical claim only.
+fn possessor_length(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if word_at(cursor, 0, "its") {
+        return Some(1);
+    }
+    if let Some(end) = super::numeric_object_property::possessive_source_name_end(cursor) {
+        return end.checked_sub(cursor.position());
+    }
+    let determiner =
+        word_at(cursor, 0, "this") || word_at(cursor, 0, "target") || word_at(cursor, 0, "each");
+    let genitive = cursor
+        .token_slice(cursor.position() + 1, cursor.position() + 2)
+        .first()
+        .is_some_and(|token| token.token_type == "possessiveTypeWord");
+    (determiner && genitive).then_some(2)
+}
+
+/// The possessed base characteristic at `offset` and the offset of its verb.
+fn possessed_base_stats_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(PossessedBaseStats, usize)> {
+    if !(word_at(cursor, offset, "base") && word_at(cursor, offset + 1, "power")) {
+        return None;
+    }
+    if word_at(cursor, offset + 2, "and") {
+        return word_at(cursor, offset + 3, "toughness")
+            .then_some((PossessedBaseStats::Pair, offset + 4));
+    }
+    Some((PossessedBaseStats::Power, offset + 2))
+}
+
+/// Whether the verb of a possessed base characteristic is written at
+/// `offset`: the pair is plural (`become`, `are`); the power alone agrees
+/// with `agreement` (`becomes`, or the bare `become` after a causative
+/// `have`), and takes the copula `is` only as a finite verb.
+fn possessed_base_stats_verb_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    stats: PossessedBaseStats,
+    agreement: VerbAgreement,
+) -> bool {
+    match stats {
+        PossessedBaseStats::Pair => {
+            verb_at(cursor, offset, VerbLemma::Become, VerbAgreement::Base)
+                || word_at(cursor, offset, "are")
+        }
+        PossessedBaseStats::Power => {
+            verb_at(cursor, offset, VerbLemma::Become, agreement)
+                || (agreement == VerbAgreement::ThirdPersonSingular
+                    && word_at(cursor, offset, "is"))
+        }
+    }
+}
+
+/// `POSSESSOR base power [and toughness] VERB` at the cursor, for any
+/// possessor the shared possessed-operand reader names (`its`, `NAME's`,
+/// `this creature's`, `target creature's`, `each creature's`) and the verb
+/// agreement the parent's clause requires.
+pub(in crate::oracle::canonical) fn possessed_base_stats_starts(
+    cursor: &OracleTokenCursor<'_>,
+    agreement: VerbAgreement,
+) -> bool {
+    possessor_length(cursor)
+        .and_then(|length| possessed_base_stats_at(cursor, length))
+        .is_some_and(|(stats, verb)| possessed_base_stats_verb_at(cursor, verb, stats, agreement))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1285,27 +1365,82 @@ fn recognize_granted_into(
 }
 
 /// `its base power and toughness become|are P/T [DURATION]`: the possessive
-/// names the characteristic of a proven antecedent the parent supplies.
-pub(in crate::oracle::canonical) fn recognize_possessed_base_power_toughness<Subject>(
-    cursor: &mut OracleTokenCursor<'_>,
+/// names the characteristic of a proven antecedent the parent supplies. The
+/// same possessed frame as every other possessor
+/// (`recognize_possessed_base_stats`).
+pub(in crate::oracle::canonical) fn recognize_possessed_base_power_toughness<'tokens, Subject>(
+    cursor: &mut OracleTokenCursor<'tokens>,
     objects: Subject,
     preposed_duration: Option<&EffectDurationNode>,
 ) -> MachineResult<RecognizedEffectFragment<BecomeTypesNode<Subject>>> {
     cursor.enter("effect.base-power-toughness.subject");
-    cursor.consume_phrase(&["its", "base", "power", "and", "toughness"])?;
-    cursor.enter("effect.base-power-toughness.verb");
-    let verb = cursor
-        .peek()
-        .map(str::to_ascii_lowercase)
-        .ok_or_else(|| cursor.fail("`become` or `are` after a plural characteristic"))?;
     cursor.require(
-        is_verb_form(&verb, VerbLemma::Become, VerbForm::Base) || verb == "are",
-        "`become` or `are` after a plural characteristic",
+        possessed_base_power_toughness_starts(cursor),
+        "`its base power and toughness` and its plural verb",
     )?;
-    cursor.consume(&verb)?;
-    let mut node = BecomeTypesNode::empty(objects);
-    node.characteristics.base_power_toughness = Some(recognize_numeric_power_toughness(cursor)?);
-    cursor.enter("effect.base-power-toughness.duration");
+    recognize_possessed_base_stats(
+        cursor,
+        |cursor| {
+            cursor.consume("its")?;
+            Ok(objects)
+        },
+        VerbAgreement::Base,
+        preposed_duration,
+    )
+}
+
+/// `POSSESSOR base power and toughness become|are P/T | equal to AMOUNT
+/// [DURATION]` / `POSSESSOR base power becomes N | equal to AMOUNT
+/// [DURATION]` (CR 613.4b): one layer-7b change of the object the possessor
+/// names. `possessed` is the parent's shared genitive operand reader (`its`,
+/// `NAME's`, `this creature's`, ...), so the possessor is never a second
+/// reference grammar here; `agreement` is the agreement of the singular
+/// verb in the parent's clause (the bare infinitive after a causative
+/// `have`). The amount is the shared arithmetic expression; the pair reads
+/// one amount for both characteristics or an object's `power and
+/// toughness` (`recognize_equal_base_stats`).
+pub(in crate::oracle::canonical) fn recognize_possessed_base_stats<'tokens, Subject>(
+    cursor: &mut OracleTokenCursor<'tokens>,
+    possessed: impl FnOnce(&mut OracleTokenCursor<'tokens>) -> MachineResult<Subject>,
+    agreement: VerbAgreement,
+    preposed_duration: Option<&EffectDurationNode>,
+) -> MachineResult<RecognizedEffectFragment<BecomeTypesNode<Subject>>> {
+    cursor.enter("effect.possessed-base-stats.possessor");
+    let subject = possessed(cursor)?;
+    cursor.enter("effect.possessed-base-stats.characteristic");
+    let (stats, verb) = possessed_base_stats_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("`base power [and toughness]` after the possessor"))?;
+    cursor.advance_to(cursor.position() + verb)?;
+    cursor.enter("effect.possessed-base-stats.verb");
+    cursor.require(
+        possessed_base_stats_verb_at(cursor, 0, stats, agreement),
+        match stats {
+            PossessedBaseStats::Pair => "`become` or `are` after a plural characteristic",
+            PossessedBaseStats::Power => "the agreeing `become` or `is` after the base power",
+        },
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&raw)?;
+    let mut node = BecomeTypesNode::empty(subject);
+    cursor.enter("effect.possessed-base-stats.value");
+    match stats {
+        PossessedBaseStats::Pair => {
+            node.characteristics.base_power_toughness = Some(if word_at(cursor, 0, "equal") {
+                recognize_equal_base_stats(cursor)?
+            } else {
+                recognize_numeric_power_toughness(cursor)?
+            });
+        }
+        PossessedBaseStats::Power => {
+            node.characteristics.base_power = Some(if word_at(cursor, 0, "equal") {
+                cursor.consume_phrase(&["equal", "to"])?;
+                super::recognize_equal_to_amount_expression(cursor, None)?
+            } else {
+                recognize_single_stat_component(cursor)?
+            });
+        }
+    }
+    cursor.enter("effect.possessed-base-stats.duration");
     node.duration = if preposed_duration.is_some() || word_at(cursor, 0, "until") {
         Some(recognize_trailing_or_supplied_duration(
             cursor,
@@ -1344,16 +1479,25 @@ fn recognize_equal_base_stats(
     let amount = super::recognize_equal_to_amount_expression(cursor, None)?;
     if word_at(cursor, 0, "and") && word_at(cursor, 1, "toughness") {
         cursor.enter("effect.base-stats-of.paired-toughness");
-        let NumericExpression::ObjectProperty {
-            object,
-            property: super::NumericObjectProperty::Power,
-        } = &amount
-        else {
-            return Err(cursor.fail("an object's power before `and toughness`"));
-        };
-        let toughness = NumericExpression::ObjectProperty {
-            object: object.clone(),
-            property: super::NumericObjectProperty::Toughness,
+        // The object's own toughness: a source or a bound object (`that
+        // creature's power and toughness`, CR 608.2h), each read the way
+        // its power was.
+        let toughness = match &amount {
+            NumericExpression::ObjectProperty {
+                object,
+                property: super::NumericObjectProperty::Power,
+            } => NumericExpression::ObjectProperty {
+                object: object.clone(),
+                property: super::NumericObjectProperty::Toughness,
+            },
+            NumericExpression::BoundObjectProperty {
+                object,
+                property: super::SelectorNumericProperty::Power,
+            } => NumericExpression::BoundObjectProperty {
+                object: *object,
+                property: super::SelectorNumericProperty::Toughness,
+            },
+            _ => return Err(cursor.fail("an object's power before `and toughness`")),
         };
         cursor.consume_phrase(&["and", "toughness"])?;
         return Ok(BasePowerToughnessNode {
