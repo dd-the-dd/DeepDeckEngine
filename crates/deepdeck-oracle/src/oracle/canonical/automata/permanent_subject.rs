@@ -219,6 +219,37 @@ pub(in crate::oracle::canonical) fn proven_permanent_antecedent(
     proven_antecedent(context, false)
 }
 
+/// The source a source-only operand reader (`sacrifice it`) may give a bare
+/// pronoun. The ability's owner source (`context.source`) is not proof that
+/// `it` names it: an event that recorded another object (`Whenever a
+/// creature enters`, `Whenever you cast a spell`) or an earlier action's
+/// object is the nearer antecedent (CR 608.2c), and the reader then gets no
+/// source binding and keeps its own diagnostic. Without any other
+/// antecedent the owner source is the only object `it` can name
+/// (`At the beginning of the end step, sacrifice it`).
+pub(in crate::oracle::canonical) fn source_pronoun_antecedent(
+    context: &EffectRecognitionContext,
+) -> Option<LocalObjectReference> {
+    match proven_read_antecedent(context) {
+        Some(PermanentEffectReference::Source(source)) => return Some(source),
+        Some(_) => return None,
+        None => {}
+    }
+    let frame = &context.frame;
+    let event_recorded_object = frame.event_object.is_some()
+        || frame.event_spell
+        || frame.event_card.is_some()
+        || frame.event_objects.is_some()
+        || context.observed_event_object.is_some();
+    let ability_scope = matches!(
+        context.permanent_subject_scope,
+        PermanentSubjectScope::AbilityContext
+    );
+    (ability_scope && !event_recorded_object)
+        .then_some(context.source)
+        .flatten()
+}
+
 /// The antecedent a condition, a property or a player relation reads: a
 /// departed event subject still answers by last known information (CR
 /// 608.2h), so `if it was enchanted` or `its controller` keep it.

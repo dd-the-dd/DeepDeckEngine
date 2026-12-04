@@ -1113,8 +1113,16 @@ fn try_recognize_definite_zone_query(
             }
             CollectionOperandAttempt::Recognized(fragment)
         }
-        CollectionOperandAttempt::FailedCommitted(failure)
-        | CollectionOperandAttempt::RejectedCandidate(failure) => {
+        // The view's determiner is not the text: a failure at it names
+        // the article as written (`the`), never the substituted `all`.
+        CollectionOperandAttempt::FailedCommitted(mut failure)
+        | CollectionOperandAttempt::RejectedCandidate(mut failure) => {
+            if failure.token_index == start {
+                failure.actual = cursor
+                    .token_slice(0, usize::MAX)
+                    .get(start)
+                    .map(|token| token.raw.clone());
+            }
             CollectionOperandAttempt::RejectedCandidate(failure)
         }
         CollectionOperandAttempt::NotClaimed => CollectionOperandAttempt::NotClaimed,

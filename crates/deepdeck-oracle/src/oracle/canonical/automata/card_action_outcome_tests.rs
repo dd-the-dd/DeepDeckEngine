@@ -141,3 +141,35 @@ fn an_unread_relation_after_the_origin_is_the_frames_failure() {
     ));
     assert_eq!(position, 0);
 }
+
+/// The definite zone query reads `the QUERY cards in ZONE` over a view whose
+/// article is `all`; a failure of that view names the text as written, never
+/// the substituted determiner.
+#[test]
+fn a_definite_zone_query_failure_names_the_written_article() {
+    let tokens = recognize_entities("the creature cards in target opponent's hand");
+    let mut cursor = OracleTokenCursor::new("definite-zone-query-test", &tokens);
+    assert!(matches!(
+        try_recognize_definite_zone_query(&mut cursor),
+        CollectionOperandAttempt::Recognized(_)
+    ));
+    for text in [
+        "the cards",
+        "the of your hand",
+        "the creature",
+        "the creature cards in target opponent's library",
+        "the and cards in your hand",
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("definite-zone-query-test", &tokens);
+        if let CollectionOperandAttempt::FailedCommitted(failure)
+        | CollectionOperandAttempt::RejectedCandidate(failure) =
+            try_recognize_definite_zone_query(&mut cursor)
+        {
+            assert_ne!(failure.actual.as_deref(), Some("all"), "{text}: {failure}");
+            if failure.token_index == 0 {
+                assert_eq!(failure.actual.as_deref(), Some("the"), "{text}: {failure}");
+            }
+        }
+    }
+}

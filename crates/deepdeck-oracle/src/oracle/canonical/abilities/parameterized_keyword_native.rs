@@ -324,25 +324,10 @@ pub(in crate::oracle::canonical) fn parse_parameterized_keyword(
     ))
 }
 
-/// The root items of a keyword line (CR 702.1): separated by `,` or `;`
-/// outside a reminder, each keeping the reminder that follows it.
-fn keyword_line_item_ranges(tokens: &[RecognizedEntity]) -> Vec<(usize, usize)> {
-    let mut items = Vec::new();
-    let mut start = 0;
-    let mut depth = 0_usize;
-    for (index, token) in tokens.iter().enumerate() {
-        match token.raw.as_str() {
-            "(" => depth += 1,
-            ")" => depth = depth.saturating_sub(1),
-            "," | ";" if depth == 0 => {
-                items.push((start, index));
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    items.push((start, tokens.len()));
-    items
+/// The root items of a keyword group (CR 702.1): the shared keyword-line
+/// splitter, `,` or `;` outside a reminder.
+fn keyword_line_items(tokens: &[RecognizedEntity]) -> Vec<(usize, usize)> {
+    keyword_line_item_ranges(tokens, 0, KeywordLineSeparators::Punctuation)
 }
 
 /// A keyword line whose items are several keywords, at least one of them a
@@ -353,7 +338,7 @@ fn keyword_line_item_ranges(tokens: &[RecognizedEntity]) -> Vec<(usize, usize)> 
 pub(in crate::oracle::canonical) fn claims_keyword_line_with_parameterized_items(
     input: &AbilityInput<'_>,
 ) -> bool {
-    let items = keyword_line_item_ranges(input.tokens);
+    let items = keyword_line_items(input.tokens);
     items.len() >= 2
         && items.iter().all(|(start, end)| start < end)
         && items
@@ -374,7 +359,7 @@ pub(in crate::oracle::canonical) fn parse_keyword_line_with_parameterized_items(
     input: &AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
     let mut abilities = Vec::new();
-    for (start, end) in keyword_line_item_ranges(input.tokens) {
+    for (start, end) in keyword_line_items(input.tokens) {
         let item = AbilityInput {
             face_name: input.face_name,
             face_type_line: input.face_type_line,

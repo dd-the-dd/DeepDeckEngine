@@ -1,0 +1,254 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b17-followups-batch18",
+  "cases": [
+    {
+      "id": "near-miss-spell-cast-event-it-is-the-spell-not-the-source",
+      "request": {
+        "cardName": "Probe Pyre",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever you cast a spell, sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-entering-creature-it-is-the-event-object",
+      "request": {
+        "cardName": "Probe Gate",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever a creature enters, sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/0/permanent/kind",
+                "equals": "observedEventObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-created-tokens-it-is-a-plural-set",
+      "request": {
+        "cardName": "Probe Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Create two 1/1 white Soldier creature tokens. Sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-event-it-is-the-source",
+      "request": {
+        "cardName": "Probe Coward",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}",
+        "oracleText": "When this creature becomes blocked, sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/0/permanent/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-no-event-object-it-is-the-source",
+      "request": {
+        "cardName": "Probe Spark",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}",
+        "oracleText": "At the beginning of the end step, sacrifice it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-named-source-sacrifice-then-it-deals-damage-on-a-cast",
+      "request": {
+        "cardName": "Probe Pyre",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever you cast a creature spell, sacrifice this enchantment. It deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/1/source/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-keyword-group-splits-punctuated-items",
+      "request": {
+        "cardName": "Probe Horror",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{1}",
+        "oracleText": "Flying, toxic 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities/1/kind",
+                "equals": "toxic"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-keyword-group-three-items",
+      "request": {
+        "cardName": "Probe Eldrazi",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{1}",
+        "oracleText": "Trample, haste, annihilator 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/abilities/2/kind",
+                "equals": "annihilator"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-keyword-group-joined-by-and-is-not-a-group",
+      "request": {
+        "cardName": "Probe Horror",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{1}",
+        "oracleText": "Flying and toxic 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.keyword.list-separator"
+          }
+        ]
+      }
+    }
+  ]
+}

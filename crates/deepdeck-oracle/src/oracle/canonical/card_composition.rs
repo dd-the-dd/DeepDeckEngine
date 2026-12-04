@@ -199,16 +199,12 @@ fn validate_command_zone_function(
     }
 }
 
-/// Whether a static modifier names the rule's own source as the object it
-/// modifies (`object`/`objects` is `self`).
+/// Whether a static ability's modifiers name the rule's own source: the
+/// shared command-zone self-reference test (`names_own_object`), over the
+/// modifiers only, since the rule's `source` and zone of function name the
+/// card by construction.
 fn modifies_the_source_itself(rule: &Value) -> bool {
-    let is_self = |value: &Value| value.get("kind").and_then(Value::as_str) == Some("self");
-    rule["modifiers"].as_array().is_some_and(|modifiers| {
-        modifiers.iter().any(|modifier| {
-            modifier.get("object").is_some_and(is_self)
-                || modifier.get("objects").is_some_and(is_self)
-        })
-    })
+    super::automata::names_own_object(&rule["modifiers"])
 }
 
 fn reject_command_zone(

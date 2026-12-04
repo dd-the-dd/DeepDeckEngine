@@ -3559,7 +3559,9 @@ fn antecedent_names(antecedent: &ObjectSubjectAntecedent, nominals: &[TargetNomi
 
 /// A reference that denotes one object. A declared set and the tokens of a
 /// creation action are object sets, never a singular antecedent.
-fn singular_reference(reference: PermanentEffectReference) -> bool {
+pub(in crate::oracle::canonical) fn singular_reference(
+    reference: PermanentEffectReference,
+) -> bool {
     !matches!(
         reference,
         PermanentEffectReference::TargetSet(_)

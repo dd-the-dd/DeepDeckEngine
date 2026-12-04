@@ -180,8 +180,15 @@ fn is_self(value: &Value) -> bool {
 }
 
 /// Whether `value` names the ability's own object anywhere other than as
-/// the object of a player relation (`controllerOf(self)` is `you`).
-fn names_own_object(value: &Value, depth: usize) -> bool {
+/// the object of a player relation (`controllerOf(self)` is `you`). The one
+/// test of a command-zone object's self reference: an emblem's ability
+/// (CR 114.3) and a static ability of a plane, scheme or vanguard face
+/// (`card_composition.rs`, CR 113.6) both have no object of their own.
+pub(in crate::oracle::canonical) fn names_own_object(value: &Value) -> bool {
+    names_own_object_within(value, 0)
+}
+
+fn names_own_object_within(value: &Value, depth: usize) -> bool {
     if depth > 64 {
         return true;
     }
@@ -190,20 +197,38 @@ fn names_own_object(value: &Value, depth: usize) -> bool {
             if is_self(value) {
                 return true;
             }
+            // A granted or quoted ability (`creatures you control have "{T}:
+            // Add {G}."`) names its own holder, not this object.
+            if depth > 0 && is_nested_rule(object) {
+                return false;
+            }
             let relation = matches!(
                 object.get("kind").and_then(Value::as_str),
                 Some("controllerOf" | "ownerOf")
             );
             object.iter().any(|(key, child)| {
                 !(relation && key == "object" && is_self(child))
-                    && names_own_object(child, depth + 1)
+                    && names_own_object_within(child, depth + 1)
             })
         }
         Value::Array(values) => values
             .iter()
-            .any(|child| names_own_object(child, depth + 1)),
+            .any(|child| names_own_object_within(child, depth + 1)),
         _ => false,
     }
+}
+
+/// A complete ability rule nested in another rule: its own `source` names
+/// the object that holds it.
+fn is_nested_rule(object: &serde_json::Map<String, Value>) -> bool {
+    object.contains_key("source")
+        && object
+            .get("kind")
+            .and_then(Value::as_str)
+            .is_some_and(|kind| {
+                kind.ends_with("Ability")
+                    || matches!(kind, "keywordAbilityGroup" | "keywordExpansion")
+            })
 }
 
 /// Moves a compiled ability of the stand-in permanent to the command zone
@@ -239,7 +264,7 @@ fn rehome_in_command_zone(mut rule: Value) -> Result<Value, &'static str> {
             active.remove("object");
         }
     }
-    if names_own_object(&body, 0) {
+    if names_own_object(&body) {
         return Err(
             "an emblem ability that does not name its own object (an emblem has no characteristics, CR 114.3)",
         );

@@ -9,7 +9,7 @@ pub(in crate::oracle::canonical) use additional_land_play::recognize_static_addi
 use no_maximum_hand_size::recognize_no_maximum_hand_size_modifier;
 pub(in crate::oracle::canonical) use no_maximum_hand_size::recognize_static_no_maximum_hand_size;
 pub(in crate::oracle::canonical) use rule_object::{
-    RuleObjectGrantNode, RuleObjectKind, recognize_rule_object_grant_fragment,
+    RuleObjectGrantNode, RuleObjectKind, names_own_object, recognize_rule_object_grant_fragment,
     rule_object_grant_follows,
 };
 

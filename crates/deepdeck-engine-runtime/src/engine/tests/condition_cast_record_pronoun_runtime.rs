@@ -7,6 +7,10 @@ use super::*;
 const HAMLET_GLUTTON: &str = "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life.";
 
 fn hamlet_glutton() -> CardDefinition {
+    hamlet_glutton_with(HAMLET_GLUTTON)
+}
+
+fn hamlet_glutton_with(oracle_text: &str) -> CardDefinition {
     let compilation = compile_playable_card(PlayableCardInput {
         id: "hamlet-glutton".to_string(),
         face_id: None,
@@ -19,7 +23,7 @@ fn hamlet_glutton() -> CardDefinition {
             card_name: "Hamlet Glutton".to_string(),
             type_line: "Creature — Giant".to_string(),
             mana_cost: Some("{5}{G}{G}".to_string()),
-            oracle_text: Some(HAMLET_GLUTTON.to_string()),
+            oracle_text: Some(oracle_text.to_string()),
             layout: Some("normal".to_string()),
             faces: Vec::new(),
         },
@@ -78,4 +82,44 @@ fn bargain_announcement_and_cast_record_agree() {
             .contains(&"castChoice:bargain".to_string())
     );
     assert!(!engine.condition_value(&condition, "player-0", &BTreeMap::new()));
+}
+
+/// A kicker payment is its own optional additional cost (CR 702.33): a
+/// kicked but not bargained spell keeps the printed generic cost, and the
+/// bargain reduction follows only the bargain rule's own announcement
+/// (CR 702.166b), whether or not the spell was also kicked.
+#[test]
+fn a_kicker_payment_is_not_read_as_a_bargain() {
+    let engine = test_engine(2);
+    let glutton = hamlet_glutton_with(&format!("Kicker {{1}}\n{HAMLET_GLUTTON}"));
+    for (decisions, expected) in [
+        (BTreeMap::from([("kicked".to_string(), json!(true))]), 6),
+        (
+            BTreeMap::from([
+                ("kicked".to_string(), json!(true)),
+                ("additionalCostMode".to_string(), json!(["pay"])),
+            ]),
+            4,
+        ),
+        (
+            BTreeMap::from([
+                ("kicked".to_string(), json!(false)),
+                ("additionalCostMode".to_string(), json!(["decline"])),
+            ]),
+            5,
+        ),
+    ] {
+        let costs = engine
+            .checked_casting_mana_costs(&glutton, "player-0", &decisions, None)
+            .expect("the total cost is determined");
+        // The kicker cost is its own segment: the total generic amount and
+        // the two green symbols are what the bargain reduction changes.
+        let total = costs.concat();
+        let generic: u32 = total
+            .split(['{', '}'])
+            .filter_map(|symbol| symbol.parse::<u32>().ok())
+            .sum();
+        assert_eq!(generic, expected, "{decisions:?}: {total}");
+        assert_eq!(total.matches("{G}").count(), 2, "{decisions:?}: {total}");
+    }
 }

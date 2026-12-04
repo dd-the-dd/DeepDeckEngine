@@ -4161,7 +4161,7 @@ fn recognize_imperative_frame(
             cursor,
             name_links,
             name_failure,
-            context.source.as_ref(),
+            super::permanent_subject::source_pronoun_antecedent(context).as_ref(),
         )
         .map(LocalEffectNode::Sacrifice),
         VerbLemma::Draw => recognize_draw_frame(cursor, inputs, attempt_frame),
