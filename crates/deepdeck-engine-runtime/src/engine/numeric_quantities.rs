@@ -84,6 +84,14 @@ pub(super) fn numeric_quantity_supported(expression: &Value) -> Option<bool> {
             ) && matches!(expression["scope"].as_str(), Some("game" | "turn"))
         }
         Some("triggeringSpellKickCount") => true,
+        // CR 122.1: one player-counter kind summed over the opponents of
+        // the named player.
+        Some("countOpponentCounters") => {
+            player_reference_supported(&expression["player"])
+                && expression["counter"]
+                    .as_str()
+                    .is_some_and(|counter| !counter.is_empty())
+        }
         _ => return None,
     };
     Some(supported)
@@ -236,6 +244,17 @@ impl GameEngine {
             }
             Some("countOpponentsAttackedThisTurn") => {
                 Some(self.opponents_attacked_this_turn(player_id))
+            }
+            Some("countOpponentCounters") => {
+                let counter = expression["counter"].as_str()?;
+                let total = self
+                    .state
+                    .players
+                    .iter()
+                    .filter(|player| !player.has_lost && player.id != player_id)
+                    .map(|player| i64::from(player.counters.get(counter).copied().unwrap_or(0)))
+                    .sum::<i64>();
+                i32::try_from(total).ok()
             }
             Some("countPlayers") => self.population_member_count(&expression["players"], player_id),
             Some("countDistinctManaValues") => self

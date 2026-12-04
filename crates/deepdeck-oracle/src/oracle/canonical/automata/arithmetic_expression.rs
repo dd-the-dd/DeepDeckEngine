@@ -138,6 +138,7 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         || super::history_life_amount_starts(cursor)
         || super::event_damage_amount_starts(cursor)
         || super::excess_damage_result_starts(cursor)
+        || super::damage_dealt_result_starts(cursor)
         || super::random_result_starts(cursor)
         || devotion_starts(cursor)
         || cursor
@@ -447,6 +448,9 @@ fn recognize_primary(
             }
             if super::excess_damage_result_starts(cursor) {
                 return super::recognize_excess_damage_result(cursor);
+            }
+            if super::damage_dealt_result_starts(cursor) {
+                return super::recognize_damage_dealt_result(cursor);
             }
         }
     }

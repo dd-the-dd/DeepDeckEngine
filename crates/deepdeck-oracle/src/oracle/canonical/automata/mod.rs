@@ -1081,6 +1081,9 @@ pub(super) struct PermanentCountNode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PlayerNumericFact {
     LifeGainedThisTurn,
+    /// The life the player lost this turn (CR 119.3), read from the turn's
+    /// recorded life-loss events.
+    LifeLostThisTurn,
     LifeTotal,
     /// The player's starting life total (CR 103.4).
     StartingLifeTotal,

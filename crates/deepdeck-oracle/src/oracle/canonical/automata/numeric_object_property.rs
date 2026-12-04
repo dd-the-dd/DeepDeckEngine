@@ -560,6 +560,9 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_count(
 ///         | "on" ("it" | "him" | "her")      the source, as the binding
 ///                                            environment's antecedent
 ///         | "you" "have"                     the controller's counters (CR 122.1)
+///         | "your" "opponents" "have"        the opponents' total
+///         | BoundPlayer ("has" | "have")     `they`, `that player`, `its
+///                                            controller` (binding environment)
 ///         | ("on" | "among") Collection      each permanent of a battlefield
 ///                                            collection (`lands you control`)
 /// ```
@@ -580,6 +583,33 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_operand(
         cursor.consume_phrase(&["you", "have"])?;
         return Ok(NumericExpression::PlayerFact {
             player: super::LocalPlayerReference::Controller,
+            fact: super::PlayerNumericFact::Counters(counter),
+        });
+    }
+    // `poison counters your opponents have` (CR 122.1): the total over the
+    // controller's opponents.
+    if word_at(cursor, 0, "your") && word_at(cursor, 1, "opponents") && word_at(cursor, 2, "have") {
+        cursor.enter("numeric.player-counter.opponents");
+        cursor.consume_phrase(&["your", "opponents", "have"])?;
+        return Ok(NumericExpression::Quantity(Box::new(
+            super::NumericQuantity::OpponentCounters(counter),
+        )));
+    }
+    // `poison counters they have`, `... that player has`, `... its
+    // controller has`: the counters of the player the binding environment
+    // resolves; without an antecedent the resolver fails.
+    if super::numeric_bound_player_starts(cursor) && !word_at(cursor, 0, "on") {
+        cursor.enter("numeric.player-counter.bound");
+        let player = super::recognize_numeric_bound_player(cursor)?;
+        cursor.enter("numeric.player-counter.verb");
+        let verb = if word_at(cursor, 0, "has") {
+            "has"
+        } else {
+            "have"
+        };
+        cursor.consume(verb)?;
+        return Ok(NumericExpression::PlayerFact {
+            player: super::LocalPlayerReference::Bound(player),
             fact: super::PlayerNumericFact::Counters(counter),
         });
     }

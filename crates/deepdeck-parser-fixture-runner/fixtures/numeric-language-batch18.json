@@ -1,0 +1,516 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-language-batch18",
+  "cases": [
+    {
+      "id": "exact-wound-reflection-they-lost-this-turn",
+      "request": {
+        "cardName": "Wound Reflection",
+        "typeLine": "Enchantment",
+        "manaCost": "{5}{B}",
+        "oracleText": "At the beginning of each end step, each opponent loses life equal to the life they lost this turn. (Damage causes loss of life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lifeLostThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "actingPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "countEventsThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-archfiend-of-despair-that-player-lost-this-turn",
+      "request": {
+        "cardName": "Archfiend of Despair",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{6}{B}{B}",
+        "oracleText": "Flying\nYour opponents can't gain life.\nAt the beginning of each end step, each opponent loses life equal to the life that player lost this turn. (Damage causes loss of life.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lifeLostThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "actingPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-event-player-life-gained-this-turn",
+      "request": {
+        "cardName": "Numeric Probe Event Player",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of each opponent's end step, you gain life equal to the life that player gained this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lifeGainedThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-they-without-antecedent-player",
+      "request": {
+        "cardName": "Numeric Probe Unbound They",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the life they lost this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.bound-player.they"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mycosynth-fiend-opponents-poison",
+      "request": {
+        "cardName": "Mycosynth Fiend",
+        "typeLine": "Creature — Phyrexian Horror",
+        "manaCost": "{2}{G}",
+        "oracleText": "This creature gets +1/+1 for each poison counter your opponents have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countOpponentCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "poison"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phyrexian-swarmlord-opponents-poison-token-count",
+      "request": {
+        "cardName": "Phyrexian Swarmlord",
+        "typeLine": "Creature — Phyrexian Insect Horror",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\nAt the beginning of your upkeep, create a 1/1 green Phyrexian Insect creature token with infect for each poison counter your opponents have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countOpponentCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "poison"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vishgraz-opponents-poison",
+      "request": {
+        "cardName": "Vishgraz, the Doomhive",
+        "typeLine": "Legendary Creature — Phyrexian Insect",
+        "manaCost": "{2}{W}{B}{G}",
+        "oracleText": "Menace, toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nWhen Vishgraz enters, create three 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and \"This token can't block.\"\nVishgraz gets +1/+1 for each poison counter your opponents have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countOpponentCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "poison"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-whispering-specter-they-have-poison",
+      "request": {
+        "cardName": "Whispering Specter",
+        "typeLine": "Creature — Phyrexian Specter",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Flying\nInfect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\nWhenever this creature deals combat damage to a player, you may sacrifice it. If you do, that player discards a card for each poison counter they have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayerCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "poison"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-opponent-loses-for-each-poison-they-have",
+      "request": {
+        "cardName": "Numeric Probe Target Poison",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target opponent loses 1 life for each poison counter they have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayerCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "poison"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-experience-counters-that-player-has",
+      "request": {
+        "cardName": "Numeric Probe Event Experience",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of each player's upkeep, that player draws a card for each experience counter that player has.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countPlayerCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "experience"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "unresolvedRelatedPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-static-they-have-poison-without-antecedent",
+      "request": {
+        "cardName": "Numeric Probe Unbound Poison",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "This creature gets +1/+1 for each poison counter they have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.bound-player.they"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-corrupt-damage-dealt-this-way",
+      "request": {
+        "cardName": "Corrupt",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{B}",
+        "oracleText": "Corrupt deals damage to any target equal to the number of Swamps you control. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-creeping-bloodsucker-plural-damage-dealt-this-way",
+      "request": {
+        "cardName": "Creeping Bloodsucker",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, this creature deals 1 damage to each opponent. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rite-of-consumption-damage-dealt-this-way",
+      "request": {
+        "cardName": "Rite of Consumption",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nRite of Consumption deals damage equal to the sacrificed creature's power to target player or planeswalker. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-half-of-damage-dealt-this-way-rounded-up",
+      "request": {
+        "cardName": "Numeric Probe Half Dealt",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Numeric Probe Half Dealt deals 3 damage to each creature. You gain life equal to half the damage dealt this way, rounded up.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDealtAs"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultQuantity"
+              },
+              {
+                "pointer": "",
+                "contains": "\"round\":\"up\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-dealt-this-way-without-producer",
+      "request": {
+        "cardName": "Numeric Probe Dealt Alone",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.damage-dealt.reader"
+          }
+        ]
+      }
+    }
+  ]
+}
