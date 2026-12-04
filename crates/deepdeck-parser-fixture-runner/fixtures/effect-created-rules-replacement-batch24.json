@@ -1,0 +1,279 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "effect-created-rules-replacement-batch24",
+  "cases": [
+    {
+      "id": "b24-exact-obstinate-familiar-optional-skip-draw",
+      "request": {
+        "cardName": "Obstinate Familiar",
+        "typeLine": "Creature — Lizard",
+        "manaCost": "{R}",
+        "oracleText": "If you would draw a card, you may skip that draw instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/effects",
+                "equals": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-exact-words-of-worship-next-time-gain-life",
+      "request": {
+        "cardName": "Words of Worship",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "{1}: The next time you would draw a card this turn, you gain 5 life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installDrawReplacement"
+              },
+              {
+                "pointer": "/effects/0/nextTimeOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-exact-words-of-wind-next-time-each-player-bounce",
+      "request": {
+        "cardName": "Words of Wind",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "{1}: The next time you would draw a card this turn, each player returns a permanent they control to its owner's hand instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installDrawReplacement"
+              },
+              {
+                "pointer": "/effects/0/nextTimeOnly",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-exact-eruth-postposed-instead-exile-top-two",
+      "request": {
+        "cardName": "Eruth, Tormented Prophet",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{4}{U}{R}",
+        "oracleText": "If you would draw a card, exile the top two cards of your library instead. You may play those cards this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/exceptFirstInDrawStep",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-sibling-optional-postposed-gain-life",
+      "request": {
+        "cardName": "Probe Optional Draw Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "If you would draw a card, you may gain 3 life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-unused-combination-next-time-opponent-creates-treasure",
+      "request": {
+        "cardName": "Probe Next Draw Heist",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: The next time you would draw a card this turn, create a Treasure token instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installDrawReplacement"
+              },
+              {
+                "pointer": "/effects/0/nextTimeOnly",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "createTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-near-miss-static-next-time-draw",
+      "request": {
+        "cardName": "Probe Static Next Draw",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "The next time you would draw a card this turn, you gain 5 life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-near-miss-instead-without-replaceable-event",
+      "request": {
+        "cardName": "Probe Bare Instead",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You gain 3 life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b24-near-miss-player-enters-with-counters",
+      "request": {
+        "cardName": "Probe Player Enters With",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "You enter with two +1/+1 counters on you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

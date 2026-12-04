@@ -43,6 +43,10 @@ fn lower_event_replacement(
         type_line_has_permanent_card_type(input.face_type_line),
         "a permanent source face for a battlefield-active replacement",
     )?;
+    cursor.require(
+        !node.next_time_only,
+        "a static replacement applying to every such event",
+    )?;
     if let (ReplacedEventNode::SourceEntry, ReplacementProgramNode::EntryCost { cost, optional }) =
         (&node.event, &node.program)
     {
@@ -91,12 +95,20 @@ fn lower_event_replacement(
                 except_first_in_draw_step,
             },
             ReplacementProgramNode::SkipDraw,
-        ) => json!({
-            "kind": "replaceDraw",
-            "player": lower_replaced_event_player(cursor, *player)?,
-            "exceptFirstInDrawStep": except_first_in_draw_step,
-            "effects": lower_replacement_body(cursor, node.body.as_ref())?,
-        }),
+        ) => {
+            let mut modifier = json!({
+                "kind": "replaceDraw",
+                "player": lower_replaced_event_player(cursor, *player)?,
+                "exceptFirstInDrawStep": except_first_in_draw_step,
+                "effects": lower_replacement_body(cursor, node.body.as_ref())?,
+            });
+            // `you may ... instead`: the controller chooses as the draw
+            // would happen (CR 614.1a).
+            if node.optional {
+                modifier["optional"] = json!(true);
+            }
+            modifier
+        }
         _ => {
             return Err(cursor.fail("a replacement program that applies to the replaced event"));
         }
@@ -359,14 +371,23 @@ fn lower_created_draw_replacement(
         lower_replaced_event_player(cursor, *player)?
     };
     let effects = lower_replacement_body(cursor, replacement.body.as_ref())?;
+    let mut install = json!({
+        "kind": "installDrawReplacement",
+        "player": player,
+        "exceptFirstInDrawStep": except_first_in_draw_step,
+        "effects": effects,
+        "duration": { "kind": "untilEndOfCurrentTurn" },
+    });
+    // `you may ... instead` (CR 614.1a) and `the next time` (used up by
+    // the one draw it replaces).
+    if replacement.optional {
+        install["optional"] = json!(true);
+    }
+    if replacement.next_time_only {
+        install["nextTimeOnly"] = json!(true);
+    }
     Ok(LoweredEffectSequence {
         decisions,
-        effects: vec![json!({
-            "kind": "installDrawReplacement",
-            "player": player,
-            "exceptFirstInDrawStep": except_first_in_draw_step,
-            "effects": effects,
-            "duration": { "kind": "untilEndOfCurrentTurn" },
-        })],
+        effects: vec![install],
     })
 }

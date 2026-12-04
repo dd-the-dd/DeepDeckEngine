@@ -181,6 +181,66 @@ impl GameEngine {
     }
 }
 
+impl GameEngine {
+    /// An offered replacement (`you may ... instead`, CR 614.1a): its
+    /// controller chooses, as the event would happen, whether it applies.
+    /// Returns whether it was applied; declining leaves the event to the
+    /// other replacements, or to happen unmodified.
+    pub(super) fn accept_optional_replacement(
+        &self,
+        controller_id: &str,
+        request_prefix: &str,
+        option: &ReplacementChoiceOption<'_>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<bool, EngineError> {
+        let decision_key = "optionalReplacement";
+        let action = |id: String, label: String, applied: bool| LegalAction {
+            id,
+            kind: ActionKind::ChooseResolution,
+            player_id: controller_id.to_string(),
+            label,
+            card_instance_id: Some(option.source_id.to_string()),
+            payment_sources: Vec::new(),
+            decisions: BTreeMap::from([(decision_key.to_string(), json!(applied))]),
+            targets: BTreeMap::new(),
+            target_order: Vec::new(),
+            attacker_id: None,
+            blocker_id: None,
+        };
+        let request = EngineDecisionRequest {
+            id: format!(
+                "{request_prefix}:optional:{}:{}:{}",
+                self.state.turn_number,
+                self.state.events.len(),
+                option.id,
+            ),
+            kind: DecisionKind::ReplacementChoice,
+            player_id: controller_id.to_string(),
+            source_card: None,
+            source_card_instance_id: Some(option.source_id.to_string()),
+            choice: None,
+            options: vec![
+                action(
+                    format!("{}:apply", option.id),
+                    format!("Apply {}", option.source_name),
+                    true,
+                ),
+                action(
+                    format!("{}:decline", option.id),
+                    format!("Decline {}", option.source_name),
+                    false,
+                ),
+            ],
+        };
+        let chosen = self.choose_action(provider, request)?;
+        chosen
+            .decisions
+            .get(decision_key)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| EngineError::new("optional replacement choice has no answer"))
+    }
+}
+
 /// One option of a replacement-order decision.
 pub(super) struct ReplacementChoiceOption<'a> {
     pub id: &'a str,
