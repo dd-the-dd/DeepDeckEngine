@@ -16,6 +16,7 @@
 //! destroyed  destroyPermanent       `bind`    countObjects | countBoundObjectsLastKnown
 //! sacrificed sacrificePermanent(s)  `bind`    countObjects | countBoundObjectsLastKnown
 //! excessDamage  dealDamage   `bindExcessAs`   boundValue
+//! damageDealt   dealDamage   `bindDealtAs`    boundValue
 //! ```
 //!
 //! The rewrite is pure: the support gate (`rule_executability.rs`) and the
@@ -127,7 +128,7 @@ fn runs_restated_action(reader: &Value, effect: &Value) -> bool {
 }
 
 /// The binding a producer records its result under, installed when it has
-/// none (`field` is `bind` or `bindExcessAs`).
+/// none (`field` is `bind`, `bindExcessAs` or `bindDealtAs`).
 fn producer_binding(producer: &mut Value, field: &str, position: usize) -> Option<String> {
     match producer.get(field) {
         Some(Value::String(existing)) => Some(existing.clone()),
@@ -146,12 +147,15 @@ fn producer_binding(producer: &mut Value, field: &str, position: usize) -> Optio
 fn bind_reader(reader: &Value, producer: &mut Value, position: usize) -> Option<Value> {
     match value_kind(reader)? {
         PENDING_QUANTITY => {
-            if reader["quantity"].as_str()? != "excessDamage"
-                || value_kind(producer) != Some("dealDamage")
-            {
+            let field = match reader["quantity"].as_str()? {
+                "excessDamage" => "bindExcessAs",
+                "damageDealt" => "bindDealtAs",
+                _ => return None,
+            };
+            if value_kind(producer) != Some("dealDamage") {
                 return None;
             }
-            let binding = producer_binding(producer, "bindExcessAs", position)?;
+            let binding = producer_binding(producer, field, position)?;
             Some(json!({ "kind": "boundValue", "id": binding }))
         }
         PENDING_OBJECTS => {

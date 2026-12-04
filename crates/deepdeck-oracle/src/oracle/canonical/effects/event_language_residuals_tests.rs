@@ -141,10 +141,15 @@ fn player_event_verbs_come_from_the_lexicon() {
         event("Whenever an opponent mills one or more cards, draw a card."),
         json!({"kind": "cardsMilled", "player": opponents()})
     );
+    // CR 800.4a: each eliminated player's loss, observed by the others.
+    assert_eq!(
+        event("Whenever an opponent loses the game, draw a card."),
+        json!({"kind": "playerLostGame", "player": opponents()})
+    );
     // A recognized player action without a runtime matcher is an engine
     // gap, never a grammar failure or a silent approximation.
     for text in [
-        "Whenever an opponent loses the game, draw a card.",
+        "Whenever you shuffle your library, draw a card.",
         "Whenever an opponent shuffles their library, draw a card.",
     ] {
         assert_eq!(

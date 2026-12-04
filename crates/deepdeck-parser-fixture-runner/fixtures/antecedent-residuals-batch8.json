@@ -210,12 +210,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.delayed.object-references"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"captureBindings\":[\"movedOntoBattlefield\"]"
+              },
+              {
+                "pointer": "",
+                "contains": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
           }
         ]
       }
@@ -261,12 +275,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.delayed.object-references"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"captureBindings\":[\"movedOntoBattlefield\"]"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exilePermanent\",\"permanent\":{\"binding\":\"movedOntoBattlefield\",\"kind\":\"singleBoundObject\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
           }
         ]
       }

@@ -1,0 +1,521 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "trigger-event-language-batch18",
+  "cases": [
+    {
+      "id": "exact-grafted-wargear-becomes-unattached-from-a-permanent",
+      "request": {
+        "cardName": "Grafted Wargear",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +3/+2.\nWhenever this Equipment becomes unattached from a permanent, sacrifice that permanent.\nEquip {0} ({0}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentUnattached"
+              },
+              {
+                "pointer": "/event/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/event/host",
+                "absent": true
+              },
+              {
+                "pointer": "/effects",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-captains-hook-unattached-destroys-that-permanent",
+      "request": {
+        "cardName": "Captain's Hook",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +2/+0, has menace, and is a Pirate in addition to its other creature types.\nWhenever this Equipment becomes unattached from a permanent, destroy that permanent.\nEquip {1}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentUnattached"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-enormous-energy-blade-becomes-attached-to-a-creature",
+      "request": {
+        "cardName": "Enormous Energy Blade",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Equipped creature gets +4/+0.\nWhenever this Equipment becomes attached to a creature, tap that creature.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentAttached"
+              },
+              {
+                "pointer": "/event/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/event/host/where",
+                "contains": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-aura-attached-to-an-artifact-draws",
+      "request": {
+        "cardName": "Attachment Draw Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "Enchant permanent\nWhenever this Aura becomes attached to an artifact, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentAttached"
+              },
+              {
+                "pointer": "/event/host/where",
+                "contains": "cardTypeContains"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attachment-without-its-permanent",
+      "request": {
+        "cardName": "Unattached Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever this Equipment becomes unattached, draw a card.\nEquip {1}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attachment-permanent-with-a-controller-has-no-matcher",
+      "request": {
+        "cardName": "Controlled Host Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Whenever this Equipment becomes attached to a creature you control, draw a card.\nEquip {1}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mobilizer-mech-becomes-crewed",
+      "request": {
+        "cardName": "Mobilizer Mech",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flying\nWhenever this Vehicle becomes crewed, up to one other target Vehicle you control becomes an artifact creature until end of turn.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "permanentCrewed",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-crewed-for-the-first-time-each-turn-is-an-engine-gap",
+      "request": {
+        "cardName": "First Crew Probe",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this Vehicle becomes crewed for the first time each turn, draw a card.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aloe-alchemist-becomes-plotted",
+      "request": {
+        "cardName": "Aloe Alchemist",
+        "typeLine": "Creature — Plant Warlock",
+        "manaCost": "{1}{G}",
+        "oracleText": "Trample\nWhen this card becomes plotted, target creature gets +3/+2 and gains trample until end of turn.\nPlot {1}{G} (You may pay {1}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "cardPlotted",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-longhorn-sharpshooter-plotted-source-deals-damage",
+      "request": {
+        "cardName": "Longhorn Sharpshooter",
+        "typeLine": "Creature — Minotaur Rogue",
+        "manaCost": "{2}{R}",
+        "oracleText": "Reach\nWhen this card becomes plotted, it deals 2 damage to any target.\nPlot {3}{R} (You may pay {3}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "cardPlotted"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-an-unknown-source-state-is-refused",
+      "request": {
+        "cardName": "Plundered Probe",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature becomes plundered, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-homarid-there-are-four-or-more-tide-counters",
+      "request": {
+        "cardName": "Homarid",
+        "typeLine": "Creature — Homarid",
+        "manaCost": "{2}{U}",
+        "oracleText": "This creature enters with a tide counter on it.\nAt the beginning of your upkeep, put a tide counter on this creature.\nAs long as there is exactly one tide counter on this creature, it gets -1/-1.\nAs long as there are exactly three tide counters on this creature, it gets +1/+1.\nWhenever there are four or more tide counters on this creature, remove all tide counters from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 4,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "stateConditionMet"
+              },
+              {
+                "pointer": "/event/condition/left",
+                "equals": {
+                  "kind": "countCounters",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "counter": "tide"
+                }
+              },
+              {
+                "pointer": "/event/condition/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/event/condition/right",
+                "equals": {
+                  "kind": "integer",
+                  "value": 4
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-tidal-influence-existential-counter-state-on-an-enchantment",
+      "request": {
+        "cardName": "Tidal Influence",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever there are four or more tide counters on this enchantment, remove all tide counters from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "stateConditionMet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-existential-counter-state-on-another-object",
+      "request": {
+        "cardName": "Other Holder Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever there are four or more tide counters on target creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-a-player-loses-the-game",
+      "request": {
+        "cardName": "Lost Game Probe",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{4}{B}",
+        "oracleText": "Whenever a player loses the game, put five +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "playerLostGame"
+              },
+              {
+                "pointer": "/event/player",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-an-opponent-loses-the-game-draws",
+      "request": {
+        "cardName": "Opponent Lost Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever an opponent loses the game, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "playerLostGame"
+              },
+              {
+                "pointer": "/event/player/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-player-loses-the-flip-is-not-the-game",
+      "request": {
+        "cardName": "Lost Flip Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a player loses a game of chess, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    }
+  ]
+}

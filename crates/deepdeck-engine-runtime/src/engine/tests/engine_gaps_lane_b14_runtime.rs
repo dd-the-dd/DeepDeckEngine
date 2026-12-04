@@ -490,29 +490,23 @@ fn cuombajj_witches_lets_the_opponent_choose_the_second_target() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn rielle_and_march_of_wretched_sorrow_keep_their_typed_engine_gap() {
-    for (name, type_line, mana_cost, oracle) in [
-        (
-            "Rielle, the Everwise",
-            "Legendary Creature \u{2014} Human Wizard",
-            "{1}{U}{R}",
-            "Rielle gets +1/+0 for each instant and sorcery card in your graveyard.\nWhenever you discard one or more cards for the first time each turn, draw that many cards.",
-        ),
-        (
-            "March of Wretched Sorrow",
-            "Instant",
-            "{X}{B}",
-            "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nMarch of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life.",
-        ),
-    ] {
-        let parsed = parse(name, type_line, mana_cost, oracle);
-        assert_ne!(parsed.status, "canonical", "{name}");
-        let states = diagnostic_states(&parsed);
-        assert!(
-            states.iter().any(|state| state.starts_with("engine.gap.")),
-            "{name}: {states:?}"
-        );
-    }
+fn march_of_wretched_sorrow_keeps_its_typed_engine_gap() {
+    // Rielle's first discard each turn is executable since batch 18
+    // (`engine_gaps_lane_b18_runtime`); the exile-count reduction is not.
+    let name = "March of Wretched Sorrow";
+    let parsed = parse(
+        name,
+        "Instant",
+        "{X}{B}",
+        "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.
+March of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life.",
+    );
+    assert_ne!(parsed.status, "canonical", "{name}");
+    let states = diagnostic_states(&parsed);
+    assert!(
+        states.iter().any(|state| state.starts_with("engine.gap.")),
+        "{name}: {states:?}"
+    );
 }
 
 #[test]

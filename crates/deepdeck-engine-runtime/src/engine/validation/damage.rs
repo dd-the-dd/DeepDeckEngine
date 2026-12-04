@@ -32,6 +32,7 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                             ))))
                 && effect.get("source").is_none_or(damage_source_supported)
                 && effect.get("bindExcessAs").is_none_or(Value::is_string)
+                && effect.get("bindDealtAs").is_none_or(Value::is_string)
                 && effect.get("bindRecipientAs").is_none_or(Value::is_string)
         }
         // CR 601.2d: shares announced with the targets, or an amount

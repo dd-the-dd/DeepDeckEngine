@@ -61,13 +61,18 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_spell_cast_trigger_progra
     if spell_cast_predicate_requires_numeric_stack_context(&event.query.predicate) {
         return SpellCastTriggerProgramParseAttempt::NotClaimed;
     }
+    // The event records the cast spell, never this permanent (the source
+    // spell's own cast is not claimed above): `it` / `that spell` name that
+    // spell, as in the generic trigger frame (CR 603.2, 608.2c).
+    let mut context = EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf)
+        .with_sentence_conditionals()
+        .with_unless_frames();
+    context.frame.event_spell = true;
     let sequence = match try_recognize_effect_sequence_with_context(
         &mut cursor,
         input.name_links,
         input.name_resolution_failure,
-        &EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf)
-            .with_sentence_conditionals()
-            .with_unless_frames(),
+        &context,
     ) {
         EffectSequenceParseAttempt::Parsed(sequence) => sequence,
         EffectSequenceParseAttempt::RejectedCandidate(failure) => {

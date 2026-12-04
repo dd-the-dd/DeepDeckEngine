@@ -9,7 +9,18 @@
 //! Count     := "the" "number" "of" "times" Record
 //! Record    := "this" "ability" "has" ("resolved" | "been" "activated")
 //!              "this" "turn"
+//! Payment   := PaymentSubject ("was" | "were") ("spent" | "sacrificed" |
+//!              "paid") "to" "activate" ("this" "ability" | "it")
+//! PaymentSubject := "mana" "from" OBJECT-QUERY | "life"
+//!                 | THRESHOLD OBJECT-QUERY
 //! ```
+//!
+//! The payment of the resolving ability's activation cost (`mana from a
+//! Treasure was spent to activate this ability`, `one or more permanents
+//! were sacrificed to activate it`, `life was paid to activate it`, CR
+//! 602.2b, 601.2h) is read completely and then stops at an explicit engine
+//! gap: the engine keeps no per-activation record of the mana sources,
+//! sacrificed permanents or life a cost was paid with.
 //!
 //! The count includes the current resolution (or activation), so `the
 //! third time` is `count == 3`. A list of ordinals that starts at the first
@@ -22,8 +33,9 @@ use super::super::{MachineResult, OracleTokenCursor, parse_ordinal_word};
 use super::{
     AbilityHistoryMeasure, ConditionAtom, ConditionComparison, ConditionNumber,
     ConditionPlayerSubject, NumericComparisonOperator, NumericExpression, NumericQuantity,
-    recognize_count_threshold, threshold_comparison,
+    recognize_count_threshold, recognize_object_query, threshold_comparison,
 };
+use crate::oracle::canonical::engine_gap::EngineGap;
 
 fn word_is(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
     cursor
@@ -264,6 +276,123 @@ pub(in crate::oracle::canonical) fn recognize_ability_history_count(
     cursor.consume_phrase(&["the", "number", "of", "times"])?;
     let measure = recognize_record(cursor)?;
     Ok(ability_history_expression(measure))
+}
+
+/// What an activation-cost payment condition names as paid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ActivationPaymentKind {
+    ManaFromSource,
+    Life,
+    SacrificedObjects,
+}
+
+/// The offset of the passive payment verb (`was spent`, `were sacrificed`,
+/// `was paid`) followed by `to activate`, within the clause.
+fn activation_payment_verb_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    (1..16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "," | "." | ";" | ":"))
+        })
+        .find(|offset| {
+            (word_is(cursor, *offset, "was") || word_is(cursor, *offset, "were"))
+                && (word_is(cursor, offset + 1, "spent")
+                    || word_is(cursor, offset + 1, "sacrificed")
+                    || word_is(cursor, offset + 1, "paid"))
+                && word_is(cursor, offset + 2, "to")
+                && word_is(cursor, offset + 3, "activate")
+        })
+}
+
+/// The payment the subject at the cursor names, when the clause is an
+/// activation-cost payment condition.
+fn activation_payment_kind(cursor: &OracleTokenCursor<'_>) -> Option<ActivationPaymentKind> {
+    let verb = activation_payment_verb_offset(cursor)?;
+    let paid = cursor.peek_ahead(verb + 1)?.to_ascii_lowercase();
+    if word_is(cursor, 0, "mana") && word_is(cursor, 1, "from") && paid == "spent" {
+        return Some(ActivationPaymentKind::ManaFromSource);
+    }
+    if word_is(cursor, 0, "life") && verb == 1 && paid == "paid" {
+        return Some(ActivationPaymentKind::Life);
+    }
+    (paid == "sacrificed").then_some(ActivationPaymentKind::SacrificedObjects)
+}
+
+pub(in crate::oracle::canonical) fn activation_payment_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    activation_payment_kind(cursor).is_some()
+}
+
+/// Reads a complete activation-cost payment condition, then stops at the
+/// engine gap: the runtime records no mana source, sacrificed permanent or
+/// paid life per activation, so the condition is never approximated.
+pub(in crate::oracle::canonical) fn recognize_activation_payment_condition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.activation-payment.subject");
+    let kind = activation_payment_kind(cursor)
+        .ok_or_else(|| cursor.fail("an activation-cost payment condition"))?;
+    match kind {
+        ActivationPaymentKind::ManaFromSource => {
+            cursor.consume_phrase(&["mana", "from"])?;
+            cursor.enter("condition.activation-payment.mana-source");
+            // `mana from a Treasure`: the indefinite article heads the
+            // source; the object query reads the noun phrase after it.
+            if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") {
+                consume_current(cursor)?;
+            }
+            let query = recognize_object_query(cursor)?;
+            cursor.require(
+                query.controller.is_none() && !query.exclude_source,
+                "a mana source without its own controller relation or `other`",
+            )?;
+        }
+        ActivationPaymentKind::Life => cursor.consume("life")?,
+        ActivationPaymentKind::SacrificedObjects => {
+            cursor.enter("condition.activation-payment.sacrificed");
+            let threshold = recognize_count_threshold(cursor, true)?;
+            cursor.require(
+                threshold.value >= 1,
+                "a positive count of sacrificed objects",
+            )?;
+            let query = recognize_object_query(cursor)?;
+            cursor.require(
+                query.controller.is_none() && !query.exclude_source,
+                "sacrificed objects without their own controller relation or `other`",
+            )?;
+        }
+    }
+    cursor.enter("condition.activation-payment.verb");
+    if word_is(cursor, 0, "was") {
+        cursor.consume("was")?;
+    } else {
+        cursor.consume("were")?;
+    }
+    consume_current(cursor)?;
+    cursor.consume_phrase(&["to", "activate"])?;
+    cursor.enter("condition.activation-payment.ability");
+    if word_is(cursor, 0, "it") {
+        cursor.consume("it")?;
+    } else {
+        cursor.consume_phrase(&["this", "ability"])?;
+    }
+    cursor.enter("condition.activation-payment.record");
+    Err(cursor.engine_gap(
+        EngineGap::EventHistoryState,
+        match kind {
+            ActivationPaymentKind::ManaFromSource => {
+                "a record of the mana sources spent to activate the resolving ability (CR 601.2h, 602.2b)"
+            }
+            ActivationPaymentKind::Life => {
+                "a record of the life paid to activate the resolving ability (CR 119.4, 602.2b)"
+            }
+            ActivationPaymentKind::SacrificedObjects => {
+                "a record of the permanents sacrificed to activate the resolving ability (CR 701.21, 602.2b)"
+            }
+        },
+    ))
 }
 
 #[cfg(test)]

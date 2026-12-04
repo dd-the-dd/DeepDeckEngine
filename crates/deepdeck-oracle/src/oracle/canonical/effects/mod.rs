@@ -56,6 +56,7 @@ mod event_bound_payment;
 mod exile;
 mod explicit_token_creation;
 mod explore_program;
+mod game_state_condition;
 mod graveyard_card_entry_life;
 mod graveyard_card_return;
 mod graveyard_characteristic;
@@ -118,6 +119,7 @@ mod permanent_entered_effect_sequence;
 mod phase_trigger_sequence;
 mod player_counter_sweep;
 mod player_designation;
+mod player_resource_lowering;
 
 mod casting_permission;
 mod damage_prevention;
@@ -278,6 +280,7 @@ pub(super) use permanent_entered_effect_sequence::*;
 pub(super) use phase_trigger_sequence::*;
 pub(super) use player_counter_sweep::*;
 pub(super) use player_designation::*;
+pub(super) use player_resource_lowering::*;
 
 pub(super) use casting_permission::*;
 pub(super) use damage_prevention::*;
@@ -329,6 +332,7 @@ pub(super) use zone_change::*;
 pub(super) use zone_change_search::*;
 pub(super) use zone_change_token::*;
 
+pub(super) use game_state_condition::*;
 pub(super) use player_condition::*;
 pub(super) use trigger_event::*;
 pub(super) use trigger_program::*;

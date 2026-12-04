@@ -39,7 +39,27 @@ pub(in crate::oracle::canonical) fn recognize_ordinary_sacrifice_effect(
         crate::oracle::canonical::automata::VerbLemma::Sacrifice,
         crate::oracle::canonical::automata::VerbAgreement::Base,
     )?;
-    if source_or_anaphor_reference_starts_at(probe.position(), probe.peek(), names, name_failure)
+    // `sacrifice it` whose pronoun the program's one binding environment
+    // resolves to another single object (the event's creature, an earlier
+    // action's object, CR 608.2c) is the bound sacrifice below, never the
+    // source. A plural antecedent (`create two tokens. Sacrifice it.`) is a
+    // number mismatch and keeps the source reader's diagnostic.
+    let pronoun_names_another_object = antecedent.is_none()
+        && probe
+            .peek()
+            .is_some_and(super::reference::is_source_anaphor)
+        && matches!(
+            resolve_pronoun_antecedent(&installed_binding_environment(&probe)),
+            Ok(reference) if !matches!(reference, PermanentEffectReference::Source(_))
+                && singular_reference(reference)
+        );
+    if (!pronoun_names_another_object
+        && source_or_anaphor_reference_starts_at(
+            probe.position(),
+            probe.peek(),
+            names,
+            name_failure,
+        ))
         || (antecedent.is_some() && definite_object_anaphor_starts(&probe))
     {
         return recognize_sacrifice_source_effect(cursor, names, name_failure, antecedent)

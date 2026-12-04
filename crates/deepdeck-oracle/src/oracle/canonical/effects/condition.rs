@@ -120,6 +120,7 @@ fn lower_condition_atom(
         ConditionAtom::SpellCastOrdinal(node) => lower_spell_cast_ordinal(node),
         ConditionAtom::TopCard(node) => lower_top_card(node),
         ConditionAtom::MostCommonColor(node) => lower_most_common_color(node),
+        ConditionAtom::GameState(node) => Ok(lower_game_state_condition(node)),
     }
 }
 
@@ -254,6 +255,9 @@ fn lower_player_designation(node: &PlayerDesignationNode) -> Lowered {
             PlayerDesignation::Monarch => json!({ "kind": "playerIsMonarch", "player": player }),
             PlayerDesignation::StartingPlayer => {
                 json!({ "kind": "playerWasStartingPlayer", "player": player })
+            }
+            PlayerDesignation::Initiative => {
+                json!({ "kind": "playerHasInitiative", "player": player })
             }
         };
         Ok(if node.held { atom } else { not(atom) })

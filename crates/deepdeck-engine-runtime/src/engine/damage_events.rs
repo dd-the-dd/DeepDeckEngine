@@ -133,6 +133,24 @@ pub(super) enum DamageTriggerMode {
 }
 
 impl DamageEventPattern<'_> {
+    /// Whether an observer outside the battlefield (a card in a graveyard,
+    /// a face-up command-zone card, CR 113.6) can read this pattern: a
+    /// dealt-damage record of the source observers whose source and
+    /// recipient are not related to the observer's own permanent identity
+    /// (itself, the permanent it is attached to, the permanents its
+    /// controller controls as recipients of the controlled-recipient group).
+    pub(super) fn observable_off_battlefield(&self) -> bool {
+        self.group == DamageGroup::SourceObservers
+            && !matches!(
+                self.source,
+                Some(DamageSourcePattern::Source | DamageSourcePattern::AttachedTo)
+            )
+            && !matches!(
+                self.recipient,
+                DamageRecipientPattern::Source | DamageRecipientPattern::AttachedTo
+            )
+    }
+
     /// One trigger per source and simultaneous event (`one or more`), or
     /// per recipient and event for a recipient total: never one per record.
     pub(super) fn aggregated(&self) -> bool {
@@ -635,7 +653,7 @@ impl GameEngine {
             ),
             None => i64::from(record.amount),
         };
-        let triggers = self
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -660,6 +678,22 @@ impl GameEngine {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // The same record observed from a graveyard or the command zone
+        // (CR 113.6), with the matcher of the battlefield observers.
+        let card_zone_observers = self.card_zone_triggered_rules(|observer, rule| {
+            self.rule_damage_trigger_mode(rule, DamageGroup::SourceObservers, record, observer)
+                .is_some()
+        });
+        for (observer, rule) in card_zone_observers {
+            if let Some(mode) = self.rule_damage_trigger_mode(
+                &rule,
+                DamageGroup::SourceObservers,
+                record,
+                &observer,
+            ) {
+                triggers.push((observer, rule, mode));
+            }
+        }
         if triggers.is_empty() {
             return;
         }

@@ -1123,7 +1123,7 @@
       }
     },
     {
-      "id": "near-miss-exchange-operands-of-different-kinds",
+      "id": "sibling-exchange-life-total-with-source-power-is-a-player-resource",
       "request": {
         "cardName": "Random Outcome Witness",
         "typeLine": "Creature — Avatar",
@@ -1133,18 +1133,45 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeLifeTotalWithStat"
+              },
+              {
+                "pointer": "/effects/0/stat",
+                "equals": "power"
+              }
+            ]
           }
-        ],
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exchange-operands-of-different-kinds",
+      "request": {
+        "cardName": "Random Outcome Witness",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{0}",
+        "oracleText": "{4}: Exchange your hand and this creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "effect.exchange.second-zone",
+            "found": "this"
           }
         ]
       }

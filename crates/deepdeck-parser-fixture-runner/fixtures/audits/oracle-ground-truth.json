@@ -11380,24 +11380,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-attack-tax",
-            "state": "modifier.attack-tax.payment",
-            "found": "{X}"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "attackTax"
+              },
+              {
+                "pointer": "/modifiers/0/amount/kind",
+                "equals": "domainCount"
+              }
+            ]
           }
         ]
       }
@@ -11716,24 +11715,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "condition.static.atom-kind",
-            "found": "their"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "attackTax"
+              },
+              {
+                "pointer": "/modifiers/0/protectPlaneswalkers",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/amount/kind",
+                "equals": "countPermanents"
+              }
+            ]
           }
         ]
       }

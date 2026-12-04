@@ -86,6 +86,41 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// the card each became in exile (CR 400.7): a later reference to the
     /// same object reads that card.
     exiled_antecedents: Vec<(PermanentEffectReference, String)>,
+    /// The restated-producer registry (CR 608.2c): the latest collection
+    /// each producing verb of this scope observed. `the milled cards`,
+    /// `cards revealed this way` and `exiled this way` name the restated
+    /// producer's collection, even after a later action observed another
+    /// one (`Mill three cards, then each creature card in your graveyard
+    /// ... . You may put a land card from among the milled cards ...`).
+    /// Unlike the antecedent, an entry survives a new observation; it never
+    /// escapes a block that produced it on one path only.
+    restated: Vec<RestatedCollection>,
+    /// The verbs a later step of the program restates (`VERBed this way`,
+    /// `the VERBed cards`): a producer of such a verb records what it
+    /// observed for that reader (`lower_program_steps`).
+    later_restated: Vec<CardCollectionVerb>,
+    /// Whether a later reader of the program reads what the card action
+    /// lowered next observes: set by the sequence lowering before each card
+    /// action, so a producer records its observation only when read.
+    observation_demanded: bool,
+    /// The battlefield-move binding an earlier step of the program produced
+    /// after its allocation was released for the next sentence: a delayed
+    /// action of a later step still reads it (`You may put ... onto the
+    /// battlefield. Sacrifice it at the beginning of the next end step.`).
+    earlier_step_results: std::collections::BTreeSet<String>,
+}
+
+/// One entry of the restated-producer registry: the collection a verb
+/// produced, with the location facts its producer proved.
+#[derive(Clone, Debug, PartialEq)]
+struct RestatedCollection {
+    verb: CardCollectionVerb,
+    view: Value,
+    maximum: Option<i64>,
+    zone: Option<CardZoneName>,
+    zone_noun: bool,
+    from_library_top: bool,
+    library_of_controller: bool,
 }
 
 impl CardCollectionMemory {
@@ -95,7 +130,10 @@ impl CardCollectionMemory {
     pub(in crate::oracle::canonical) fn allocated_binding_ids(
         &self,
     ) -> std::collections::BTreeSet<String> {
-        self.allocated_ids.clone()
+        self.allocated_ids
+            .union(&self.earlier_step_results)
+            .cloned()
+            .collect()
     }
 
     /// Whether a copy action of this scope created card copies that no cast
@@ -160,7 +198,10 @@ impl CardCollectionMemory {
         for id in std::mem::take(&mut self.step_instruction_ids) {
             self.allocated_ids.remove(&id);
         }
-        self.allocated_ids.remove(MOVED_ONTO_BATTLEFIELD_BINDING);
+        if self.allocated_ids.remove(MOVED_ONTO_BATTLEFIELD_BINDING) {
+            self.earlier_step_results
+                .insert(MOVED_ONTO_BATTLEFIELD_BINDING.to_string());
+        }
         self.continuation_reads_cards = false;
     }
 
@@ -181,7 +222,197 @@ impl CardCollectionMemory {
         } else {
             self.clear_antecedent();
         }
+        self.restore_restated(before);
     }
+
+    /// Publishes the verbs a later step of the program restates.
+    pub(in crate::oracle::canonical) fn set_later_restated(
+        &mut self,
+        verbs: Vec<CardCollectionVerb>,
+    ) {
+        self.later_restated = verbs;
+    }
+
+    /// Whether a later step of the program restates `verb`.
+    pub(in crate::oracle::canonical) fn later_step_restates(
+        &self,
+        verb: CardCollectionVerb,
+    ) -> bool {
+        self.later_restated.contains(&verb)
+    }
+
+    /// Whether a later reader reads what the next card action observes.
+    pub(in crate::oracle::canonical) fn set_observation_demanded(&mut self, demanded: bool) {
+        self.observation_demanded = demanded;
+    }
+
+    /// Keeps the restated-producer registry as it was in `before`: a
+    /// producer that ran on one path of a block (a conditional branch, an
+    /// optional instruction) is no restated antecedent after the block (CR
+    /// 608.2c); its binding would not exist on the other path.
+    pub(in crate::oracle::canonical) fn restore_restated(&mut self, before: &Self) {
+        self.restated = before.restated.clone();
+    }
+
+    /// Records the current observation in the restated-producer registry
+    /// under the verb that produced it.
+    fn record_restated(&mut self) {
+        let (Some(verb), Some(view)) = (self.view_verb, self.view.clone()) else {
+            return;
+        };
+        self.restated.retain(|entry| entry.verb != verb);
+        self.restated.push(RestatedCollection {
+            verb,
+            view,
+            maximum: self.view_maximum,
+            zone: self.view_relocated.or(self.view_zone),
+            zone_noun: self.view_zone_noun,
+            from_library_top: self.view_from_library_top,
+            library_of_controller: self.view_library_of_controller,
+        });
+    }
+
+    /// `the milled cards`, `cards exiled this way` after another action
+    /// observed something else: the restated producer's collection becomes
+    /// the antecedent again (CR 608.2c), with the location facts its
+    /// producer proved. Nothing changes when the current observation is
+    /// already that producer's or the registry has none.
+    fn reinstate_restated(&mut self, verb: CardCollectionVerb) {
+        if self.view.is_some() && self.view_verb == Some(verb) {
+            return;
+        }
+        let Some(entry) = self
+            .restated
+            .iter()
+            .find(|entry| entry.verb == verb)
+            .cloned()
+        else {
+            return;
+        };
+        self.clear_antecedent();
+        self.view = Some(entry.view.clone());
+        self.view_maximum = entry.maximum;
+        self.view_verb = Some(verb);
+        self.view_zone = entry.zone;
+        self.view_zone_noun = entry.zone_noun;
+        self.view_from_library_top = entry.from_library_top;
+        self.view_library_of_controller = entry.library_of_controller;
+        self.complement_basis = Some((entry.view.clone(), entry.maximum));
+        self.mention((entry.view.clone(), entry.maximum));
+        self.plural_focus = Some((entry.view, entry.maximum));
+    }
+
+    /// The cards each member of a player population milled or revealed
+    /// (`each player mills four cards`, `each opponent reveals their hand`):
+    /// every member's loop records its own cards under the returned binding,
+    /// which the loop republishes as their union (CR 101.4, 608.2c). They
+    /// are the observed collection a later `the milled cards` or `cards
+    /// revealed this way` names; no fixed size is known.
+    pub(in crate::oracle::canonical) fn observe_population_cards(
+        &mut self,
+        verb: CardCollectionVerb,
+    ) -> String {
+        let (base, zone) = match verb {
+            CardCollectionVerb::Milled => ("milledCards", CardZoneName::Graveyard),
+            CardCollectionVerb::Revealed => ("revealedHand", CardZoneName::Hand),
+            CardCollectionVerb::Exiled => ("exiledObject", CardZoneName::Exile),
+        };
+        let id = fresh(base, &mut self.next_view);
+        self.allocated_ids.insert(id.clone());
+        self.observe(&id, None);
+        self.view_verb = Some(verb);
+        self.view_zone = Some(zone);
+        self.record_restated();
+        id
+    }
+}
+
+/// Every verb a restated reader can name (`VERBed this way`).
+const RESTATED_VERBS: [CardCollectionVerb; 3] = [
+    CardCollectionVerb::Revealed,
+    CardCollectionVerb::Exiled,
+    CardCollectionVerb::Milled,
+];
+
+/// Whether a card action restates the collection `verb` produced: a
+/// selection `from among the VERBed cards`, `VERBed this way` (CR 608.2c).
+fn card_action_restates(action: &CardActionNode, verb: CardCollectionVerb) -> bool {
+    let operand_restates = |operand: &CardOperandNode| matches!(operand, CardOperandNode::Selection(selection) if selection.via == Some(verb));
+    match action {
+        CardActionNode::LookAt(operand)
+        | CardActionNode::Reveal(operand)
+        | CardActionNode::Move { cards: operand, .. }
+        | CardActionNode::Copy { cards: operand, .. }
+        | CardActionNode::Permit(CardPermissionNode { cards: operand, .. }) => {
+            operand_restates(operand)
+        }
+        CardActionNode::GrantKeyword(grant) => operand_restates(&grant.cards),
+        CardActionNode::PerpetualChange(change) => operand_restates(&change.cards),
+        CardActionNode::Choose(selection) => selection.via == Some(verb),
+        CardActionNode::Look { .. }
+        | CardActionNode::RevealUntil { .. }
+        | CardActionNode::ChooseFromZone(_)
+        | CardActionNode::ChooseTargetCards(_)
+        | CardActionNode::ChooseHidden(_)
+        | CardActionNode::Shuffle { .. } => false,
+    }
+}
+
+/// Whether one of `effects` (or an optional or performed action among
+/// them) restates the collection `verb` produced.
+pub(in crate::oracle::canonical) fn effects_restate(
+    effects: &[LocalEffectNode],
+    verb: CardCollectionVerb,
+) -> bool {
+    effects.iter().any(|effect| match effect {
+        LocalEffectNode::CardAction(action) => card_action_restates(action, verb),
+        LocalEffectNode::OptionalSequence(inner) => effects_restate(&inner.effects, verb),
+        LocalEffectNode::Performed(performed) => {
+            effects_restate(std::slice::from_ref(performed.effect.as_ref()), verb)
+        }
+        _ => false,
+    })
+}
+
+/// Whether a program step restates the collection `verb` produced, in any
+/// sentence the program's lexical scope lowers (an outcome's producer, body
+/// or complement, an optional block). An offer or a coordinated choice keeps
+/// its own isolated scope and reads nothing of the program.
+fn program_restates(step: &EffectProgramNode, verb: CardCollectionVerb) -> bool {
+    match step {
+        EffectProgramNode::Sequence(sequence) => effects_restate(&sequence.effects, verb),
+        EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
+            program_restates(body, verb)
+        }
+        EffectProgramNode::Outcome {
+            producer,
+            body,
+            otherwise,
+            ..
+        } => {
+            matches!(producer, OutcomeProducer::Action(action) if program_restates(action, verb))
+                || program_restates(body, verb)
+                || otherwise
+                    .as_ref()
+                    .is_some_and(|otherwise| program_restates(otherwise, verb))
+        }
+        EffectProgramNode::Steps(steps) => steps.iter().any(|step| program_restates(step, verb)),
+        EffectProgramNode::Alternatives { .. }
+        | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::CreatedReplacement { .. }
+        | EffectProgramNode::Modal { .. } => false,
+    }
+}
+
+/// The verbs one of `steps` restates: the producers of those verbs record
+/// their observations for the later reader.
+pub(in crate::oracle::canonical) fn restated_verbs(
+    steps: &[EffectProgramNode],
+) -> Vec<CardCollectionVerb> {
+    RESTATED_VERBS
+        .into_iter()
+        .filter(|verb| steps.iter().any(|step| program_restates(step, *verb)))
+        .collect()
 }
 
 /// The card collection this program put onto the battlefield; `it` after
@@ -441,6 +672,7 @@ impl CardCollectionMemory {
         self.singular_focus = snapshot.singular_focus.clone();
         self.plural_focus = snapshot.plural_focus.clone();
         self.removed_up_to_size = snapshot.removed_up_to_size;
+        self.restated = snapshot.restated.clone();
     }
 
     /// Whether the scope observes a card collection.
@@ -531,6 +763,7 @@ impl CardCollectionMemory {
         self.view_verb = Some(CardCollectionVerb::Revealed);
         self.view_zone = Some(CardZoneName::Hand);
         self.view_zone_noun = true;
+        self.record_restated();
         id
     }
 
@@ -559,6 +792,7 @@ impl CardCollectionMemory {
         // `the milled cards`, `cards milled this way` restate this producer.
         self.view_verb = Some(CardCollectionVerb::Milled);
         self.view_zone = Some(CardZoneName::Graveyard);
+        self.record_restated();
         id
     }
 
@@ -643,6 +877,7 @@ impl CardCollectionMemory {
         self.observe(&id, maximum);
         self.view_verb = Some(CardCollectionVerb::Exiled);
         self.view_zone = Some(CardZoneName::Exile);
+        self.record_restated();
         id
     }
 
@@ -876,6 +1111,8 @@ impl CardCollectionMemory {
             } else {
                 self.clear_antecedent();
             }
+            // A producer of the optional body ran on one path only.
+            self.restore_restated(before);
             return Ok(Vec::new());
         }
         let Some(view) = self.view.clone() else {
@@ -1261,6 +1498,9 @@ impl CardCollectionMemory {
             }
             return Ok(value);
         };
+        if let Some(via) = selection.via {
+            self.reinstate_restated(via);
+        }
         let (from, source_maximum) = self.selection_source(cursor, selection)?;
         if self.complement_basis.as_ref().map(|(basis, _)| basis) != Some(&from) {
             self.complement_basis = Some((from.clone(), source_maximum));
@@ -1930,6 +2170,9 @@ impl CardCollectionMemory {
                 (Some(cards), maximum, vec![zone.ir_name()])
             }
             CardOperandNode::Selection(selection) => {
+                if let Some(via) = selection.via {
+                    self.reinstate_restated(via);
+                }
                 let (from, _) = self.selection_source(cursor, selection)?;
                 let maximum = cast_maximum(cursor, &selection.quantity)?;
                 mandatory &= matches!(selection.quantity, CardSelectionQuantityNode::Exactly(_));
@@ -2092,7 +2335,24 @@ impl CardCollectionMemory {
         }
     }
 
+    /// Lowers one card action over this scope. What it observed under a
+    /// producing verb is recorded in the restated-producer registry, and
+    /// the demand the sequence published for it is consumed.
     pub(in crate::oracle::canonical) fn lower_action(
+        &mut self,
+        cursor: &mut OracleTokenCursor<'_>,
+        action: &CardActionNode,
+        declarations: TargetlessDeclarationSupport,
+        target_decisions: &mut Vec<Value>,
+    ) -> MachineResult<Vec<Value>> {
+        let lowered = self.lower_action_observing(cursor, action, declarations, target_decisions);
+        self.observation_demanded = false;
+        let lowered = lowered?;
+        self.record_restated();
+        Ok(lowered)
+    }
+
+    fn lower_action_observing(
         &mut self,
         cursor: &mut OracleTokenCursor<'_>,
         action: &CardActionNode,
@@ -2268,6 +2528,39 @@ impl CardCollectionMemory {
                     }
                     _ => return Err(cursor.fail("a library top or a whole hand to look at")),
                 }
+            }
+            // `reveal your hand and put all land cards from it onto the
+            // battlefield`, `target opponent reveals each nonland card in
+            // their hand. You choose one of those cards`: the revealed cards
+            // of a named zone are fixed when revealed (CR 701.20a, 608.2c)
+            // and are the observed collection a later reader names, in that
+            // zone. Recorded only when read; an unread reveal keeps its
+            // zone query.
+            CardActionNode::Reveal(CardOperandNode::ZoneCollection(query))
+                if self.observation_demanded
+                    && query.quantity.is_none()
+                    && query.additional_zones.is_empty()
+                    && query.zone != CardZoneName::Library =>
+            {
+                cursor.enter("lower.card-action.reveal-zone");
+                let objects =
+                    self.zone_collection_objects(cursor, query, declarations, target_decisions)?;
+                let base = if query.zone == CardZoneName::Hand {
+                    "revealedHand"
+                } else {
+                    "revealedCards"
+                };
+                let id = fresh(base, &mut self.next_view);
+                self.allocated_ids.insert(id.clone());
+                effects.push(json!({"kind":"bind", "id":id, "value":objects}));
+                effects.push(json!({"kind":"revealCards", "cards":bound(&id)}));
+                self.observe(&id, None);
+                self.view_verb = Some(CardCollectionVerb::Revealed);
+                self.view_zone = Some(query.zone);
+                // `from it` names one whole revealed zone (`their hand`).
+                self.view_zone_noun = query.predicate.is_none()
+                    && !matches!(query.owner, CardZoneOwnerNode::Players(_));
+                self.last_revealed = Some((bound(&id), None));
             }
             CardActionNode::Reveal(operand) => {
                 let (cards, maximum) = self.operand(

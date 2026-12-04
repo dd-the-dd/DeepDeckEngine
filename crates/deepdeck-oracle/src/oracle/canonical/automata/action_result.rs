@@ -440,6 +440,9 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// `the excess damage dealt this way` (CR 120.4a): the damage beyond
     /// lethal the nearest earlier damage action dealt to a permanent.
     ExcessDamage,
+    /// `the damage dealt this way` (CR 120.3, 608.2c): the total damage the
+    /// nearest earlier damage action actually dealt to all its recipients.
+    DamageDealt,
     /// `the result`, `the flip`, `you win` (a clash): a quantity of the
     /// latest random or contested outcome (`keyword_action.rs`), read from
     /// that outcome's definite binding rather than a producer search.
@@ -462,6 +465,8 @@ pub(in crate::oracle::canonical) enum ActionResultField {
     Count,
     /// `bindExcessAs` records the excess damage dealt to a permanent.
     Excess,
+    /// `bindDealtAs` records the total damage the action dealt.
+    Dealt,
 }
 
 impl ActionResultField {
@@ -471,6 +476,7 @@ impl ActionResultField {
             Self::Objects | Self::Integer => "bind",
             Self::Count => "bindCountAs",
             Self::Excess => "bindExcessAs",
+            Self::Dealt => "bindDealtAs",
         }
     }
 
@@ -481,7 +487,7 @@ impl ActionResultField {
                 "kind": "countObjects",
                 "objects": { "kind": "boundObjects", "binding": binding },
             }),
-            Self::Integer | Self::Count | Self::Excess => {
+            Self::Integer | Self::Count | Self::Excess | Self::Dealt => {
                 serde_json::json!({ "kind": "boundValue", "id": binding })
             }
         }
@@ -489,11 +495,12 @@ impl ActionResultField {
 }
 
 impl ActionResultQuantity {
-    pub(in crate::oracle::canonical) const ALL: [Self; 4] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 5] = [
         Self::LifeLost,
         Self::ObjectCount,
         Self::Amount,
         Self::ExcessDamage,
+        Self::DamageDealt,
     ];
 
     pub(in crate::oracle::canonical) const fn ir_name(&self) -> &'static str {
@@ -503,6 +510,7 @@ impl ActionResultQuantity {
             Self::Amount => "amount",
             Self::Objects(_) => "objects",
             Self::ExcessDamage => "excessDamage",
+            Self::DamageDealt => "damageDealt",
             Self::RandomResult(_) => "randomResult",
             Self::GreatestPerPlayer(_) => "greatestPerPlayer",
         }
@@ -551,18 +559,21 @@ impl ActionResultQuantity {
             // `Sacrifice any number of Mountains. NAME deals that much
             // damage ...`: after an action that affects objects, `that
             // much` restates how many it affected, as `that many` does.
+            // The one fixed permanent of `sacrificePermanent` (`sacrifice
+            // NAME and it deals that much damage`) measures no amount: its
+            // `that much` restates another quantity and is refused here.
             (
                 Self::Amount,
                 "discardCards"
                 | "mill"
                 | "moveCards"
                 | "exilePermanent"
-                | "sacrificePermanent"
                 | "sacrificePermanents"
                 | "tapPermanent",
             ) => Some(ActionResultField::Objects),
             (Self::ObjectCount, "discardHand") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
+            (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
             _ => None,
         }
     }

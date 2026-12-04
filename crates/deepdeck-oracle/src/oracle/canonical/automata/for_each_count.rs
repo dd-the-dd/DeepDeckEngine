@@ -1762,6 +1762,7 @@ pub(in crate::oracle::canonical) fn apply_for_each_multiplier(
             | SingularPlayerAction::Skip(_)
             | SingularPlayerAction::Prohibition(_)
             | SingularPlayerAction::Status(_)
+            | SingularPlayerAction::Resource(_)
             | SingularPlayerAction::SetLifeTotal(_)
             | SingularPlayerAction::Pay(_)
             | SingularPlayerAction::RuleObject(_)

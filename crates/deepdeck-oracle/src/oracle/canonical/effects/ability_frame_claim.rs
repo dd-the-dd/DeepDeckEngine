@@ -222,34 +222,23 @@ fn structural_keyword_line(tokens: &[RecognizedEntity], start: usize) -> bool {
 }
 
 /// Root separators of a keyword line (CR 702.1): `,` `;` and `and` outside a
-/// reminder. Each item keeps the reminder that follows it.
+/// reminder, read by the shared keyword-line splitter. Each item keeps the
+/// reminder that follows it; the closing period and empty items (`X, and
+/// Y`) name no keyword.
 fn keyword_line_items(tokens: &[RecognizedEntity], start: usize) -> Vec<(usize, usize)> {
-    let mut items = Vec::new();
-    let mut item_start = start;
-    let mut depth = 0_usize;
-    for (index, token) in tokens.iter().enumerate().skip(start) {
-        match token.raw.as_str() {
-            "(" => depth += 1,
-            ")" => depth = depth.saturating_sub(1),
-            "," | ";" if depth == 0 => {
-                items.push((item_start, index));
-                item_start = index + 1;
-            }
-            raw if depth == 0 && raw.eq_ignore_ascii_case("and") => {
-                if item_start < index {
-                    items.push((item_start, index));
-                }
-                item_start = index + 1;
-            }
-            _ => {}
-        }
-    }
     let end = if tokens.last().is_some_and(|token| token.raw == ".") {
         tokens.len() - 1
     } else {
         tokens.len()
     };
-    items.push((item_start, end.max(item_start)));
+    let mut items = keyword_line_item_ranges(
+        tokens,
+        start,
+        KeywordLineSeparators::PunctuationAndConjunction,
+    );
+    if let Some(last) = items.last_mut() {
+        last.1 = end.max(last.0);
+    }
     items.retain(|(item_start, item_end)| item_start < item_end);
     items
 }

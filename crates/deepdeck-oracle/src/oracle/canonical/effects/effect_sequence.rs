@@ -363,6 +363,20 @@ fn observation_read_after(
         || collections.continuation_reads_cards_after(effect_index, sequence.effects.len())
 }
 
+/// Whether a reader restates what the action at `effect_index` observes
+/// under `verb` (`the milled cards`, `cards revealed this way`): a later
+/// action of the sentence or a later step of the program, even across an
+/// intervening action (CR 608.2c).
+fn observation_restated_after(
+    sequence: &EffectSequenceNode,
+    effect_index: usize,
+    collections: &CardCollectionMemory,
+    verb: CardCollectionVerb,
+) -> bool {
+    effects_restate(&sequence.effects[effect_index + 1..], verb)
+        || collections.later_step_restates(verb)
+}
+
 fn lower_local_effect_sequence_attempt(
     cursor: &mut OracleTokenCursor<'_>,
     sequence: &EffectSequenceNode,
@@ -983,6 +997,13 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(lower_player_prohibition(*prohibition, lowered.player));
                         continue;
                     }
+                    // `loses all unspent mana`, `exchange life totals with
+                    // ...`: `player_resource_lowering.rs`.
+                    SingularPlayerAction::Resource(resource) => {
+                        cursor.enter("lower.player-action.resource");
+                        effects.push(lower_player_resource_action(resource, lowered.player));
+                        continue;
+                    }
                     SingularPlayerAction::Status(status) => {
                         cursor.enter("lower.player-action.status");
                         effects.extend(
@@ -1142,7 +1163,13 @@ fn lower_local_effect_sequence_with_collections(
                 if let SingularPlayerAction::Mill(count) = &action.action
                     && (milled_cards_are_next_antecedent(sequence, effect_index)
                         || collections
-                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len())
+                        || observation_restated_after(
+                            sequence,
+                            effect_index,
+                            collections,
+                            CardCollectionVerb::Milled,
+                        ))
                 {
                     let maximum = match count {
                         NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
@@ -1166,6 +1193,18 @@ fn lower_local_effect_sequence_with_collections(
                 // a permanent, or a card a targeted card move declared.
                 collections.bind_object_references(
                     &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
+                );
+                // `reveal your hand. ... from it`, `reveal your hand. Put
+                // a card revealed this way ...`: a whole-zone reveal is an
+                // observation only when a later reader reads it.
+                collections.set_observation_demanded(
+                    observation_read_after(sequence, effect_index, collections)
+                        || observation_restated_after(
+                            sequence,
+                            effect_index,
+                            collections,
+                            CardCollectionVerb::Revealed,
+                        ),
                 );
                 let mut lowered = collections
                     .lower_action(cursor, action, declarations, &mut decisions)
@@ -1205,7 +1244,13 @@ fn lower_local_effect_sequence_with_collections(
                     && destination.zone == CardZoneName::Exile
                     && (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
                         || collections
-                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len())
+                        || observation_restated_after(
+                            sequence,
+                            effect_index,
+                            collections,
+                            CardCollectionVerb::Exiled,
+                        ))
                     && let Some(movement) = lowered
                         .iter_mut()
                         .rev()
@@ -1868,11 +1913,19 @@ fn lower_local_effect_sequence_with_collections(
             }
             LocalEffectNode::BecomeTypes(change) => {
                 cursor.enter("lower.become-types.object");
-                let objects = lower_ordinary_permanent_subject(
+                // A declared spell or permanent (CR 105.3): only its colors
+                // change; the shared subject lowering declares the slot.
+                if stack_object_subject_slot(&change.objects, &sequence.effects).is_some() {
+                    cursor.enter("lower.become-types.stack-object");
+                    cursor.require(
+                        change.states_colors_only(),
+                        "a color change of a spell or permanent (no other characteristic of a spell changes here)",
+                    )?;
+                }
+                let objects = lower_spell_or_permanent_subject(
                     cursor,
                     &change.objects,
                     effect_index,
-                    false,
                     &permanent_target_base_ids,
                     &mut used_target_base_ids,
                     &mut decisions,
@@ -2045,12 +2098,20 @@ fn lower_local_effect_sequence_with_collections(
             }
             LocalEffectNode::RuleChange(rule) => {
                 cursor.enter("lower.rule-change.object");
+                // A counter prohibition is defined for a spell only (CR
+                // 701.6): its subject must be a declared spell.
+                if let RuleChangeNode::CounterProhibition { objects, .. } = rule {
+                    cursor.enter("lower.rule-change.counter-prohibition.subject");
+                    cursor.require(
+                        stack_object_subject_slot(objects, &sequence.effects).is_some(),
+                        "a declared spell whose countering is prohibited",
+                    )?;
+                }
                 let objects = match rule.objects() {
-                    Some(operand) => lower_ordinary_permanent_subject(
+                    Some(operand) => lower_spell_or_permanent_subject(
                         cursor,
                         operand,
                         effect_index,
-                        false,
                         &permanent_target_base_ids,
                         &mut used_target_base_ids,
                         &mut decisions,
@@ -2180,6 +2241,9 @@ fn lower_local_effect_sequence_with_collections(
                             }));
                         }
                         lowered
+                    }
+                    RuleChangeNode::CounterProhibition { duration, .. } => {
+                        lower_counter_prohibition(cursor, objects, duration.as_ref())?
                     }
                     RuleChangeNode::LifeTotalLock { duration } => {
                         cursor.enter("lower.rule-change.life-total-lock");
@@ -3467,9 +3531,13 @@ fn lower_local_effect_sequence_with_collections(
                 // CR 701.65a: the keyword action targets a land its performer
                 // controls. The sequence owns that target declaration, as for
                 // any other targeted action; the action keeps its primitives.
+                // `earthbend X, where X is ...` (CR 107.3): a postposed
+                // definition reaching this sentence, or the spell's own X,
+                // supplies the amount; the shared where-X pass binds it.
                 cursor.enter("lower.earthbend.quantity");
                 cursor.require(
-                    !numeric_atom_uses_x(&earthbend.quantity),
+                    !numeric_atom_uses_x(&earthbend.quantity)
+                        || context == EffectSequenceLoweringContext::ValidateXAfterCardComposition,
                     "an Earthbend quantity independent of an unavailable X binding",
                 )?;
                 cursor.enter("lower.earthbend.target");
@@ -3634,7 +3702,13 @@ fn lower_local_effect_sequence_with_collections(
                     && selected.until.is_none()
                     && (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
                         || collections
-                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len())
+                        || observation_restated_after(
+                            sequence,
+                            effect_index,
+                            collections,
+                            CardCollectionVerb::Exiled,
+                        ))
                     && let [exile] = lowered.as_mut_slice()
                     && exile["kind"] == "exilePermanent"
                 {
@@ -3650,7 +3724,13 @@ fn lower_local_effect_sequence_with_collections(
                     && selected.until.is_none()
                     && (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
                         || collections
-                            .continuation_reads_cards_after(effect_index, sequence.effects.len()))
+                            .continuation_reads_cards_after(effect_index, sequence.effects.len())
+                        || observation_restated_after(
+                            sequence,
+                            effect_index,
+                            collections,
+                            CardCollectionVerb::Exiled,
+                        ))
                     && let [choice, exile] = lowered.as_mut_slice()
                     && choice["kind"] == "choosePermanents"
                     && exile["kind"] == "moveCards"
@@ -3658,6 +3738,58 @@ fn lower_local_effect_sequence_with_collections(
                     && exile.get("bind").is_none()
                 {
                     exile["bind"] = json!(collections.observe_exiled_objects(None));
+                }
+                // `each player mills four cards. Put a creature card from
+                // among the milled cards ...`, `each opponent reveals their
+                // hand. ... cards revealed this way`: every member's cards
+                // are recorded under one binding the loop republishes as
+                // their union (CR 101.4, 608.2c), only when a reader reads
+                // them.
+                if let LocalEffectNode::QuantifiedPlayerAction(node) = effect
+                    && let [action] = node.actions.as_slice()
+                    && let Some(verb) = match action {
+                        QuantifiedPlayerAction::Mill(_) => Some(CardCollectionVerb::Milled),
+                        QuantifiedPlayerAction::Hand(PlayerHandVerb::Reveal) => {
+                            Some(CardCollectionVerb::Revealed)
+                        }
+                        _ => None,
+                    }
+                    && (observation_read_after(sequence, effect_index, collections)
+                        || observation_restated_after(sequence, effect_index, collections, verb))
+                    && let [iteration] = lowered.as_mut_slice()
+                    && iteration["kind"] == "forEachPlayer"
+                    && iteration.get("collect").is_none()
+                    && let Some(member) = iteration["bind"].as_str().map(str::to_owned)
+                {
+                    let id = collections.observe_population_cards(verb);
+                    let player = json!({"kind": "boundValue", "id": member});
+                    let Some(body) = iteration["effects"].as_array_mut() else {
+                        return Err(EffectSequenceLoweringFailure::FailedInvariant(
+                            cursor.fail("a population iteration body"),
+                        ));
+                    };
+                    match verb {
+                        CardCollectionVerb::Milled => match body.as_mut_slice() {
+                            [mill] if mill["kind"] == "mill" => mill["bind"] = json!(id),
+                            _ => {
+                                return Err(EffectSequenceLoweringFailure::FailedInvariant(
+                                    cursor.fail("one mill instruction per member"),
+                                ));
+                            }
+                        },
+                        _ => body.push(json!({
+                            "kind": "bind",
+                            "id": id,
+                            "value": {
+                                "kind": "cardsInZone",
+                                "zone": {"kind": "hand", "player": player},
+                            },
+                        })),
+                    }
+                    iteration["collect"] = json!({
+                        "bind": id,
+                        "objects": {"kind": "boundObjects", "binding": id},
+                    });
                 }
                 effects.extend(lowered);
             }
@@ -4018,6 +4150,9 @@ impl ConditionalScopes {
                 } else {
                     collections.keep_common_location_facts(&[reference, before]);
                 }
+                // A producer of one branch is no restated antecedent after
+                // the conditional instruction (CR 608.2c).
+                collections.restore_restated(before);
             }
         }
         for (index, conditional) in sequence.conditionals.iter().enumerate() {
@@ -4941,10 +5076,13 @@ fn apply_unless_frames(
     Ok(())
 }
 
-/// `each player loses N life unless they PAY` (CR 118.12, 101.4): the frame
-/// distributes over the quantified population. In APNAP order each player
-/// chooses whether to pay; a player who does not pay suffers the guarded
-/// life action. The iteration binds the payer; the action is ordinary.
+/// `each player loses N life unless they PAY`, `each opponent sacrifices a
+/// permanent of their choice unless they pay {3}` (CR 118.12, 101.4): the
+/// frame distributes over the quantified population. In APNAP order each
+/// player chooses whether to pay; a player who does not pay performs the
+/// guarded action as that one member (`lower_quantified_member_action`, or
+/// the shared single-player sacrifice procedure). The iteration binds the
+/// payer; the action is ordinary.
 fn lower_distributed_unless_payment(
     cursor: &mut OracleTokenCursor<'_>,
     sequence: &EffectSequenceNode,
@@ -4964,21 +5102,53 @@ fn lower_distributed_unless_payment(
             ));
         }
     };
-    let [QuantifiedPlayerAction::Life(life)] = node.actions.as_slice() else {
+    let [action] = node.actions.as_slice() else {
         return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
-            cursor.fail("one life action suffered by each player who does not pay"),
+            cursor.fail("one action performed by each player who does not pay"),
         ));
     };
-    let amount = lower_numeric_expression(&life.amount).ok_or_else(|| {
-        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
-            cursor.fail("a life amount the shared numeric lowering represents"),
-        )
-    })?;
-    cursor.enter("lower.unless.cost");
-    let cost = lower_unless_cost(cursor, cost)?;
     let player_id = format!("unlessPayer{}", frame.first_effect);
     let payment_id = format!("unlessPayment{}", frame.first_effect);
     let player = json!({ "kind": "boundValue", "id": player_id });
+    let unpaid = match action {
+        QuantifiedPlayerAction::Life(life) => {
+            let amount = lower_numeric_expression(&life.amount).ok_or_else(|| {
+                EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                    cursor.fail("a life amount the shared numeric lowering represents"),
+                )
+            })?;
+            vec![json!({
+                "kind": match life.action {
+                    TargetPlayerLifeAction::Gain => "gainLife",
+                    TargetPlayerLifeAction::Lose => "loseLife",
+                },
+                "player": player,
+                "amount": amount,
+            })]
+        }
+        // `sacrifices a permanent of their choice`: the member chooses and
+        // sacrifices, the same procedure as one player's sacrifice.
+        QuantifiedPlayerAction::Sacrifice(sacrifice) => lower_player_sacrifice_effects(
+            sacrifice,
+            player.clone(),
+            &format!("{player_id}:playerSacrifice"),
+            TargetlessDeclarationSupport::None,
+        )
+        .map_err(|error| {
+            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(error.expectation()))
+        })?,
+        action => super::quantified_player_action::lower_quantified_member_action(
+            action,
+            player.clone(),
+            TargetlessDeclarationSupport::None,
+            0,
+        )
+        .map_err(|error| {
+            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(error.expectation()))
+        })?,
+    };
+    cursor.enter("lower.unless.cost");
+    let cost = lower_unless_cost(cursor, cost)?;
     Ok(vec![json!({
         "kind": "forEachPlayer",
         "players": lower_quantified_population(node),
@@ -4993,14 +5163,7 @@ fn lower_distributed_unless_payment(
                     "value": false,
                     "required": true,
                 },
-                "then": [{
-                    "kind": match life.action {
-                        TargetPlayerLifeAction::Gain => "gainLife",
-                        TargetPlayerLifeAction::Lose => "loseLife",
-                    },
-                    "player": player,
-                    "amount": amount,
-                }],
+                "then": unpaid,
                 "else": [],
             },
         ],
@@ -5126,7 +5289,13 @@ fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> 
         PermanentOperandNode::Targets(targets) => targets
             .slots
             .iter()
-            .filter_map(|slot| lower_target_selector_candidates(&slot.selector).map(|(id, _)| id))
+            .filter_map(|slot| {
+                // A declared spell or permanent subject is numbered with the
+                // projection its consumer declares (`become_types`).
+                lower_target_selector_candidates(&slot.selector)
+                    .or_else(|| super::selection::lower_spell_or_permanent_slot_candidates(slot))
+                    .map(|(id, _)| id)
+            })
             .collect(),
         _ => Vec::new(),
     }

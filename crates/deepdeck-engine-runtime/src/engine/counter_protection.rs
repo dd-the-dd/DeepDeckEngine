@@ -8,6 +8,8 @@ impl GameEngine {
     /// leaving after the spell was cast immediately changes the result.
     pub(super) fn stack_object_cant_be_countered(&self, object: &StackObject) -> bool {
         object.cant_be_countered
+            // `Target spell can't be countered this turn` (CR 701.6).
+            || self.stack_object_counter_prohibited(object)
             || self.battlefield_static_modifiers().iter().any(
                 |(source, modifier)| match value_kind(modifier) {
                     Some("allStackObjectsCantBeCountered") => true,

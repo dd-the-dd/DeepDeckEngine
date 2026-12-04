@@ -233,6 +233,15 @@ pub(in crate::oracle::canonical) fn recognize_source_reference_with_antecedent(
         cursor.enter("reference.source-or-anaphor.complete");
         return Ok(reference);
     }
+    if super::definite_role_reference_starts(cursor) {
+        // `the chosen creature`, `the other creature`: a role description
+        // names an object its producer recorded, never the source; this
+        // source-only consumer has no operand for it.
+        cursor.enter("reference.source-or-anaphor.definite-role");
+        return Err(cursor.fail(
+            "a source reference; a role description (`the chosen NOUN`, `the other NOUN`) names another object this consumer cannot denote",
+        ));
+    }
     if definite_object_anaphor_starts(cursor) {
         // `the permanent` (CR 702.32a): a definite description names the
         // same antecedent a pronoun would, never a new object.
@@ -248,8 +257,17 @@ pub(in crate::oracle::canonical) fn recognize_source_reference_with_antecedent(
 }
 
 /// `the NOUN` where the noun names an object domain or card type
-/// (`the permanent`, `the creature`): a definite anaphor.
+/// (`the permanent`, `the creature`): a definite anaphor; or `the ROLE
+/// NOUN` (`the chosen creature`, `the other creature`), a role description
+/// (`definite_role_reference_starts`).
 pub(in crate::oracle::canonical) fn definite_object_anaphor_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    super::definite_role_reference_starts(cursor) || plain_definite_object_anaphor_starts(cursor)
+}
+
+/// `the NOUN` alone, the noun an object domain or a card type.
+pub(in crate::oracle::canonical) fn plain_definite_object_anaphor_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
     cursor

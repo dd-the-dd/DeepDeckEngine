@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "numeric-language-batch18/each-opponent-loses-the-life-they-lost-this-turn",
+  "seed": 18001,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "forEachPlayer",
+        "players": {
+          "kind": "opponentsOf",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        },
+        "bind": "actingPlayer",
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "boundValue",
+              "id": "actingPlayer"
+            },
+            "amount": {
+              "kind": "lifeLostThisTurn",
+              "player": {
+                "kind": "boundValue",
+                "id": "actingPlayer"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "battlefield": [
+          {
+            "id": "executor",
+            "name": "executor",
+            "typeLine": "Enchantment",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "battlefield": []
+      },
+      {
+        "id": "p2",
+        "name": "P2",
+        "battlefield": []
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "executor"
+      },
+      "rule": {
+        "kind": "spellAbility",
+        "source": {
+          "kind": "self"
+        },
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 4
+            }
+          },
+          {
+            "kind": "forEachPlayer",
+            "players": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "bind": "setupOpponent",
+            "effects": [
+              {
+                "kind": "loseLife",
+                "player": {
+                  "kind": "boundValue",
+                  "id": "setupOpponent"
+                },
+                "amount": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "executor"
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "p0",
+      "equals": 16
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
+      "equals": 14
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p2",
+      "equals": 14
+    }
+  ]
+}

@@ -556,6 +556,25 @@ fn a_batch_discard_trigger_exiles_and_links_every_discarded_card() {
         .expect("fixture objects are admitted");
     resolve_spell_effects(&mut engine, "player-0", "Discard two cards.");
     assert_eq!(triggers_from(&engine, "toluz"), 1, "one batch, one trigger");
+    // The discarded objects are cards in a graveyard, never a permanent the
+    // event recorded: the trigger binds them as the card batch only, so no
+    // permanent-object reader (`that creature`) can mistake one for a
+    // battlefield object (CR 400.7, 603.2c).
+    let trigger = engine
+        .state
+        .stack
+        .iter()
+        .find(|object| object.card.instance_id == "toluz")
+        .expect("the discard trigger is on the stack");
+    assert!(
+        !trigger.decisions.contains_key("triggeringPermanentId"),
+        "{:?}",
+        trigger.decisions
+    );
+    assert_eq!(
+        trigger.decisions["triggeringCardIds"],
+        json!(["first", "second"])
+    );
     resolve_stack(&mut engine);
     let player = &engine.state.players[0];
     for card in ["first", "second"] {

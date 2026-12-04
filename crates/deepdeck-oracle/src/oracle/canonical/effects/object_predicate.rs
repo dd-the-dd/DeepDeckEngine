@@ -881,6 +881,11 @@ pub(in crate::oracle::canonical) fn split_source_damage_history(
 pub(in crate::oracle::canonical) fn lower_permanent_collection(
     predicate: &ObjectPredicate,
 ) -> Option<Value> {
+    // A query naming another object domain (`target spell or permanent`)
+    // has no battlefield-only candidate set; its consumer projects it.
+    if names_object_kind_other_than(predicate, ObjectKind::Permanent) {
+        return None;
+    }
     let (rest, ownership) = split_collection_ownership(predicate)?;
     let mut collection = json!({
         "kind": "permanents",
@@ -890,6 +895,19 @@ pub(in crate::oracle::canonical) fn lower_permanent_collection(
         collection["ownership"] = json!(ownership);
     }
     Some(collection)
+}
+
+/// Whether some branch of `predicate` explicitly names an object domain
+/// other than `domain` (`spell`, `card`).
+fn names_object_kind_other_than(predicate: &ObjectPredicate, domain: ObjectKind) -> bool {
+    match predicate {
+        ObjectPredicate::ObjectKind(kind) => *kind != domain,
+        ObjectPredicate::Not(operand) => names_object_kind_other_than(operand, domain),
+        ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => operands
+            .iter()
+            .any(|operand| names_object_kind_other_than(operand, domain)),
+        _ => false,
+    }
 }
 
 /// Splits a top-level ownership relation off a permanent collection's

@@ -3,6 +3,11 @@ use super::{
     BoundObjectConditionNode, NumericComparisonOperator, ObjectPredicate, SelectorNumericProperty,
     TargetBinding, card_color_from_oracle_word, recognize_numeric_atom,
 };
+use super::{
+    ConditionAtom, ConditionObjectReference, ConditionZone, ObjectZoneConditionNode,
+    object_zones_at, recognize_source_reference, source_reference_starts_at,
+};
+use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 /// Recognizes `If it's a COLOR card,` while resolving `it` through an object
 /// binding owned by the surrounding effect sequence.
@@ -154,6 +159,142 @@ pub(in crate::oracle::canonical) fn recognize_bound_object_numeric_condition(
             }
         };
     }
+}
+
+/// The zone of function (CR 113.6) an ability's own source declares with a
+/// zone atom over itself: `if this card is in your graveyard`, `if NAME is
+/// in the command zone or on the battlefield` (eminence, CR 903.3d is a
+/// commander's own text). One typed value that the trigger guard, the
+/// leading static gate and the activation restriction read from the same
+/// `ObjectZone` atom of the shared condition grammar instead of matching
+/// their own word lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SourceZoneOfFunction {
+    Graveyard,
+    Exile,
+    Hand,
+    /// The command zone or the battlefield: the zone pair a commander's
+    /// eminence and command-zone triggers function from.
+    CommandZoneOrBattlefield,
+}
+
+impl SourceZoneOfFunction {
+    /// The zone of function a source zone list may declare (a trigger guard
+    /// keeps the atom as its intervening `if`, so a single command zone
+    /// declares the pair the runtime observes and the guard narrows it).
+    /// Any other list (`on the battlefield or in your graveyard`, the stack,
+    /// a library) declares none.
+    pub(in crate::oracle::canonical) fn from_zones(zones: &[ConditionZone]) -> Option<Self> {
+        match zones {
+            [ConditionZone::Graveyard] => Some(Self::Graveyard),
+            [ConditionZone::Exile] => Some(Self::Exile),
+            [ConditionZone::Hand] => Some(Self::Hand),
+            [ConditionZone::Command]
+            | [ConditionZone::Command, ConditionZone::Battlefield]
+            | [ConditionZone::Battlefield, ConditionZone::Command] => {
+                Some(Self::CommandZoneOrBattlefield)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `zones` names exactly this zone of function, so a parent
+    /// that replaces the atom by the declaration (a static ability's
+    /// `activeWhile`) loses no condition.
+    pub(in crate::oracle::canonical) fn named_exactly_by(self, zones: &[ConditionZone]) -> bool {
+        Self::from_zones(zones) == Some(self)
+            && (self != Self::CommandZoneOrBattlefield || zones.len() == 2)
+    }
+
+    /// The zones of the atom a parent writes for this declaration.
+    pub(in crate::oracle::canonical) fn zones(self) -> Vec<ConditionZone> {
+        match self {
+            Self::Graveyard => vec![ConditionZone::Graveyard],
+            Self::Exile => vec![ConditionZone::Exile],
+            Self::Hand => vec![ConditionZone::Hand],
+            Self::CommandZoneOrBattlefield => {
+                vec![ConditionZone::Command, ConditionZone::Battlefield]
+            }
+        }
+    }
+
+    /// The source zone atom of this declaration, which the triggered
+    /// parent lifts back into its zone of function (`of_atom`).
+    pub(in crate::oracle::canonical) fn atom(self) -> ConditionAtom {
+        ConditionAtom::ObjectZone(ObjectZoneConditionNode {
+            object: ConditionObjectReference::SOURCE,
+            zones: self.zones(),
+            negated: false,
+        })
+    }
+
+    /// The zone of function a non-negated zone atom over the ability's own
+    /// source declares.
+    pub(in crate::oracle::canonical) fn of_atom(atom: &ConditionAtom) -> Option<Self> {
+        match atom {
+            ConditionAtom::ObjectZone(ObjectZoneConditionNode {
+                object,
+                zones,
+                negated: false,
+            }) if *object == ConditionObjectReference::SOURCE => Self::from_zones(zones),
+            _ => None,
+        }
+    }
+
+    /// The `activeWhile` zone of a static ability functioning from this
+    /// zone, for the zones whose static abilities the runtime reads: a
+    /// graveyard (CR 604.3) and a commander's eminence pair. Exile and the
+    /// hand declare no static zone here.
+    pub(in crate::oracle::canonical) const fn static_zone(self) -> Option<&'static str> {
+        match self {
+            Self::Graveyard => Some("graveyard"),
+            Self::CommandZoneOrBattlefield => Some("commandZoneOrBattlefield"),
+            Self::Exile | Self::Hand => None,
+        }
+    }
+
+    /// The `activationZone` of an activated ability restricted to this
+    /// zone (`Activate only if this card is in your graveyard`, CR 602.5b):
+    /// the graveyard, the off-battlefield activation zone the runtime
+    /// offers with a condition-free cost list.
+    pub(in crate::oracle::canonical) const fn activation_zone(self) -> Option<&'static str> {
+        match self {
+            Self::Graveyard => Some("graveyard"),
+            Self::Exile | Self::Hand | Self::CommandZoneOrBattlefield => None,
+        }
+    }
+}
+
+/// `SOURCE is ZONE [or ZONE]` at the cursor: the source reference of the
+/// lexical name resolver, the copula and the shared zone-list reader of the
+/// condition grammar. Returns the declared zone of function and the
+/// phrase's width when the list names it exactly; the cursor does not move.
+/// The caller owns the boundary after the width (a static gate's `,` or
+/// `and`, the end of an activation restriction's condition) and commits it.
+pub(in crate::oracle::canonical) fn source_zone_of_function_declaration_at(
+    cursor: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> Option<(SourceZoneOfFunction, usize)> {
+    if !source_reference_starts_at(cursor.position(), cursor.peek(), name_links, name_failure) {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    recognize_source_reference(&mut trial, name_links, name_failure).ok()?;
+    let reference_width = trial.position() - cursor.position();
+    let word = |offset: usize, expected: &str| {
+        trial
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    // `is still in` restates a zone; it declares none.
+    if !word(0, "is") || word(1, "still") {
+        return None;
+    }
+    let (zones, zones_width) = object_zones_at(&trial, 1)?;
+    let zone = SourceZoneOfFunction::from_zones(&zones)?;
+    zone.named_exactly_by(&zones)
+        .then_some((zone, reference_width + 1 + zones_width))
 }
 
 #[cfg(test)]

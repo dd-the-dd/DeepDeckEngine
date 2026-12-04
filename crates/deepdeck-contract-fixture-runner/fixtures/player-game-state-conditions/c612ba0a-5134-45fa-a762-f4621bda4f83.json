@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "compiled-input/c612ba0a-5134-45fa-a762-f4621bda4f83/player-game-state",
+  "cardName": "Proctor of Potential",
+  "oracleId": "c612ba0a-5134-45fa-a762-f4621bda4f83",
+  "expectedExecutable": false,
+  "expectedParserStatus": "unsupported",
+  "expectedEngineStatus": "incomplete",
+  "input": {
+    "id": "cf0eec8c-0475-4050-8144-481a9bb13a0f",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": "3",
+    "toughness": "1",
+    "oracle": {
+      "cardName": "Proctor of Potential",
+      "typeLine": "Creature — Human Cleric",
+      "manaCost": "{W}{U}",
+      "oracleText": "Whenever this creature or another creature you control enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+      "layout": "normal",
+      "faces": []
+    }
+  }
+}

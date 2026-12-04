@@ -435,7 +435,16 @@ impl GameEngine {
             Some("minimumHandSize" | "greatestHandSize" | "greatestOpponentHandSize") => {
                 self.numeric_expression(expression, &stack_object.controller)
             }
-            Some("lifeGainedThisTurn" | "lifeLostThisTurn" | "countPlayerZonesByCardCount") => {
+            // The life history of the player the rule names (CR 119.3): an
+            // unresolved player refuses instead of reading the controller's.
+            Some("lifeGainedThisTurn" | "lifeLostThisTurn") => {
+                let player_id = match expression.get("player") {
+                    Some(player) => self.resolve_player(player, stack_object, bindings)?,
+                    None => stack_object.controller.clone(),
+                };
+                self.numeric_expression(expression, &player_id)
+            }
+            Some("countPlayerZonesByCardCount") => {
                 self.numeric_expression(expression, &stack_object.controller)
             }
             Some("lifeTotal") => {
@@ -759,6 +768,7 @@ impl GameEngine {
                     | "randomOutcomeValue"
                     | "recordedMemberValue"
                     | "greatestRecordedMemberValue"
+                    | "totalRecordedMemberValue"
                     | "countBoundObjects"
                     | "decisionResult"
                     | "countDecisionCardsMatching"

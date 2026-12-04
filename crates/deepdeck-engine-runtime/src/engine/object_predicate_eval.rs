@@ -15,8 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::{
-    CardInstance, GameEngine, GameStep, StackObject, TargetRef, integer_value, mana_value,
-    matches_stack_filter, permanent_filter_supported, stack_filter_supported, value_kind,
+    CardInstance, GameEngine, GameStep, PrintedRules, StackObject, TargetRef, integer_value,
+    mana_value, matches_stack_filter, permanent_filter_supported, stack_filter_supported,
+    value_kind,
 };
 
 /// `owned by PLAYER` (CR 108.3): a relation of a permanent to the player
@@ -79,6 +80,61 @@ pub(super) fn extremum_among_supported(atom: &Value) -> bool {
 /// Whether `kind` is a combat block-status atom this module evaluates.
 pub(super) fn combat_block_status_kind(kind: &str) -> bool {
     matches!(kind, "isBlocked" | "isUnblockedAttacker")
+}
+
+/// `goaded` (CR 701.15b): a goad effect applies to the permanent now.
+pub(super) const IS_GOADED: &str = "isGoaded";
+/// `transformed` (CR 712.3): the back face of a double-faced permanent is up.
+pub(super) const IS_TRANSFORMED: &str = "isTransformed";
+/// `face-up` (CR 708.2): the object is not face down.
+pub(super) const IS_FACE_UP: &str = "isFaceUp";
+/// `double-faced` (CR 712.1): a printed two-faced card.
+pub(super) const IS_DOUBLE_FACED: &str = "isDoubleFaced";
+/// `suspended` (CR 702.62b): a card in exile with suspend and a time counter.
+pub(super) const IS_SUSPENDED: &str = "isSuspended";
+
+/// Whether `kind` is an object-state atom of a battlefield permanent this
+/// module evaluates from the permanent itself (`goaded`, `transformed`,
+/// `face-up`, `double-faced`).
+pub(super) fn permanent_state_status_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        IS_GOADED | IS_TRANSFORMED | IS_FACE_UP | IS_DOUBLE_FACED
+    )
+}
+
+/// Whether `kind` is an object-state atom of a card outside the battlefield
+/// that only a consumer knowing the card instance can answer (`suspended`,
+/// `face-up` in exile); `double-faced` is printed and needs no instance.
+pub(super) fn card_instance_status_kind(kind: &str) -> bool {
+    matches!(kind, IS_SUSPENDED | IS_FACE_UP)
+}
+
+/// A printed double-faced card (CR 712.1): its printed rules carry the faces
+/// of a transforming card.
+pub(super) fn definition_is_double_faced(definition: &super::CardDefinition) -> bool {
+    definition
+        .printed_rules()
+        .iter()
+        .any(|rule| value_kind(rule) == Some("rulesMarker") && rule["transformFaces"].is_array())
+}
+
+/// Whether a card-instance status atom occurs anywhere in `filter`.
+fn filter_has_card_instance_status(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some(kind) if card_instance_status_kind(kind) => true,
+        Some("and" | "or") => filter["operands"]
+            .as_array()
+            .is_some_and(|operands| operands.iter().any(filter_has_card_instance_status)),
+        Some("not") => filter_has_card_instance_status(&filter["operand"]),
+        _ => false,
+    }
+}
+
+/// The constant predicate a bound leaf becomes: an empty conjunction holds,
+/// an empty disjunction does not.
+fn constant_predicate(value: bool) -> Value {
+    json!({ "kind": if value { "and" } else { "or" }, "operands": [] })
 }
 
 /// A player role relative to the ability controller choosing candidates.
@@ -719,6 +775,105 @@ impl GameEngine {
         })
     }
 
+    /// The object-state atoms of a battlefield permanent read from the
+    /// permanent itself: `isGoaded` (CR 701.15b: some goad effect applies to
+    /// it now, whatever player goaded it), `isTransformed` (CR 712.3: its
+    /// back face is up), `isFaceUp` (CR 708.2: not face down) and
+    /// `isDoubleFaced` (CR 712.1: its printed card has two faces). `None`
+    /// for any other atom.
+    pub(super) fn permanent_state_status_matches(
+        &self,
+        permanent: &CardInstance,
+        kind: &str,
+    ) -> Option<bool> {
+        let flag = |name: &str| permanent.flags.get(name).copied().unwrap_or(false);
+        Some(match kind {
+            IS_GOADED => self.goad_source_for(permanent).is_some(),
+            IS_TRANSFORMED => flag("transformed"),
+            IS_FACE_UP => !flag("faceDown"),
+            IS_DOUBLE_FACED => definition_is_double_faced(
+                permanent
+                    .printed_definition
+                    .as_ref()
+                    .unwrap_or(&permanent.definition),
+            ),
+            _ => return None,
+        })
+    }
+
+    /// The object-state atoms of a card outside the battlefield, read from
+    /// the card instance: `isSuspended` (CR 702.62b: in exile, with a
+    /// suspend ability and a time counter on it) and `isFaceUp` (CR 406.3:
+    /// a card exiled face down is not face up). A card that is not outside
+    /// the battlefield, or another atom, is `None`.
+    pub(super) fn card_instance_status_matches(
+        &self,
+        instance_id: &str,
+        kind: &str,
+    ) -> Option<bool> {
+        let zone = self.card_outside_battlefield_zone(instance_id)?;
+        let card = self.card_outside_battlefield(instance_id)?;
+        Some(match kind {
+            IS_SUSPENDED => {
+                zone == "exile"
+                    && card.counters.get("time").copied().unwrap_or(0) > 0
+                    && card.definition.printed_rules().iter().any(|rule| {
+                        value_kind(rule) == Some("keywordAbility")
+                            && value_kind(&rule["ability"]) == Some("suspend")
+                    })
+            }
+            IS_FACE_UP => !card.flags.get("faceDown").copied().unwrap_or(false),
+            _ => return None,
+        })
+    }
+
+    /// `filter` with every card-instance status leaf replaced by its value
+    /// for `instance_id` (`card_instance_status_matches`). A leaf the
+    /// instance cannot answer (the card is not outside the battlefield) is
+    /// false for `suspended`; `face-up` stays for the permanent view.
+    /// A filter without one is returned unchanged.
+    pub(super) fn bind_card_instance_status_leaves<'a>(
+        &self,
+        instance_id: &str,
+        filter: &'a Value,
+    ) -> std::borrow::Cow<'a, Value> {
+        fn bind(engine: &GameEngine, instance_id: &str, filter: &Value) -> Value {
+            match value_kind(filter) {
+                Some(kind) if card_instance_status_kind(kind) => {
+                    match engine.card_instance_status_matches(instance_id, kind) {
+                        Some(value) => constant_predicate(value),
+                        // A permanent answers `face-up` itself
+                        // (`permanent_state_status_matches`).
+                        None if kind == IS_FACE_UP => filter.clone(),
+                        None => constant_predicate(false),
+                    }
+                }
+                Some("and" | "or") => {
+                    let mut bound = filter.clone();
+                    if let Some(operands) = filter["operands"].as_array() {
+                        bound["operands"] = Value::Array(
+                            operands
+                                .iter()
+                                .map(|operand| bind(engine, instance_id, operand))
+                                .collect(),
+                        );
+                    }
+                    bound
+                }
+                Some("not") => {
+                    let mut bound = filter.clone();
+                    bound["operand"] = bind(engine, instance_id, &filter["operand"]);
+                    bound
+                }
+                _ => filter.clone(),
+            }
+        }
+        if !filter_has_card_instance_status(filter) {
+            return std::borrow::Cow::Borrowed(filter);
+        }
+        std::borrow::Cow::Owned(bind(self, instance_id, filter))
+    }
+
     /// CR 509.1h: an attacking creature becomes unblocked only once the
     /// declare-blockers step has declared blockers; before then (in the
     /// declare-attackers step) no attacker is blocked or unblocked.
@@ -795,3 +950,7 @@ impl GameEngine {
 #[cfg(test)]
 #[path = "object_predicate_eval_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "object_predicate_status_tests.rs"]
+mod status_tests;

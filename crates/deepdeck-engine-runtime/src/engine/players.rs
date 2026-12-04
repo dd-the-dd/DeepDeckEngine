@@ -236,6 +236,10 @@ impl GameEngine {
 
         let live_after = self.live_player_count();
         if live_after > 1 {
+            // CR 800.4a: the remaining players observe each loss.
+            for player_id in &newly_eliminated {
+                self.publish_player_outcome_event("playerLostGame", player_id, None, |_| true);
+            }
             return;
         }
 

@@ -73,6 +73,10 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
                 .iter()
                 .any(program_step_shuffles_a_library),
         );
+        // A producer whose collection this step or a later one restates
+        // (`the milled cards`, `cards revealed this way`) records its
+        // observation even when another action intervenes (CR 608.2c).
+        scope.set_later_restated(super::card_action::restated_verbs(&steps[index..]));
         let later_reads_cards = steps.get(index + 1).is_some_and(step_reads_observed_cards);
         lowered.push(lower_program_step(
             cursor,

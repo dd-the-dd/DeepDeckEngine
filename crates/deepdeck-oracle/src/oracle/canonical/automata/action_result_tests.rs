@@ -72,6 +72,16 @@ fn quantity_producers_are_typed_by_runtime_kind() {
         ActionResultQuantity::ObjectCount.produced_by("loseLife"),
         None
     );
+    // A selected batch measures `that much`; one fixed permanent (`sacrifice
+    // Tellah and it deals that much damage`) never does.
+    assert_eq!(
+        ActionResultQuantity::Amount.produced_by("sacrificePermanents"),
+        Some(ActionResultField::Objects)
+    );
+    assert_eq!(
+        ActionResultQuantity::Amount.produced_by("sacrificePermanent"),
+        None
+    );
     for quantity in ActionResultQuantity::ALL {
         assert_eq!(
             ActionResultQuantity::from_ir_name(quantity.ir_name()),

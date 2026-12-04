@@ -508,6 +508,8 @@ impl GameEngine {
                     && prepared_card_atoms::prepared_card_atom_supported(leaf);
                 if !object_predicate::definition_atom_supported(leaf)
                     && !value_kind(leaf).is_some_and(object_event_history::is_card_history_kind)
+                    && !value_kind(leaf)
+                        .is_some_and(object_predicate_eval::card_instance_status_kind)
                     && !prepared_share
                 {
                     return Err(EngineError::new(
@@ -590,6 +592,7 @@ impl GameEngine {
         let mut result = Vec::new();
         for id in candidates {
             let prepared = self.bind_card_history_leaves(&id, &prepared);
+            let prepared = self.bind_card_instance_status_leaves(&id, &prepared);
             if self.collection_query_object_matches(&id, &prepared, context, bindings, decisions)? {
                 result.push(id);
             }

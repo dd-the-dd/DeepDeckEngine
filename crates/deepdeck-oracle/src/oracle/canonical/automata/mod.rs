@@ -123,6 +123,7 @@ mod event_modifiers;
 mod event_quantity_amount;
 mod flashback;
 mod for_each_count;
+mod game_state_condition;
 mod graveyard_card_entry_life;
 mod graveyard_card_return;
 mod graveyard_characteristic;
@@ -195,6 +196,7 @@ mod player_designation;
 mod player_event;
 mod player_numeric_fact;
 mod player_permission;
+mod player_resource_action;
 mod player_sacrifice;
 mod player_set;
 mod player_spell_tax_draw;
@@ -480,6 +482,7 @@ pub(super) use player_designation::*;
 pub(super) use player_event::*;
 pub(super) use player_numeric_fact::*;
 pub(super) use player_permission::*;
+pub(super) use player_resource_action::*;
 pub(super) use player_sacrifice::*;
 pub(super) use player_set::*;
 pub(super) use player_spell_tax_draw::*;
@@ -1081,6 +1084,9 @@ pub(super) struct PermanentCountNode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PlayerNumericFact {
     LifeGainedThisTurn,
+    /// The life the player lost this turn (CR 119.3), read from the turn's
+    /// recorded life-loss events.
+    LifeLostThisTurn,
     LifeTotal,
     /// The player's starting life total (CR 103.4).
     StartingLifeTotal,
@@ -2772,6 +2778,7 @@ pub(super) struct PlayerCompoundExileNode {
     pub connector: CompoundObjectConnector,
 }
 
+pub(super) use game_state_condition::*;
 pub(super) use player_condition::*;
 pub(super) use sentence_condition::*;
 pub(super) use static_condition::*;

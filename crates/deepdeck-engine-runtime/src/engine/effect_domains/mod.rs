@@ -30,6 +30,7 @@ mod payments;
 mod permanent_movement;
 
 mod combat_removal;
+pub(super) mod player_choices;
 pub(super) mod player_designations;
 mod player_status;
 mod reflexive_cost_transactions;
@@ -38,6 +39,7 @@ mod rules_permissions;
 
 mod stack_casting;
 mod stack_copying;
+mod stack_object_rules;
 mod tokens_copies;
 mod triggers;
 mod type_modification;
@@ -105,8 +107,12 @@ enum Domain {
     Mana,
     StackCasting,
     StackCopying,
+    /// Rules on one stack object (`stack_object_rules`).
+    StackObjectRules,
     /// Planechase and Archenemy actions (`engine::command_zone`).
     CommandZone,
+    /// Player resources and exchanges (`player_choices.rs`).
+    PlayerChoices,
 }
 
 fn domain(effect: &Value) -> Option<Domain> {
@@ -362,6 +368,12 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("addMana" | "addFixedManaSymbols") => Some(Domain::Mana),
         Some("planeswalk" | "abandonScheme" | "setSchemeInMotion") => Some(Domain::CommandZone),
         Some(
+            "loseUnspentMana"
+            | "removeAllPlayerCounters"
+            | "exchangeLifeTotals"
+            | "exchangeLifeTotalWithStat",
+        ) => Some(Domain::PlayerChoices),
+        Some(
             "castAnyNumber"
             | "castParadigmCopy"
             | "attachPermanent"
@@ -376,6 +388,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("copyResolvingSpellIfCastFromZone" | "copyStackItem" | "copyResolvingStackObject") => {
             Some(Domain::StackCopying)
         }
+        Some("preventStackObjectCountering") => Some(Domain::StackObjectRules),
         _ => None,
     }
 }
@@ -420,7 +433,9 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
         Domain::Mana => mana::supports_effect(effect),
         Domain::StackCasting => stack_casting::supports_effect(effect),
         Domain::StackCopying => stack_copying::supports_effect(effect),
+        Domain::StackObjectRules => stack_object_rules::supports_effect(effect),
         Domain::CommandZone => command_zone::supports_effect(effect),
+        Domain::PlayerChoices => player_choices::supports_effect(effect),
     }
 }
 
@@ -728,7 +743,23 @@ impl GameEngine {
                 decisions,
                 provider,
             ),
+            Domain::StackObjectRules => self.execute_stack_object_rules_domain(
+                effect,
+                next_effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            ),
             Domain::CommandZone => self.execute_command_zone_effect(effect, stack_object),
+            Domain::PlayerChoices => self.execute_player_choices_domain(
+                effect,
+                next_effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            ),
         }
     }
 }

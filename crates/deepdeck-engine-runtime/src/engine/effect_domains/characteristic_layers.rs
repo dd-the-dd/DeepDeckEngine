@@ -7,6 +7,8 @@
 //!
 //! - `setCardTypes` (layer 4, CR 205.1a): read by the effective card-type query;
 //! - `setColors` (layer 5, CR 105.3): read by both effective color queries;
+//!   a declared spell's colors are recorded on its stack object's card the
+//!   same way, and dropped when that spell becomes a permanent (CR 400.7);
 //! - `setBasePowerToughness` (layer 7b, CR 613.4b): read before counters and
 //!   modifications (layers 7c-d);
 //! - `switchPowerToughness` (layer 7d, CR 613.4d): a turn-scoped switch of
@@ -22,6 +24,9 @@ use super::super::*;
 pub(in crate::engine) const CARD_TYPE_SET_MARKER: &str = "cardTypeSetModification";
 pub(in crate::engine) const COLOR_SET_MARKER: &str = "colorSetModification";
 pub(in crate::engine) const BASE_POWER_TOUGHNESS_MARKER: &str = "basePowerToughnessModification";
+/// The field naming the stack object a marker was recorded on: such a
+/// marker belongs to the spell only, never to the permanent it becomes.
+const STACK_OBJECT_MARKER_FIELD: &str = "stackObjectId";
 /// The rule modifier recording one switch of an object's power and
 /// toughness until the end of the turn it was created in (CR 514.2).
 pub(in crate::engine) const POWER_TOUGHNESS_SWITCH_MODIFIER: &str = "temporaryPowerToughnessSwitch";
@@ -214,6 +219,7 @@ impl GameEngine {
                     CARD_TYPE_SET_MARKER
                         | COLOR_SET_MARKER
                         | BASE_POWER_TOUGHNESS_MARKER
+                        | super::player_choices::EXCHANGED_STAT_MARKER
                         | "subtypeSetModification"
                         | super::keyword_modification::KEYWORD_LOSS_MARKER
                 )
@@ -428,6 +434,52 @@ impl GameEngine {
         }
     }
 
+    /// Drops the characteristic markers an effect recorded on a spell while
+    /// it was on the stack: the permanent it becomes is a new object (CR
+    /// 400.7) that starts from its own characteristics.
+    pub(in crate::engine) fn drop_stack_object_markers(card: &mut CardInstance) {
+        card.definition
+            .printed_rules_mut()
+            .retain(|rule| rule.get(STACK_OBJECT_MARKER_FIELD).is_none());
+    }
+
+    /// Records a characteristic marker on the card of one stack object (a
+    /// spell or a copy of one); an object no longer on the stack is a rules
+    /// no-op (CR 608.2b).
+    fn record_stack_object_marker(
+        &mut self,
+        stack_id: &str,
+        marker: Value,
+        event: &str,
+        payload: Value,
+        resolving: &StackObject,
+    ) {
+        let Some(index) = self
+            .state
+            .stack
+            .iter()
+            .position(|object| object.id == stack_id)
+        else {
+            return;
+        };
+        let mut marker = marker;
+        marker[STACK_OBJECT_MARKER_FIELD] = Value::from(stack_id);
+        self.state.stack[index]
+            .card
+            .definition
+            .printed_rules_mut()
+            .push(marker);
+        let instance_id = self.state.stack[index].card.instance_id.clone();
+        let mut payload = payload;
+        payload["stackId"] = Value::from(stack_id);
+        self.record_event(
+            event,
+            Some(resolving.controller.clone()),
+            Some(instance_id),
+            payload,
+        );
+    }
+
     fn execute_characteristic_layers_domain_known(
         &mut self,
         effect: &Value,
@@ -491,6 +543,18 @@ impl GameEngine {
         marker["kind"] = Value::from(marker_kind);
         if value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn") {
             marker["temporaryUntilTurn"] = Value::from(self.state.turn_number);
+        }
+        // CR 105.3: a declared spell's colors change while it is on the
+        // stack (`Target spell or permanent becomes blue`). The marker is
+        // recorded on the stack object's card, where every color query of
+        // that spell reads it; the spell's next zone is a new object that
+        // starts from its printed characteristics (CR 400.7).
+        if marker_kind == COLOR_SET_MARKER
+            && let Some(TargetRef::StackObject { stack_id }) =
+                self.resolve_target(&effect["object"], stack_object, bindings)
+        {
+            self.record_stack_object_marker(&stack_id, marker, event, payload, stack_object);
+            return Ok(());
         }
         // CR 611.2b: a watched state bounds each object's change.
         let watched = condition_durations::is_watched_duration(&effect["duration"]);

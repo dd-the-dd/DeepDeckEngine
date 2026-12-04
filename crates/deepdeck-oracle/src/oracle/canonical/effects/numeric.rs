@@ -671,25 +671,22 @@ fn lower_numeric_expression_in_context(
         }
         NumericExpression::PlayerFact {
             player: LocalPlayerReference::Controller,
-            fact: PlayerNumericFact::Counters(counter),
-        } => Some(json!({
-            "kind": "countPlayerCounters",
-            "player": controller(),
-            "counter": counter.as_str(),
-        })),
-        NumericExpression::PlayerFact {
-            player: LocalPlayerReference::Controller,
             fact,
-        } => Some(json!({
-            "kind": match fact {
-                PlayerNumericFact::LifeGainedThisTurn => "lifeGainedThisTurn",
-                PlayerNumericFact::LifeTotal => "lifeTotal",
-                PlayerNumericFact::StartingLifeTotal => "startingLifeTotal",
-                PlayerNumericFact::Speed => "playerSpeed",
-                PlayerNumericFact::Counters(_) => unreachable!("lowered above"),
-            },
-            "player": controller(),
-        })),
+        } => Some(lower_player_fact(fact, controller())),
+        // `the life that player lost this turn`, `the poison counters they
+        // have`: the fact of the player the binding environment proved. A
+        // reference with no context-free value refuses instead of reading
+        // another player.
+        NumericExpression::PlayerFact {
+            player: LocalPlayerReference::Bound(reference),
+            fact,
+        } => {
+            let player = lower_related_player(RelatedPlayer::Bound(*reference));
+            if player["kind"].as_str() == Some("unresolvedRelatedPlayer") {
+                return None;
+            }
+            Some(lower_player_fact(fact, player))
+        }
         NumericExpression::PlayerFact { .. } => None,
         NumericExpression::Divide {
             left,
@@ -767,6 +764,29 @@ fn lower_numeric_expression_in_context(
                 SelectorNumericProperty::ManaValue => "manaValueOf",
             }, "object":target_binding?(*object)?,
         })),
+    }
+}
+
+/// One player fact of `player` (CR 119, 122.1): its life, the life it
+/// gained or lost this turn, its counters of one kind, or its speed.
+fn lower_player_fact(fact: &PlayerNumericFact, player: Value) -> Value {
+    match fact {
+        PlayerNumericFact::Counters(counter) => json!({
+            "kind": "countPlayerCounters",
+            "player": player,
+            "counter": counter.as_str(),
+        }),
+        fact => json!({
+            "kind": match fact {
+                PlayerNumericFact::LifeGainedThisTurn => "lifeGainedThisTurn",
+                PlayerNumericFact::LifeLostThisTurn => "lifeLostThisTurn",
+                PlayerNumericFact::LifeTotal => "lifeTotal",
+                PlayerNumericFact::StartingLifeTotal => "startingLifeTotal",
+                PlayerNumericFact::Speed => "playerSpeed",
+                PlayerNumericFact::Counters(_) => unreachable!("matched above"),
+            },
+            "player": player,
+        }),
     }
 }
 
@@ -921,6 +941,12 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // CR 702.33d: the kick record of the spell a cast event names; the
         // cast trigger records it with the event's other spell facts.
         NumericQuantity::EventSpellKickCount => Some(json!({ "kind": "triggeringSpellKickCount" })),
+        // CR 122.1: one player-counter kind summed over the opponents.
+        NumericQuantity::OpponentCounters(counter) => Some(json!({
+            "kind": "countOpponentCounters",
+            "player": controller(),
+            "counter": counter.as_str(),
+        })),
         // CR 706.2: the dice of the program's latest roll with that parity.
         NumericQuantity::DieResultsOfParity { even } => Some(json!({
             "kind": "countDieResults",

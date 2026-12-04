@@ -203,6 +203,7 @@ fn compile_recognized_trigger_program(
     let trigger_zone = declared_trigger_zone(
         cursor,
         node.guard.as_ref().map(|guard| &guard.value),
+        envelope.event_condition.as_ref(),
         &lowered.effects,
         &node.event.value,
     )?;
@@ -240,7 +241,11 @@ fn compile_recognized_trigger_program(
         }
         None => trigger_zone,
     };
-    if trigger_zone == TriggerZone::Battlefield && !battlefield_face {
+    if matches!(
+        trigger_zone,
+        TriggerZone::Battlefield | TriggerZone::CommandZoneOrBattlefield
+    ) && !battlefield_face
+    {
         return Err(
             face_cursor.fail("a permanent source face for this battlefield triggered ability")
         );
@@ -299,48 +304,109 @@ pub(in crate::oracle::canonical) enum TriggerZone {
     Exile,
     /// A face-up plane, phenomenon or scheme (CR 311.4, 312.4, 314.4).
     Command,
+    /// A commander's own `if NAME is in the command zone [or on the
+    /// battlefield]` (CR 113.6, 903.3d), declared by the guard atom.
+    CommandZoneOrBattlefield,
 }
 
-/// Lowered event kinds a card in a graveyard observes through the shared
-/// publication of their family (`engine::zone_of_function`): an observed
-/// entry, a step, a spell cast by a player, a draw, a life gain, an attack
-/// declaration batch and the player outcome events. Other zone changes are
-/// admitted by their move shape in [`graveyard_observes`].
-const GRAVEYARD_OBSERVED_EVENT_KINDS: [&str; 12] = [
+/// Lowered event kinds a card-zone observer (a card in a graveyard, a
+/// face-up command-zone card, CR 113.6) observes through the shared
+/// publication of their family: the runtime publication routines read the
+/// card-zone trigger sources with the matcher of their battlefield observers
+/// (`engine::zone_of_function::CARD_ZONE_OBSERVED_EVENT_KINDS`, mirrored
+/// here). Kinds whose shape relates the observer to a moved, damaged or
+/// attacking object are admitted by [`card_zone_observes`] instead.
+const CARD_ZONE_OBSERVED_EVENT_KINDS: [&str; 26] = [
     "permanentEntered",
     "stepBegan",
-    "spellCast",
     "cardDrawn",
     "lifeGained",
     "controlledCreaturesAttacked",
+    "controlledCreatureDeclaredAttacker",
     "crimeCommitted",
     "proliferated",
     "dieRolled",
     "coinFlipped",
     "clashed",
     "permanentExerted",
+    "cardMilled",
+    "cardsMilled",
+    "becameMonarch",
+    "librarySearched",
+    "playerCountersAdded",
+    "cardCycled",
+    "ringTempted",
+    "dungeonCompleted",
+    "controlledPermanentManaAbilityActivated",
+    "controlledCreaturesCombatDamageToPlayer",
+    "combatDamageReceived",
+    "countersPlaced",
+    "roomFullyUnlocked",
+    "nonManaAbilityActivated",
 ];
 
-/// Whether a card in a graveyard observes one lowered event (every
-/// alternative of a list): a kind of [`GRAVEYARD_OBSERVED_EVENT_KINDS`]
-/// other than a spell's own cast, a death of another permanent, an entry,
-/// or cards arriving in a graveyard (a generic move of cards to a
-/// graveyard). A departure read only by permanents captured on the
-/// battlefield is not observed from a graveyard.
-fn graveyard_observes(event: &Value) -> bool {
+/// Whether a reference names the observer itself or the permanent it is
+/// attached to: an identity a card outside the battlefield does not have.
+fn names_observer_permanent(reference: &Value) -> bool {
+    matches!(
+        reference["kind"].as_str(),
+        Some("self" | "abilitySource" | "attachedPermanent")
+    )
+}
+
+/// Whether a card-zone observer observes one lowered event (every
+/// alternative of a list): a kind of [`CARD_ZONE_OBSERVED_EVENT_KINDS`]
+/// that does not name the observer as its object; a spell cast by a player
+/// (a spell's own cast is observed on the stack); a completed keyword action
+/// of a player; the death or the departure of another permanent; a generic
+/// move entering the battlefield, leaving it, or putting cards into a
+/// graveyard; a dealt-damage record whose source and recipient are not the
+/// observer's own permanent; an attack by permanents of a controller
+/// relation. The runtime admits the same shapes
+/// (`engine::zone_of_function::card_zone_event_observed`).
+fn card_zone_observes(event: &Value) -> bool {
+    let object = &event["subject"]["object"];
     match event["kind"].as_str() {
         Some("oneOf") => event["events"]
             .as_array()
-            .is_some_and(|events| !events.is_empty() && events.iter().all(graveyard_observes)),
+            .is_some_and(|events| !events.is_empty() && events.iter().all(card_zone_observes)),
         Some("spellCast") => event["sourceIsSelf"].as_bool() != Some(true),
-        Some("permanentDied") => event.get("object").is_none(),
-        Some("eventPattern") => {
-            event["lemma"] == "move"
-                && ((event["to"] == "graveyard" && event["subject"]["object"]["kind"] == "cards")
-                    || (event["to"] == "battlefield"
-                        && event["subject"]["object"]["kind"] == "permanents"))
+        Some("abilityPerformed") => event.get("object").is_none(),
+        Some(
+            "permanentDied" | "permanentLeftBattlefield" | "controlledPermanentLeftBattlefield",
+        ) => event.get("object").is_none(),
+        Some("damageDealtBySource") => {
+            !names_observer_permanent(&event["source"])
+                && !names_observer_permanent(&event["recipient"])
         }
-        Some(kind) => GRAVEYARD_OBSERVED_EVENT_KINDS.contains(&kind),
+        Some("eventPattern") => match event["lemma"].as_str() {
+            Some("move") => match object["kind"].as_str() {
+                Some("cards") => event["to"] == "graveyard",
+                Some("permanents") => {
+                    event["to"] == "battlefield" || event["from"] == "battlefield"
+                }
+                _ => false,
+            },
+            Some("dealDamage") => {
+                event
+                    .get("source")
+                    .is_none_or(|source| !names_observer_permanent(source))
+                    && event
+                        .get("recipient")
+                        .is_none_or(|recipient| !names_observer_permanent(recipient))
+            }
+            Some("attack") => matches!(
+                object["kind"].as_str(),
+                Some("permanents" | "controlledPermanent")
+            ),
+            _ => false,
+        },
+        Some(kind) => {
+            CARD_ZONE_OBSERVED_EVENT_KINDS.contains(&kind)
+                && event
+                    .get("object")
+                    .is_none_or(|object| !names_observer_permanent(object))
+        }
         None => false,
     }
 }
@@ -356,59 +422,50 @@ impl TriggerZone {
             Self::Hand => Some("hand"),
             Self::Exile => Some("exile"),
             Self::Command => Some("command"),
+            Self::CommandZoneOrBattlefield => Some("commandZoneOrBattlefield"),
         }
     }
 
     /// Whether the runtime observes this lowered event for a source in this
     /// zone. The battlefield and the stack keep their event lowering; a
-    /// graveyard reads [`graveyard_observes`]; the hand and exile have no
-    /// observer of a printed triggered ability (an explicit engine gap).
+    /// graveyard and the command zone share the card-zone publications
+    /// ([`card_zone_observes`]), the command zone adding its own variant
+    /// events; the hand and exile have no observer of a printed triggered
+    /// ability (an explicit engine gap).
     fn observes(self, event: &Value) -> bool {
         match self {
             Self::Battlefield | Self::Stack => true,
-            Self::Graveyard => graveyard_observes(event),
+            Self::Graveyard => card_zone_observes(event),
             Self::Hand | Self::Exile => false,
             Self::Command => command_zone_observes(event),
+            // The command zone publishes only step beginnings to such a
+            // source (`enqueue_step_triggers`); any other event would be
+            // observed on the battlefield alone.
+            Self::CommandZoneOrBattlefield => step_observed(event),
         }
     }
 }
 
-/// Lowered event kinds a face-up command-zone card observes (CR 113.6): the
-/// command-zone events its own publication routine reads
-/// (`engine::command_zone`), and the families whose publication reads the
-/// card-zone trigger sources a face-up planar card or scheme joins (a step,
-/// a spell cast by a player, a draw, a life gain, an attack declaration
-/// batch, the player outcome events). Zone changes are read only from
-/// graveyards and fail as an engine gap here.
-const COMMAND_ZONE_OBSERVED_EVENT_KINDS: [&str; 16] = [
+/// Lowered event kinds published only for face-up command-zone cards by
+/// their own publication routine (`engine::command_zone`).
+const COMMAND_ZONE_VARIANT_EVENT_KINDS: [&str; 5] = [
     "chaosEnsued",
     "planarDieRolled",
     "planeswalked",
     "phenomenonEncountered",
     "schemeSetInMotion",
-    "stepBegan",
-    "spellCast",
-    "cardDrawn",
-    "lifeGained",
-    "controlledCreaturesAttacked",
-    "crimeCommitted",
-    "proliferated",
-    "dieRolled",
-    "coinFlipped",
-    "clashed",
-    "permanentExerted",
 ];
 
 /// Whether a face-up command-zone card observes one lowered event (every
-/// alternative of a list); a spell's own cast is no command-zone event.
+/// alternative of a list): a variant event, or an event every card-zone
+/// observer reads ([`card_zone_observes`]).
 fn command_zone_observes(event: &Value) -> bool {
     match event["kind"].as_str() {
         Some("oneOf") => event["events"]
             .as_array()
             .is_some_and(|events| !events.is_empty() && events.iter().all(command_zone_observes)),
-        Some("spellCast") => event["sourceIsSelf"].as_bool() != Some(true),
-        Some(kind) => COMMAND_ZONE_OBSERVED_EVENT_KINDS.contains(&kind),
-        None => false,
+        Some(kind) if COMMAND_ZONE_VARIANT_EVENT_KINDS.contains(&kind) => true,
+        _ => card_zone_observes(event),
     }
 }
 
@@ -523,31 +580,27 @@ fn event_binds_scheme(event: &Value) -> bool {
     }
 }
 
-/// The card zone a guard's zone-of-function atom names, when it is a card
-/// zone outside the battlefield.
-fn card_zone_of_function(zone: ConditionZone) -> Option<TriggerZone> {
-    match zone {
-        ConditionZone::Graveyard => Some(TriggerZone::Graveyard),
-        ConditionZone::Exile => Some(TriggerZone::Exile),
-        ConditionZone::Hand => Some(TriggerZone::Hand),
-        _ => None,
+/// Whether every alternative of a lowered event is a step beginning.
+fn step_observed(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("oneOf") => event["events"]
+            .as_array()
+            .is_some_and(|events| !events.is_empty() && events.iter().all(step_observed)),
+        Some(kind) => kind == "stepBegan",
+        None => false,
     }
 }
 
-/// The card zone a source atom of the guard names (`if this card is in your
-/// graveyard`), or `None`.
+/// The zone of function a source atom of the guard declares (`if this card
+/// is in your graveyard`, `if NAME is in the command zone or on the
+/// battlefield`), read through the shared `SourceZoneOfFunction`, or `None`.
 fn guard_zone_atom(atom: &ConditionAtom) -> Option<TriggerZone> {
-    match atom {
-        ConditionAtom::ObjectZone(ObjectZoneConditionNode {
-            object,
-            zones,
-            negated: false,
-        }) if *object == ConditionObjectReference::SOURCE => match zones.as_slice() {
-            [zone] => card_zone_of_function(*zone),
-            _ => None,
-        },
-        _ => None,
-    }
+    SourceZoneOfFunction::of_atom(atom).map(|zone| match zone {
+        SourceZoneOfFunction::Graveyard => TriggerZone::Graveyard,
+        SourceZoneOfFunction::Exile => TriggerZone::Exile,
+        SourceZoneOfFunction::Hand => TriggerZone::Hand,
+        SourceZoneOfFunction::CommandZoneOrBattlefield => TriggerZone::CommandZoneOrBattlefield,
+    })
 }
 
 /// Whether the event's trigger condition names the ability's own source,
@@ -659,6 +712,7 @@ fn event_puts_source_into_graveyard(event: &Value) -> bool {
 fn declared_trigger_zone(
     cursor: &mut OracleTokenCursor<'_>,
     guard: Option<&SentenceConditionNode>,
+    event_condition: Option<&EventTimeConditionNode>,
     effects: &[Value],
     event: &GenericTriggerEventNode,
 ) -> MachineResult<TriggerZone> {
@@ -675,6 +729,16 @@ fn declared_trigger_zone(
             _ => None,
         })
         .collect::<Vec<_>>();
+    // `dies while this card is in your graveyard`: the event's own
+    // condition declares the zone the same way (kept as its condition).
+    if let Some(EventTimeConditionNode {
+        condition: Some(BooleanConditionNode::Atom(atom)),
+        ..
+    }) = event_condition
+        && let Some(zone) = guard_zone_atom(atom)
+    {
+        zones.push(zone);
+    }
     zones.dedup();
     let total = guard.map_or(0, count_guard_zone_atoms);
     cursor.require(

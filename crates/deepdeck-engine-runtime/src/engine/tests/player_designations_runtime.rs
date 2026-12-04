@@ -392,3 +392,381 @@ fn a_creature_removed_from_combat_leaves_the_attacks_and_blocks() {
     // The attacker it blocked stays blocked, with no blocker left.
     assert_eq!(blocks["other-attacker"], Vec::<String>::new());
 }
+
+/// Runtime evaluation of the player and game-state condition atoms the
+/// Oracle condition language lowers (`game_state_condition.rs`): the
+/// initiative designation (CR 725.1), the Ring-bearer a temptation chose (CR
+/// 701.54a), a player's recorded actions this turn (scry, surveil, dice,
+/// loyalty activations), the phase of the controller's turn, and an attack
+/// tax restricted to some attackers and extended to planeswalkers (CR
+/// 508.1d).
+mod game_state_conditions {
+    use super::*;
+
+    fn controller() -> Value {
+        json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+    }
+
+    fn engine_with_source() -> GameEngine {
+        let mut engine = test_engine(2);
+        engine.state.players[0].battlefield.push(test_instance(
+            "condition-source",
+            test_definition("condition-source", "Legendary Creature - Human Soldier"),
+            "player-0",
+        ));
+        engine
+    }
+
+    fn holds_for_source(engine: &GameEngine, condition: &Value) -> bool {
+        let source = engine.state.players[0].battlefield[0].clone();
+        assert!(condition_supported(condition), "{condition}");
+        engine.condition_value_with_source(condition, "player-0", &BTreeMap::new(), Some(&source))
+    }
+
+    fn count_this_turn(event: &str, detail: Option<Value>) -> Value {
+        let mut count = json!({
+            "kind": "countEventsThisTurn",
+            "event": event,
+            "player": controller(),
+            "where": Value::Null,
+        });
+        if let Some(detail) = detail {
+            count["detail"] = detail;
+        }
+        count
+    }
+
+    fn at_least(left: Value, value: i64) -> Value {
+        json!({
+            "kind": "compare",
+            "operator": ">=",
+            "left": left,
+            "right": { "kind": "integer", "value": value },
+        })
+    }
+
+    #[test]
+    fn the_initiative_atom_reads_the_one_initiative_holder_for_each_player_reference() {
+        let mut engine = engine_with_source();
+        let you = json!({ "kind": "playerHasInitiative", "player": controller() });
+        let an_opponent = json!({
+            "kind": "playerQuantifier",
+            "quantifier": "some",
+            "players": { "kind": "opponentsOf", "player": controller() },
+            "condition": { "kind": "playerHasInitiative", "player": { "kind": "quantifiedPlayer" } },
+        });
+        assert!(
+            !holds_for_source(&engine, &you),
+            "nobody has the initiative"
+        );
+        assert!(!holds_for_source(&engine, &an_opponent));
+
+        engine
+            .state
+            .rule_modifiers
+            .push(json!({ "kind": "initiative", "playerId": "player-1" }));
+        assert!(!holds_for_source(&engine, &you));
+        assert!(holds_for_source(&engine, &an_opponent));
+
+        engine.state.rule_modifiers.clear();
+        engine
+            .state
+            .rule_modifiers
+            .push(json!({ "kind": "initiative", "playerId": "player-0" }));
+        assert!(holds_for_source(&engine, &you));
+        assert!(!holds_for_source(&engine, &an_opponent));
+    }
+
+    #[test]
+    fn the_ring_bearer_choice_is_the_latest_temptation_record_other_than_the_source() {
+        let mut engine = engine_with_source();
+        let other_than_source = json!({
+            "kind": "ringBearerChosen",
+            "player": controller(),
+            "excludeObject": { "kind": "self" },
+        });
+        assert!(
+            !holds_for_source(&engine, &other_than_source),
+            "the Ring never tempted the player"
+        );
+
+        engine.record_event(
+            "ringTempted",
+            Some("player-0".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "level": 1 }),
+        );
+        assert!(
+            !holds_for_source(&engine, &other_than_source),
+            "the source itself was chosen"
+        );
+
+        engine.record_event(
+            "ringTempted",
+            Some("player-0".to_string()),
+            Some("another-creature".to_string()),
+            json!({ "level": 2 }),
+        );
+        assert!(holds_for_source(&engine, &other_than_source));
+
+        // Another player's temptation is not the controller's choice.
+        engine.record_event(
+            "ringTempted",
+            Some("player-1".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "level": 1 }),
+        );
+        assert!(holds_for_source(&engine, &other_than_source));
+
+        // A temptation without a creature to choose chose no Ring-bearer.
+        engine.record_event(
+            "ringTempted",
+            Some("player-0".to_string()),
+            None,
+            json!({ "level": 3 }),
+        );
+        assert!(!holds_for_source(&engine, &other_than_source));
+    }
+
+    #[test]
+    fn performed_actions_count_each_recorded_action_and_compose_with_a_designation() {
+        let mut engine = engine_with_source();
+        let scried_or_surveilled = at_least(
+            json!({
+                "kind": "add",
+                "left": count_this_turn("abilityPerformed", Some(json!({ "abilityId": "scry" }))),
+                "right": count_this_turn("abilityPerformed", Some(json!({ "abilityId": "surveil" }))),
+            }),
+            1,
+        );
+        // A previously unused combination: `if you've surveilled this turn and
+        // you have the initiative`.
+        let surveilled_with_initiative = json!({
+            "kind": "and",
+            "operands": [
+                scried_or_surveilled.clone(),
+                { "kind": "playerHasInitiative", "player": controller() },
+            ],
+        });
+        assert!(!holds_for_source(&engine, &scried_or_surveilled));
+
+        // An opponent's surveil is not the controller's action.
+        engine.record_event(
+            "abilityPerformed",
+            Some("player-1".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "abilityId": "surveil", "payload": Value::Null }),
+        );
+        assert!(!holds_for_source(&engine, &scried_or_surveilled));
+
+        engine.record_event(
+            "abilityPerformed",
+            Some("player-0".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "abilityId": "surveil", "payload": Value::Null }),
+        );
+        assert!(holds_for_source(&engine, &scried_or_surveilled));
+        assert!(!holds_for_source(&engine, &surveilled_with_initiative));
+        engine
+            .state
+            .rule_modifiers
+            .push(json!({ "kind": "initiative", "playerId": "player-0" }));
+        assert!(holds_for_source(&engine, &surveilled_with_initiative));
+
+        // `rolled three or more dice`: one record per die; `rolled a 6`: the
+        // die's recorded result.
+        let three_dice = at_least(count_this_turn("dieRolled", None), 3);
+        let a_six = at_least(
+            count_this_turn("dieRolled", Some(json!({ "result": 6 }))),
+            1,
+        );
+        for result in [2, 6] {
+            engine.record_event(
+                "dieRolled",
+                Some("player-0".to_string()),
+                Some("condition-source".to_string()),
+                json!({ "sides": 6, "natural": result, "result": result }),
+            );
+        }
+        assert!(!holds_for_source(&engine, &three_dice));
+        assert!(holds_for_source(&engine, &a_six));
+        engine.record_event(
+            "dieRolled",
+            Some("player-0".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "sides": 20, "natural": 11, "result": 11 }),
+        );
+        assert!(holds_for_source(&engine, &three_dice));
+
+        // `activated a loyalty ability this turn`: only a loyalty activation.
+        let loyalty = at_least(
+            count_this_turn(
+                "activatedAbilityPutOnStack",
+                Some(json!({ "loyalty": true })),
+            ),
+            1,
+        );
+        engine.record_event(
+            "activatedAbilityPutOnStack",
+            Some("player-0".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "objectKind": "activatedAbility", "loyalty": false }),
+        );
+        assert!(!holds_for_source(&engine, &loyalty));
+        engine.record_event(
+            "activatedAbilityPutOnStack",
+            Some("player-0".to_string()),
+            Some("condition-source".to_string()),
+            json!({ "objectKind": "activatedAbility", "loyalty": true }),
+        );
+        assert!(holds_for_source(&engine, &loyalty));
+    }
+
+    #[test]
+    fn the_controller_phase_is_the_controller_turn_composed_with_the_phase_steps() {
+        let mut engine = engine_with_source();
+        let main_phase = json!({ "kind": "duringControllerMainPhase", "player": controller() });
+        let combat_phase = json!({
+            "kind": "and",
+            "operands": [
+                { "kind": "duringControllerTurn", "player": controller() },
+                {
+                    "kind": "duringSteps",
+                    "steps": [
+                        "beginningOfCombat",
+                        "declareAttackers",
+                        "declareBlockers",
+                        "combatDamage",
+                        "endOfCombat",
+                    ],
+                },
+            ],
+        });
+        engine.state.active_player = 0;
+        engine.state.step = GameStep::PostcombatMain;
+        assert!(holds_for_source(&engine, &main_phase));
+        assert!(!holds_for_source(&engine, &combat_phase));
+
+        engine.state.step = GameStep::DeclareBlockers;
+        assert!(!holds_for_source(&engine, &main_phase));
+        assert!(holds_for_source(&engine, &combat_phase));
+
+        // An opponent's combat phase is not the controller's.
+        engine.state.active_player = 1;
+        assert!(!holds_for_source(&engine, &combat_phase));
+    }
+
+    #[test]
+    fn an_attack_tax_applies_to_the_named_attackers_and_to_protected_planeswalkers() {
+        let mut engine = test_engine(2);
+        let mut tax_definition = test_definition("grass-tax", "Enchantment");
+        tax_definition.rules = vec![json!({
+            "kind": "staticAbility",
+            "source": { "kind": "self" },
+            "activeWhile": {
+                "kind": "inZone",
+                "object": { "kind": "self" },
+                "zone": { "kind": "battlefield" },
+            },
+            "modifiers": [{
+                "kind": "attackTax",
+                "protectedPlayer": { "kind": "abilityController" },
+                "protectPlaneswalkers": true,
+                "amount": { "kind": "integer", "value": 1 },
+                "attackers": {
+                    "kind": "not",
+                    "operand": { "kind": "colorContains", "value": "black" },
+                },
+            }],
+        })];
+        assert!(battlefield_static_modifier_supported(
+            &tax_definition.rules[0]["modifiers"][0]
+        ));
+        engine.state.players[0].battlefield = vec![
+            test_instance("grass-tax", tax_definition, "player-0"),
+            test_instance(
+                "protected-walker",
+                test_definition("protected-walker", "Legendary Planeswalker - Test"),
+                "player-0",
+            ),
+        ];
+        let mut black_definition = test_definition("black-attacker", "Creature - Zombie");
+        black_definition.mana_cost = "{B}".to_string();
+        let mut black = test_instance("black-attacker", black_definition, "player-1");
+        black.summoning_sick = false;
+        let mut white_definition = test_definition("white-attacker", "Creature - Soldier");
+        white_definition.mana_cost = "{W}".to_string();
+        let mut white = test_instance("white-attacker", white_definition, "player-1");
+        white.summoning_sick = false;
+        engine.state.players[1].battlefield = vec![black, white];
+        engine.state.active_player = 1;
+
+        let attacks = |actions: &[LegalAction], attacker: &str, defender: &TargetRef| {
+            actions.iter().any(|action| {
+                action.attacker_id.as_deref() == Some(attacker)
+                    && action.targets.get("defender") == Some(defender)
+            })
+        };
+        let player = TargetRef::Player {
+            player_id: "player-0".to_string(),
+        };
+        let walker = TargetRef::Permanent {
+            instance_id: "protected-walker".to_string(),
+        };
+        let actions = engine.legal_attacker_actions(&BTreeSet::new());
+        // The black attacker is not taxed; the nonblack one cannot pay.
+        assert!(attacks(&actions, "black-attacker", &player));
+        assert!(attacks(&actions, "black-attacker", &walker));
+        assert!(!attacks(&actions, "white-attacker", &player));
+        assert!(!attacks(&actions, "white-attacker", &walker));
+
+        engine.state.players[1].mana_pool.push(FloatingMana {
+            symbol: "C".to_string(),
+            spend_restriction: None,
+        });
+        let actions = engine.legal_attacker_actions(&BTreeSet::new());
+        assert!(attacks(&actions, "white-attacker", &player));
+        assert!(attacks(&actions, "white-attacker", &walker));
+    }
+
+    #[test]
+    fn the_most_life_compares_the_controller_with_the_greatest_other_player() {
+        let mut engine = test_engine(3);
+        engine.state.players[0].battlefield.push(test_instance(
+            "condition-source",
+            test_definition("condition-source", "Creature - Vampire Cleric"),
+            "player-0",
+        ));
+        let greatest_other = json!({
+            "kind": "opponentExtremum",
+            "extremum": "greatest",
+            "player": controller(),
+            "value": { "kind": "lifeTotal", "player": { "kind": "quantifiedPlayer" } },
+        });
+        let own_life = json!({ "kind": "lifeTotal", "player": controller() });
+        let most = json!({
+            "kind": "compare",
+            "operator": ">",
+            "left": own_life.clone(),
+            "right": greatest_other.clone(),
+        });
+        let most_or_tied = json!({
+            "kind": "compare",
+            "operator": ">=",
+            "left": own_life,
+            "right": greatest_other,
+        });
+        engine.state.players[0].life = 20;
+        engine.state.players[1].life = 20;
+        engine.state.players[2].life = 12;
+        assert!(!holds_for_source(&engine, &most), "a tie is not the most");
+        assert!(holds_for_source(&engine, &most_or_tied));
+
+        engine.state.players[0].life = 21;
+        assert!(holds_for_source(&engine, &most));
+
+        engine.state.players[2].life = 30;
+        assert!(!holds_for_source(&engine, &most));
+        assert!(!holds_for_source(&engine, &most_or_tied));
+    }
+}

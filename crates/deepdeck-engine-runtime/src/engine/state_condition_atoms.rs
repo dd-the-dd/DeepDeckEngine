@@ -4,6 +4,12 @@
 //! - `playerWasStartingPlayer { player }` (CR 103.1): the player took the
 //!   game's first turn.
 //! - `isPlayersTurn { player }` (CR 500.1): the player is the active player.
+//! - `playerHasInitiative { player }` (CR 725.1): the player has the
+//!   initiative.
+//! - `ringBearerChosen { player, excludeObject? }` (CR 701.54a): the
+//!   player's latest temptation by the Ring chose a Ring-bearer, other than
+//!   the source when `excludeObject` names it. The choice is read on the
+//!   temptation record, so a bearer that later left keeps the choice made.
 //! - `objectInZone { object, zones }` (CR 400.1): the referenced object is in
 //!   one of the zones.
 //! - `topCardMatches { player, zone, where }` (CR 401.1, 404.1): the top card
@@ -42,7 +48,9 @@ const PLAYER_ATOMS: &[&str] = &[
     "playerIsMonarch",
     "playerWasStartingPlayer",
     "isPlayersTurn",
+    "playerHasInitiative",
 ];
+const RING_BEARER_CHOSEN: &str = "ringBearerChosen";
 const OBJECT_IN_ZONE: &str = "objectInZone";
 const TOP_CARD: &str = "topCardMatches";
 const MOST_COMMON_COLOR: &str = "colorIsMostCommon";
@@ -101,7 +109,12 @@ const ZONES: &[&str] = &[
 pub(super) fn owns(kind: &str) -> bool {
     matches!(
         kind,
-        OBJECT_IN_ZONE | TOP_CARD | MOST_COMMON_COLOR | CAST_CHOICE | SPELL_CAST_ORDINAL
+        OBJECT_IN_ZONE
+            | TOP_CARD
+            | MOST_COMMON_COLOR
+            | CAST_CHOICE
+            | SPELL_CAST_ORDINAL
+            | RING_BEARER_CHOSEN
     ) || PLAYER_ATOMS.contains(&kind)
 }
 
@@ -134,6 +147,12 @@ pub(super) fn supported(condition: &Value) -> bool {
         }
         Some(CAST_CHOICE) => cast_events::cast_choice_supported(condition),
         Some(SPELL_CAST_ORDINAL) => event_history::spell_cast_ordinal_supported(condition),
+        Some(RING_BEARER_CHOSEN) => {
+            singular_player_reference_supported(&condition["player"])
+                && condition.get("excludeObject").is_none_or(|object| {
+                    matches!(value_kind(object), Some("self" | "abilitySource"))
+                })
+        }
         _ => false,
     }
 }
@@ -426,7 +445,36 @@ impl GameEngine {
                 .players
                 .get(self.state.active_player)
                 .is_some_and(|player| player.id == player_id),
+            "playerHasInitiative" => self.initiative_holder().as_deref() == Some(player_id),
             _ => false,
+        }
+    }
+
+    /// `ringBearerChosen` for one player: the Ring-bearer the player's
+    /// latest temptation record chose (CR 701.54a), compared with the
+    /// excluded source. No temptation, or one without a creature to choose,
+    /// chose no Ring-bearer.
+    fn ring_bearer_chosen(
+        &self,
+        condition: &Value,
+        player_id: &str,
+        source_id: Option<&str>,
+    ) -> bool {
+        let Some(bearer) = self
+            .state
+            .events
+            .iter()
+            .rev()
+            .find(|event| {
+                event.kind == "ringTempted" && event.player_id.as_deref() == Some(player_id)
+            })
+            .and_then(|event| event.card_instance_id.as_deref())
+        else {
+            return false;
+        };
+        match condition.get("excludeObject") {
+            None => true,
+            Some(_) => source_id.is_some_and(|source_id| source_id != bearer),
         }
     }
 
@@ -452,6 +500,18 @@ impl GameEngine {
                 None => declared_cast_choice(condition, decisions),
             },
             Some(SPELL_CAST_ORDINAL) => self.spell_cast_ordinal_holds(condition, decisions),
+            Some(RING_BEARER_CHOSEN) => numeric_evaluation::source_relative_numeric_player(
+                &condition["player"],
+                controller_id,
+                source,
+            )
+            .is_some_and(|player_id| {
+                self.ring_bearer_chosen(
+                    condition,
+                    player_id,
+                    source.map(|source| source.instance_id.as_str()),
+                )
+            }),
             Some(OBJECT_IN_ZONE) => {
                 matches!(
                     value_kind(&condition["object"]),
@@ -510,6 +570,15 @@ impl GameEngine {
                 }
             }
             Some(SPELL_CAST_ORDINAL) => self.spell_cast_ordinal_holds(condition, decisions),
+            Some(RING_BEARER_CHOSEN) => self
+                .resolve_player(&condition["player"], stack_object, bindings)
+                .is_some_and(|player_id| {
+                    self.ring_bearer_chosen(
+                        condition,
+                        &player_id,
+                        Some(stack_object.card.instance_id.as_str()),
+                    )
+                }),
             Some(kind) => self
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| self.player_state_atom_holds(kind, &player_id)),

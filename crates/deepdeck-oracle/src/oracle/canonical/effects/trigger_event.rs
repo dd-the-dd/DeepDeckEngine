@@ -560,6 +560,10 @@ fn lower_source_event_union(
         event.source == LocalObjectReference::SourceSelf && !event.verbs.is_empty(),
         "the current source as event subject",
     )?;
+    // The source's attachment, crew and plot states keep their own records.
+    if let Some(lowered) = lower_source_state_change(cursor, event) {
+        return lowered;
+    }
     // A modified verb is a generic event pattern (docs/oracle-event-model.md);
     // a modifier the runtime matcher cannot evaluate is an engine gap,
     // reported apart from grammar and never dropped.
@@ -635,6 +639,13 @@ fn lower_source_event_union(
                 SourceEventVerb::BecameTarget => {
                     return Err(cursor.fail("`becomes the target of` with its stack object"));
                 }
+                // Lowered by `lower_source_state_change` before this table.
+                SourceEventVerb::BecameCrewed
+                | SourceEventVerb::BecamePlotted
+                | SourceEventVerb::BecameAttached
+                | SourceEventVerb::BecameUnattached => {
+                    return Err(cursor.fail("a source state change outside a verb union"));
+                }
             })
         })
         .collect::<MachineResult<Vec<_>>>()?;
@@ -643,6 +654,98 @@ fn lower_source_event_union(
     } else {
         json!({"kind": "oneOf", "events": events})
     })
+}
+
+fn is_source_state_change(verb: SourceEventVerb) -> bool {
+    matches!(
+        verb,
+        SourceEventVerb::BecameCrewed
+            | SourceEventVerb::BecamePlotted
+            | SourceEventVerb::BecameAttached
+            | SourceEventVerb::BecameUnattached
+    )
+}
+
+/// `becomes crewed` (CR 702.122c), `becomes plotted` (CR 702.170d) and
+/// `becomes attached to|unattached from OBJECT` (CR 701.3): one record of
+/// the source's own state change. The attachment's permanent is a typed
+/// `host` filter read on the battlefield and bound as the triggering
+/// permanent. `None` when the event has no such verb.
+fn lower_source_state_change(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: &SourceEventUnionNode,
+) -> Option<MachineResult<Value>> {
+    if !event.verbs.iter().copied().any(is_source_state_change) {
+        return None;
+    }
+    cursor.enter("trigger.source-event.state-change-support");
+    let [verb] = event.verbs.as_slice() else {
+        return Some(Err(engine_gap(
+            cursor,
+            "an engine event matcher for a union of a source state change with another verb",
+        )));
+    };
+    if event
+        .modifiers
+        .iter()
+        .any(|modifier| !matches!(modifier, SourceEventModifier::AttachmentHost(_)))
+    {
+        return Some(Err(engine_gap(
+            cursor,
+            "an engine event matcher for a modified attachment, crew or plot state of the source",
+        )));
+    }
+    let host = event.modifiers.iter().find_map(|modifier| match modifier {
+        SourceEventModifier::AttachmentHost(node) if node.verb == *verb => Some(node),
+        _ => None,
+    });
+    let kind = match verb {
+        SourceEventVerb::BecameCrewed => {
+            return Some(Ok(json!({"kind": "permanentCrewed", "object": self_ref()})));
+        }
+        SourceEventVerb::BecamePlotted => {
+            return Some(Ok(json!({"kind": "cardPlotted", "object": self_ref()})));
+        }
+        SourceEventVerb::BecameAttached => "permanentAttached",
+        _ => "permanentUnattached",
+    };
+    Some(lower_attachment_host_event(cursor, kind, host))
+}
+
+fn lower_attachment_host_event(
+    cursor: &mut OracleTokenCursor<'_>,
+    kind: &'static str,
+    host: Option<&EventCounterpartNode>,
+) -> MachineResult<Value> {
+    {
+        let host = host.ok_or_else(|| cursor.fail("the permanent of the attachment event"))?;
+        let predicate = &host.query.predicate;
+        // `another permanent` (`exclude_source`) has no host matcher field:
+        // it is refused rather than dropped.
+        if host.query.controller.is_some()
+            || host.query.exclude_source
+            || predicate.contains_numeric_comparison()
+            || !domain_filter_is_representable(predicate)
+        {
+            return Err(engine_gap(
+                cursor,
+                "an engine event matcher for an attachment permanent without controller or numeric characteristics",
+            ));
+        }
+        let mut lowered = json!({"kind": kind, "object": self_ref()});
+        // `a permanent` admits every host; any other query is its filter.
+        if *predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
+            let filter = lower_permanent_object_predicate(predicate);
+            if filter.is_null() {
+                return Err(engine_gap(
+                    cursor,
+                    "a lowered attachment-permanent predicate",
+                ));
+            }
+            lowered["host"] = json!({"where": filter});
+        }
+        Ok(lowered)
+    }
 }
 
 fn predicate_reads_ownership(predicate: &ObjectPredicate) -> bool {
@@ -1300,20 +1403,20 @@ fn lower_object_event(
         // pattern with the subject's controller relation and predicate.
         ObjectEventVerb::Attack if !per_event => {
             cursor.enter("trigger.object-event.attack-subject");
-            // `your commander attacks` (CR 903.3): the attack record has no
-            // ownership relation of the attacker to evaluate.
-            if predicate_reads_ownership(&subject.query.predicate) {
+            // `your commander attacks` (CR 903.3): the attacker's owner is
+            // a relation of the attack pattern (`ownership`), split off the
+            // shared predicate as for a permanent collection.
+            let Some((attacker_predicate, ownership)) =
+                split_collection_ownership(&subject.query.predicate)
+            else {
                 return Err(engine_gap(
                     cursor,
-                    "an engine attack matcher for the attacker's owner",
+                    "an engine attack matcher for an attacker's owner nested in its predicate",
                 ));
-            }
+            };
             cursor.require(
-                subject
-                    .query
-                    .predicate
-                    .supports_domain(ObjectKind::Permanent)
-                    && domain_filter_is_representable(&subject.query.predicate),
+                attacker_predicate.supports_domain(ObjectKind::Permanent)
+                    && domain_filter_is_representable(&attacker_predicate),
                 "a representable attacking-permanent predicate",
             )?;
             let mut object = json!({"kind": "permanents"});
@@ -1333,8 +1436,8 @@ fn lower_object_event(
                     return Err(cursor.fail("a positive controller relation for an attacker"));
                 }
             }
-            if subject.query.predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
-                let filter = lower_permanent_object_predicate(&subject.query.predicate);
+            if attacker_predicate != ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
+                let filter = lower_permanent_object_predicate(&attacker_predicate);
                 cursor.require(!filter.is_null(), "a lowered attacking-permanent predicate")?;
                 object["where"] = filter;
             }
@@ -1375,6 +1478,9 @@ fn lower_object_event(
             }
             if modifiers.first_time_each_turn {
                 pattern["turnOrdinal"] = json!(1);
+            }
+            if let Some(ownership) = ownership {
+                pattern["ownership"] = json!(ownership);
             }
             apply_turn_owner(&mut pattern, modifiers.turn_owner);
             if !event.attacked.is_empty() {
@@ -2237,12 +2343,12 @@ pub(in crate::oracle::canonical) fn lower_sacrifice_event(
             cursor.fail("an accepted shared sacrifice matcher for the opponent actor scope")
         );
     }
-    if event.one_or_more {
-        // The sacrifice publication is one occurrence per sacrificed
-        // permanent; no matcher groups a sacrifice event (CR 603.2c).
+    if event.one_or_more && (event.source || event.object.is_none()) {
+        // The batch groups the sacrificed objects of one event; the source
+        // alternative is one object, never a batch (CR 603.2c).
         return Err(engine_gap(
             cursor,
-            "a one-or-more sacrifice batch matcher (one occurrence per sacrifice event)",
+            "a one-or-more sacrifice batch of queried permanents without the source alternative",
         ));
     }
     let mut events = Vec::new();
@@ -2285,6 +2391,11 @@ fn lower_sacrificed_object(
     let mut lowered = json!({"kind":"permanentSacrificed", "where":lower_permanent_object_predicate(&object.predicate)});
     if event.actor == EventActorScope::Controller {
         lowered["player"] = controller();
+    }
+    // `one or more QUERY`: one occurrence per sacrifice event with at least
+    // one matching permanent (CR 603.2c), claimed once per event.
+    if event.one_or_more {
+        lowered["aggregation"] = json!("oneOrMore");
     }
     if event.exclude_source {
         lowered["excludeSource"] = json!(true);

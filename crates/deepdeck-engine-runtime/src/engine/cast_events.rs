@@ -555,6 +555,22 @@ pub(super) fn bargain_declared(
         .any(|cost| optional_cost_announced(&cost["condition"], decisions))
 }
 
+/// A `castChoiceMade { spell: self }` the casting declaration of `card`
+/// decides by the card's own rules, before the spell records any flag:
+/// `bargain` is the announcement of the bargain rule's own optional cost
+/// (`bargain_declared`). `None` for every other condition, which the shared
+/// condition evaluator reads.
+pub(super) fn declared_cast_choice_of_card(
+    card: &CardDefinition,
+    condition: &Value,
+    decisions: &BTreeMap<String, Value>,
+) -> Option<bool> {
+    (value_kind(condition) == Some("castChoiceMade")
+        && value_kind(&condition["spell"]) == Some("self")
+        && condition["choice"].as_str() == Some("bargain"))
+    .then(|| bargain_declared(card, decisions))
+}
+
 /// `selectionContains { selection: decisionResult(ID), value }`: the
 /// announcement decision `ID` chose `value` (one mode or one of several).
 fn optional_cost_announced(condition: &Value, decisions: &BTreeMap<String, Value>) -> bool {

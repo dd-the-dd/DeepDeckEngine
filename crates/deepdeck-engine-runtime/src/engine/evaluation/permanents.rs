@@ -723,6 +723,9 @@ impl GameEngine {
             Some(kind @ ("isBlocked" | "isUnblockedAttacker")) => {
                 self.combat_block_status_matches(permanent, kind) == Some(true)
             }
+            Some(kind) if object_predicate_eval::permanent_state_status_kind(kind) => {
+                self.permanent_state_status_matches(permanent, kind) == Some(true)
+            }
             // The abilities the permanent has now, not its printed ones
             // (CR 613.1f).
             Some(
@@ -808,6 +811,9 @@ impl GameEngine {
             }
             Some(kind) if object_predicate_eval::combat_block_status_kind(kind) => {
                 self.combat_block_status_matches(card, kind) == Some(true)
+            }
+            Some(kind) if object_predicate_eval::permanent_state_status_kind(kind) => {
+                self.permanent_state_status_matches(card, kind) == Some(true)
             }
             _ => matches_permanent_filter(card, filter),
         }

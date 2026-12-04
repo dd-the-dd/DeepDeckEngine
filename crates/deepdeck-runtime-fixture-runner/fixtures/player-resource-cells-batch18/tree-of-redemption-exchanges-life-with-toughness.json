@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "player-resource-cells-batch18/tree-of-redemption-exchanges-life-with-toughness",
+  "seed": 18101,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "tap",
+        "object": {
+          "kind": "self"
+        }
+      }
+    ],
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": []
+    },
+    "effects": [
+      {
+        "kind": "exchangeLifeTotalWithStat",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "object": {
+          "kind": "self"
+        },
+        "stat": "toughness"
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Tree controller",
+        "life": 7,
+        "battlefield": [
+          {
+            "id": "tree-of-redemption",
+            "name": "Tree of Redemption",
+            "typeLine": "Creature — Plant",
+            "manaCost": "{3}{G}",
+            "power": "0",
+            "toughness": "13",
+            "counters": {
+              "+1/+1": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "tree-of-redemption"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 14
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "tree-of-redemption",
+      "power": 1,
+      "toughness": 8
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "lifeTotalExchangedWithStat",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 20
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

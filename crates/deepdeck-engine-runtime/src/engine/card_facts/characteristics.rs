@@ -70,6 +70,11 @@ pub(in crate::engine) fn reset_after_leaving_battlefield(card: &mut CardInstance
 }
 
 pub(in crate::engine) fn card_color_symbols(card: &CardDefinition) -> BTreeSet<String> {
+    // A resolved color-setting effect recorded on this object (CR 105.3),
+    // including one on a spell on the stack, replaces its printed colors.
+    if let Some(colors) = effect_domains::marker_colors(card) {
+        return colors.into_iter().collect();
+    }
     let mut symbols = parse_mana_symbols(&card.mana_cost)
         .into_iter()
         .flat_map(|symbol| {

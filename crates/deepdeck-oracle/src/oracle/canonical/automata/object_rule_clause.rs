@@ -17,6 +17,7 @@
 //!                "toughness" "rather" "than" (its|their) "power" DURATION
 //!                                                         -- CR 510.1a
 //!            | "can't" "be" "regenerated" DURATION          -- CR 701.15
+//!            | "can't" "be" "countered" [DURATION]          -- CR 701.6
 //!            | (attacks|blocks) [RECIPIENT] WINDOW "if able" -- CR 508.1d, 509.1c
 //! ```
 //!
@@ -60,6 +61,14 @@ pub(in crate::oracle::canonical) enum RuleChangeNode {
     /// `your life total can't change DURATION` (CR 119.3): the ability
     /// controller neither gains nor loses life.
     LifeTotalLock { duration: EffectDurationNode },
+    /// `OBJECT can't be countered [DURATION]` (CR 701.6): a declared spell
+    /// (or the spell a coordinated predicate shares) can't be countered.
+    /// Without a duration the rule lasts while that object is on the stack
+    /// (CR 611.2a, 400.7).
+    CounterProhibition {
+        objects: PermanentOperandNode,
+        duration: Option<EffectDurationNode>,
+    },
 }
 
 impl RuleChangeNode {
@@ -67,7 +76,8 @@ impl RuleChangeNode {
     pub(in crate::oracle::canonical) fn objects(&self) -> Option<&PermanentOperandNode> {
         match self {
             Self::CombatRequirement(node) => Some(&node.creatures),
-            Self::ActivationProhibition { objects, .. } => Some(objects),
+            Self::ActivationProhibition { objects, .. }
+            | Self::CounterProhibition { objects, .. } => Some(objects),
             Self::LifeTotalLock { .. } => None,
         }
     }
@@ -79,8 +89,55 @@ impl RuleChangeNode {
             Self::ActivationProhibition { duration, .. } | Self::LifeTotalLock { duration } => {
                 Some(duration)
             }
+            Self::CounterProhibition { duration, .. } => duration.as_ref(),
         }
     }
+}
+
+/// `can't be countered` at the cursor (CR 701.6): the prohibition, the
+/// passive auxiliary and the `counter` lemma's past participle.
+pub(in crate::oracle::canonical) fn counter_prohibition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    prohibition_word_at(cursor, 0)
+        && word_at(cursor, 1, "be")
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+}
+
+/// `can't be countered [DURATION]` after a subject the parent read: a
+/// declared spell or the subject a coordinated predicate shares. A stated
+/// duration is the ordinary `this turn` / `until end of turn`; none means
+/// the rule lasts while the object stays on the stack. The parent owns the
+/// subject's domain: this child never decides that a permanent is a spell.
+pub(in crate::oracle::canonical) fn recognize_counter_prohibition_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: PermanentOperandNode,
+    context: &EffectRecognitionContext,
+) -> MachineResult<RuleChangeNode> {
+    cursor.enter("rule-change.counter-prohibition");
+    let prohibition = cursor
+        .peek()
+        .filter(|_| prohibition_word_at(cursor, 0))
+        .ok_or_else(|| cursor.fail("`can't`"))?
+        .to_owned();
+    cursor.consume(&prohibition)?;
+    cursor.consume("be")?;
+    cursor.enter("rule-change.counter-prohibition.participle");
+    let participle = cursor
+        .peek()
+        .filter(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+        .ok_or_else(|| cursor.fail("`countered`"))?
+        .to_owned();
+    cursor.consume(&participle)?;
+    cursor.enter("rule-change.counter-prohibition.duration");
+    let duration =
+        recognize_trailing_or_supplied_duration(cursor, context.preposed_duration.as_ref())?;
+    Ok(RuleChangeNode::CounterProhibition {
+        objects,
+        duration: (duration != EffectDurationNode::Indefinite).then_some(duration),
+    })
 }
 
 fn prohibition_word_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
@@ -374,6 +431,17 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
                 context,
             )
             .map(|node| LocalEffectNode::RuleChange(RuleChangeNode::CombatRequirement(node)))
+        });
+    }
+    // `Target spell becomes black and can't be countered this turn`: the
+    // counter prohibition of the subject the coordinated predicate shares
+    // (the sequence installs a declared spell only before this predicate).
+    if let Some(subject) = chained.clone()
+        && counter_prohibition_starts(cursor)
+    {
+        return claimed(cursor, |cursor| {
+            recognize_counter_prohibition_predicate(cursor, subject, context)
+                .map(LocalEffectNode::RuleChange)
         });
     }
     // `... gets +2/+0 and assigns combat damage equal to its toughness ...`:

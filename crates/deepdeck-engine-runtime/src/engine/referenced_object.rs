@@ -99,7 +99,7 @@ impl GameEngine {
     /// when the ability was created there. A source that left the battlefield
     /// after the ability was created, or a battlefield object of another
     /// incarnation, is a new object (CR 400.7).
-    fn referenced_source_card(&self, stack_object: &StackObject) -> Vec<String> {
+    pub(super) fn referenced_source_card(&self, stack_object: &StackObject) -> Vec<String> {
         if source_lki::source_has_departed(stack_object) {
             return Vec::new();
         }

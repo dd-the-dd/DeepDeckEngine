@@ -50,7 +50,7 @@ impl EventObjectSlot {
     /// The event's predicate names the nominal: the event writes the noun of
     /// an attached object itself (`enchanted land becomes tapped`, `the
     /// upkeep of enchanted creature's controller`), as a lexical antecedent.
-    fn names(&self, nominals: &[TargetNominal]) -> bool {
+    pub(in crate::oracle::canonical) fn names(&self, nominals: &[TargetNominal]) -> bool {
         predicate_names_nominals(&self.predicate, nominals)
     }
 }
@@ -65,6 +65,13 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub defending_player: bool,
     /// The event is a block whose every branch names the other combatant.
     pub combat_counterpart: bool,
+    /// The combat role every branch of that block event gives the other
+    /// combatant (`becomes blocked by a creature`: the blocking creature;
+    /// `blocks a creature`: the blocked, attacking creature, CR 509.1).
+    /// `None` when the branches disagree or no counterpart is recorded; a
+    /// role description (`the blocking creature`) then fails explicitly.
+    /// Only the trigger parent sets it (`counterpart_combat_role`).
+    pub combat_counterpart_role: Option<CounterpartCombatRole>,
     /// The object the event record binds (`that creature`, `that land's
     /// controller` when no lexical antecedent has that nominal).
     pub event_object: Option<EventObjectSlot>,
@@ -382,6 +389,36 @@ fn moved_card_target_reference(
     ))
 }
 
+/// The combat role of the other combatant a block event records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CounterpartCombatRole {
+    /// The creature that blocked the event's subject (`becomes blocked by
+    /// a creature`): `the blocking creature`.
+    Blocker,
+    /// The creature the event's subject blocked (`blocks a creature`):
+    /// `the blocked creature`, `the attacking creature` (CR 509.1a).
+    Attacker,
+}
+
+/// The one combat role every block branch of a source event gives its
+/// counterpart (`event_frame`). Branches with different roles (`blocks or
+/// becomes blocked by a creature`) record no single role: only `the other
+/// creature` names that counterpart.
+pub(in crate::oracle::canonical) fn counterpart_combat_role(
+    event: &super::GenericTriggerEventNode,
+) -> Option<CounterpartCombatRole> {
+    let super::GenericTriggerEventNode::SourceEvent(node) = event else {
+        return None;
+    };
+    let mut roles = node.verbs.iter().map(|verb| match verb {
+        super::SourceEventVerb::BecameBlocked => Some(CounterpartCombatRole::Blocker),
+        super::SourceEventVerb::Blocked => Some(CounterpartCombatRole::Attacker),
+        _ => None,
+    });
+    let first = roles.next()??;
+    roles.all(|role| role == Some(first)).then_some(first)
+}
+
 impl FrameBindings {
     pub(in crate::oracle::canonical) fn from_context(context: &EffectRecognitionContext) -> Self {
         context.frame.clone()
@@ -477,6 +514,13 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// describes (`resolve_definite_description`). The program parent
     /// publishes it (`publish_program_antecedents`).
     pub declared_objects: Vec<DeclaredTargetAntecedent>,
+    /// Every singular permanent an earlier `choose` instruction of the
+    /// program chose, in program order: a declared slot of `choose target
+    /// creature` or the one object of a resolution choice (`choose a
+    /// creature you control`, CR 608.2d). `the chosen NOUN` names the one
+    /// whose selector has its nominal (`resolve_chosen_object`). The program
+    /// parent publishes it (`publish_program_antecedents`).
+    pub chosen_objects: Vec<DeclaredTargetAntecedent>,
     /// The operand being read belongs to an action whose player slot names
     /// a player other than the ability's controller (the player who loses
     /// life, draws, or is dealt the damage; each member of a population in
@@ -640,6 +684,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.restated_damage_recipient = restated_damage_recipient(effects);
     environment.card_target = program_card_target(effects);
     environment.declared_objects = program_declared_objects(effects);
+    environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
     retype_moved_object(&mut environment, effects);
     environment
@@ -703,6 +748,45 @@ fn program_declared_objects(effects: &[super::LocalEffectNode]) -> Vec<DeclaredT
         }
     }
     declared
+}
+
+/// Every singular permanent the program's `choose` instructions chose so
+/// far (`BindingEnvironment::chosen_objects`): each exactly-one permanent
+/// slot `choose target ...` declared, under the binding the lowering
+/// records it with, and the one object of a singular resolution choice
+/// (`resolution_choice_subject`), under its choice binding.
+fn program_chosen_objects(effects: &[super::LocalEffectNode]) -> Vec<DeclaredTargetAntecedent> {
+    let mut chosen = Vec::new();
+    for (effect_index, effect) in effects.iter().enumerate() {
+        if let super::LocalEffectNode::Choose(choose) = effect
+            && let Some(targets) = choose.permanent_targets()
+        {
+            for (slot_index, slot) in targets.slots.iter().enumerate() {
+                if slot.cardinality.maximum == 1
+                    && super::permanent_subject::selector_guarantees_permanent(&slot.selector)
+                {
+                    chosen.push(DeclaredTargetAntecedent {
+                        binding: super::TargetBinding {
+                            effect_index,
+                            slot_index,
+                        },
+                        selector: slot.selector.clone(),
+                    });
+                }
+            }
+            continue;
+        }
+        if let Some(PermanentEffectReference::Target(binding)) =
+            super::resolution_choice_subject(effect, effect_index)
+            && let Some(selector) = super::resolution_choice_selector(effect, binding.slot_index)
+        {
+            chosen.push(DeclaredTargetAntecedent {
+                binding,
+                selector: selector.clone(),
+            });
+        }
+    }
+    chosen
 }
 
 /// The latest card zone change of the program that declared card targets,
@@ -1911,6 +1995,7 @@ impl BindingEnvironment {
             card_target: None,
             unless_payer: None,
             declared_objects: Vec::new(),
+            chosen_objects: Vec::new(),
             acting_player: false,
             object_producer: None,
             damage_source: None,
@@ -3209,6 +3294,11 @@ pub(in crate::oracle::canonical) fn recognize_definite_object_reference(
     cursor: &mut OracleTokenCursor<'_>,
     environment: &BindingEnvironment,
 ) -> MachineResult<PermanentEffectReference> {
+    // `the chosen creature`, `the other creature`, `the blocking creature`:
+    // a role description names the object its producer recorded.
+    if super::definite_role_reference_starts(cursor) {
+        return super::recognize_definite_role_reference(cursor, environment);
+    }
     recognize_determined_object_reference(cursor, environment, "the", false)
 }
 
@@ -3469,7 +3559,9 @@ fn antecedent_names(antecedent: &ObjectSubjectAntecedent, nominals: &[TargetNomi
 
 /// A reference that denotes one object. A declared set and the tokens of a
 /// creation action are object sets, never a singular antecedent.
-fn singular_reference(reference: PermanentEffectReference) -> bool {
+pub(in crate::oracle::canonical) fn singular_reference(
+    reference: PermanentEffectReference,
+) -> bool {
     !matches!(
         reference,
         PermanentEffectReference::TargetSet(_)
@@ -4352,7 +4444,9 @@ pub(in crate::oracle::canonical) fn recognize_condition_pronoun_subject(
 
 /// The nominal and number of an object nominal surface, or `None` when it
 /// is not a registered nominal (`creatures` is plural, `creature` singular).
-fn nominal_number(raw: &str) -> Option<(TargetNominal, GrammaticalNumber)> {
+pub(in crate::oracle::canonical) fn nominal_number(
+    raw: &str,
+) -> Option<(TargetNominal, GrammaticalNumber)> {
     let nominal = registered_nominal(raw)?;
     let singular = lookup_card_type(raw, AcceptedForms::SingularOnly).is_some()
         || lookup_object_domain(raw, AcceptedForms::SingularOnly).is_some();
@@ -4389,6 +4483,9 @@ struct ObjectSetHead {
     number: GrammaticalNumber,
     nominal: Option<TargetNominal>,
     tokens: bool,
+    /// `the chosen NOUNs`: the set must be one the program declared or a
+    /// choice selected, never created tokens or a re-read collection.
+    chosen: bool,
 }
 
 fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
@@ -4402,6 +4499,7 @@ fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
         number: GrammaticalNumber::Plural,
         nominal: None,
         tokens: false,
+        chosen: false,
     };
     // `each of them` / `each of those NOUNs`: each member of the same set
     // (CR 608.2c); an action on a set already acts on each member.
@@ -4414,6 +4512,9 @@ fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
         ("they" | "them", _, _) => return Some(plural_pronoun(1)),
         ("those", _, _) => (0, "those"),
         ("that", _, _) => (0, "that"),
+        // `the chosen creatures`: the objects a choice selected or the
+        // program declared (CR 608.2c, 608.2d).
+        ("the", Some("chosen"), _) => (1, "the chosen"),
         ("the", _, _) => (0, "the"),
         _ => return None,
     };
@@ -4426,7 +4527,7 @@ fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
         .filter(|token| token.token_type != "possessiveTypeWord")?
         .raw
         .clone();
-    if let Some(number) = token_nominal_number(&noun) {
+    if let Some(number) = token_nominal_number(&noun).filter(|_| determiner != "the chosen") {
         // `that token` / `the token` / `those tokens` / `the tokens`.
         let agrees = match determiner {
             "that" => number == GrammaticalNumber::Singular,
@@ -4438,17 +4539,21 @@ fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
             number,
             nominal: None,
             tokens: true,
+            chosen: false,
         });
     }
     // `those creatures`: only the plural demonstrative opens a nominal set
     // reference; `that creature` / `the creature` stay singular anaphors.
     let (nominal, number) = nominal_number(&noun)?;
-    (determiner == "those" && number == GrammaticalNumber::Plural).then_some(ObjectSetHead {
-        width: prefix + 2,
-        number,
-        nominal: Some(nominal),
-        tokens: false,
-    })
+    (matches!(determiner, "those" | "the chosen") && number == GrammaticalNumber::Plural).then_some(
+        ObjectSetHead {
+            width: prefix + 2,
+            number,
+            nominal: Some(nominal),
+            tokens: false,
+            chosen: determiner == "the chosen",
+        },
+    )
 }
 
 /// True when `failure` is an unresolved antecedent of a demonstrative
@@ -4507,6 +4612,14 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
         !head.tokens || set.tokens,
         "tokens the preceding action created for `token`",
     )?;
+    cursor.require(
+        !head.chosen
+            || matches!(
+                set.denotes,
+                ObjectSetDenotation::Bound(PermanentEffectReference::TargetSet(_))
+            ),
+        "objects a choice selected or the program declared for `the chosen NOUNs`",
+    )?;
     if let Some(nominal) = head.nominal {
         cursor.require(
             set.selector
@@ -4527,7 +4640,7 @@ pub(in crate::oracle::canonical) fn reciprocal_object_pair_head_width(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<usize> {
     let head = object_set_head(cursor)?;
-    (head.number == GrammaticalNumber::Plural && !head.tokens && head.width <= 2)
+    (head.number == GrammaticalNumber::Plural && !head.tokens && (head.width <= 2 || head.chosen))
         .then_some(head.width)
 }
 

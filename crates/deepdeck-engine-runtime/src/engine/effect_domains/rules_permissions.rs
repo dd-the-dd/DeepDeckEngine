@@ -364,6 +364,17 @@ impl GameEngine {
                 if object_ids.len() != 2 {
                     return Ok(());
                 }
+                // The ability's own source is the object it was created for:
+                // once it left the battlefield, a returned card is a new
+                // object (CR 400.7), the pair lost a member and the exchange
+                // does nothing (CR 701.12b).
+                let names_source = effect["objects"]["sets"].as_array().is_some_and(|sets| {
+                    sets.iter()
+                        .any(|member| matches!(value_kind(member), Some("self" | "abilitySource")))
+                });
+                if names_source && self.referenced_source_card(stack_object).is_empty() {
+                    return Ok(());
+                }
                 let controllers = object_ids
                     .iter()
                     .map(|instance_id| {

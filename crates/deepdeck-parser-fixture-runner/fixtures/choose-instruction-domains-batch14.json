@@ -19,7 +19,16 @@
           {
             "index": 0,
             "status": "canonical",
-            "ruleAssertions": []
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/0/action/permanent/kind",
+                "equals": "triggeringPermanent"
+              }
+            ]
           }
         ]
       }

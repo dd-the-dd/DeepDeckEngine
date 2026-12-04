@@ -573,7 +573,7 @@
       }
     },
     {
-      "id": "near-miss-graveyard-combat-damage-batch-has-no-observer",
+      "id": "exact-killians-confidence-graveyard-combat-damage-batch",
       "request": {
         "cardName": "Killian's Confidence",
         "typeLine": "Sorcery",
@@ -583,13 +583,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }
@@ -623,6 +628,109 @@
         "typeLine": "Creature — Spirit",
         "manaCost": "{2}{U}",
         "oracleText": "Whenever you cast a spell, if this card is in your hand, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fallen-angel-avatar-graveyard-death-observer-b18",
+      "request": {
+        "cardName": "Probe Death Watcher",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature you control dies, if this card is in your graveyard, you may pay {1}. If you do, return this card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-graveyard-departure-of-another-creature-b18",
+      "request": {
+        "cardName": "Probe Departure Watcher",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever another creature you control leaves the battlefield, if this card is in your graveyard, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-graveyard-mana-ability-observer-b18",
+      "request": {
+        "cardName": "Probe Mana Watcher",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever you tap a land for mana, if this card is in your graveyard, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyard-self-departure-has-no-observer-b18",
+      "request": {
+        "cardName": "Probe Self Departure",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature leaves the battlefield, if this card is in your graveyard, you gain 1 life.",
         "layout": "normal",
         "faces": []
       },

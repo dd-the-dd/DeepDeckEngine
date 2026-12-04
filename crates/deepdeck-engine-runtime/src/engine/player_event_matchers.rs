@@ -76,6 +76,10 @@ pub(super) fn player_outcome_event_supported(event: &Value) -> Option<bool> {
         }
         // CR 724.1: the player became the monarch.
         "becameMonarch" => has_only_fields(event, &["kind", "player"]) && player(),
+        // CR 104.3, 800.4a: the player lost the game and left it. Published
+        // once per eliminated player by `eliminate_players`, observed by the
+        // players still in the game.
+        "playerLostGame" => has_only_fields(event, &["kind", "player"]) && player(),
         // CR 701.23: the player searched their library. The historical
         // `anyPlayer` form has no player relation and keeps its own matcher.
         "librarySearched" if event.get("player").is_some() => {
@@ -499,6 +503,12 @@ impl GameEngine {
                 (
                     "triggeringCardIds".to_string(),
                     Value::Array(matched.into_iter().map(Value::String).collect()),
+                ),
+                // The occurrence's objects, read by the first-occurrence
+                // history (`for the first time each turn`).
+                (
+                    previous_turn_events::DISCARDED_CARD_IDS.to_string(),
+                    Value::Array(card_ids.iter().cloned().map(Value::String).collect()),
                 ),
             ]);
             self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);

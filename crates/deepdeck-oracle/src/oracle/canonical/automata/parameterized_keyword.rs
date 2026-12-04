@@ -205,6 +205,54 @@ fn parameter_starts(kind: ParameterKind, next: Option<&RecognizedEntity>) -> boo
     }
 }
 
+/// Which root separators split a keyword line into items (CR 702.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum KeywordLineSeparators {
+    /// `,` and `;`: the items a keyword group compiles one by one.
+    Punctuation,
+    /// `,`, `;` and a root `and` (`Flying and vigilance`): the items a
+    /// diagnostic of the whole line names.
+    PunctuationAndConjunction,
+}
+
+/// The one splitter of a keyword line (CR 702.1): the root items from
+/// `start`, separated outside a reminder, each keeping the reminder that
+/// follows it. Items are returned as written: a caller decides what an
+/// empty item or a closing period means for its own contract.
+pub(in crate::oracle::canonical) fn keyword_line_item_ranges(
+    tokens: &[RecognizedEntity],
+    start: usize,
+    separators: KeywordLineSeparators,
+) -> Vec<(usize, usize)> {
+    let mut items = Vec::new();
+    let mut item_start = start;
+    let mut depth = 0_usize;
+    for (index, token) in tokens.iter().enumerate().skip(start) {
+        let separator = match token.raw.as_str() {
+            "(" => {
+                depth += 1;
+                false
+            }
+            ")" => {
+                depth = depth.saturating_sub(1);
+                false
+            }
+            "," | ";" => depth == 0,
+            raw => {
+                depth == 0
+                    && separators == KeywordLineSeparators::PunctuationAndConjunction
+                    && raw.eq_ignore_ascii_case("and")
+            }
+        };
+        if separator {
+            items.push((item_start, index));
+            item_start = index + 1;
+        }
+    }
+    items.push((item_start, tokens.len().max(item_start)));
+    items
+}
+
 /// Structural claim: the ability starts with a supported keyword lexeme
 /// immediately followed by the start of its parameter kind. A capitalized
 /// ability word sharing the lexeme (`Toxic Spores —`) is never claimed.

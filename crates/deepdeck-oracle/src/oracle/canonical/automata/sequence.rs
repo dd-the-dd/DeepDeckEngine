@@ -281,6 +281,10 @@ struct SequenceMemory {
     /// The previous action declared the object of a `the owner|controller
     /// of TARGET` subject: its performed verb follows without a connector.
     subject_continuation: bool,
+    /// An explicit source sacrifice (`sacrifice this creature and it deals
+    /// ...`) opened the sacrificed-source subject: it reaches only the
+    /// coordinated clauses of its own sentence.
+    sacrificed_source_subject: bool,
     /// Where the clause whose head writes an inline resolution choice (`of
     /// the creature type of your choice`) began: its `choose` instruction is
     /// already emitted, so the clause itself is read next.
@@ -381,6 +385,23 @@ impl SequenceMemory {
         self.last_player_target = snapshot.last_player_target;
         self.current_player_subject = snapshot.current_player_subject;
         self.last_object_set = snapshot.last_object_set;
+    }
+
+    /// Ends the sacrificed-source subject at its sentence boundary, unless a
+    /// later action already replaced it. A pronoun of the next sentence has
+    /// no proven antecedent (the sacrificed source, the event object and the
+    /// ability's source compete) and is refused rather than guessed.
+    fn end_sacrificed_source_subject(&mut self) {
+        if std::mem::take(&mut self.sacrificed_source_subject)
+            && matches!(
+                self.permanent_subject_scope,
+                super::PermanentSubjectScope::Local(Some(super::PermanentEffectReference::Source(
+                    _
+                )))
+            )
+        {
+            self.permanent_subject_scope = super::PermanentSubjectScope::Local(None);
+        }
     }
 
     /// Closes the conditional sentence being read at the current action count.
@@ -842,6 +863,19 @@ fn recognize_effect_sequence_attempt_scoped(
                             memory.effects.last(),
                             previous_index,
                         )
+                        .or_else(|| {
+                            // A declared spell's coordinated predicate is
+                            // shared only when it is one defined for a spell.
+                            stack_object_predicate_starts(cursor)
+                                .then(|| {
+                                    super::declared_stack_object_chain_operand(
+                                        memory.connectors.last(),
+                                        memory.effects.last(),
+                                        previous_index,
+                                    )
+                                })
+                                .flatten()
+                        })
                     }),
                 };
                 if super::verb_chain_active(&action_context)
@@ -1262,6 +1296,10 @@ fn recognize_effect_sequence_attempt_scoped(
                             || super::player_designation_follows(attempt).is_some()
                             || super::skip_turn_part_follows(attempt)
                             || super::defending_player_starts(attempt)
+                            // `Exchange life totals with ...`, `Lose all
+                            // unspent mana`: a capitalized imperative the
+                            // name resolver could not link is the verb.
+                            || super::player_resource_action_follows(attempt)
                             || !source_reference_starts_at(
                                 attempt.position(),
                                 attempt.peek(),
@@ -2851,6 +2889,22 @@ fn recognize_effect_sequence_attempt_scoped(
                         effect_index,
                         memory.permanent_subject_scope,
                     );
+                // `sacrifice this creature and it deals 3 damage to ...`: the
+                // pronoun of the coordinated clause names the sacrificed
+                // source, read by last known information (CR 608.2h), as
+                // the pronoun of a reflexive `When you do, it ...` does.
+                // A source sacrifice is read only from an explicit self
+                // reference or a pronoun whose one proven antecedent is the
+                // source (`source_pronoun_antecedent`). The subject ends with
+                // the sentence (`sequence.sentence-boundary`).
+                if let LocalEffectNode::Sacrifice(super::SacrificeEffectNode::Source(node)) =
+                    &effect
+                {
+                    memory.sacrificed_source_subject = true;
+                    memory.permanent_subject_scope = super::PermanentSubjectScope::Local(Some(
+                        super::PermanentEffectReference::Source(node.source),
+                    ));
+                }
                 if let LocalEffectNode::PutCounters(node) = &effect {
                     if let super::PermanentOperandNode::Targets(targets) = &node.permanent {
                         memory.last_target = (targets.slots.len() == 1
@@ -3052,9 +3106,22 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.connector.effect");
                             return Err(cursor.fail("an effect after the connector"));
                         }
-                        attempt_frame.clear();
-                        memory.connectors.push(connector);
-                        SequenceState::Effect
+                        // `destroy target Knight and it can't be regenerated`
+                        // (CR 701.19c): the coordinated pronoun clause is the
+                        // destruction's own rider, read by the same rider
+                        // child as the sentence form `. It can't be
+                        // regenerated.`; it adds no action.
+                        if connector == EffectConnector::And
+                            && super::regeneration_rider_starts(cursor)
+                        {
+                            attempt_frame.commit();
+                            super::recognize_regeneration_rider(cursor, memory.effects.last_mut())?;
+                            SequenceState::ConnectorOrEnd
+                        } else {
+                            attempt_frame.clear();
+                            memory.connectors.push(connector);
+                            SequenceState::Effect
+                        }
                     }
                     Some("if")
                         if context.sentence_conditionals
@@ -3361,6 +3428,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 }
                             }
                             attempt_frame.clear();
+                            memory.end_sacrificed_source_subject();
                             memory.connectors.push(EffectConnector::Then);
                             memory.sentence_start = memory.effects.len();
                             memory.sentence_anaphors = Some(memory.anaphor_snapshot());
@@ -3953,7 +4021,12 @@ fn recognize_keyword_action_frame(
             .map(LocalEffectNode::PermanentKeywordAction),
         );
     }
-    if super::ControllerKeywordAction::from_imperative_verb(word).is_some() {
+    // `exchange life totals with ...` / `exchange your life total with ...`
+    // trade player resources (CR 701.12c/g): the player-action frame owns
+    // them, not the zone exchange of the acting player's cards.
+    if super::ControllerKeywordAction::from_imperative_verb(word).is_some()
+        && !super::player_resource_action_follows(cursor)
+    {
         return Some(
             super::recognize_controller_keyword_action(cursor, inputs.antecedent)
                 .map(LocalEffectNode::ControllerKeywordAction),
@@ -4115,7 +4188,7 @@ fn recognize_imperative_frame(
             cursor,
             name_links,
             name_failure,
-            context.source.as_ref(),
+            super::permanent_subject::source_pronoun_antecedent(context).as_ref(),
         )
         .map(LocalEffectNode::Sacrifice),
         VerbLemma::Draw => recognize_draw_frame(cursor, inputs, attempt_frame),
@@ -4729,7 +4802,7 @@ fn recognize_subject_frame(
         super::PermanentActionAttempt::RejectedCandidate(failure) => rejected.keep(failure),
     }
     if head.subject == Subject::Declared {
-        return recognize_declared_subject_clause(cursor);
+        return recognize_declared_subject_clause(cursor, context);
     }
     if head.subject == Subject::Quantified {
         if super::quantified_player_action_starts(cursor) {
@@ -4842,6 +4915,7 @@ fn recognize_subject_frame(
 /// performer reader, which owns every verb of a declared player.
 fn recognize_declared_subject_clause(
     cursor: &mut OracleTokenCursor<'_>,
+    context: &EffectRecognitionContext,
 ) -> MachineResult<LocalEffectNode> {
     let written_target = super::operand_determiner(cursor, 0) == super::OperandDeterminer::Target;
     let mut subject = cursor.clone();
@@ -4866,6 +4940,20 @@ fn recognize_declared_subject_clause(
         subject.enter("target-list.complete");
         return Err(subject.fail("a complete target list before the subject's verb"));
     }
+    // A declared object whose domain reaches the stack (`target spell`,
+    // `target spell or permanent`, CR 115.1): the permanent frames refused
+    // it, so its predicate is dispatched here by subject kind to the
+    // predicates defined for a spell.
+    if !players && declared_stack_object(&target) {
+        let after_subject = subject.clone();
+        let operand = super::PermanentOperandNode::Targets(target);
+        let mut trial = after_subject.clone();
+        if let Some(node) = recognize_declared_stack_object_predicate(&mut trial, operand, context)?
+        {
+            *cursor = trial;
+            return Ok(node);
+        }
+    }
     // A declared target player is a performer slot: the sequence's
     // performer reader declares it and reads every verb the clause readers
     // know as that player's instruction. This frame only names the verb.
@@ -4878,6 +4966,93 @@ fn recognize_declared_subject_clause(
             "a declared target object"
         },
     ))
+}
+
+/// Whether a declared target list names objects some of which may be spells
+/// on the stack: every slot is an object selector projected onto the spell
+/// and permanent domains (the shared spell/permanent projection), and at
+/// least one slot is not guaranteed to be a permanent.
+fn declared_stack_object(target: &super::TargetListNode) -> bool {
+    !target.slots.is_empty()
+        && target
+            .slots
+            .iter()
+            .all(|slot| super::validate_spell_or_permanent_target(&slot.selector).is_ok())
+        && target
+            .slots
+            .iter()
+            .any(|slot| !super::selector_guarantees_permanent(&slot.selector))
+}
+
+/// Whether the predicate of a declared stack object starts at the cursor: a
+/// color change (`becomes blue`, `becomes colorless`, `becomes the color of
+/// your choice`, CR 105.3) or a counter prohibition (`can't be countered`,
+/// CR 701.6). These are the predicates defined for a spell; a coordinated
+/// predicate (`... and can't be countered this turn`) shares the declared
+/// object only when one of them follows.
+pub(in crate::oracle::canonical) fn stack_object_predicate_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    if super::counter_prohibition_starts(cursor) {
+        return true;
+    }
+    let opens_change = cursor.peek().is_some_and(|raw| {
+        super::is_verb_form(raw, VerbLemma::Become, VerbForm::ThirdPersonSingular)
+            || super::is_verb_form(raw, VerbLemma::Become, VerbForm::Base)
+    });
+    opens_change
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("colorless")
+                || crate::oracle::characteristic_vocabulary::lookup_card_color(raw).is_some()
+                || (raw.eq_ignore_ascii_case("the")
+                    && cursor
+                        .peek_ahead(2)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("color")))
+        })
+}
+
+/// The predicate of a declared stack object (S3: subject kind x lemma):
+/// `becomes COLORS [DURATION]` read by the shared characteristic-change
+/// frame, which must state colors only (a spell's other characteristics
+/// have no effect primitive here), or `can't be countered [DURATION]`.
+/// `Ok(None)` when no predicate defined for a spell starts: the caller
+/// keeps its verb diagnostic.
+fn recognize_declared_stack_object_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    operand: super::PermanentOperandNode,
+    context: &EffectRecognitionContext,
+) -> MachineResult<Option<LocalEffectNode>> {
+    if !stack_object_predicate_starts(cursor) {
+        return Ok(None);
+    }
+    cursor.enter("effect.subject.declared-stack-object.predicate");
+    if super::counter_prohibition_starts(cursor) {
+        return super::recognize_counter_prohibition_predicate(cursor, operand, context)
+            .map(|node| Some(LocalEffectNode::RuleChange(node)));
+    }
+    let plural = super::permanent_operand_is_plural(&operand);
+    let (agreement, number) = if plural {
+        (super::VerbAgreement::Base, super::TypeChangeNumber::Plural)
+    } else {
+        (
+            super::VerbAgreement::ThirdPersonSingular,
+            super::TypeChangeNumber::Singular,
+        )
+    };
+    let fragment = super::become_types::recognize_become_types_subject(
+        cursor,
+        |_| Ok(operand.clone()),
+        |cursor| Err(cursor.fail("a copied object; a spell is not a copy target here")),
+        context.preposed_duration.as_ref(),
+        agreement,
+        number,
+    )?;
+    cursor.enter("effect.subject.declared-stack-object.color-change");
+    cursor.require(
+        fragment.node.states_colors_only(),
+        "a color change of a declared spell or permanent (other characteristics of a spell have no effect primitive)",
+    )?;
+    Ok(Some(LocalEffectNode::BecomeTypes(fragment.node)))
 }
 
 /// The player an earlier action named only through its singular object

@@ -860,10 +860,13 @@ impl GameEngine {
             {
                 continue;
             }
-            if modifier
-                .get("condition")
-                .is_some_and(|condition| !self.condition_value(condition, controller_id, decisions))
-            {
+            if modifier.get("condition").is_some_and(|condition| {
+                // `if it's bargained` reads the bargain rule's own
+                // announcement on this face (CR 702.166b), never another
+                // optional cost's or a kicker's.
+                !cast_events::declared_cast_choice_of_card(card, condition, decisions)
+                    .unwrap_or_else(|| self.condition_value(condition, controller_id, decisions))
+            }) {
                 continue;
             }
             let amount = self.checked_cost_query_numeric(

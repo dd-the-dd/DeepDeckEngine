@@ -63,6 +63,8 @@ mod antecedent_continuation_runtime;
 mod binding_environment_runtime;
 #[path = "tests/condition_guards_runtime.rs"]
 mod condition_guards_runtime;
+#[path = "tests/condition_zone_of_function_runtime.rs"]
+mod condition_zone_of_function_runtime;
 #[path = "tests/measured_instruction_runtime.rs"]
 mod measured_instruction_runtime;
 #[path = "tests/zone_of_function_trigger_runtime.rs"]
@@ -20713,6 +20715,8 @@ mod engine_gaps_lane_b13_runtime;
 mod engine_gaps_lane_b14_runtime;
 #[path = "tests/engine_gaps_lane_b17_runtime.rs"]
 mod engine_gaps_lane_b17_runtime;
+#[path = "tests/engine_gaps_lane_b18_runtime.rs"]
+mod engine_gaps_lane_b18_runtime;
 #[path = "tests/engine_gaps_lane_runtime.rs"]
 mod engine_gaps_lane_runtime;
 #[path = "tests/equal_amount_reflexive_runtime.rs"]
@@ -20737,6 +20741,8 @@ mod object_relation_runtime;
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
+#[path = "tests/player_relative_cast_history_runtime.rs"]
+mod player_relative_cast_history_runtime;
 #[path = "tests/protection_quality_runtime.rs"]
 mod protection_quality_runtime;
 #[path = "tests/selector_qualifiers_relations_runtime.rs"]
@@ -20758,3 +20764,9 @@ mod where_x_declaration_runtime;
 
 #[path = "tests/could_enchant_relation_runtime.rs"]
 mod could_enchant_relation_runtime;
+
+#[path = "tests/observed_collections_b18_runtime.rs"]
+mod observed_collections_b18_runtime;
+
+#[path = "tests/stack_object_subjects_runtime.rs"]
+mod stack_object_subjects_runtime;

@@ -106,6 +106,16 @@ pub(super) struct ZoneChangePattern<'a> {
 }
 
 impl<'a> ZoneChangePattern<'a> {
+    /// Whether the moved object is another object than the observer (or
+    /// the permanent it is attached to): the only subject an observer
+    /// outside the battlefield can relate to (CR 113.6).
+    pub(super) fn observes_other_objects(&self) -> bool {
+        !matches!(
+            self.subject,
+            SubjectRelation::Source | SubjectRelation::AttachedTo
+        )
+    }
+
     fn new(subject: SubjectRelation<'a>, group: ZoneChangeGroup) -> Self {
         Self {
             subject,

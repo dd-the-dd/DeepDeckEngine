@@ -5,7 +5,14 @@ use crate::oracle::syntax::recognize_entities;
 fn parse(text: &str) -> MachineResult<AttackTaxModifierNode> {
     let tokens = recognize_entities(text);
     let mut cursor = OracleTokenCursor::new("attack-tax-test", &tokens);
-    recognize_attack_tax_modifier(&mut cursor)
+    recognize_attack_tax_modifier(
+        &mut cursor,
+        StaticConditionContext {
+            source_subject: true,
+            name_links: &[],
+            name_failure: None,
+        },
+    )
 }
 
 #[test]

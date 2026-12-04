@@ -312,21 +312,38 @@ impl GameEngine {
             .filter(|player| !player.has_lost)
             .flat_map(|player| player.battlefield.iter().cloned())
             .collect::<Vec<_>>();
-        for source in &battlefield_sources {
-            let rules = self
-                .effective_rules(&source)
-                .iter()
-                .filter(|rule| triggered_rule_supported(rule))
-                .filter(|rule| {
-                    event_model::rule_combat_patterns(rule)
-                        .iter()
-                        .any(|pattern| {
-                            pattern.group == event_model::PublicationGroup::AttackControlled
-                        })
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            for rule in rules {
+        // Observers of each attacker: permanents, and the cards in a
+        // graveyard or the command zone whose rules function there (CR
+        // 113.6), with the same attack matcher.
+        let observes_attack = |rule: &Value| {
+            triggered_rule_supported(rule)
+                && event_model::rule_combat_patterns(rule)
+                    .iter()
+                    .any(|pattern| pattern.group == event_model::PublicationGroup::AttackControlled)
+        };
+        let mut attack_observers = battlefield_sources
+            .iter()
+            .map(|source| {
+                let rules = self
+                    .effective_rules(source)
+                    .iter()
+                    .filter(|rule| observes_attack(*rule))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (source.clone(), rules)
+            })
+            .collect::<Vec<_>>();
+        attack_observers.extend(self.card_zone_observer_rules().into_iter().map(
+            |(source, rules)| {
+                let rules = rules
+                    .into_iter()
+                    .filter(|rule| observes_attack(rule))
+                    .collect::<Vec<_>>();
+                (source, rules)
+            },
+        ));
+        for (source, rules) in &attack_observers {
+            for rule in rules.iter().cloned() {
                 let matching_attackers = attack_records
                     .iter()
                     .filter(|record| {
@@ -585,13 +602,24 @@ impl GameEngine {
             return;
         };
         let damage_source = self.state.players[source_player].battlefield[source_index].clone();
-        let sources = self
+        // Permanents with their rules, then the cards in a graveyard or the
+        // command zone with the rules that function there (CR 113.6).
+        let mut sources = self
             .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter().cloned())
+            .flat_map(|player| player.battlefield.iter())
+            .map(|source| {
+                let rules = self
+                    .effective_rules(source)
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (source.clone(), rules)
+            })
             .collect::<Vec<_>>();
+        sources.extend(self.card_zone_observer_rules());
         let decisions = BTreeMap::from([
             (
                 "triggeringPlayerId".to_string(),
@@ -677,9 +705,8 @@ impl GameEngine {
             player_id,
             &decisions,
         );
-        for source in sources {
-            let rules = self
-                .effective_rules(&source)
+        for (source, source_rules) in sources {
+            let rules = source_rules
                 .iter()
                 .filter(|rule| {
                     triggered_rule_supported(rule)

@@ -720,6 +720,17 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
         }) if matches!(actions.as_slice(), [PlayerEventAction::TapForMana]) => {
             permanent(tapped.query.predicate.clone(), false, false)
         }
+        // `this Equipment becomes attached to a creature` / `becomes
+        // unattached from a permanent`: the permanent the attachment record
+        // binds, named with its nominal (`that creature`, CR 701.3).
+        GenericTriggerEventNode::SourceEvent(node) => {
+            node.modifiers.iter().find_map(|modifier| match modifier {
+                super::SourceEventModifier::AttachmentHost(host) => {
+                    permanent(host.query.predicate.clone(), false, false)
+                }
+                _ => None,
+            })
+        }
         _ => None,
     }
 }
@@ -831,6 +842,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         event_player: event_names_player(event),
         defending_player: event_names_defending_player(event),
         combat_counterpart: event_names_combat_counterpart(event),
+        combat_counterpart_role: super::counterpart_combat_role(event),
         event_object: event_object_slot(event),
         event_card: event_card_zone(event),
         combat_defending_player: false,

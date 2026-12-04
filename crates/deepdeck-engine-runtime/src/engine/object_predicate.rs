@@ -185,6 +185,7 @@ pub(super) fn definition_atom_supported(predicate: &Value) -> bool {
             | "isLegendary"
             | "isBasic"
             | "isPermanentCard"
+            | super::object_predicate_eval::IS_DOUBLE_FACED
             | HAS_ABILITY
             | HAS_MANA_ABILITY
             | HAS_ACTIVATED_ABILITY
@@ -348,6 +349,9 @@ pub(super) fn matches_object_atom(view: DefinitionView<'_>, predicate: &Value) -
             .split_whitespace()
             .any(|word| word.eq_ignore_ascii_case("Basic")),
         Some("isPermanentCard") => is_permanent_card(card),
+        Some(super::object_predicate_eval::IS_DOUBLE_FACED) => {
+            super::object_predicate_eval::definition_is_double_faced(card)
+        }
         Some("totalPowerAndToughnessAtMost") => {
             let maximum = integer_value(&predicate["value"]).unwrap_or(i32::MAX);
             let power = printed_stat(card.power.as_deref());

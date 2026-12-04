@@ -39,7 +39,9 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start",
+            "found": "it"
           }
         ]
       }

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "player-resource-cells-batch18/exchange-life-totals-with-target-player",
+  "seed": 18102,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetPlayer",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "players"
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "exchangeLifeTotals",
+        "player": {
+          "kind": "chosenTarget",
+          "id": "targetPlayer"
+        },
+        "partner": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Swapper",
+        "life": 5,
+        "hand": [
+          {
+            "id": "life-swap",
+            "name": "Life Swap",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{U}{U}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Swap partner",
+        "life": 18
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "life-swap",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 18
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 5
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "lifeTotalsExchanged",
+      "equals": 1
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 0
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "b17-followups-batch18/member-life-loss-total-is-gained",
+  "seed": 18204,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "forEachPlayer",
+        "players": {
+          "kind": "opponentsOf",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        },
+        "bind": "actingPlayer",
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "boundValue",
+              "id": "actingPlayer"
+            },
+            "bind": "actionResult:0",
+            "amount": {
+              "kind": "lifeLostThisTurn",
+              "player": {
+                "kind": "boundValue",
+                "id": "actingPlayer"
+              }
+            }
+          }
+        ],
+        "recordMemberValues": [
+          {
+            "as": "actionResult:0:memberTotal",
+            "value": {
+              "kind": "boundValue",
+              "id": "actionResult:0"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "totalRecordedMemberValue",
+          "record": "actionResult:0:memberTotal"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "battlefield": [
+          {
+            "id": "executor",
+            "name": "executor",
+            "typeLine": "Enchantment",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "battlefield": [
+          {
+            "id": "executor-1",
+            "name": "executor 1",
+            "typeLine": "Enchantment",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "name": "P2"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "executor"
+      },
+      "rule": {
+        "kind": "spellAbility",
+        "source": {
+          "kind": "self"
+        },
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p1",
+        "sourceDefinitionId": "executor-1"
+      },
+      "rule": {
+        "kind": "spellAbility",
+        "source": {
+          "kind": "self"
+        },
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "executor"
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
+      "equals": 16
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p2",
+      "equals": 14
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p0",
+      "equals": 24
+    }
+  ]
+}

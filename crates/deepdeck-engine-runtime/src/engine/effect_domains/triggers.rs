@@ -561,6 +561,10 @@ impl GameEngine {
                         Some(RuntimeBinding::Objects(instance_ids)) => {
                             Value::Array(instance_ids.iter().cloned().map(Value::String).collect())
                         }
+                        // The optional instruction producing it was not
+                        // performed (CR 608.2c): the delayed action names no
+                        // object and does nothing for it.
+                        None => Value::Array(Vec::new()),
                         _ => {
                             return Err(EngineError::new(format!(
                                 "delayed trigger capture {binding_id} is not a capturable binding"

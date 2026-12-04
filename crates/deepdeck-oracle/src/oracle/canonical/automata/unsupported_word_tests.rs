@@ -41,21 +41,15 @@ fn an_unsupported_verb_is_not_reported_as_an_unresolved_name() {
 fn keyword_actions_and_keyword_abilities_are_named_from_the_catalog() {
     for (name, type_line, text, state_prefix, found) in [
         // `roll` and `seek` now have lexicon rows and frames
-        // (`keyword_action.rs`, `digital_card_action.rs`); `heist` is still
-        // a verb without grammar.
+        // (`keyword_action.rs`, `digital_card_action.rs`), and `exchange`
+        // reads player resources (Evra, `player_resource_action.rs`);
+        // `heist` is still a verb without grammar.
         (
             "Heist Probe",
             "Sorcery",
             "Heist target opponent's library.",
             "effect.unsupported-verb.",
             "Heist",
-        ),
-        (
-            "Evra, Halcyon Witness",
-            "Legendary Creature — Avatar",
-            "{4}: Exchange your life total with Evra's power.",
-            "effect.unsupported-verb.",
-            "Exchange",
         ),
         // Madness now has a casting keyword row; ripple still has none.
         (

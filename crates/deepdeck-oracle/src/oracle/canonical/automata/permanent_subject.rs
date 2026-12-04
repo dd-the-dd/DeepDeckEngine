@@ -219,6 +219,37 @@ pub(in crate::oracle::canonical) fn proven_permanent_antecedent(
     proven_antecedent(context, false)
 }
 
+/// The source a source-only operand reader (`sacrifice it`) may give a bare
+/// pronoun. The ability's owner source (`context.source`) is not proof that
+/// `it` names it: an event that recorded another object (`Whenever a
+/// creature enters`, `Whenever you cast a spell`) or an earlier action's
+/// object is the nearer antecedent (CR 608.2c), and the reader then gets no
+/// source binding and keeps its own diagnostic. Without any other
+/// antecedent the owner source is the only object `it` can name
+/// (`At the beginning of the end step, sacrifice it`).
+pub(in crate::oracle::canonical) fn source_pronoun_antecedent(
+    context: &EffectRecognitionContext,
+) -> Option<LocalObjectReference> {
+    match proven_read_antecedent(context) {
+        Some(PermanentEffectReference::Source(source)) => return Some(source),
+        Some(_) => return None,
+        None => {}
+    }
+    let frame = &context.frame;
+    let event_recorded_object = frame.event_object.is_some()
+        || frame.event_spell
+        || frame.event_card.is_some()
+        || frame.event_objects.is_some()
+        || context.observed_event_object.is_some();
+    let ability_scope = matches!(
+        context.permanent_subject_scope,
+        PermanentSubjectScope::AbilityContext
+    );
+    (ability_scope && !event_recorded_object)
+        .then_some(context.source)
+        .flatten()
+}
+
 /// The antecedent a condition, a property or a player relation reads: a
 /// departed event subject still answers by last known information (CR
 /// 608.2h), so `if it was enchanted` or `its controller` keep it.
@@ -437,6 +468,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             | super::SingularPlayerAction::Skip(_)
             | super::SingularPlayerAction::Prohibition(_)
             | super::SingularPlayerAction::Status(_)
+            | super::SingularPlayerAction::Resource(_)
             | super::SingularPlayerAction::SetLifeTotal(_)
             | super::SingularPlayerAction::Pay(_)
             | super::SingularPlayerAction::RuleObject(_) => previous,
@@ -1058,6 +1090,7 @@ fn permanent_subject_environment(
     let installed = installed_binding_environment(cursor);
     environment.objects = installed.objects;
     environment.declared_objects = installed.declared_objects;
+    environment.chosen_objects = installed.chosen_objects;
     // The selector the program parent published for the same antecedent
     // (a moved permanent retyped from the object it was, CR 400.7) when
     // the context carries none; a different antecedent is never borrowed.
@@ -1693,6 +1726,14 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
             PermanentEffectReference::Attached(role),
         ));
     }
+    // `the chosen creature`, `the other creature`, `the blocking creature`:
+    // a role description of the object a producer recorded (CR 608.2c);
+    // without that producer it is a committed antecedent diagnostic.
+    if super::definite_role_reference_starts(cursor) {
+        let environment = permanent_subject_environment(cursor, context);
+        return super::recognize_definite_role_reference(cursor, &environment)
+            .map(PermanentOperandNode::BoundReference);
+    }
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
@@ -1716,6 +1757,26 @@ pub(in crate::oracle::canonical) fn recognize_contextual_permanent_operand(
         let environment = permanent_subject_environment(cursor, context);
         return super::recognize_definite_description(cursor, &environment)
             .map(PermanentOperandNode::BoundReference);
+    }
+    // `Choose target creature. The creature gets +1/+1`: a bare definite
+    // anaphor names the antecedent `that creature` would (CR 608.2c). Only
+    // a resolved program or event antecedent is taken here; without one the
+    // source-only definite reading of the permanent operand below keeps its
+    // own contract (`the permanent` of a keyword's reminder text).
+    if super::plain_definite_object_anaphor_starts(cursor)
+        && !cursor.peek_ahead(2).is_some_and(|raw| {
+            ["card", "cards", "spell", "spells", "type", "types"]
+                .iter()
+                .any(|noun| raw.eq_ignore_ascii_case(noun))
+        })
+    {
+        let environment = permanent_subject_environment(cursor, context);
+        let mut trial = cursor.clone();
+        if let Ok(reference) = super::recognize_definite_object_reference(&mut trial, &environment)
+        {
+            *cursor = trial;
+            return Ok(PermanentOperandNode::BoundReference(reference));
+        }
     }
     // `those creatures`, `they`, `each of them`, `that token`: the object set
     // the preceding action declared or produced, with its stated number.
