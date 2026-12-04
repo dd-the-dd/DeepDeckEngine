@@ -84,9 +84,12 @@ impl GameEngine {
                         .unwrap_or(0);
                     // One unit per removable counter: holder, kind, ordinal.
                     let only_source = value_kind(&cost["permanent"]) == Some("self");
+                    let other_than_source = cost["excludeSource"].as_bool() == Some(true);
                     let mut counter_units = Vec::new();
                     for candidate in player.battlefield.iter().filter(|candidate| {
                         candidate.controller == player.id
+                            && !(other_than_source
+                                && candidate.instance_id == permanent.instance_id)
                             && if only_source {
                                 candidate.instance_id == permanent.instance_id
                             } else {

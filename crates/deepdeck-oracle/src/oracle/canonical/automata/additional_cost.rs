@@ -575,7 +575,9 @@ fn chosen_objects(
 }
 
 /// Projects one shared payment action onto the casting cost schema.
-fn project_payment_action(
+/// Projects one shared payment action onto the casting additional-cost
+/// schema; shared with optional keyword costs paid while casting (buyback).
+pub(in crate::oracle::canonical) fn project_payment_action(
     cursor: &mut OracleTokenCursor<'_>,
     payment: PaymentActionNode,
 ) -> MachineResult<AdditionalCostActionNode> {

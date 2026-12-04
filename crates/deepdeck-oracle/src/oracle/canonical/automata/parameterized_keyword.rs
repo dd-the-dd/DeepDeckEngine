@@ -169,6 +169,11 @@ pub(in crate::oracle::canonical) enum KeywordParameterNode {
     /// `—COSTS.`: the shared activation cost sequence, paid in printed
     /// order (CR 601.2h).
     CostSequence(ActivationCostSequenceNode),
+    /// `—COSTS.` of a keyword whose cost is paid as a resolution or casting
+    /// payment (`Echo—Discard a card.`, `Buyback—Sacrifice a land.`): the
+    /// shared payment actions, projected by the keyword's own payment
+    /// schema when it is lowered.
+    Payments(CostSequenceNode<PaymentActionNode>),
     /// The counted objects named by `for [quality]`, without a controller.
     Quality(ObjectPredicate),
 }
@@ -315,12 +320,20 @@ fn recognize_parameter(
             cursor.consume("\u{2014}")?;
             dash_cost = true;
             cursor.enter("keyword.parameterized.cost.nonmana");
-            let cost = recognize_resource_payment(cursor)?;
-            cursor.require(
-                matches!(cost, ResourcePaymentNode::Life(_)),
-                "a life payment after the keyword's em dash; other nonmana keyword costs are not supported yet",
+            let sequence = recognize_cost_sequence(
+                cursor,
+                CostListGrammar {
+                    comma: true,
+                    and: true,
+                },
             )?;
-            KeywordParameterNode::Cost(cost)
+            match sequence.costs.as_slice() {
+                // A lone life payment keeps the keyword's resource form.
+                [PaymentActionNode::Pay(ResourcePaymentNode::Life(life))] => {
+                    KeywordParameterNode::Cost(ResourcePaymentNode::Life(life.clone()))
+                }
+                _ => KeywordParameterNode::Payments(sequence),
+            }
         }
         ParameterKind::ResourceCost => {
             KeywordParameterNode::Cost(ResourcePaymentNode::Mana(recognize_mana_cost(cursor)?))

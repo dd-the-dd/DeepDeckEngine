@@ -942,11 +942,27 @@ fn source_noun_in_domain(
         | (PaymentSourceNoun::Card, OperandDomain::Card) => Ok(noun),
         // `exile this artifact`: the verb takes cards and permanents.
         (PaymentSourceNoun::Permanent, OperandDomain::Card) if admits_permanent => Ok(noun),
+        // `reveal this creature from your hand`: a permanent-type noun with
+        // an explicit card zone names the source card in that zone (the
+        // object's text calls itself by its card type, CR 201.5).
+        (PaymentSourceNoun::Permanent, OperandDomain::Card) if source_card_zone_follows(cursor) => {
+            Ok(PaymentSourceNoun::Card)
+        }
         (_, OperandDomain::Card) => Err(cursor.fail("`this card` for this card action")),
         (_, OperandDomain::Permanent) => {
             Err(cursor.fail("a source noun naming a permanent for this permanent action"))
         }
     }
+}
+
+/// Lookahead only: `from your hand` or `from your graveyard`.
+fn source_card_zone_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, "from") && word(1, "your") && (word(2, "hand") || word(2, "graveyard"))
 }
 
 fn recognize_chosen_objects(
@@ -1150,7 +1166,20 @@ fn recognize_counter_removal(
     cursor.enter("cost.payment.remove.relation");
     cursor.consume("from")?;
     cursor.enter("cost.payment.remove.holder");
-    let holder = recognize_counter_holder(cursor, antecedent)?;
+    let holder = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("another"))
+    {
+        // `from another PERMANENT you control`: one chosen holder other than
+        // the cost's source; the exclusion stays on the query so a parent
+        // that cannot lower it refuses it.
+        cursor.consume("another")?;
+        let mut object = recognize_permanent_operand(cursor, PaymentVerb::Remove, true)?;
+        object.exclude_source = true;
+        CounterHolderNode::One(object)
+    } else {
+        recognize_counter_holder(cursor, antecedent)?
+    };
     Ok(RemoveCountersPaymentNode {
         count,
         counter,
