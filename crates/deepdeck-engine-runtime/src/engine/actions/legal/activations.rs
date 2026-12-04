@@ -369,7 +369,23 @@ impl GameEngine {
                 {
                     continue;
                 }
-                for (rule_index, rule) in self.effective_rules(permanent).printed() {
+                // CR 702.6a, 613.1f: printed equip abilities and equip
+                // abilities a static ability grants (`Equipment you control
+                // have equip {1}`). A granted one is named by its rule, which
+                // the activation re-reads from the granted layer.
+                let effective = self.effective_rules(permanent);
+                let equip_rules =
+                    effective
+                        .printed()
+                        .map(|(rule_index, rule)| (rule_index, None, rule.clone()))
+                        .chain(effective.granted().iter().enumerate().map(
+                            |(granted_index, rule)| {
+                                (granted_index, Some(rule.clone()), rule.clone())
+                            },
+                        ))
+                        .collect::<Vec<_>>();
+                for (rule_index, granted_rule, rule) in &equip_rules {
+                    let rule_index = *rule_index;
                     if value_kind(rule) != Some("keywordAbility")
                         || !equip_ability_supported(&rule["ability"])
                     {
@@ -499,6 +515,10 @@ impl GameEngine {
                                     Value::String(sacrifice_id),
                                 );
                             }
+                            if let Some(granted_rule) = granted_rule {
+                                decisions
+                                    .insert("grantedEquipRule".to_string(), granted_rule.clone());
+                            }
                             // The legal action commits a target designation before
                             // any payment. Equip's public stack producer preserves
                             // these decisions; resolution must never mint identity.
@@ -511,8 +531,13 @@ impl GameEngine {
                             )?;
                             actions.push(LegalAction {
                                 id: format!(
-                                    "equip:{}:{rule_index}:{target_id}",
+                                    "equip:{}:{}{rule_index}:{target_id}",
                                     permanent.instance_id,
+                                    if granted_rule.is_some() {
+                                        "granted"
+                                    } else {
+                                        ""
+                                    },
                                 ),
                                 kind: ActionKind::ActivateAbility,
                                 player_id: player.id.clone(),

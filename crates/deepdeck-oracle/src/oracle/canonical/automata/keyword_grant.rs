@@ -8,8 +8,13 @@ use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
 use crate::oracle::characteristic_vocabulary::lookup_landwalk_word;
 
 mod compiled_keyword;
+mod landwalk;
 mod quoted_ability;
 mod reminder;
+
+pub(in crate::oracle::canonical) use landwalk::{
+    QualifiedLandwalkNode, qualified_landwalk_starts, recognize_qualified_landwalk,
+};
 
 use reminder::recognize_optional_keyword_reminder;
 
@@ -48,6 +53,9 @@ pub(in crate::oracle::canonical) enum KeywordAtomNode {
     },
     /// A keyword parameterized by one mana cost (morph, dash, plot, warp).
     ManaCost(super::ManaCostKeywordNode),
+    /// `nonbasic landwalk`, `snow swampwalk` (CR 702.14c): landwalk whose
+    /// land is a typed predicate rather than one land subtype.
+    Landwalk(QualifiedLandwalkNode),
     /// One complete rule granted to another object: a quoted ability, or a
     /// rule of a parameterized keyword compiled for the granted object
     /// (`toxic 1`, `bushido 2`). Produced only by a parent that grants
@@ -229,6 +237,16 @@ fn recognize_keyword_atoms(
             .inspect_err(|_| *resource_commitment = KeywordResourceCommitment::Failed)?;
         return Ok(rules.into_iter().map(KeywordAtomNode::Quoted).collect());
     }
+    if let Some(type_line) = quoted_type_line
+        && !typed_atom_reader_claims(cursor, allow_parameterized)
+        && let Some(head) = compiled_keyword::catalog_keyword_head(cursor)
+    {
+        // Any other CR 702 keyword ability (`equip {1}`, `rampage 2`): its
+        // printed keyword line is the item, compiled for the granted object.
+        let rules = compiled_keyword::recognize_compiled_keyword(cursor, head, type_line)
+            .inspect_err(|_| *resource_commitment = KeywordResourceCommitment::Failed)?;
+        return Ok(rules.into_iter().map(KeywordAtomNode::Quoted).collect());
+    }
     recognize_keyword_atom(
         cursor,
         allow_parameterized,
@@ -236,6 +254,21 @@ fn recognize_keyword_atoms(
         resource_commitment,
     )
     .map(|atom| vec![atom])
+}
+
+/// Whether a typed reader of [`recognize_keyword_atom`] owns the item at
+/// the cursor: a quote, Ward, a mana-cost keyword, protection, a qualified
+/// landwalk or a parameterless keyword. Lookahead only.
+fn typed_atom_reader_claims(cursor: &OracleTokenCursor<'_>, allow_parameterized: bool) -> bool {
+    quoted_ability_starts(cursor)
+        || (allow_parameterized
+            && (cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("ward"))
+                || super::mana_cost_keyword_starts(cursor)
+                || super::protection_starts(cursor)
+                || qualified_landwalk_starts(cursor)))
+        || recognize_parameterless_keyword(&mut cursor.clone()).is_ok()
 }
 
 fn recognize_keyword_atom(
@@ -300,6 +333,15 @@ fn recognize_keyword_atom(
             *resource_commitment = KeywordResourceCommitment::Failed;
         })?;
         let atom = KeywordAtomNode::Protection { qualities };
+        recognize_optional_keyword_reminder(cursor, &atom)?;
+        return Ok(atom);
+    }
+    if allow_parameterized && qualified_landwalk_starts(cursor) {
+        // The land characteristics before the walk word commit the atom.
+        let node = recognize_qualified_landwalk(cursor).inspect_err(|_| {
+            *resource_commitment = KeywordResourceCommitment::Failed;
+        })?;
+        let atom = KeywordAtomNode::Landwalk(node);
         recognize_optional_keyword_reminder(cursor, &atom)?;
         return Ok(atom);
     }
@@ -476,6 +518,7 @@ pub(in crate::oracle::canonical) fn recognize_keyword_list(
             KeywordAtomNode::Ward { .. }
             | KeywordAtomNode::Protection { .. }
             | KeywordAtomNode::ManaCost(_)
+            | KeywordAtomNode::Landwalk(_)
             | KeywordAtomNode::Quoted(_) => {
                 Err(cursor.fail("a parameterless keyword in a granted-keyword list"))
             }
@@ -503,6 +546,7 @@ pub(in crate::oracle::canonical) fn recognize_effect_owned_keyword_list(
         KeywordAtomNode::Ward { .. }
         | KeywordAtomNode::Protection { .. }
         | KeywordAtomNode::ManaCost(_)
+        | KeywordAtomNode::Landwalk(_)
         | KeywordAtomNode::Quoted(_) => Err(cursor.fail("a parameterless lost keyword")),
     })
     .collect()
@@ -650,6 +694,9 @@ fn split_granted_atoms(
                         "from": super::lower_protection_qualities(&qualities),
                     })))
             }
+            KeywordAtomNode::Landwalk(node) => {
+                granted.abilities.push(granted_keyword_rule(node.ability()))
+            }
             KeywordAtomNode::ManaCost(_) => {
                 return Err(cursor.fail(
                     "a keyword another object can gain (a mana-cost keyword is read from the card itself)",
@@ -674,6 +721,20 @@ pub(in crate::oracle::canonical) fn recognize_effect_owned_granted_ability_list(
         true,
     )?;
     split_granted_atoms(cursor, list)
+}
+
+/// The cursor after an effect-owned granted list starting `offset` tokens
+/// ahead (`gains flying and loses trample`: the list `flying` ends before
+/// `and loses`). The list leaves the connector and the verb unread for the
+/// caller's own predicate coordination. Lookahead on a trial cursor only.
+pub(in crate::oracle::canonical) fn after_effect_owned_granted_list<'tokens>(
+    cursor: &OracleTokenCursor<'tokens>,
+    offset: usize,
+) -> Option<OracleTokenCursor<'tokens>> {
+    let mut trial = cursor.clone();
+    trial.advance_to(trial.position() + offset).ok()?;
+    recognize_effect_owned_granted_ability_list(&mut trial, GRANTED_OBJECT_TYPE_LINE).ok()?;
+    Some(trial)
 }
 
 /// The same granted list when the parent owns a following `, and VERB`

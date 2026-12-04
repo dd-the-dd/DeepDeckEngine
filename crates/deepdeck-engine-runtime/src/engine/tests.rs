@@ -470,6 +470,9 @@ mod stack_copy_casting_keywords_runtime;
 #[path = "tests/reconfigure_runtime.rs"]
 mod reconfigure_runtime;
 
+#[path = "tests/keyword_grant_lists_b23_runtime.rs"]
+mod keyword_grant_lists_b23_runtime;
+
 #[path = "tests/graveyard_destination_replacement_runtime.rs"]
 mod graveyard_destination_replacement_runtime;
 

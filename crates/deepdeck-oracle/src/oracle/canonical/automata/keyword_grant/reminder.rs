@@ -742,6 +742,58 @@ fn recognize_landwalk_reminder(
     cursor.consume(".")
 }
 
+/// The CR 702.14c reminder of a qualified landwalk: `[This creature |
+/// They] can't be blocked as long as defending player controls a nonbasic
+/// land.` The land is the keyword's own predicate, rendered with its
+/// article; a reminder naming another land is an explicit failure.
+fn recognize_qualified_landwalk_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &super::QualifiedLandwalkNode,
+    context: KeywordReminderSubjectContext<'_>,
+) -> MachineResult<()> {
+    cursor.enter("keyword.landwalk-qualified.reminder.subject");
+    match context {
+        KeywordReminderSubjectContext::SelfObject
+        | KeywordReminderSubjectContext::GrantedObjects { .. } => {
+            recognize_reminder_subject(cursor, ObjectCardType::Creature, context)?;
+        }
+        KeywordReminderSubjectContext::BoundCollection(predicate) => {
+            cursor.consume("They")?;
+            cursor.require(
+                collection_implies_type(predicate, ObjectCardType::Creature),
+                "a reminder subject implied by every object in the bound collection",
+            )?;
+        }
+    }
+    cursor.enter("keyword.landwalk-qualified.reminder.restriction");
+    consume_exact_tokens(
+        cursor,
+        &[
+            "can't",
+            "be",
+            "blocked",
+            "as",
+            "long",
+            "as",
+            "defending",
+            "player",
+            "controls",
+        ],
+    )?;
+    cursor.enter("keyword.landwalk-qualified.reminder.land");
+    for word in node.reminder_land_words() {
+        cursor.require(
+            cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(&word)),
+            "the land the qualified landwalk keyword names",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("keyword.landwalk-qualified.reminder.terminator");
+    cursor.consume(".")
+}
+
 fn recognize_persist_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
     cursor.enter("keyword.persist.reminder.condition");
     consume_exact_tokens(
@@ -1298,6 +1350,10 @@ fn recognize_optional_keyword_reminder_in_context(
                 "a Protection reminder attached to its local keyword atom",
             )?;
             recognize_protection_reminder(cursor, qualities)?
+        }
+        KeywordAtomNode::Landwalk(node) => {
+            recognize_qualified_landwalk_reminder(cursor, node, context)?;
+            KeywordReminderNode::Parameterless
         }
         KeywordAtomNode::ManaCost(_) | KeywordAtomNode::Quoted(_) => {
             return Err(cursor.fail("a keyword atom that carries reminder text"));

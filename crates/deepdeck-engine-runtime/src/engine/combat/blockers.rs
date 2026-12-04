@@ -43,6 +43,9 @@ impl GameEngine {
                             })
                     })
             });
+        // CR 702.14c: landwalk over a typed land predicate.
+        let landwalk_evasion =
+            landwalk_evasion || self.qualified_landwalk_evasion(attacker, defending_player_index);
         let fear_evasion = self.permanent_has_keyword(attacker, "fear")
             && !has_card_type(&blocker.definition, "Artifact")
             && !card_color_symbols(&blocker.definition).contains("B");

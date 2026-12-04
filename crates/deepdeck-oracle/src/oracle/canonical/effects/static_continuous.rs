@@ -1196,6 +1196,16 @@ fn read_object_predicates(
                             "objects": objects.clone(),
                             "from": lower_protection_qualities(&qualities),
                         }),
+                        // CR 702.14c: the typed landwalk rule of the grantee.
+                        KeywordAtomNode::Landwalk(node) => json!({
+                            "kind": "grantKeywordAbility",
+                            "objects": objects.clone(),
+                            "ability": {
+                                "kind": "keywordAbility",
+                                "source": self_ref(),
+                                "ability": node.ability(),
+                            },
+                        }),
                         KeywordAtomNode::ManaCost(_) => {
                             return Err(cursor.fail(
                                 "a granted keyword the engine reads from a static grant (a mana-cost keyword is read from the card itself)",

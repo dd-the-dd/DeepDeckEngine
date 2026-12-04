@@ -296,6 +296,12 @@ impl<'a> EffectiveRules<'a> {
             })
     }
 
+    /// Rules granted by static abilities, in static-modifier order, each
+    /// tagged with its grantor (`grantedByInstanceId`).
+    pub(super) fn granted(&self) -> &[Value] {
+        &self.granted
+    }
+
     /// Every rule the object currently has: functioning printed rules, then
     /// granted rules in static-modifier order.
     pub(super) fn iter(&self) -> impl Iterator<Item = &Value> + '_ {
