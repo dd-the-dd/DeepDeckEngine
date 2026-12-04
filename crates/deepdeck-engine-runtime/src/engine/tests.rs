@@ -252,10 +252,10 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
-#[path = "tests/shared_group_action_result_runtime.rs"]
-mod shared_group_action_result_runtime;
 #[path = "tests/condition_action_outcomes_b23_runtime.rs"]
 mod condition_action_outcomes_b23_runtime;
+#[path = "tests/shared_group_action_result_runtime.rs"]
+mod shared_group_action_result_runtime;
 
 #[path = "tests/fatal_push_runtime.rs"]
 mod fatal_push_runtime;
@@ -20857,6 +20857,8 @@ mod lowering_scopes_durations_b19_runtime;
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
 
+#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
+mod choice_procedures_vote_b23_runtime;
 #[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
 mod clause_subject_verb_cells_b19_runtime;
 #[path = "tests/condition_atoms_batch19_runtime.rs"]
@@ -20871,5 +20873,3 @@ mod numeric_genitive_that_many_b20_runtime;
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
-#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
-mod choice_procedures_vote_b23_runtime;
