@@ -9,8 +9,15 @@
 //! DRAW-EXCEPTION := "except" "the" "first" "one" PRONOUN "draw" "in" "each"
 //!                   "of" POSSESSIVE "draw" "steps"
 //! BODY (draw)    := "draw" N "cards" "instead" "."
-//!                 | "instead" [SKIP ("." | "and")] PROGRAM
+//!                 | ["you" "may"] "instead" [SKIP ("." | "and")] PROGRAM
 //!                 | SKIP "instead" "."
+//!                 | "you" "may" "skip" "that" "draw" "instead" "."
+//!                 | ["you" "may"] PROGRAM' "instead" "." [PROGRAM'']
+//!                   -- the postposed `instead` closes the first sentence of
+//!                   -- one program read without it (CR 614.1a)
+//! NEXT-TIME      := "the" "next" "time" PLAYER "would" "draw" "a" "card"
+//!                   "this" "turn" "," BODY (draw)
+//!                   -- a created replacement applying once (CR 614.1a, 611.2a)
 //! SKIP           := ("that" "player" "skips" | "they" "skip" | "you" "skip")
 //!                   "that" "draw"
 //! BODY (mana)    := "that" "mana" "becomes" COLOR "instead" "."
@@ -97,6 +104,13 @@ pub(in crate::oracle::canonical) struct EventReplacementNode {
     /// (`instead you create a Treasure token`), read with the event's player
     /// bound as `that player`.
     pub body: Option<EffectProgramNode>,
+    /// `you may ... instead`: the replacement's controller chooses, as the
+    /// event would happen, whether it applies (CR 614.1a); declined, the
+    /// event happens unless another replacement applies.
+    pub optional: bool,
+    /// `The next time PLAYER would draw a card this turn,`: a created
+    /// replacement that applies to one event only, then ends (CR 614.1a).
+    pub next_time_only: bool,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -222,13 +236,54 @@ fn recognize_skipped_draw(
     Ok(())
 }
 
+/// Where the instruction program performed instead of a skipped draw is
+/// written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DrawReplacementBody {
+    /// No program: the draw only does not happen.
+    None,
+    /// The program starts at the cursor (`instead PROGRAM`).
+    Follows,
+    /// `PROGRAM instead . [PROGRAM]`: the program starts at the cursor and
+    /// the `instead` at this absolute index closes its first sentence.
+    PostposedInstead(usize),
+}
+
 /// What a replaced draw becomes: more draws, nothing, or the shared
-/// instruction program written after a medial `instead`. Returns the
-/// program and, for a program body, leaves the cursor where it begins.
+/// instruction program written after a medial `instead` or before a
+/// closing one, possibly offered (`you may`). Returns the program, where
+/// its body is written and whether the replacement is optional; for a
+/// program body, the cursor is left where it begins.
 fn recognize_draw_replacement_body(
     cursor: &mut OracleTokenCursor<'_>,
     player: ReplacedEventPlayer,
-) -> MachineResult<(ReplacementProgramNode, bool)> {
+) -> MachineResult<(ReplacementProgramNode, DrawReplacementBody, bool)> {
+    cursor.enter("replacement.program.optional");
+    let optional = word_at(cursor, 0, "you") && word_at(cursor, 1, "may");
+    if optional {
+        cursor.consume_phrase(&["you", "may"])?;
+        // `you may skip that draw instead`: the offered replacement only
+        // skips the draw.
+        if lemma_at(cursor, VerbLemma::Skip, VerbAgreement::Base) {
+            cursor.enter("replacement.program.optional-skip");
+            consume_lemma(cursor, VerbLemma::Skip, VerbAgreement::Base)?;
+            cursor.consume_phrase(&["that", "draw", "instead", "."])?;
+            return Ok((
+                ReplacementProgramNode::SkipDraw,
+                DrawReplacementBody::None,
+                true,
+            ));
+        }
+    }
+    let (program, body) = recognize_mandatory_draw_replacement_body(cursor, player, optional)?;
+    Ok((program, body, optional))
+}
+
+fn recognize_mandatory_draw_replacement_body(
+    cursor: &mut OracleTokenCursor<'_>,
+    player: ReplacedEventPlayer,
+    optional: bool,
+) -> MachineResult<(ReplacementProgramNode, DrawReplacementBody)> {
     if word_at(cursor, 0, "instead") {
         cursor.enter("replacement.program.instead");
         cursor.consume("instead")?;
@@ -237,22 +292,51 @@ fn recognize_draw_replacement_body(
             cursor.enter("replacement.program.skip.connector");
             if cursor.peek() == Some(".") {
                 cursor.consume(".")?;
-                return Ok((ReplacementProgramNode::SkipDraw, false));
+                return Ok((ReplacementProgramNode::SkipDraw, DrawReplacementBody::None));
             }
             cursor.consume("and")?;
         }
-        return Ok((ReplacementProgramNode::SkipDraw, true));
+        return Ok((
+            ReplacementProgramNode::SkipDraw,
+            DrawReplacementBody::Follows,
+        ));
     }
-    if skipped_draw_starts(cursor) {
+    if !optional && skipped_draw_starts(cursor) {
         recognize_skipped_draw(cursor, player)?;
         cursor.enter("replacement.program.skip.instead");
         cursor.consume_phrase(&["instead", "."])?;
-        return Ok((ReplacementProgramNode::SkipDraw, false));
+        return Ok((ReplacementProgramNode::SkipDraw, DrawReplacementBody::None));
     }
-    let program = recognize_draw_program(cursor)?;
-    cursor.enter("replacement.event.instead");
-    cursor.consume_phrase(&["instead", "."])?;
-    Ok((program, false))
+    // `draw N cards instead.`: the replaced draw becomes N draws, the
+    // static draw-count replacement. An offered draw count is not one.
+    if !optional {
+        let mut count = cursor.clone();
+        if let Ok(program) = recognize_draw_program(&mut count)
+            && word_at(&count, 0, "instead")
+            && count.peek_ahead(1) == Some(".")
+        {
+            *cursor = count;
+            cursor.enter("replacement.event.instead");
+            cursor.consume_phrase(&["instead", "."])?;
+            return Ok((program, DrawReplacementBody::None));
+        }
+    }
+    // `PROGRAM instead.`: the `instead` closing the first sentence marks
+    // the whole program as performed in place of the draw.
+    cursor.enter("replacement.program.postposed-instead");
+    let instead = closing_instead_index(cursor).ok_or_else(|| {
+        cursor.fail(
+            "a replacing program closed by `instead`, `draw N cards instead` or `instead PROGRAM`",
+        )
+    })?;
+    cursor.require(
+        instead > cursor.position(),
+        "at least one instruction before the closing `instead`",
+    )?;
+    Ok((
+        ReplacementProgramNode::SkipDraw,
+        DrawReplacementBody::PostposedInstead(instead),
+    ))
 }
 
 /// `that mana becomes COLOR instead`: the unspent mana stays as one type.
@@ -358,31 +442,62 @@ fn draw_body_context() -> EffectRecognitionContext {
 }
 
 /// The shared instruction program performed instead of a skipped draw, from
-/// the cursor to `end` (exclusive).
+/// the cursor to `end` (exclusive). A postposed `instead` closing its first
+/// sentence is not an instruction: the program is read over the tokens
+/// without it, so its sentences keep one binding scope (`exile the top two
+/// cards of your library instead. You may play those cards this turn.`).
 fn recognize_draw_body(
     cursor: &mut OracleTokenCursor<'_>,
     end: usize,
+    body: DrawReplacementBody,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<EffectProgramNode> {
     cursor.enter("replacement.program.body");
     let context = draw_body_context();
-    cursor.bounded(end, |cursor| {
-        recognize_effect_program_with_context(cursor, name_links, name_failure, &context)
-    })
+    let DrawReplacementBody::PostposedInstead(instead) = body else {
+        return cursor.bounded(end, |cursor| {
+            recognize_effect_program_with_context(cursor, name_links, name_failure, &context)
+        });
+    };
+    cursor.require(
+        cursor.position() < instead && instead < end,
+        "a closing `instead` inside the replacing program",
+    )?;
+    let mut tokens = cursor.token_slice(0, instead).to_vec();
+    tokens.extend_from_slice(cursor.token_slice(instead + 1, end));
+    let mut view = cursor.with_tokens(&tokens);
+    let program =
+        recognize_effect_program_with_context(&mut view, name_links, name_failure, &context)?;
+    view.enter("replacement.program.body.complete");
+    view.finish()?;
+    cursor.advance_to(end)?;
+    Ok(program)
+}
+
+/// How the replacement is introduced: a printed or created `If`, or a
+/// created `The next time` that applies once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplacementIntroducer {
+    If,
+    NextTime,
 }
 
 fn recognize_event_replacement_until(
     cursor: &mut OracleTokenCursor<'_>,
     commit: &mut CommitPoint,
     end: usize,
+    introducer: ReplacementIntroducer,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<EventReplacementNode> {
     cursor.enter("replacement.event.introducer");
-    cursor.consume("if")?;
+    match introducer {
+        ReplacementIntroducer::If => cursor.consume("if")?,
+        ReplacementIntroducer::NextTime => cursor.consume_phrase(&["the", "next", "time"])?,
+    }
     cursor.enter("replacement.event.subject");
-    if source_subject_starts(cursor) {
+    if introducer == ReplacementIntroducer::If && source_subject_starts(cursor) {
         let names = cursor.source_names().to_vec();
         recognize_source_reference(cursor, &names, name_failure)?;
         cursor.consume("would")?;
@@ -402,12 +517,15 @@ fn recognize_event_replacement_until(
             event: ReplacedEventNode::SourceEntry,
             program,
             body: None,
+            optional: false,
+            next_time_only: false,
         });
     }
     let player = recognize_event_player(cursor)?;
     cursor.consume("would")?;
     cursor.enter("replacement.event.verb");
-    let event = if player == ReplacedEventPlayer::Controller
+    let event = if introducer == ReplacementIntroducer::If
+        && player == ReplacedEventPlayer::Controller
         && word_at(cursor, 0, "lose")
         && word_at(cursor, 1, "unspent")
         && word_at(cursor, 2, "mana")
@@ -424,22 +542,34 @@ fn recognize_event_replacement_until(
         commit.commit();
         recognize_draw_event(cursor, player)?
     };
+    let next_time_only = introducer == ReplacementIntroducer::NextTime;
+    if next_time_only {
+        // The next such event this turn (CR 614.1a): the closing lifetime
+        // is required; the replacement is used up by that one event.
+        cursor.enter("replacement.event.next-time.lifetime");
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
     cursor.enter("replacement.event.separator");
     cursor.consume(",")?;
-    let (program, performs_body) = match &event {
+    let (program, body, optional) = match &event {
         ReplacedEventNode::Draw { .. } => recognize_draw_replacement_body(cursor, player)?,
         ReplacedEventNode::LoseUnspentMana { .. } => {
             let program = recognize_mana_type_program(cursor)?;
             cursor.enter("replacement.event.instead");
             cursor.consume_phrase(&["instead", "."])?;
-            (program, false)
+            (program, DrawReplacementBody::None, false)
         }
         ReplacedEventNode::SourceEntry => unreachable!("the source entry returned above"),
     };
-    let body = if performs_body {
-        Some(recognize_draw_body(cursor, end, name_links, name_failure)?)
-    } else {
-        None
+    let body = match body {
+        DrawReplacementBody::None => None,
+        body => Some(recognize_draw_body(
+            cursor,
+            end,
+            body,
+            name_links,
+            name_failure,
+        )?),
     };
     cursor.enter("replacement.event.complete");
     cursor.require(cursor.position() == end, "end of the replacement")?;
@@ -447,6 +577,8 @@ fn recognize_event_replacement_until(
         event,
         program,
         body,
+        optional,
+        next_time_only,
     })
 }
 
@@ -459,7 +591,14 @@ pub(in crate::oracle::canonical) fn try_recognize_event_replacement(
 ) -> ChildOutcome<EventReplacementNode> {
     let end = cursor.token_slice(0, usize::MAX).len();
     cursor.transaction(|cursor, commit| {
-        recognize_event_replacement_until(cursor, commit, end, name_links, name_failure)
+        recognize_event_replacement_until(
+            cursor,
+            commit,
+            end,
+            ReplacementIntroducer::If,
+            name_links,
+            name_failure,
+        )
     })
 }
 
@@ -542,13 +681,27 @@ pub(in crate::oracle::canonical) fn created_replacement_sentence_starts(
         || draw_replacement_sentence_starts(cursor)
 }
 
-/// `[Until end of turn,] if PLAYER would draw ...` before the sentence's
-/// first comma after `if`: a replaced draw a program may create.
-fn draw_replacement_sentence_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    let offset = preposed_end_of_turn_width(cursor);
-    if !word_at(cursor, offset, "if") {
-        return false;
-    }
+/// Whether `the next time` opens the sentence: a created replacement that
+/// applies once (CR 614.1a).
+fn next_time_introducer_at(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && word_at(cursor, 2, "time")
+}
+
+/// `[Until end of turn,] if PLAYER would draw ...` or `the next time PLAYER
+/// would draw ...` before the sentence's first comma: a replaced draw a
+/// program may create.
+pub(in crate::oracle::canonical) fn draw_replacement_sentence_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let offset = if next_time_introducer_at(cursor) {
+        2
+    } else {
+        let offset = preposed_end_of_turn_width(cursor);
+        if !word_at(cursor, offset, "if") {
+            return false;
+        }
+        offset
+    };
     (offset + 1..)
         .take_while(|index| {
             cursor
@@ -744,13 +897,32 @@ pub(in crate::oracle::canonical) fn try_recognize_created_replacement_sentence(
             cursor.rollback(checkpoint);
             return ChildOutcome::NoMatch(failure);
         };
+        let introducer = if next_time_introducer_at(cursor) {
+            ReplacementIntroducer::NextTime
+        } else {
+            ReplacementIntroducer::If
+        };
         // The `would draw` event commits the frame: a failure below is this
         // replacement's own diagnostic.
         let outcome = cursor.transaction(|cursor, commit| {
-            recognize_event_replacement_until(cursor, commit, end, name_links, name_failure)
+            recognize_event_replacement_until(
+                cursor,
+                commit,
+                end,
+                introducer,
+                name_links,
+                name_failure,
+            )
         });
         return match outcome {
             ChildOutcome::Matched(replacement) => {
+                // `the next time ... this turn`: the closing lifetime the
+                // event read; a preposed one is not written with it.
+                let lifetime = if replacement.next_time_only {
+                    lifetime.or(Some(CreatedRuleLifetime::ThisTurn))
+                } else {
+                    lifetime
+                };
                 ChildOutcome::Matched(CreatedReplacementRuleNode::Draw {
                     replacement,
                     lifetime,

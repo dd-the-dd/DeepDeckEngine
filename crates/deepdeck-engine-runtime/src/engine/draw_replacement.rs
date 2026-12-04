@@ -49,7 +49,9 @@ impl Drop for DepthGuard {
 }
 
 fn replacement_program_supported(modifier: &Value) -> bool {
-    modifier["exceptFirstInDrawStep"].is_boolean()
+    // `you may ... instead`: an offered replacement (CR 614.1a).
+    modifier.get("optional").is_none_or(Value::is_boolean)
+        && modifier["exceptFirstInDrawStep"].is_boolean()
         && modifier["effects"]
             .as_array()
             .is_some_and(|effects| effects.iter().all(effect_supported))
@@ -71,6 +73,8 @@ pub(super) fn created_draw_replacement_supported(effect: &Value) -> bool {
             && player_reference_supported(&effect["player"]));
     player_supported
         && replacement_program_supported(effect)
+        // `The next time ...`: used up by the one draw it replaces.
+        && effect.get("nextTimeOnly").is_none_or(Value::is_boolean)
         && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
 }
 
@@ -79,6 +83,11 @@ struct ReplacedDrawProgram {
     /// The replacement's source, with the replacement's controller.
     source: CardInstance,
     effects: Value,
+    /// `you may ... instead`: the controller chooses whether it applies.
+    optional: bool,
+    /// The index of a created `next time` replacement among the rule
+    /// modifiers; it ends once it applied (CR 614.1a).
+    one_shot_modifier: Option<usize>,
 }
 
 impl GameEngine {
@@ -95,6 +104,8 @@ impl GameEngine {
             "kind": "createdDrawReplacement",
             "exceptFirstInDrawStep": effect["exceptFirstInDrawStep"].clone(),
             "effects": effect["effects"].clone(),
+            "optional": effect["optional"].as_bool().unwrap_or(false),
+            "nextTimeOnly": effect["nextTimeOnly"].as_bool().unwrap_or(false),
             "sourceCardInstanceId": stack_object.card.instance_id.clone(),
             "controllerId": stack_object.controller.clone(),
             "expiresAfterTurn": self.state.turn_number,
@@ -158,6 +169,8 @@ impl GameEngine {
                 program: ReplacedDrawProgram {
                     source,
                     effects: modifier["effects"].clone(),
+                    optional: modifier["optional"].as_bool() == Some(true),
+                    one_shot_modifier: None,
                 },
             });
         }
@@ -201,6 +214,9 @@ impl GameEngine {
                 program: ReplacedDrawProgram {
                     source,
                     effects: modifier["effects"].clone(),
+                    optional: modifier["optional"].as_bool() == Some(true),
+                    one_shot_modifier: (modifier["nextTimeOnly"].as_bool() == Some(true))
+                        .then_some(ordinal),
                 },
             });
         }
@@ -232,7 +248,7 @@ impl GameEngine {
         dredge_available: bool,
         provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
-        let proposals = self.draw_replacement_proposals(player_id);
+        let mut proposals = self.draw_replacement_proposals(player_id);
         if proposals.is_empty() {
             return Ok(false);
         }
@@ -241,32 +257,59 @@ impl GameEngine {
                 "ordering dredge against a draw replacement program is not supported",
             ));
         }
-        let chosen = if proposals.len() == 1 {
-            0
-        } else {
-            // CR 616.1: the affected player chooses which one applies.
-            let options = proposals
-                .iter()
-                .map(|proposal| ReplacementChoiceOption {
-                    id: &proposal.id,
-                    source_id: &proposal.source_id,
-                    source_name: &proposal.source_name,
-                })
-                .collect::<Vec<_>>();
-            let id = self.choose_replacement(
-                player_id,
-                "drawReplacement",
-                "drawReplacement",
-                0,
-                &options,
-                provider,
-            )?;
-            proposals
-                .iter()
-                .position(|proposal| proposal.id == id)
-                .ok_or_else(|| EngineError::new("draw replacement choice has no proposal"))?
+        let proposal = loop {
+            if proposals.is_empty() {
+                // Every applicable replacement was offered and declined: the
+                // draw happens (CR 614.1a).
+                return Ok(false);
+            }
+            let chosen = if proposals.len() == 1 {
+                0
+            } else {
+                // CR 616.1: the affected player chooses which one applies.
+                let options = proposals
+                    .iter()
+                    .map(|proposal| ReplacementChoiceOption {
+                        id: &proposal.id,
+                        source_id: &proposal.source_id,
+                        source_name: &proposal.source_name,
+                    })
+                    .collect::<Vec<_>>();
+                let id = self.choose_replacement(
+                    player_id,
+                    "drawReplacement",
+                    "drawReplacement",
+                    0,
+                    &options,
+                    provider,
+                )?;
+                proposals
+                    .iter()
+                    .position(|proposal| proposal.id == id)
+                    .ok_or_else(|| EngineError::new("draw replacement choice has no proposal"))?
+            };
+            let proposal = proposals.remove(chosen);
+            if !proposal.program.optional
+                || self.accept_optional_replacement(
+                    &proposal.program.source.controller,
+                    "drawReplacement",
+                    &ReplacementChoiceOption {
+                        id: &proposal.id,
+                        source_id: &proposal.source_id,
+                        source_name: &proposal.source_name,
+                    },
+                    provider,
+                )?
+            {
+                break proposal;
+            }
         };
-        let proposal = &proposals[chosen];
+        // A `next time` replacement is used up by the draw it replaces.
+        if let Some(ordinal) = proposal.program.one_shot_modifier
+            && ordinal < self.state.rule_modifiers.len()
+        {
+            self.state.rule_modifiers.remove(ordinal);
+        }
         self.record_event(
             "cardDrawReplaced",
             Some(player_id.to_string()),
