@@ -1,0 +1,416 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/engine-gaps-lane-batch24",
+  "cases": [
+    {
+      "id": "unless-mill-real-card",
+      "request": {
+        "cardName": "Deep Spawn",
+        "typeLine": "Creature — Homarid",
+        "manaCost": "{5}{U}{U}{U}",
+        "oracleText": "Trample\nAt the beginning of your upkeep, sacrifice this creature unless you mill two cards.\n{U}: This creature gains shroud until end of turn and doesn't untap during your next untap step. Tap this creature. (A creature with shroud can't be the target of spells or abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "millCards"
+              },
+              {
+                "pointer": "",
+                "contains": "costWasPaid"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "unless-mill-sibling",
+      "request": {
+        "cardName": "Shared mill keeper",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you mill a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "millCards"
+              },
+              {
+                "pointer": "",
+                "contains": "tryPayCost"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-graveyard-top-real-card",
+      "request": {
+        "cardName": "Barrow Ghoul",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you exile the top creature card of your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exileTopMatchingGraveyardCard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-graveyard-bottom-real-card",
+      "request": {
+        "cardName": "Gurzigost",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you put two cards from your graveyard on the bottom of your library.\n{G}{G}, Discard a card: You may have this creature assign its combat damage this turn as though it weren't blocked.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "putCardsInLibrary"
+              },
+              {
+                "pointer": "",
+                "contains": "\"position\":\"bottom\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "may-forage-if-you-do-real-card",
+      "request": {
+        "cardName": "Treetop Sentries",
+        "typeLine": "Creature — Squirrel Archer",
+        "manaCost": "{3}{G}",
+        "oracleText": "Reach\nWhen this creature enters, you may forage. If you do, draw a card. (To forage, exile three cards from your graveyard or sacrifice a Food.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forage"
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "may-forage-when-you-do-real-card",
+      "request": {
+        "cardName": "Curious Forager",
+        "typeLine": "Creature — Squirrel Druid",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand. (To forage, exile three cards from your graveyard or sacrifice a Food.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "may-collect-evidence-real-card",
+      "request": {
+        "cardName": "Sample Collector",
+        "typeLine": "Creature — Troll Detective",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature attacks, you may collect evidence 3. When you do, put a +1/+1 counter on target creature you control. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exileCardsWithTotalManaValue"
+              },
+              {
+                "pointer": "",
+                "contains": "collectEvidence"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-waterbend-real-card",
+      "request": {
+        "cardName": "Waterbending Lesson",
+        "typeLine": "Sorcery — Lesson",
+        "manaCost": "{3}{U}",
+        "oracleText": "Draw three cards. Then discard a card unless you waterbend {2}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "payWaterbend"
+              },
+              {
+                "pointer": "",
+                "contains": "discardCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-paid-outcome-real-card",
+      "request": {
+        "cardName": "Don't Make a Sound",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays {2}. If they do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "counterStackObject"
+              },
+              {
+                "pointer": "",
+                "contains": "surveil"
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-paid-outcome-sibling",
+      "request": {
+        "cardName": "Shared tax counter",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Counter target spell unless its controller pays {3}. If they do, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "counterStackObject"
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cast-one-from-hand-measured-real-card",
+      "request": {
+        "cardName": "I Am Duskmourn",
+        "typeLine": "Ongoing Scheme",
+        "manaCost": "",
+        "oracleText": "(An ongoing scheme remains face up until it's abandoned.)\nAt the beginning of your end step, you may cast a spell from your hand without paying its mana cost. If you do, abandon this scheme.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-behold-near-miss",
+      "request": {
+        "cardName": "Shared beholder",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{3}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you behold a Dragon.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.resolution-cost-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-forage-sequence-near-miss",
+      "request": {
+        "cardName": "Shared forage pair",
+        "typeLine": "Creature — Squirrel",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you forage and pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unless-put-another-graveyard-card-near-miss",
+      "request": {
+        "cardName": "Shared library sinker",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you put X cards from your graveyard on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

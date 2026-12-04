@@ -58,6 +58,10 @@
 //!   object: the object was a permanent the effect applied to (CR 611.2c).
 //! - `emitAbilitySignal`: the keyword action published its completion
 //!   (`it connives`, CR 701.50f; `earthbend`).
+//! - `castAnyNumber` offering one card (`you may cast a spell from your
+//!   hand without paying its mana cost`): the player cast a spell or played
+//!   a land of the offer (CR 601.2, 305.1); declining every offered card,
+//!   or an offer with no castable card, performs nothing.
 //!
 //! A keyword action spelled out as steps that end with its completion
 //! signal (`signalled_keyword_group_supported`) is performed when the signal
@@ -152,6 +156,10 @@ pub(super) fn optional_action_witness_supported(action: &Value) -> bool {
             action["object"].is_object()
         }
         Some("emitAbilitySignal") => single_player(&action["player"]),
+        // One offered cast (CR 608.2c): `If you do` is the cast itself.
+        Some("castAnyNumber") => {
+            single_player(&action["player"]) && integer_value(&action["maximum"]) == Some(1)
+        }
         _ => false,
     }
 }
@@ -884,6 +892,14 @@ impl GameEngine {
             // The keyword action published its completion.
             Some("emitAbilitySignal") => events(
                 &["abilityPerformed"],
+                player(&action["player"]),
+                EventMeasure::Count,
+                1,
+            ),
+            // CR 601.2i, 305.1: the player cast the offered spell, or played
+            // the offered land, while the instruction ran.
+            Some("castAnyNumber") => events(
+                &["spellCast", "landPlayed"],
                 player(&action["player"]),
                 EventMeasure::Count,
                 1,

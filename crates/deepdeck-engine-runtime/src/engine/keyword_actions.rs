@@ -336,7 +336,7 @@ fn rule_keyword_cost<'a>(rule: &'a Value, kind: &str) -> Option<&'a Value> {
 /// reaches the minimum is a dominated duplicate of a smaller payment. Every
 /// card exiled still counts (CR 701.59a lets the payer exile more), but the
 /// offered declarations stay bounded.
-fn minimal_total_mana_value_selections(
+pub(super) fn minimal_total_mana_value_selections(
     cards: &[(String, i32)],
     minimum: i32,
     limit: usize,
@@ -390,7 +390,7 @@ impl GameEngine {
     }
 
     /// The Food permanents the player controls, for a forage sacrifice.
-    fn controlled_food_ids(&self, player_id: &str) -> Vec<String> {
+    pub(super) fn controlled_food_ids(&self, player_id: &str) -> Vec<String> {
         let food = json!({ "kind": "subtypeContains", "value": "Food" });
         self.state
             .players
@@ -555,7 +555,7 @@ impl GameEngine {
         Ok(())
     }
 
-    fn exile_graveyard_cards_as_cost(
+    pub(super) fn exile_graveyard_cards_as_cost(
         &mut self,
         player_index: usize,
         selected: &[String],
