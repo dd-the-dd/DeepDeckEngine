@@ -482,6 +482,8 @@ struct CastPaymentProducers {
     bargain: bool,
     /// The foretell keyword (CR 702.143a, 702.143d).
     foretell: bool,
+    /// A reveal-a-card additional cost (CR 601.2b, 601.2h).
+    reveal_cost: bool,
 }
 
 /// Collects the payment producers a rule (or a keyword expansion's rules)
@@ -522,6 +524,9 @@ fn collect_cast_payment_producers(value: &Value, producers: &mut CastPaymentProd
             }
             if map.get("kind").and_then(Value::as_str) == Some("foretell") {
                 producers.foretell = true;
+            }
+            if map.get("kind").and_then(Value::as_str) == Some("revealCard") {
+                producers.reveal_cost = true;
             }
             for child in map.values() {
                 collect_cast_payment_producers(child, producers);
@@ -581,6 +586,14 @@ fn unproduced_cast_payment_reader(
                         return Some((
                             "composition.foretell-record.producer",
                             "a foretell keyword on the same face (CR 702.143d)",
+                        ));
+                    }
+                    // `you revealed a Dragon card as you cast this spell`:
+                    // only the face's own reveal additional cost reveals.
+                    Some("revealedCard") if !producers.reveal_cost => {
+                        return Some((
+                            "composition.revealed-card-record.producer",
+                            "a reveal-a-card additional cost on the same face (CR 601.2b)",
                         ));
                     }
                     _ => {}

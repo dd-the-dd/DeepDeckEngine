@@ -187,3 +187,174 @@ fn the_first_turn_of_the_game_is_turn_one() {
     assert!(!value(&engine, &first_turn));
     assert!(value(&engine, &not_first_turn));
 }
+
+fn controlled_dragon_as_cast() -> Value {
+    json!({
+        "kind": "castChoiceMade",
+        "spell": { "kind": "self" },
+        "choice": "stateAsCast",
+        "condition": {
+            "kind": "compare",
+            "operator": ">=",
+            "left": {
+                "kind": "countPermanents",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "where": { "kind": "subtypeContains", "value": "Dragon" },
+            },
+            "right": { "kind": "integer", "value": 1 },
+        },
+    })
+}
+
+fn revealed_dragon_card() -> Value {
+    json!({
+        "kind": "castChoiceMade",
+        "spell": { "kind": "self" },
+        "choice": "revealedCard",
+        "where": { "kind": "subtypeContains", "value": "Dragon" },
+    })
+}
+
+fn as_cast_spell(condition: Value, decisions: BTreeMap<String, Value>) -> StackObject {
+    let mut definition = test_definition("as-cast-spell", "Instant");
+    definition.rules = vec![json!({
+        "kind": "spellAbility",
+        "source": { "kind": "self" },
+        "effects": [{
+            "kind": "conditional",
+            "condition": condition,
+            "then": [{ "kind": "drawCards", "player": { "kind": "you" }, "amount": { "kind": "integer", "value": 1 } }],
+            "else": [],
+        }],
+    })];
+    StackObject {
+        id: "stack:as-cast".to_string(),
+        controller: "player-0".to_string(),
+        card: test_instance("as-cast-spell", definition, "player-0"),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions,
+        targets: BTreeMap::new(),
+    }
+}
+
+fn resolving_value(engine: &GameEngine, condition: &Value) -> bool {
+    let stack_object = engine
+        .state
+        .stack
+        .last()
+        .expect("the spell is on the stack");
+    engine.runtime_condition_value(
+        condition,
+        stack_object,
+        &BTreeMap::new(),
+        &stack_object.decisions,
+    )
+}
+
+/// Steer Clear / Draconic Roar (`if you controlled a Dragon as you cast this
+/// spell`): the controller state is fixed when the spell becomes cast (CR
+/// 601.2i); losing the Dragon before resolution does not change it, and a
+/// Dragon gained afterwards does not create it.
+#[test]
+fn a_cast_time_state_is_fixed_when_the_spell_becomes_cast() {
+    let condition = controlled_dragon_as_cast();
+    assert!(cast_events::cast_choice_supported(&condition));
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(test_instance(
+        "own-dragon",
+        test_definition("own-dragon", "Creature - Dragon"),
+        "player-0",
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+        .state
+        .stack
+        .push(as_cast_spell(condition.clone(), BTreeMap::new()));
+    assert!(
+        !resolving_value(&engine, &condition),
+        "nothing is recorded before the spell becomes cast"
+    );
+    engine.record_cast_time_snapshot("stack:as-cast", &BTreeMap::new());
+    engine
+        .move_permanent_to_graveyard("own-dragon", "destroyed")
+        .expect("the Dragon dies before resolution");
+    assert!(resolving_value(&engine, &condition));
+    let stack_object = engine.state.stack.last().unwrap().clone();
+    let flag = cast_events::cast_choice_flag(&condition).expect("a cast-time flag");
+    assert!(
+        engine
+            .cast_choice_flags(&stack_object.card.definition, &stack_object.decisions)
+            .contains(&flag),
+        "the permanent the spell becomes keeps the fact"
+    );
+
+    let mut engine = test_engine(2);
+    engine
+        .state
+        .stack
+        .push(as_cast_spell(condition.clone(), BTreeMap::new()));
+    engine.record_cast_time_snapshot("stack:as-cast", &BTreeMap::new());
+    engine.state.players[0].battlefield.push(test_instance(
+        "late-dragon",
+        test_definition("late-dragon", "Creature - Dragon"),
+        "player-0",
+    ));
+    assert!(
+        !resolving_value(&engine, &condition),
+        "a Dragon gained after casting was not controlled as it was cast"
+    );
+}
+
+/// Draconic Roar (`If you revealed a Dragon card ... as you cast this
+/// spell`): the optional reveal additional cost was announced and paid with
+/// a card of the query.
+#[test]
+fn a_revealed_card_is_the_paid_reveal_cost_of_the_query() {
+    let condition = revealed_dragon_card();
+    assert!(cast_events::cast_choice_supported(&condition));
+    let reveal_targets = |id: &str| {
+        BTreeMap::from([(
+            "additionalCostReveal1".to_string(),
+            TargetRef::Card {
+                instance_id: id.to_string(),
+            },
+        )])
+    };
+    for (card_type, mode, expected) in [
+        ("Creature - Dragon", "pay", true),
+        ("Creature - Dragon", "decline", false),
+        ("Creature - Goblin", "pay", false),
+    ] {
+        let mut engine = test_engine(2);
+        engine.state.players[0].hand.push(test_instance(
+            "revealed-card",
+            test_definition("revealed-card", card_type),
+            "player-0",
+        ));
+        let decisions = BTreeMap::from([("additionalCostMode".to_string(), json!(mode))]);
+        engine
+            .state
+            .stack
+            .push(as_cast_spell(condition.clone(), decisions));
+        engine.record_cast_time_snapshot("stack:as-cast", &reveal_targets("revealed-card"));
+        assert_eq!(
+            resolving_value(&engine, &condition),
+            expected,
+            "{card_type} / {mode}"
+        );
+    }
+    assert!(
+        !cast_events::cast_choice_supported(&json!({
+            "kind": "castChoiceMade",
+            "spell": { "kind": "self" },
+            "choice": "revealedCard",
+        })),
+        "a revealed card without a query is refused"
+    );
+}

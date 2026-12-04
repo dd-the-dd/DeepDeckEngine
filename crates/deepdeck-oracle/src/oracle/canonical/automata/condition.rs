@@ -648,6 +648,21 @@ pub(in crate::oracle::canonical) enum CastChoice {
     /// CR 702.138c: the spell was cast with its escape permission, and the
     /// permanent it became escaped.
     Escaped,
+    /// `you revealed a Dragon card or controlled a Dragon as you cast this
+    /// spell` (CR 601.2): facts fixed when the spell became cast, any one of
+    /// which holds. The permanent the spell became keeps them.
+    AsCast(Vec<CastTimeFact>),
+}
+
+/// One fact of the caster fixed as a spell became cast (CR 601.2i).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CastTimeFact {
+    /// `revealed a CARD-QUERY`: the spell's optional reveal additional cost
+    /// was paid with a card of the query (CR 601.2b, 601.2h).
+    Revealed(ObjectPredicate),
+    /// `controlled a PERMANENT-QUERY`: the controller comparison held as
+    /// the spell became cast, not when it resolves.
+    State(ConditionComparison),
 }
 
 /// `CastChoice(choice)` of the ability's own source; `negated` reads
@@ -1661,6 +1676,15 @@ pub(in crate::oracle::canonical) fn elided_controlled_presence_starts(
         }
     }
     false
+}
+
+/// Reads `a|an|another PERMANENT-QUERY` after a `control` verb its parent
+/// consumed (`you controlled a Dragon as you cast this spell`): the same
+/// presence query as `you control a PERMANENT-QUERY`.
+pub(in crate::oracle::canonical) fn recognize_controlled_permanent_presence_after_verb(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ControlledPermanentCountConditionNode> {
+    controlled_permanent_presence_from(cursor, ControlledPermanentPresenceState::Determiner)
 }
 
 /// Reads the conjunct whose `you control` was elided (see

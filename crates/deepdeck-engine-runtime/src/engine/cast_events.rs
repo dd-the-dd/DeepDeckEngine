@@ -586,6 +586,9 @@ pub(super) fn cast_choice_supported(condition: &Value) -> bool {
             Some("gift" | "teamwork" | "escape" | "bargain" | "foretell") => {
                 condition.get("mode").is_none() && condition.get("manaCost").is_none()
             }
+            Some("revealedCard" | "stateAsCast") => {
+                state_condition_atoms::as_cast_choice_supported(condition)
+            }
             Some("alternativeCost") => {
                 condition["mode"].is_string() != condition["manaCost"].is_string()
                     && condition["manaCost"]
@@ -614,6 +617,9 @@ pub(super) fn cast_choice_flag(condition: &Value) -> Option<String> {
         "escape" => Some(ESCAPE_FLAG.to_string()),
         "bargain" => Some(BARGAIN_FLAG.to_string()),
         "foretell" => Some(FORETELL_FLAG.to_string()),
+        "revealedCard" | "stateAsCast" => Some(state_condition_atoms::as_cast_flag(
+            &state_condition_atoms::as_cast_key(condition),
+        )),
         "alternativeCost" => match condition["mode"].as_str() {
             Some(mode) => Some(format!("castWithAlternativeCost:{mode}")),
             None => condition["manaCost"]
@@ -651,6 +657,8 @@ impl GameEngine {
         if decisions.get("useForetell").and_then(Value::as_bool) == Some(true) {
             flags.push(FORETELL_FLAG.to_string());
         }
+        // The cast-time facts fixed as the spell became cast (CR 601.2i).
+        flags.extend(state_condition_atoms::as_cast_flags(decisions));
         if decisions.get("useAlternativeCost").and_then(Value::as_bool) == Some(true) {
             if let Some(mode) = decisions.get("alternativeCostMode").and_then(Value::as_str) {
                 flags.push(format!("castWithAlternativeCost:{mode}"));
