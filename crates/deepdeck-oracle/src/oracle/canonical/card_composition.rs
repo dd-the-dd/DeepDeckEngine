@@ -482,6 +482,8 @@ struct CastPaymentProducers {
     bargain: bool,
     /// The foretell keyword (CR 702.143a, 702.143d).
     foretell: bool,
+    /// The escape keyword (CR 702.138a, 702.138c).
+    escape: bool,
 }
 
 /// Collects the payment producers a rule (or a keyword expansion's rules)
@@ -522,6 +524,9 @@ fn collect_cast_payment_producers(value: &Value, producers: &mut CastPaymentProd
             }
             if map.get("kind").and_then(Value::as_str) == Some("foretell") {
                 producers.foretell = true;
+            }
+            if map.get("kind").and_then(Value::as_str) == Some("escape") {
+                producers.escape = true;
             }
             for child in map.values() {
                 collect_cast_payment_producers(child, producers);
@@ -581,6 +586,14 @@ fn unproduced_cast_payment_reader(
                         return Some((
                             "composition.foretell-record.producer",
                             "a foretell keyword on the same face (CR 702.143d)",
+                        ));
+                    }
+                    // `escaped`, `escapes with` (CR 702.138c): only the
+                    // face's own escape keyword casts it with escape.
+                    Some("escape") if !producers.escape => {
+                        return Some((
+                            "composition.escape-record.producer",
+                            "an escape keyword on the same face (CR 702.138c)",
                         ));
                     }
                     _ => {}

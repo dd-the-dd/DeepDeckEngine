@@ -19,7 +19,7 @@ mod numeric;
 mod primitive_helpers;
 
 pub(crate) use abilities::keyword_template_expansion::{
-    expand_keyword_template_line, keyword_expansion_rules,
+    compile_class_level_up_line, expand_keyword_template_line, keyword_expansion_rules,
 };
 use abilities::*;
 use automata::*;
