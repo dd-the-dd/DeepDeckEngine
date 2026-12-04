@@ -486,6 +486,11 @@ fn read_condition_atom(
     if let Some(atom) = super::try_recognize_history_static_atom(cursor, context)? {
         return Ok(atom);
     }
+    // CastChoice: `you revealed a Dragon card or controlled a Dragon as you
+    // cast this spell`, facts fixed as the spell became cast.
+    if let Some(atom) = try_recognize_as_cast_atom(cursor)? {
+        return Ok(atom);
+    }
     // ObjectControl: `you controlled it`, `you don't control that creature`.
     if let Some((width, negated)) = object_control_verb(cursor) {
         return recognize_object_control_atom(cursor, context, width, negated);
@@ -546,6 +551,10 @@ fn read_condition_atom(
     // Compare / PlayerDesignation: `you're the monarch`, `an opponent is
     // poisoned`, `you weren't the starting player`.
     if let Some(atom) = try_recognize_player_copula_atom(cursor)? {
+        return Ok(atom);
+    }
+    // PlayerDesignation in its verb form: `you didn't go first this game`.
+    if let Some(atom) = try_recognize_went_first_atom(cursor)? {
         return Ok(atom);
     }
     // EventHistory read by the shared past life clause.
@@ -2611,23 +2620,7 @@ fn player_copula_parts(cursor: &OracleTokenCursor<'_>) -> Option<PlayerCopulaPar
             past: false,
         });
     }
-    let (subject, subject_width) = if word_is(cursor, 0, "you") {
-        (Some(ConditionPlayerSubject::Controller), 1)
-    } else if let Some((quantifier, population)) = super::quantified_player_head(cursor) {
-        (
-            Some(ConditionPlayerSubject::Quantified {
-                quantifier,
-                population,
-            }),
-            2,
-        )
-    } else if (word_is(cursor, 0, "that") || word_is(cursor, 0, "defending"))
-        && word_is(cursor, 1, "player")
-    {
-        (None, 2)
-    } else {
-        return None;
-    };
+    let (subject, subject_width) = player_predicate_subject_at(cursor)?;
     let (copula_width, negated, past) = player_copula_at(cursor, subject_width)?;
     Some(PlayerCopulaParts {
         subject,
@@ -2636,6 +2629,194 @@ fn player_copula_parts(cursor: &OracleTokenCursor<'_>) -> Option<PlayerCopulaPar
         negated,
         past,
     })
+}
+
+/// The player subject of a player predicate at the cursor and its width:
+/// `you`, a quantified player (`an opponent`), or a bound player (`that
+/// player`, `defending player`, `None`) the binding environment resolves.
+fn player_predicate_subject_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(Option<ConditionPlayerSubject>, usize)> {
+    if word_is(cursor, 0, "you") {
+        Some((Some(ConditionPlayerSubject::Controller), 1))
+    } else if let Some((quantifier, population)) = super::quantified_player_head(cursor) {
+        Some((
+            Some(ConditionPlayerSubject::Quantified {
+                quantifier,
+                population,
+            }),
+            2,
+        ))
+    } else if (word_is(cursor, 0, "that") || word_is(cursor, 0, "defending"))
+        && word_is(cursor, 1, "player")
+    {
+        Some((None, 2))
+    } else {
+        None
+    }
+}
+
+/// `went first`, `didn't go first`, `did not go first` at `offset`, with an
+/// optional `this game`: the verb form of the starting player (CR 103.1,
+/// 103.8). Its width and whether it is negated.
+fn went_first_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize, bool)> {
+    let (verb, negated) = if word_is(cursor, offset, "went") && word_is(cursor, offset + 1, "first")
+    {
+        (2, false)
+    } else if contraction_is(cursor, offset, "didn", "t")
+        && word_is(cursor, offset + 1, "go")
+        && word_is(cursor, offset + 2, "first")
+    {
+        (3, true)
+    } else if word_is(cursor, offset, "did")
+        && word_is(cursor, offset + 1, "not")
+        && word_is(cursor, offset + 2, "go")
+        && word_is(cursor, offset + 3, "first")
+    {
+        (4, true)
+    } else {
+        return None;
+    };
+    let game =
+        if word_is(cursor, offset + verb, "this") && word_is(cursor, offset + verb + 1, "game") {
+            2
+        } else {
+            0
+        };
+    Some((verb + game, negated))
+}
+
+/// The clause tail that fixes a fact at the time its spell became cast.
+const AS_CAST_TAIL: [&str; 5] = ["as", "you", "cast", "this", "spell"];
+
+/// The offset of `as you cast this spell` after the cursor within the
+/// current clause (before `,`, `.` or `;`).
+fn as_cast_tail_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let mut offset = 0;
+    loop {
+        let raw = cursor.peek_ahead(offset)?;
+        if matches!(raw, "," | "." | ";") {
+            return None;
+        }
+        if AS_CAST_TAIL
+            .iter()
+            .enumerate()
+            .all(|(index, word)| word_is(cursor, offset + index, word))
+        {
+            return Some(offset);
+        }
+        offset += 1;
+    }
+}
+
+/// The past-tense verb of one cast-time fact at `offset`.
+fn as_cast_fact_verb_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    word_is(cursor, offset, "revealed") || word_is(cursor, offset, "controlled")
+}
+
+/// ```text
+/// AsCast := "you" Fact ("or" Fact)* "as" "you" "cast" "this" "spell"
+/// Fact   := "revealed" ("a" | "an") CARD-QUERY
+///         | "controlled" ("a" | "an" | "another") PERMANENT-QUERY
+/// ```
+///
+/// Facts of the caster fixed as the source spell became cast (CR 601.2):
+/// the shared subject and the `as you cast this spell` tail scope every
+/// coordinated fact, so the disjunction is one cast-record atom. A revealed
+/// card is the payment of the spell's optional reveal additional cost; the
+/// controlled permanent is the shared presence query, evaluated at cast
+/// time instead of at resolution. `None` (nothing consumed) when the clause
+/// has no such tail.
+fn try_recognize_as_cast_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ConditionAtom>> {
+    if !word_is(cursor, 0, "you") || !as_cast_fact_verb_at(cursor, 1) {
+        return Ok(None);
+    }
+    let Some(tail_offset) = as_cast_tail_offset(cursor) else {
+        return Ok(None);
+    };
+    let tail = cursor.position() + tail_offset;
+    cursor.enter("condition.as-cast.subject");
+    cursor.consume("you")?;
+    let mut facts = Vec::new();
+    loop {
+        cursor.enter("condition.as-cast.fact");
+        // A fact ends at the next `or VERB` or at the shared tail.
+        let start = cursor.position();
+        let end = (1..tail - start)
+            .find(|&offset| {
+                word_is(cursor, offset, "or") && as_cast_fact_verb_at(cursor, offset + 1)
+            })
+            .map_or(tail, |offset| start + offset);
+        let revealed = word_is(cursor, 0, "revealed");
+        cursor.require(
+            revealed || word_is(cursor, 0, "controlled"),
+            "`revealed` or `controlled` after the shared subject",
+        )?;
+        consume_current(cursor)?;
+        let fact = if revealed {
+            cursor.bounded(end, |cursor| {
+                cursor.enter("condition.as-cast.revealed-card");
+                cursor.require(
+                    word_is(cursor, 0, "a") || word_is(cursor, 0, "an"),
+                    "`a`/`an` before the revealed card query",
+                )?;
+                consume_current(cursor)?;
+                let predicate = recognize_search_card_selector(cursor, false)?;
+                cursor.require(
+                    predicate.supports_domain(ObjectKind::Card),
+                    "a card-domain query for the revealed card",
+                )?;
+                Ok(CastTimeFact::Revealed(predicate))
+            })?
+        } else {
+            cursor.bounded(end, |cursor| {
+                cursor.enter("condition.as-cast.controlled-permanent");
+                match recognize_controlled_permanent_presence_after_verb(cursor)?.into_atom() {
+                    ConditionAtom::Compare(comparison) => Ok(CastTimeFact::State(comparison)),
+                    _ => Err(cursor.fail("the controller's permanent presence comparison")),
+                }
+            })?
+        };
+        facts.push(fact);
+        if cursor.position() == tail {
+            break;
+        }
+        cursor.consume("or")?;
+    }
+    cursor.enter("condition.as-cast.tail");
+    cursor.consume_phrase(&AS_CAST_TAIL)?;
+    Ok(Some(ConditionAtom::CastChoice(CastChoiceNode {
+        choice: CastChoice::AsCast(facts),
+        negated: false,
+    })))
+}
+
+/// `you went first`, `you didn't go first this game`, `an opponent went
+/// first`: whether the player took the game's first turn (CR 103.1), the
+/// starting-player designation of the player copula in its verb form.
+/// `None` (nothing consumed) when no such verb follows a player subject.
+fn try_recognize_went_first_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ConditionAtom>> {
+    let Some((Some(subject), subject_width)) = player_predicate_subject_at(cursor) else {
+        return Ok(None);
+    };
+    let Some((verb_width, negated)) = went_first_at(cursor, subject_width) else {
+        return Ok(None);
+    };
+    cursor.enter("condition.player-went-first");
+    for _ in 0..subject_width + verb_width {
+        consume_current(cursor)?;
+    }
+    Ok(Some(ConditionAtom::PlayerDesignation(
+        PlayerDesignationNode {
+            designation: PlayerDesignation::StartingPlayer,
+            held: !negated,
+            subject,
+        },
+    )))
 }
 
 /// `you're the monarch`, `an opponent is the monarch`, `defending player is
@@ -3571,7 +3752,7 @@ fn finish_referenced_object(
             // instead of being read on the new object.
             cursor.require(
                 last_known_information_answers(&predicate),
-                "a mana value, power, toughness, type-line, counter, tapped, combat or token characteristic of a moved permanent (its other last-known information is not captured)",
+                "a mana value, power, toughness, type-line, counter, tapped, combat, token, color or this-turn damage characteristic of a moved permanent (its other last-known information is not captured)",
             )?;
             ConditionObjectReference::DepartedTarget(binding)
         }
@@ -3609,8 +3790,9 @@ fn condition_object_domain(object: ConditionObjectReference) -> ObjectKind {
 /// Whether a departed permanent's recorded last known information answers
 /// the predicate: one numeric property comparison (the captured mana value,
 /// power or toughness), or a predicate over what its departure record keeps:
-/// the type line, the counters, the tapped and combat status and the token
-/// status (CR 608.2h). Colors and other characteristics are not recorded.
+/// the type line, the counters, the tapped and combat status, the token
+/// status, its effective colors and the damage it was dealt or dealt this
+/// turn (CR 608.2h). Other characteristics are not recorded.
 fn last_known_information_answers(predicate: &ObjectPredicate) -> bool {
     fn recorded(predicate: &ObjectPredicate) -> bool {
         match predicate {
@@ -3619,12 +3801,17 @@ fn last_known_information_answers(predicate: &ObjectPredicate) -> bool {
             | ObjectPredicate::Supertype(_)
             | ObjectPredicate::HasCounter(_)
             | ObjectPredicate::IsToken
+            | ObjectPredicate::Color(_)
+            // A batch word is a union of type-line members (CR 207.2c).
+            | ObjectPredicate::CharacteristicBatch(_)
             | ObjectPredicate::ObjectKind(ObjectKind::Permanent)
             | ObjectPredicate::Status(
                 ObjectStatus::Tapped
                 | ObjectStatus::Untapped
                 | ObjectStatus::Attacking
-                | ObjectStatus::Blocking,
+                | ObjectStatus::Blocking
+                | ObjectStatus::WasDealtDamageThisTurn
+                | ObjectStatus::DealtDamageThisTurn,
             ) => true,
             ObjectPredicate::Not(operand) => recorded(operand),
             ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {

@@ -482,7 +482,7 @@
       }
     },
     {
-      "id": "known-gap-sold-out-departed-damage-history",
+      "id": "real-sold-out-departed-damage-history",
       "request": {
         "cardName": "Sold Out",
         "typeLine": "Instant",
@@ -492,14 +492,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.last-known-information"
-          }
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          { "pointer": "", "contains": "\"kind\":\"departedObjectMatches\"" },
+          { "pointer": "", "contains": "\"kind\":\"wasDealtDamageThisTurn\"" },
+          { "pointer": "", "notContains": "resolveTriggeredInstruction" }
         ]
       }
     },

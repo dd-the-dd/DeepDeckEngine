@@ -25,6 +25,8 @@
 //!   it became keeps (`cast_events::cast_choice_flags`).
 //! - `spellCastOrdinal` (`event_history.rs`): the observed spell's position
 //!   among its caster's spells this turn.
+//! - `isFirstTurnOfGame` (CR 103.8, 500.1): the current turn is the game's
+//!   first turn.
 //!
 //! Player quantities of the shared numeric language (`numeric_quantities`):
 //!
@@ -56,6 +58,7 @@ const TOP_CARD: &str = "topCardMatches";
 const MOST_COMMON_COLOR: &str = "colorIsMostCommon";
 const CAST_CHOICE: &str = "castChoiceMade";
 const SPELL_CAST_ORDINAL: &str = "spellCastOrdinal";
+const FIRST_TURN_OF_GAME: &str = "isFirstTurnOfGame";
 
 /// A cast choice as the casting declaration records it, before the spell
 /// keeps it as a flag (CR 601.2b-c: a target a branch of the chosen gift or
@@ -88,6 +91,147 @@ fn additional_cost_announced(decisions: &BTreeMap<String, Value>) -> bool {
     })
 }
 
+/// The cast decision that keeps the cast-time facts of a spell (CR 601.2i):
+/// `{ KEY: held }` for every `revealedCard` / `stateAsCast` cast choice its
+/// rules read, keyed by `as_cast_key`.
+pub(super) const CAST_TIME_SNAPSHOT: &str = "castTimeSnapshot";
+
+/// The cast choices fixed as the spell became cast rather than declared:
+/// `you revealed a Dragon card` (the optional reveal additional cost paid
+/// with a card of the query) and `you controlled a Dragon as you cast this
+/// spell` (a controller state evaluated at that moment).
+pub(super) fn is_as_cast_choice(condition: &Value) -> bool {
+    value_kind(condition) == Some(CAST_CHOICE)
+        && matches!(
+            condition["choice"].as_str(),
+            Some("revealedCard" | "stateAsCast")
+        )
+}
+
+/// The snapshot key of one cast-time choice: its complete condition, so two
+/// readers of the same fact share one record.
+pub(super) fn as_cast_key(condition: &Value) -> String {
+    condition.to_string()
+}
+
+/// The flag the permanent a spell became keeps for a cast-time choice
+/// its snapshot recorded as held.
+pub(super) fn as_cast_flag(key: &str) -> String {
+    format!("castTime:{key}")
+}
+
+/// The flags of every cast-time choice a spell's snapshot recorded as held.
+pub(super) fn as_cast_flags(decisions: &BTreeMap<String, Value>) -> Vec<String> {
+    decisions
+        .get(CAST_TIME_SNAPSHOT)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, held)| held.as_bool() == Some(true))
+        .map(|(key, _)| as_cast_flag(key))
+        .collect()
+}
+
+/// Whether a cast-time choice is evaluable: a card predicate for the
+/// revealed card, a supported condition for the cast-time state.
+pub(super) fn as_cast_choice_supported(condition: &Value) -> bool {
+    match condition["choice"].as_str() {
+        Some("revealedCard") => {
+            !condition["where"].is_null() && card_filter_supported(&condition["where"])
+        }
+        Some("stateAsCast") => {
+            !condition["condition"].is_null() && condition_supported(&condition["condition"])
+        }
+        _ => false,
+    }
+}
+
+/// The cast-time choices a spell's rules read, in rule order, deduplicated.
+fn as_cast_choices(rules: &[Value]) -> Vec<Value> {
+    fn collect(value: &Value, found: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                if is_as_cast_choice(value) {
+                    if !found.contains(value) {
+                        found.push(value.clone());
+                    }
+                    return;
+                }
+                map.values().for_each(|child| collect(child, found));
+            }
+            Value::Array(items) => items.iter().for_each(|item| collect(item, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    rules.iter().for_each(|rule| collect(rule, &mut found));
+    found
+}
+
+impl GameEngine {
+    /// Fixes the cast-time facts of the spell `stack_id` as it becomes cast
+    /// (CR 601.2i), after its costs are paid: each `revealedCard` /
+    /// `stateAsCast` choice its rules read is evaluated now and kept in its
+    /// decisions, so resolution and the permanent it becomes read the
+    /// moment of casting, not the current state. `targets` are the cast's
+    /// chosen objects, among them the card a reveal cost revealed.
+    pub(super) fn record_cast_time_snapshot(
+        &mut self,
+        stack_id: &str,
+        targets: &BTreeMap<String, TargetRef>,
+    ) {
+        let Some(index) = self
+            .state
+            .stack
+            .iter()
+            .position(|object| object.id == stack_id)
+        else {
+            return;
+        };
+        let stack_object = &self.state.stack[index];
+        let choices = as_cast_choices(stack_object.card.definition.printed_rules());
+        if choices.is_empty() {
+            return;
+        }
+        let controller = stack_object.controller.clone();
+        let decisions = stack_object.decisions.clone();
+        let card = stack_object.card.clone();
+        let hand = self
+            .player_index(&controller)
+            .map(|player_index| self.state.players[player_index].hand.clone())
+            .unwrap_or_default();
+        let snapshot = choices
+            .iter()
+            .map(|choice| {
+                let held = match choice["choice"].as_str() {
+                    // CR 601.2b, 601.2h: the reveal is the announced optional
+                    // additional cost; the revealed card is still in hand.
+                    Some("revealedCard") => additional_cost_announced(&decisions)
+                        && targets.iter().any(|(id, target)| {
+                            id.starts_with("additionalCostReveal")
+                                && matches!(target, TargetRef::Card { instance_id }
+                                if hand.iter().any(|card| {
+                                    card.instance_id == *instance_id
+                                        && matches_card_filter(&card.definition, &choice["where"])
+                                }))
+                        }),
+                    Some("stateAsCast") => self.condition_value_with_source(
+                        &choice["condition"],
+                        &controller,
+                        &decisions,
+                        Some(&card),
+                    ),
+                    _ => false,
+                };
+                (as_cast_key(choice), Value::Bool(held))
+            })
+            .collect::<serde_json::Map<_, _>>();
+        self.state.stack[index]
+            .decisions
+            .insert(CAST_TIME_SNAPSHOT.to_string(), Value::Object(snapshot));
+    }
+}
+
 /// The colors a color rank compares (CR 105.1).
 const COLORS: [&str; 5] = ["White", "Blue", "Black", "Red", "Green"];
 
@@ -115,6 +259,7 @@ pub(super) fn owns(kind: &str) -> bool {
             | CAST_CHOICE
             | SPELL_CAST_ORDINAL
             | RING_BEARER_CHOSEN
+            | FIRST_TURN_OF_GAME
     ) || PLAYER_ATOMS.contains(&kind)
 }
 
@@ -147,6 +292,7 @@ pub(super) fn supported(condition: &Value) -> bool {
         }
         Some(CAST_CHOICE) => cast_events::cast_choice_supported(condition),
         Some(SPELL_CAST_ORDINAL) => event_history::spell_cast_ordinal_supported(condition),
+        Some(FIRST_TURN_OF_GAME) => true,
         Some(RING_BEARER_CHOSEN) => {
             singular_player_reference_supported(&condition["player"])
                 && condition.get("excludeObject").is_none_or(|object| {
@@ -213,25 +359,58 @@ fn zones_contain(zones: &Value, zone: &str) -> bool {
     })
 }
 
-/// The permanent state a departure record keeps beside its type line (CR
-/// 608.2h): its counters, tapped and combat status and token status as it
-/// last existed on the battlefield.
-pub(super) fn departure_state_record(permanent: &CardInstance) -> Value {
-    let flag = |name: &str| permanent.flags.get(name).copied().unwrap_or(false);
-    json!({
-        "counters": permanent.counters,
-        "tapped": permanent.tapped,
-        "attacking": flag("attacking"),
-        "blocking": flag("blocking"),
-        "token": permanent.definition.is_token,
-    })
+impl GameEngine {
+    /// The permanent state a departure record keeps beside its type line (CR
+    /// 608.2h): its counters, tapped and combat status, token status, its
+    /// effective colors and its damage history of this turn as it last
+    /// existed on the battlefield. A departed permanent is dealt no further
+    /// damage, so the turn's history is complete when it leaves.
+    pub(super) fn departure_state_record(&self, permanent: &CardInstance) -> Value {
+        let flag = |name: &str| permanent.flags.get(name).copied().unwrap_or(false);
+        let id = permanent.instance_id.as_str();
+        // A damage record names its damaged permanent as the event's card
+        // (`damage_execution.rs`) and the damage source in `detail.source`.
+        let damage_this_turn = |dealt_to_it: bool| {
+            self.state.events.iter().any(|event| {
+                event.turn_number == self.state.turn_number
+                    && event.kind == "damageDealt"
+                    && event.detail["amount"]
+                        .as_i64()
+                        .is_some_and(|amount| amount > 0)
+                    && if dealt_to_it {
+                        event.card_instance_id.as_deref() == Some(id)
+                            || event.detail["targetPermanentId"].as_str() == Some(id)
+                    } else {
+                        event.detail["source"].as_str() == Some(id)
+                    }
+            })
+        };
+        json!({
+            "counters": permanent.counters,
+            "tapped": permanent.tapped,
+            "attacking": flag("attacking"),
+            "blocking": flag("blocking"),
+            "token": permanent.definition.is_token,
+            "colors": self.permanent_color_symbols(permanent).into_iter().collect::<Vec<_>>(),
+            "wasDealtDamageThisTurn": damage_this_turn(true),
+            "dealtDamageThisTurn": damage_this_turn(false),
+        })
+    }
 }
 
 /// The permanent-state atoms a departure record answers.
 pub(super) fn departure_record_atom(kind: &str) -> bool {
     matches!(
         kind,
-        "hasCounter" | "isTapped" | "isAttacking" | "isBlocking" | "isToken"
+        "hasCounter"
+            | "isTapped"
+            | "isAttacking"
+            | "isBlocking"
+            | "isToken"
+            | "colorContains"
+            | "colorDoesNotContain"
+            | "wasDealtDamageThisTurn"
+            | "dealtDamageThisTurn"
     )
 }
 
@@ -246,6 +425,9 @@ pub(super) fn departure_record_atom_supported(filter: &Value) -> bool {
                     .get("maximum")
                     .is_none_or(|value| integer_value(value).is_some())
         }
+        Some("colorContains" | "colorDoesNotContain") => filter["value"]
+            .as_str()
+            .is_some_and(|color| color_name_to_symbol(color).is_some()),
         Some(kind) => departure_record_atom(kind),
         None => false,
     }
@@ -291,6 +473,20 @@ pub(super) fn departure_record_matches(
         Some("isTapped") => state.get("tapped")?.as_bool(),
         Some("isAttacking") => state.get("attacking")?.as_bool(),
         Some("isBlocking") => state.get("blocking")?.as_bool(),
+        // The effective colors it had (CR 105.2, 608.2h); a record written
+        // before colors were captured answers nothing.
+        Some(kind @ ("colorContains" | "colorDoesNotContain")) => {
+            let symbol = color_name_to_symbol(filter["value"].as_str()?)?;
+            let had = state
+                .get("colors")?
+                .as_array()?
+                .iter()
+                .any(|color| color.as_str() == Some(symbol));
+            Some(if kind == "colorContains" { had } else { !had })
+        }
+        Some(kind @ ("wasDealtDamageThisTurn" | "dealtDamageThisTurn")) => {
+            state.get(kind)?.as_bool()
+        }
         _ => event_history::type_line_filter(
             detail["typeLine"].as_str()?,
             detail["wasCreature"].as_bool(),
@@ -494,6 +690,7 @@ impl GameEngine {
             )
             .is_some_and(|player_id| self.top_card_matches(condition, player_id)),
             Some(MOST_COMMON_COLOR) => self.color_is_most_common(condition),
+            Some(FIRST_TURN_OF_GAME) => self.state.turn_number == 1,
             Some(CAST_CHOICE) => match source {
                 Some(source) => self.source_cast_choice_recorded(condition, source),
                 // A casting declaration reads the choices it already made.
@@ -553,6 +750,7 @@ impl GameEngine {
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| self.top_card_matches(condition, &player_id)),
             Some(MOST_COMMON_COLOR) => self.color_is_most_common(condition),
+            Some(FIRST_TURN_OF_GAME) => self.state.turn_number == 1,
             // A resolving spell reads its own cast decisions (a copy carries
             // the original's choices, CR 707.10); an ability reads the
             // record its source permanent keeps.

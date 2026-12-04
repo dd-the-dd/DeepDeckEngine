@@ -3,7 +3,10 @@
 //! ```text
 //! GameStateAtom := PhaseAtom | DesignationAtom | NoHolderAtom
 //!                | PerformedActionAtom | RingBearerAtom
-//! PhaseAtom     := ("it's" | "it is") ["not"] "your" Phase "phase"
+//! PhaseAtom     := ("it's" | "it is" | "it isn't") ["not"]
+//!                  ("your" | "a") Phase "phase"
+//!                | ("it's" | "it is" | "it isn't") ["not"]
+//!                  "the" "first" "turn" "of" "the" "game"
 //! Phase         := "main" | "combat"
 //! DesignationAtom := Holder HAVE ["not"] "the" "initiative"
 //! Holder        := "you" | shared quantified player head (`an opponent`,
@@ -55,6 +58,12 @@ pub(in crate::oracle::canonical) enum GameStateConditionNode {
     /// `it's [not] your main phase`: the current phase is `phase` of the
     /// controller's turn; `held` is false for the negated form.
     ControllerPhase { phase: TurnPhase, held: bool },
+    /// `it's [not] a main phase`, `it's a combat phase`: the current phase
+    /// is `phase` of any player's turn (CR 500.1, 505.1, 506.1).
+    Phase { phase: TurnPhase, held: bool },
+    /// `it's [not] the first turn of the game` (CR 103.8, 500.1): the
+    /// current turn is the game's first.
+    FirstTurnOfGame { held: bool },
     /// `you chose a creature [other than SOURCE] as your Ring-bearer`: the
     /// controller's latest temptation chose a Ring-bearer (CR 701.54a),
     /// other than the ability's source when `excludes_source`.
@@ -64,7 +73,9 @@ pub(in crate::oracle::canonical) enum GameStateConditionNode {
 impl GameStateConditionNode {
     pub(in crate::oracle::canonical) fn family(&self) -> ConditionFamily {
         match self {
-            Self::ControllerPhase { .. } => ConditionFamily::TurnOwnership,
+            Self::ControllerPhase { .. } | Self::Phase { .. } | Self::FirstTurnOfGame { .. } => {
+                ConditionFamily::TurnOwnership
+            }
             Self::RingBearerChosen { .. } => ConditionFamily::EventHistory,
         }
     }
@@ -226,22 +237,43 @@ fn recognize_superlative_atom(cursor: &mut OracleTokenCursor<'_>) -> MachineResu
     }))
 }
 
-/// The width of `it's [not] your` before `main phase` / `combat phase`.
-fn phase_atom_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
-    let mut offset = if contraction_is(cursor, 0, "it", "s") {
-        1
+/// The width of `it's [not]`, `it is [not]` or `it isn't` before a turn
+/// structure predicate and whether it negates.
+fn turn_structure_copula_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    let (mut width, mut negated) = if contraction_is(cursor, 0, "it", "s") {
+        (1, false)
     } else if word_is(cursor, 0, "it") && word_is(cursor, 1, "is") {
-        2
+        (2, false)
+    } else if word_is(cursor, 0, "it") && contraction_is(cursor, 1, "isn", "t") {
+        (2, true)
     } else {
         return None;
     };
-    if word_is(cursor, offset, "not") {
-        offset += 1;
+    if !negated && word_is(cursor, width, "not") {
+        width += 1;
+        negated = true;
     }
-    (word_is(cursor, offset, "your")
+    Some((width, negated))
+}
+
+/// The width of the copula before `your|a|an main|combat phase` or `the
+/// first turn of the game`.
+fn phase_atom_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let (offset, _) = turn_structure_copula_at(cursor)?;
+    let phase = (word_is(cursor, offset, "your")
+        || word_is(cursor, offset, "a")
+        || word_is(cursor, offset, "an"))
         && (word_is(cursor, offset + 1, "main") || word_is(cursor, offset + 1, "combat"))
-        && word_is(cursor, offset + 2, "phase"))
-    .then_some(offset)
+        && word_is(cursor, offset + 2, "phase");
+    (phase || first_turn_of_game_at(cursor, offset)).then_some(offset)
+}
+
+/// `the first turn of the game` at `offset`.
+fn first_turn_of_game_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    ["the", "first", "turn", "of", "the", "game"]
+        .iter()
+        .enumerate()
+        .all(|(index, word)| word_is(cursor, offset + index, word))
 }
 
 fn recognize_phase_atom(
@@ -249,9 +281,18 @@ fn recognize_phase_atom(
     width: usize,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.game-state.phase");
-    let negated = word_is(cursor, width - 1, "not");
+    let (_, negated) = turn_structure_copula_at(cursor)
+        .ok_or_else(|| cursor.fail("`it's`, `it is` or `it isn't`"))?;
     consume_words(cursor, width)?;
-    cursor.consume("your")?;
+    if first_turn_of_game_at(cursor, 0) {
+        consume_words(cursor, 6)?;
+        return Ok(ConditionAtom::GameState(
+            GameStateConditionNode::FirstTurnOfGame { held: !negated },
+        ));
+    }
+    // `your` names the controller's turn; `a main phase` any player's.
+    let controller = word_is(cursor, 0, "your");
+    consume_words(cursor, 1)?;
     let phase = if word_is(cursor, 0, "main") {
         TurnPhase::Main
     } else {
@@ -259,12 +300,17 @@ fn recognize_phase_atom(
     };
     consume_words(cursor, 1)?;
     cursor.consume("phase")?;
-    Ok(ConditionAtom::GameState(
+    Ok(ConditionAtom::GameState(if controller {
         GameStateConditionNode::ControllerPhase {
             phase,
             held: !negated,
-        },
-    ))
+        }
+    } else {
+        GameStateConditionNode::Phase {
+            phase,
+            held: !negated,
+        }
+    }))
 }
 
 /// `HOLDER has|have [not] the initiative`, `HOLDER doesn't|don't have the

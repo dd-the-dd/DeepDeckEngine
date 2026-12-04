@@ -612,7 +612,7 @@ impl GameEngine {
                 "typeLine": last_known.definition.type_line.clone(),
                 "wasCreature": was_creature,
                 "owner": last_known.owner.clone(),
-                "lastKnownState": state_condition_atoms::departure_state_record(last_known),
+                "lastKnownState": self.departure_state_record(last_known),
             }),
         );
     }

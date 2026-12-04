@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition-atoms/batch19",
+  "cases": [
+    {
+      "id": "exact-gloomlance-departed-color",
+      "request": {
+        "cardName": "Gloomlance",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Destroy target creature. If that creature was green or white, its controller discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Green\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"White\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gloomwidows-feast-departed-color",
+      "request": {
+        "cardName": "Gloomwidow's Feast",
+        "typeLine": "Instant",
+        "manaCost": "{3}{G}",
+        "oracleText": "Destroy target creature with flying. If that creature was blue or black, create a 1/2 green Spider creature token with reach. (It can block creatures with flying.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Blue\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Black\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-consign-to-dream-departed-color-present-tense",
+      "request": {
+        "cardName": "Consign to Dream",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target permanent to its owner's hand. If that permanent is red or green, put it on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Red\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-filigree-fracture-departed-color",
+      "request": {
+        "cardName": "Filigree Fracture",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target artifact or enchantment. If that permanent was blue or black, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-departed-color-and-damage-history",
+      "request": {
+        "cardName": "Scorched Recall",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Return target creature to its owner's hand. If it was red and it was dealt damage this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"wasDealtDamageThisTurn\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-departed-damage-dealer",
+      "request": {
+        "cardName": "Spent Duelist",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If it dealt damage this turn, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"dealtDamageThisTurn\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-departed-enchanted-status-is-not-recorded",
+      "request": {
+        "cardName": "Lost Aura Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If it was enchanted, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.last-known-information"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Orphan Omen",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. If it's a creature card, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-patient-turtle-didnt-go-first",
+      "request": {
+        "cardName": "Patient Turtle",
+        "typeLine": "Creature — Turtle",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Patient Turtle enters with two +1/+1 counters on it if you didn't go first this game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerWasStartingPlayer\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-went-first-trigger-guard",
+      "request": {
+        "cardName": "Opening Herald",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "At the beginning of your upkeep, if you went first, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerWasStartingPlayer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-went-first-this-turn",
+      "request": {
+        "cardName": "Confused Herald",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "At the beginning of your upkeep, if you went first this turn, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sokenzan-any-main-phase",
+      "request": {
+        "cardName": "Sokenzan",
+        "typeLine": "Plane — Kamigawa",
+        "manaCost": "",
+        "oracleText": "All creatures get +1/+1 and have haste.\nWhenever chaos ensues, untap all creatures that attacked this turn. If it's a main phase, there is an additional combat phase after this phase, followed by an additional main phase.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringSteps\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"precombatMain\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"postcombatMain\""
+          },
+          {
+            "pointer": "",
+            "notContains": "duringControllerMainPhase"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-combat-phase-negated",
+      "request": {
+        "cardName": "Quiet Interlude",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Draw a card. If it isn't a combat phase, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringSteps\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"beginningOfCombat\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-necropotence-avatar-first-turn",
+      "request": {
+        "cardName": "Necropotence Avatar",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Skip your draw step.\nAt the beginning of your end step, if it's not the first turn of the game, put a death counter on Necropotence Avatar. You draw X cards and you lose X life, where X is the number of death counters on Necropotence Avatar.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isFirstTurnOfGame\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-first-turn-of-the-game-static",
+      "request": {
+        "cardName": "Early Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "As long as it's the first turn of the game, creatures you control get +0/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isFirstTurnOfGame\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-first-turn-of-the-match",
+      "request": {
+        "cardName": "Match Herald",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "As long as it's the first turn of the match, creatures you control get +0/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-draconic-roar-revealed-or-controlled-as-cast",
+      "request": {
+        "cardName": "Draconic Roar",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may reveal a Dragon card from your hand.\nDraconic Roar deals 3 damage to target creature. If you revealed a Dragon card or controlled a Dragon as you cast this spell, Draconic Roar deals 3 damage to that creature's controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"revealedCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"castChoiceMade\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"or\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-foul-tongue-invocation-revealed-or-controlled-as-cast",
+      "request": {
+        "cardName": "Foul-Tongue Invocation",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may reveal a Dragon card from your hand.\nTarget player sacrifices a creature of their choice. If you revealed a Dragon card or controlled a Dragon as you cast this spell, you gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"revealedCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-orator-of-ojutai-trigger-guard-as-cast",
+      "request": {
+        "cardName": "Orator of Ojutai",
+        "typeLine": "Creature — Bird Monk",
+        "manaCost": "{1}{W}",
+        "oracleText": "As an additional cost to cast this spell, you may reveal a Dragon card from your hand.\nDefender, flying\nWhen this creature enters, if you revealed a Dragon card or controlled a Dragon as you cast this spell, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"revealedCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-flame-discharge-controlled-modified-as-cast",
+      "request": {
+        "cardName": "Flame Discharge",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "Flame Discharge deals X damage to target creature or planeswalker. If you controlled a modified creature as you cast this spell, it deals X plus 2 damage instead. (Equipment, Auras you control, and counters are modifications.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isModified\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"choice\":\"revealedCard\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-steer-clear-postposed-as-cast",
+      "request": {
+        "cardName": "Steer Clear",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Steer Clear deals 2 damage to target attacking or blocking creature. Steer Clear deals 4 damage to that creature instead if you controlled a Mount as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"Mount\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-faerie-fencing-postposed-as-cast",
+      "request": {
+        "cardName": "Faerie Fencing",
+        "typeLine": "Instant",
+        "manaCost": "{X}{B}",
+        "oracleText": "Target creature gets -X/-X until end of turn. That creature gets an additional -3/-3 until end of turn if you controlled a Faerie as you cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"Faerie\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-elf-or-controlled-another-elf",
+      "request": {
+        "cardName": "Grove Herald",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "As an additional cost to cast this spell, you may reveal an Elf card from your hand.\nWhen this creature enters, if you revealed an Elf card or controlled another Elf as you cast this spell, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"revealedCard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"Elf\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controlled-artifact-as-cast-with-departed-color",
+      "request": {
+        "cardName": "Tinker's Verdict",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target creature to its owner's hand. If you controlled an artifact as you cast this spell and that creature was blue, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"choice\":\"stateAsCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"and\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-revealed-card-without-reveal-cost",
+      "request": {
+        "cardName": "Boastful Roar",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Boastful Roar deals 3 damage to target creature. If you revealed a Dragon card as you cast this spell, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "state": "composition.revealed-card-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-controlled-as-cast-without-a-presence-query",
+      "request": {
+        "cardName": "Vague Roar",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Vague Roar deals 3 damage to target creature. If you controlled it as you cast this spell, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
