@@ -930,6 +930,30 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
             },
             "value": lower_player_measure(measure, json!({ "kind": "quantifiedPlayer" })),
         })),
+        // The extremum of one measure across a player population: the same
+        // `opponentExtremum` read a player comparison lowers to, widened to
+        // every player (`among all players`) by its `players` field.
+        NumericQuantity::PlayerMeasureExtremum {
+            players,
+            measure,
+            extremum,
+        } => {
+            let mut read = json!({
+                "kind": "opponentExtremum",
+                "extremum": match extremum {
+                    PlayerExtremum::Greatest => "greatest",
+                    PlayerExtremum::Least => "least",
+                },
+                "player": controller(),
+                "value": lower_player_measure(measure, json!({ "kind": "quantifiedPlayer" })),
+            });
+            match players {
+                PlayerSetReferenceNode::OpponentsOfAbilityController => {}
+                PlayerSetReferenceNode::EachPlayer => read["players"] = json!("eachPlayer"),
+                _ => return None,
+            }
+            Some(read)
+        }
         // The resolving ability's own record, counted by the runtime from
         // the resolutions and activations it records this turn.
         NumericQuantity::AbilityHistory(measure) => Some(json!({ "kind": measure.ir_kind() })),
