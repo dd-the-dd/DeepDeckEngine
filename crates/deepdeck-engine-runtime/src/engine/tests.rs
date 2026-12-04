@@ -181,6 +181,8 @@ mod antecedent_producers_b21_runtime;
 mod engine_gaps_lane_b23_runtime;
 #[path = "tests/engine_gaps_lane_b24_runtime.rs"]
 mod engine_gaps_lane_b24_runtime;
+#[path = "tests/antecedent_registry_b25_runtime.rs"]
+mod antecedent_registry_b25_runtime;
 
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
