@@ -411,6 +411,141 @@
           }
         ]
       }
+    },
+    {
+      "id": "exile-alternative-cost-real-card",
+      "request": {
+        "cardName": "Dragon's Smile",
+        "typeLine": "Legendary Artifact — Vehicle",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Flying\nOnce during each of your turns, you may pay {0} rather than pay the mana cost for a spell you cast from exile.\nWhenever Dragon's Smile deals combat damage to a player, that player exiles that many cards from the top of their library. You may play those cards this turn.\nCrew 3",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "alternativeCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/modifiers/0/alternativeManaCost",
+                "equals": "{0}"
+              },
+              {
+                "pointer": "/modifiers/0/onceEachTurn",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/duringControllerTurnOnly",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-alternative-cost-sibling-creature-any-turn",
+      "request": {
+        "cardName": "Shared exile hunter",
+        "typeLine": "Creature — Scorpion",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Once each turn, you may pay {0} rather than pay the mana cost for a creature spell you cast from exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "alternativeCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/onceEachTurn",
+                "equals": true
+              },
+              {
+                "pointer": "",
+                "notContains": "duringControllerTurnOnly"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "hand-alternative-cost-keeps-casting-permission",
+      "request": {
+        "cardName": "Shared hand discount",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Once during each of your turns, you may pay {1} rather than pay the mana cost for a spell you cast from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castingPermission"
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-alternative-cost-negated-origin-near-miss",
+      "request": {
+        "cardName": "Shared non-exile discount",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from anywhere other than exile.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

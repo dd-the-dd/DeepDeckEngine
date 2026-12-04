@@ -5,7 +5,10 @@
 //!   on the bottom of its owner's library) are offered to their payer,
 //!   revalidated when paid, and count as unpaid when they cannot be paid;
 //! - an `unless` payment followed by `If they do` runs its outcome only
-//!   when the payment was made (CR 608.2c).
+//!   when the payment was made (CR 608.2c);
+//! - a static alternative cost for spells cast from exile (CR 118.9) is an
+//!   optional declaration of a cast some other permission allows, usable
+//!   once each turn; it never permits the cast by itself.
 //!
 //! The parser side is pinned by the parser fixture
 //! `engine-gaps-lane-batch24.json`. Helpers are local so the module also
@@ -398,4 +401,106 @@ fn an_unless_outcome_runs_only_when_the_payment_was_made() {
     resolve(&mut engine, &rule, "source", false);
     assert!(!on_battlefield(&engine, "source"));
     assert_eq!(engine.state.players[0].life, 20, "declined: no outcome");
+}
+
+const DRAGON_SMILE: &str = "Once during each of your turns, you may pay {0} rather than pay the mana cost for a spell you cast from exile.";
+
+/// A spell in exile, cast through `prepare_casting_routes` with one
+/// ordinary declaration; the routes' declarations are returned.
+fn exile_cast_declarations(engine: &GameEngine, card: &CardInstance) -> Vec<CastingDeclaration> {
+    let ordinary = CastingDeclaration {
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+        target_order: Vec::new(),
+    };
+    engine
+        .prepare_casting_routes(card, "player-0", "exile", vec![ordinary], None, true)
+        .expect("the exile routes are prepared")
+        .into_iter()
+        .flat_map(|route| route.declarations)
+        .collect()
+}
+
+fn uses_alternative(declaration: &CastingDeclaration) -> bool {
+    declaration
+        .decisions
+        .contains_key(super::super::casting_cost::STATIC_ALTERNATIVE_COST)
+}
+
+/// Dragon's Smile: the {0} cost is offered beside the ordinary cost of a
+/// spell cast from exile, during its controller's turns, once each turn.
+#[test]
+fn a_static_exile_alternative_cost_is_optional_and_once_each_turn() {
+    let rules = parsed_rules("Shared smile", "Artifact", DRAGON_SMILE);
+    assert_eq!(rules[0]["modifiers"][0]["kind"], "alternativeCastingCost");
+    assert_eq!(rules[0]["modifiers"][0]["sourceZone"], "exile");
+    assert!(rule_is_executable(&rules[0]), "{:#}", rules[0]);
+    let mut engine = test_engine(2);
+    let mut smile = test_definition("smile", "Artifact");
+    smile.rules = rules;
+    engine.state.players[0].battlefield = vec![test_instance("smile", smile, "player-0")];
+    let mut spell = test_definition("spell", "Sorcery");
+    spell.mana_cost = "{3}{R}".to_string();
+    let spell = test_instance("spell", spell, "player-0");
+    engine.state.players[0].exile = vec![spell.clone()];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine.state.active_player = 0;
+
+    let declarations = exile_cast_declarations(&engine, &spell);
+    assert_eq!(declarations.len(), 2, "the ordinary cost stays offered");
+    let alternative = declarations
+        .iter()
+        .find(|declaration| uses_alternative(declaration))
+        .expect("the {0} cost is offered");
+    assert_eq!(alternative.decisions["withoutPayingManaCost"], true);
+    assert_eq!(
+        static_player_permissions::static_permission_mana_costs(&alternative.decisions),
+        ["{0}"]
+    );
+
+    // Another player's turn: the window is closed.
+    engine.state.active_player = 1;
+    assert!(
+        !exile_cast_declarations(&engine, &spell)
+            .iter()
+            .any(uses_alternative)
+    );
+
+    // Once each turn: a cast through it closes it for the turn.
+    engine.state.active_player = 0;
+    engine.record_event(
+        "spellCast",
+        Some("player-0".to_string()),
+        Some("earlier".to_string()),
+        json!({ "decisions": alternative.decisions }),
+    );
+    assert!(
+        !exile_cast_declarations(&engine, &spell)
+            .iter()
+            .any(uses_alternative)
+    );
+}
+
+/// The alternative cost never permits a cast: without another permission
+/// the exiled spell has no casting route at all.
+#[test]
+fn a_static_exile_alternative_cost_does_not_permit_the_cast() {
+    let mut engine = test_engine(2);
+    let mut smile = test_definition("smile", "Artifact");
+    smile.rules = parsed_rules("Shared smile", "Artifact", DRAGON_SMILE);
+    engine.state.players[0].battlefield = vec![test_instance("smile", smile, "player-0")];
+    let spell = test_instance("spell", test_definition("spell", "Sorcery"), "player-0");
+    engine.state.players[0].exile = vec![spell.clone()];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine.state.active_player = 0;
+    let player = engine.state.players[0].clone();
+    assert!(
+        engine
+            .casting_route(&player, &spell, "exile", false)
+            .is_none()
+    );
 }

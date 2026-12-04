@@ -139,6 +139,7 @@ pub(super) fn static_permission_mana_costs(decisions: &BTreeMap<String, Value>) 
         .and_then(Value::as_str);
     alternative
         .into_iter()
+        .chain(super::casting_cost::static_alternative_mana_cost(decisions))
         .chain(timing)
         .map(ToOwned::to_owned)
         .collect()
