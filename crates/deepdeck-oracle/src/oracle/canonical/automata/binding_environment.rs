@@ -3336,7 +3336,12 @@ fn relation_supported(reference: PermanentEffectReference) -> bool {
     match reference {
         PermanentEffectReference::Observed(observed) => matches!(
             observed,
-            TypedObservedEventObject::EventPermanent | TypedObservedEventObject::EnteringPermanent
+            TypedObservedEventObject::EventPermanent
+                | TypedObservedEventObject::EnteringPermanent
+                // The other combatant of a block (`that creature's controller`
+                // after `blocks a creature`): its player relations are read
+                // like the event permanent's (`player_subject::relation_readable`).
+                | TypedObservedEventObject::CombatCounterpart
         ),
         // A set of declared targets has no single controller or owner.
         PermanentEffectReference::TargetSet(_) => false,

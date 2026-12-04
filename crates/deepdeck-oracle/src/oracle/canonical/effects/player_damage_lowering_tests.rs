@@ -8,6 +8,7 @@ fn effect(amount: NumericAtom, players: PlayerSetReferenceNode) -> LocalEffectNo
         amount: NumericExpression::Atom(amount),
         recipient: DamageRecipientNode::PlayerSet(players),
         unpreventable: false,
+        excess_to_recipient_controller: false,
     })
 }
 
