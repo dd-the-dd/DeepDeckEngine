@@ -278,6 +278,158 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-contested-game-ball-trigger",
+      "request": {
+        "cardName": "Contested Game Ball",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you're dealt combat damage, the attacking player gains control of this artifact and untaps it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-attacking-player-creates-treasure",
+      "request": {
+        "cardName": "Spoils Tribute",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever you're dealt combat damage, the attacking player creates a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "createTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-active-player-draws-each-upkeep",
+      "request": {
+        "cardName": "Shared Insight",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of each upkeep, the active player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-player-whose-turn-it-is-loses-life",
+      "request": {
+        "cardName": "Turn Toll",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: The player whose turn it is loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"activePlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-without-antecedent",
+      "request": {
+        "cardName": "Orphan Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "That player sacrifices a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-inactive-player-is-no-performer",
+      "request": {
+        "cardName": "Idle Herald",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "The inactive player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

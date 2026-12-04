@@ -5794,6 +5794,7 @@ fn apply_performer(
         // `that source's controller` (CR 120.1): the player the damage
         // event's record keeps for its source (`performer_lowering.rs`).
         PerformerNode::DamageSourceController => super::damage_source_controller_performer(),
+        PerformerNode::TurnPlayer => super::turn_player_performer(),
         // CR 608.2d: the controller chooses one player of the population on
         // resolution; every primitive of the action (and of the verbs that
         // continue it) names the same choice. The choice is the shared

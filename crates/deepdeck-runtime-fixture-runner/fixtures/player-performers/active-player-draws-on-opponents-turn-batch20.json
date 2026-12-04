@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "player-performers/active-player-draws-on-opponents-turn-batch20",
+  "seed": 20031,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": []
+    },
+    "effects": [
+      {
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "performer": {
+          "kind": "activePlayer"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p1",
+    "players": [
+      {
+        "id": "p0",
+        "name": "Caster",
+        "life": 20,
+        "hand": [
+          {
+            "id": "turn-herald",
+            "name": "Turn Herald",
+            "typeLine": "Instant",
+            "manaCost": "{1}"
+          }
+        ],
+        "library": [
+          {
+            "id": "p0-card",
+            "name": "P0 Card",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "Opponent",
+        "life": 25,
+        "library": [
+          {
+            "id": "p1-card",
+            "name": "P1 Card",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "p0",
+    "sourceDefinitionId": "turn-herald"
+  },
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "p0",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "p1",
+      "equals": 1
+    }
+  ]
+}

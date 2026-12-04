@@ -339,6 +339,13 @@ impl GameEngine {
                 .get(super::super::damage_events::DAMAGE_SOURCE_CONTROLLER)
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned),
+            // The player whose turn it is (CR 102.1); in combat, the
+            // attacking player (CR 506.2).
+            Some("activePlayer") => self
+                .state
+                .players
+                .get(self.state.active_player)
+                .map(|player| player.id.clone()),
             Some("seatNeighbor") => self.seat_neighbor(reference, stack_object, bindings),
             Some("controllerOfAttachedPermanent") => stack_object
                 .card

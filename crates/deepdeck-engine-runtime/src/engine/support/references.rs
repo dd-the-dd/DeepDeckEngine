@@ -282,6 +282,8 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
         Some("triggeringPlayer") => true,
         // The controller a one-source damage record keeps (CR 120.1).
         Some("damageSourceController") => true,
+        // The player whose turn it is (CR 102.1, 506.2).
+        Some("activePlayer") => true,
         _ => false,
     }
 }
