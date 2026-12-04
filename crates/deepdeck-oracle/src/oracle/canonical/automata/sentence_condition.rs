@@ -3819,9 +3819,13 @@ fn resolve_typed_object_anaphor(
                 Ok(antecedent) => Ok(ObjectAnaphor::one(
                     ConditionObjectReference::from_antecedent(antecedent),
                 )),
-                Err(expected) => event_subject_source(&environment, program.effects)
-                    .map(ObjectAnaphor::one)
-                    .ok_or_else(|| cursor.fail(expected)),
+                Err(expected) => event_subject_source(
+                    &environment,
+                    &installed_binding_environment(cursor),
+                    program.effects,
+                )
+                .map(ObjectAnaphor::one)
+                .ok_or_else(|| cursor.fail(expected)),
             }
         }
         _ => Err(cursor.fail("exactly one proven antecedent for the pronoun, not several")),
@@ -3833,17 +3837,24 @@ fn resolve_typed_object_anaphor(
 /// a condition pronoun once an earlier action closed the program's lexical
 /// object scope without publishing an object of its own (`Whenever Viv
 /// attacks, draw a card if her power is 4 or greater`, CR 603.2, 608.2c).
-/// Any declared target, singular or plural action result, other event
-/// subject or cast record keeps its own reading: `None`, and the caller's
-/// diagnostic stands.
+/// Any declared or chosen object of the program (`tap target creature and
+/// target artifact` leaves two candidates), an object set, a card target,
+/// an action result, another event subject or a cast record keeps its own
+/// reading: `None`, and the caller's diagnostic stands.
 fn event_subject_source(
     environment: &BindingEnvironment,
+    installed: &BindingEnvironment,
     effects: &EffectRecognitionContext,
 ) -> Option<ConditionObjectReference> {
     let SourceAnaphorBinding::EventSubject(source) = effects.source_anaphor_binding else {
         return None;
     };
-    (environment.declared_target.is_none()
+    (installed.declared_objects.is_empty()
+        && installed.chosen_objects.is_empty()
+        && installed.objects.is_none()
+        && installed.card_target.is_none()
+        && installed.result_object.is_none()
+        && environment.declared_target.is_none()
         && environment.result_object.is_none()
         && environment.object.is_none()
         && !environment.frame.event_spell
