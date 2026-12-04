@@ -150,6 +150,14 @@ impl GameEngine {
                 ) {
                     return Some(stack_object.controller.clone());
                 }
+                // The one controller of a declared target set
+                // (`controlled by the same player`, CR 108.4).
+                if value_kind(&reference["object"]) == Some("chosenTargets") {
+                    return self.declared_set_controller(
+                        reference["object"]["id"].as_str()?,
+                        stack_object,
+                    );
+                }
                 if matches!(
                     value_kind(&reference["object"]),
                     Some("triggeringPermanent" | "observedEventObject")

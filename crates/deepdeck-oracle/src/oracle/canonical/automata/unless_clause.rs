@@ -571,6 +571,7 @@ fn recognize_performed_payer(
         object_player_antecedent: None,
         player_set_antecedent: None,
         performance_producer: None,
+        sentence_performer: None,
     };
     let (performer, _) = recognize_performer(cursor, &context)
         .ok_or_else(|| cursor.fail("an `unless` payer the performer grammar names"))??;

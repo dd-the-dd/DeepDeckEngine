@@ -1943,7 +1943,8 @@ fn recognize_effect_sequence_attempt_scoped(
                                     _ => object_player_mention(
                                         &memory.effects,
                                         object_antecedent.as_ref(),
-                                    ),
+                                    )
+                                    .or_else(|| super::same_controller_set_player(&memory.effects)),
                                 },
                                 player_set_antecedent: super::prior_player_set_performer(
                                     &memory.effects,
@@ -1951,6 +1952,14 @@ fn recognize_effect_sequence_attempt_scoped(
                                 performance_producer: super::population_performance_producer(
                                     &memory.effects,
                                 ),
+                                sentence_performer: memory
+                                    .current_performer
+                                    .as_ref()
+                                    .filter(|(performer, _, sentence)| {
+                                        *sentence == memory.sentence_start
+                                            && performer.single_player()
+                                    })
+                                    .map(|(performer, _, _)| performer.clone()),
                             };
                             let mut head = cursor.clone();
                             // `have PLAYER VERB` (CR 608.2c): the causative

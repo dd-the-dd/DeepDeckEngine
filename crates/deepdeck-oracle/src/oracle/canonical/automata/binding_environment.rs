@@ -195,6 +195,20 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// source's controller` names (`performer.rs`). Only the trigger parent
     /// sets it.
     pub damage_source: bool,
+    /// The one other player who performed the producing instruction of an
+    /// `If the player does` / `If they don't` outcome (`that permanent's
+    /// controller may sacrifice a land. If the player does, they ...`, CR
+    /// 608.2c): the antecedent of the body's `they` / `that player` / `the
+    /// player`. Only the outcome parent sets it
+    /// (`effect_program::with_prior_step_performer`); the performer reader
+    /// consumes it (`performer.rs`). `None` otherwise.
+    pub prior_step_performer: Option<super::PlayerEffectSubject>,
+    /// The damage source event wrote a controller relation naming another
+    /// player (`a source an opponent controls deals damage to you`, CR 109.4,
+    /// 120.1): with `damage_source`, the player `that player` names is the
+    /// source's controller the event records (`performer.rs`). Only the
+    /// trigger parent sets it.
+    pub damage_source_other_player: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:
