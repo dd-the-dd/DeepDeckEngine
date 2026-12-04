@@ -42,6 +42,7 @@ impl<'a> ManaDiscoverySession<'a> {
                 card,
                 controller,
                 casting_source,
+                true,
                 &mut |controller, spending| {
                     self.engine
                         .checked_mana_budget_in_context(controller, spending, &self.context)

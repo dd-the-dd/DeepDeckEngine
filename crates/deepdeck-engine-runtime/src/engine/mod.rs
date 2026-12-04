@@ -297,9 +297,9 @@ mod zones;
 
 use card_facts::*;
 use casting::{
-    CastingDeclaration, DELVE_CARDS, SpellCastOrigin, declared_delve_payment,
-    declared_payment_count, has_delve, payment_count_key, spell_grant_origin_admits,
-    spell_grant_origin_supported,
+    CastingDeclaration, DELVE_CARDS, STAGED_TARGETS, SpellCastOrigin, TargetStaging,
+    declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
+    payment_deferred_key, spell_grant_origin_admits, spell_grant_origin_supported,
 };
 use combat::*;
 pub use decisions::{

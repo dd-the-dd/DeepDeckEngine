@@ -170,6 +170,7 @@ impl GameEngine {
             &definition,
             controller_id,
             None,
+            None,
             resolve_budget,
         )?;
         let has_explicit_x_declaration = rule["declaration"]["decisions"]

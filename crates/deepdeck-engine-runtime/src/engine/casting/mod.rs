@@ -10,6 +10,7 @@ mod graveyard_exile_payment;
 mod keyword_costs;
 mod payment;
 mod permissions;
+mod staged_targets;
 
 use super::*;
 
@@ -18,7 +19,9 @@ pub(in crate::engine) use costs::{
 };
 pub(in crate::engine) use graveyard_exile_payment::{
     DELVE_CARDS, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
+    payment_deferred_key,
 };
+pub(in crate::engine) use staged_targets::{STAGED_TARGETS, TargetStaging};
 
 #[derive(Clone, Debug)]
 pub(in crate::engine) struct CastingDeclaration {

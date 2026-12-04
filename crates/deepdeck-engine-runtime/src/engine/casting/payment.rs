@@ -231,6 +231,9 @@ impl GameEngine {
                 || action
                     .decisions
                     .contains_key(&payment_count_key(decision_id))
+                || action
+                    .decisions
+                    .contains_key(&payment_deferred_key(decision_id))
             {
                 return Err(EngineError::new(
                     "escape cards were selected without using escape",
