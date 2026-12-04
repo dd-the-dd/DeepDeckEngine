@@ -13,12 +13,19 @@ pub(in crate::oracle::canonical) fn try_parse_casting_permission(
     let mut cursor = OracleTokenCursor::new("static-casting-permission", input.tokens);
     // Spell instructions containing `you may cast` belong to resolution
     // parents. A card's own casting permission is a static ability of any
-    // card (CR 113.6), so it is the one kind read on a spell face. A
+    // card (CR 113.6), so it is the one kind read on a spell face, written
+    // as a permission or as the card's own conditional flash (CR 702.8a). A
     // command-zone face's static ability functions there (CR 113.6, 902.6).
+    // A permanent face's `SOURCE has flash as long as ...` stays with the
+    // keyword-grant static that already reads it there.
     let kind = static_permission_kind(&cursor, input.name_links, input.name_resolution_failure);
-    if !static_ability_source_face(input.face_type_line)
-        && kind != Some(StaticPermissionKind::SelfCast)
-    {
+    let permanent_or_command = static_ability_source_face(input.face_type_line);
+    let claimed = match kind {
+        Some(StaticPermissionKind::SelfCast) => true,
+        Some(StaticPermissionKind::SelfFlash) => !permanent_or_command,
+        _ => permanent_or_command,
+    };
+    if !claimed {
         return CastingPermissionProgramAttempt::NotClaimed;
     }
     let node = match try_recognize_static_player_permission(

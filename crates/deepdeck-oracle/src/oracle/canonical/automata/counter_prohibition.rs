@@ -36,9 +36,20 @@ fn recognize_spell_subject(
     recognize_spell_cast_collection(cursor).map(CounterProhibitionSubjectNode::CastSpells)
 }
 
+/// The passive action a stack-object prohibition forbids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ProhibitedStackAction {
+    /// `can't be countered` (CR 701.6).
+    Countered,
+    /// `can't be copied` (CR 707.10): an effect that would copy the spell
+    /// creates no copy of it.
+    Copied,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct CounterProhibitionNode {
     pub subject: CounterProhibitionSubjectNode,
+    pub action: ProhibitedStackAction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +67,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
 ) -> MachineResult<CounterProhibitionNode> {
     let mut state = CounterProhibitionState::Subject;
     let mut subject = None;
+    let mut action = ProhibitedStackAction::Countered;
     loop {
         state = match state {
             CounterProhibitionState::Subject => {
@@ -93,7 +105,27 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
             }
             CounterProhibitionState::Action => {
                 cursor.enter("counter-prohibition.action");
-                cursor.consume("countered")?;
+                // `can't be copied` is the source spell's own prohibition
+                // only: a copy prohibition over a spell set has no runtime
+                // reader and stays an explicit failure here.
+                let copied = cursor.peek().is_some_and(|raw| {
+                    super::is_verb_form(
+                        raw,
+                        super::VerbLemma::Copy,
+                        super::VerbForm::PastParticiple,
+                    )
+                });
+                if copied {
+                    cursor.enter("counter-prohibition.action.copy");
+                    cursor.require(
+                        matches!(subject, Some(CounterProhibitionSubjectNode::SourceSelf(_))),
+                        "the source spell itself (`This spell can't be copied`)",
+                    )?;
+                    cursor.consume("copied")?;
+                    action = ProhibitedStackAction::Copied;
+                } else {
+                    cursor.consume("countered")?;
+                }
                 CounterProhibitionState::Terminator
             }
             CounterProhibitionState::Terminator => {
@@ -103,6 +135,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
                 // ward trigger's counter is a counter too (CR 702.21a); it
                 // adds no rule and only follows the spell's own prohibition.
                 if cursor.peek() == Some("(")
+                    && action == ProhibitedStackAction::Countered
                     && matches!(subject, Some(CounterProhibitionSubjectNode::SourceSelf(_)))
                 {
                     cursor.enter("counter-prohibition.ward-reminder");
@@ -118,6 +151,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
                 return Ok(CounterProhibitionNode {
                     subject: cursor
                         .require_value(subject, "a populated counter-prohibition subject")?,
+                    action,
                 });
             }
         };

@@ -1,0 +1,283 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-verb-cells-batch20",
+  "cases": [
+    {
+      "id": "exact-see-double-copy-prohibition-line",
+      "request": {
+        "cardName": "See Double",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "This spell can't be copied.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "stack"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCopied"
+              },
+              {
+                "pointer": "/modifiers/0/object/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copy-prohibition-with-counter-prohibition",
+      "request": {
+        "cardName": "Unechoed Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "This spell can't be countered.\nThis spell can't be copied.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCountered"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "stack"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "cantBeCopied"
+              },
+              {
+                "pointer": "/modifiers/0/object/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-set-cant-be-copied",
+      "request": {
+        "cardName": "Echo Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Creature spells you control can't be copied.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-self-spell-cant-be-blocked",
+      "request": {
+        "cardName": "Odd Passive",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "This spell can't be blocked.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-crashing-tide",
+      "request": {
+        "cardName": "Crashing Tide",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "This spell has flash as long as you control a Merfolk.\nReturn target creature to its owner's hand.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "Merfolk"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mutual-destruction",
+      "request": {
+        "cardName": "Mutual Destruction",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "This spell has flash as long as you control a permanent with flash.\nAs an additional cost to cast this spell, sacrifice a creature.\nDestroy target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-named-sorcery-has-flash-if",
+      "request": {
+        "cardName": "Quickened Verdict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Quickened Verdict has flash if you control an artifact.\nYou gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castAsThoughFlash"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unconditional-spell-has-flash",
+      "request": {
+        "cardName": "Plain Haste",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "This spell has flash.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-object-subject-unsupported-verb",
+      "request": {
+        "cardName": "Odd Spell",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "This spell juggles target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
