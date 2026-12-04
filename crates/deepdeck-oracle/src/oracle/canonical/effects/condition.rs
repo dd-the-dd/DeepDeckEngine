@@ -583,7 +583,10 @@ fn lower_condition_number(
             })
             .ok_or("a numeric expression without a target binding"),
         // Bound by the program lowering to the action before the condition.
-        ConditionNumber::ActionResultObjects(reference) => lower_action_result_objects(reference),
+        ConditionNumber::ActionResultObjects(reference) => match reference.sharing {
+            None => lower_action_result_objects(reference),
+            Some(characteristic) => lower_action_result_sharing_group(reference, characteristic),
+        },
         ConditionNumber::Player(measure) => Ok(lower_player_measure(measure, player)),
         ConditionNumber::ControllerMeasure(measure) => {
             Ok(lower_player_measure(measure, controller()))

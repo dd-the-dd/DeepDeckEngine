@@ -412,6 +412,217 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-grindstone-two-milled-cards-share-a-color",
+      "request": {
+        "cardName": "Grindstone",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"colors\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rowdy-crew-two-discarded-cards-share-a-card-type",
+      "request": {
+        "cardName": "Rowdy Crew",
+        "typeLine": "Creature — Human Pirate",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Trample\nWhen this creature enters, draw three cards, then discard two cards at random. If two cards that share a card type are discarded this way, put two +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"cardTypes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-revealed-cards-share-a-creature-type",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal the top two cards of your library. If two cards that share a creature type were revealed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"creatureTypes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bare-cardinal-without-a-sharing-group",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills two cards. If two cards were milled this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-result.sharing-group.bare-count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sharing-group-with-an-upper-bound",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills three cards. If no two cards that share a color were milled this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sharing-group-of-departed-permanents",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy two target creatures. If two creatures that share a color were destroyed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-revealed-card-keyword-condition",
+      "request": {
+        "cardName": "Reveal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Reveal the top card of your library. If it has flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"revealCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

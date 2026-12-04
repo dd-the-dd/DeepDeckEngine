@@ -451,6 +451,12 @@ pub(in crate::oracle::canonical) struct ActionResultReferenceNode {
     pub predicate: ObjectPredicate,
     pub verb: ActionResultVerb,
     pub adjuncts: ActionResultAdjuncts,
+    /// `two cards that share a color were milled this way`: the counted
+    /// quantity is the largest group of restated objects sharing one value
+    /// of the characteristic (CR 105.2, 205.3), not every restated object.
+    /// Only the action-result condition states it; every other consumer
+    /// receives `None`.
+    pub sharing: Option<super::SharedCharacteristic>,
 }
 
 impl ActionResultReferenceNode {
@@ -463,6 +469,7 @@ impl ActionResultReferenceNode {
             predicate,
             verb,
             adjuncts: ActionResultAdjuncts::default(),
+            sharing: None,
         }
     }
 }
@@ -615,6 +622,7 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         predicate,
         verb: tail.verb,
         adjuncts: tail.adjuncts,
+        sharing: None,
     })
 }
 
