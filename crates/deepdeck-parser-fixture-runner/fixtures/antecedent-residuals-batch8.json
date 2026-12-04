@@ -222,7 +222,7 @@
       }
     },
     {
-      "id": "known-gap-exact-swift-warkite-step-inherits-moved-permanent",
+      "id": "exact-swift-warkite-step-inherits-moved-permanent",
       "request": {
         "cardName": "Swift Warkite",
         "typeLine": "Creature — Dragon",
@@ -287,7 +287,7 @@
       }
     },
     {
-      "id": "known-gap-exact-dawn-of-the-dead-optional-return-step-inheritance",
+      "id": "exact-dawn-of-the-dead-optional-return-step-inheritance",
       "request": {
         "cardName": "Dawn of the Dead",
         "typeLine": "Enchantment",

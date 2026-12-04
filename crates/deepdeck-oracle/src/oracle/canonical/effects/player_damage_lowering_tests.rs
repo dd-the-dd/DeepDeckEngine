@@ -7,6 +7,7 @@ fn effect(amount: NumericAtom, players: PlayerSetReferenceNode) -> LocalEffectNo
         ),
         amount: NumericExpression::Atom(amount),
         recipient: DamageRecipientNode::PlayerSet(players),
+        unpreventable: false,
     })
 }
 

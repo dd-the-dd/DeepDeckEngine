@@ -26,6 +26,9 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("recordLibrarySearch") => {
             player_reference_supported(&effect["player"])
                 && object_expression_supported(&effect["cards"])
+                // CR 608.2c: `If you search your library this way` reads
+                // the presence of this binding, set only when it runs.
+                && effect.get("bind").is_none_or(Value::is_string)
         }
 
         Some("revealCards") => object_expression_supported(&effect["cards"]),
@@ -208,6 +211,9 @@ impl GameEngine {
                 );
                 self.enqueue_library_searched_triggers(&player_id);
                 self.publish_library_searched(&player_id);
+                if let Some(binding_id) = effect["bind"].as_str() {
+                    bindings.insert(binding_id.to_string(), RuntimeBinding::Player(player_id));
+                }
             }
             Some("revealCards") => {
                 let Some(objects) = self.resolve_runtime_object_ids_for_effect(

@@ -77,8 +77,20 @@ impl GameEngine {
         decisions: &mut BTreeMap<String, Value>,
         provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
-        self.execute_damage_combat_domain_known(effect, stack_object, bindings, decisions, provider)
-            .map(|()| true)
+        // `the damage can't be prevented` (CR 615.12): only this action's
+        // damage events ignore prevention.
+        let unpreventable = matches!(value_kind(effect), Some("dealDamage" | "dealDividedDamage"))
+            && effect["cantBePrevented"].as_bool() == Some(true);
+        self.with_unpreventable_damage(unpreventable, |engine| {
+            engine.execute_damage_combat_domain_known(
+                effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            )
+        })
+        .map(|()| true)
     }
 
     fn execute_damage_combat_domain_known(
@@ -185,15 +197,29 @@ impl GameEngine {
                             )?;
                         }
                     }
-                } else if value_kind(&effect["recipient"]) == Some("eachPermanent") {
+                } else if value_kind(&effect["recipient"]) == Some("eachPermanent")
+                    || super::event_object_set::named_permanent_set_reference(&effect["recipient"])
+                {
                     // The shared object query identifies the recipients once,
-                    // before any of them is dealt damage.
-                    let instance_ids = self.resolve_runtime_object_ids_checked(
+                    // before any of them is dealt damage; a named set keeps
+                    // only its members still on the battlefield.
+                    let instance_ids = if super::event_object_set::named_permanent_set_reference(
                         &effect["recipient"],
-                        stack_object,
-                        bindings,
-                        decisions,
-                    )?;
+                    ) {
+                        self.live_named_permanent_set(
+                            &effect["recipient"],
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )?
+                    } else {
+                        self.resolve_runtime_object_ids_checked(
+                            &effect["recipient"],
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )?
+                    };
                     for instance_id in instance_ids {
                         self.deal_damage_amount_with_source_profile(
                             TargetRef::Permanent { instance_id },

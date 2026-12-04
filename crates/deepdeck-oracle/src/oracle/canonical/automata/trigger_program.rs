@@ -32,8 +32,8 @@ pub(in crate::oracle::canonical) struct TriggeredProgramNode {
     pub event: SyntaxNode<GenericTriggerEventNode>,
     pub guard: Option<SyntaxNode<SentenceConditionNode>>,
     pub program: SyntaxNode<TriggerBodyNode>,
-    /// `This ability triggers only once each turn.`
-    pub once_each_turn: bool,
+    /// `This ability triggers only once [each turn].`
+    pub limit: Option<TriggerLimitNode>,
 }
 
 pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
@@ -127,19 +127,19 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
                         tokens: start..cursor.position(),
                         value: TriggerBodyNode::Modal(modal),
                     },
-                    once_each_turn: false,
+                    limit: None,
                 });
             }
             TriggerBodyNode::Program(value) => value,
         };
     let program_end = cursor.position();
-    let once_each_turn = recognize_optional_trigger_limit(cursor)?;
+    let limit = recognize_optional_trigger_limit(cursor)?;
     // A reminder may follow the limit sentence; it still belongs to a token,
     // keyword action or granted keyword of the body and is validated by that
     // effect's typed reminder grammar, the same reader the activated
     // ability uses. A parenthetical no effect explains stays unread and
     // fails at completion.
-    if once_each_turn && cursor.peek() == Some("(") {
+    if limit.is_some() && cursor.peek() == Some("(") {
         match super::recognize_program_mechanic_reminder(cursor, value.inner_sequence()) {
             Some(reminder) => {
                 reminder?;
@@ -160,7 +160,7 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
             tokens: start..program_end,
             value: TriggerBodyNode::Program(value),
         },
-        once_each_turn,
+        limit,
     })
 }
 
@@ -775,7 +775,9 @@ fn union_predicate(mut predicates: Vec<ObjectPredicate>) -> Option<ObjectPredica
 fn shared_member_slot(members: &[GenericTriggerEventNode]) -> Option<EventObjectSlot> {
     let slots = members
         .iter()
-        .map(event_object_slot)
+        .map(|member| {
+            event_object_slot(member).or_else(|| source_member_event_slot(member, members))
+        })
         .collect::<Option<Vec<_>>>()?;
     let first = slots.first()?;
     if !slots.iter().all(|slot| {

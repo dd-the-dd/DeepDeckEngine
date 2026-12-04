@@ -202,10 +202,19 @@ impl GameEngine {
             return Err(EngineError::new("player does not control equipment"));
         }
         let source = self.state.players[controller_index].battlefield[card_index].clone();
-        let ability = source
-            .definition
-            .printed_rules()
-            .get(rule_index)
+        // A granted equip ability (CR 613.1f) is named by its rule, which
+        // must still be one the source is granted when it is activated.
+        let granted_rule = action.decisions.get("grantedEquipRule").cloned();
+        let rule = match &granted_rule {
+            Some(granted) => self
+                .effective_rules(&source)
+                .granted()
+                .iter()
+                .find(|rule| *rule == granted)
+                .cloned(),
+            None => source.definition.printed_rules().get(rule_index).cloned(),
+        };
+        let ability = rule
             .filter(|rule| {
                 value_kind(rule) == Some("keywordAbility")
                     && equip_ability_supported(&rule["ability"])

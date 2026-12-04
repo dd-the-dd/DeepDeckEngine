@@ -187,7 +187,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "expectedContains": "a positive literal count for the granted keyword"
+            "expectedContains": "`, where X is ...` defining the granted keyword's X in the same frame"
           }
         ]
       }

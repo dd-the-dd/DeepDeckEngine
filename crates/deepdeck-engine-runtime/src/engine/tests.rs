@@ -174,6 +174,8 @@ mod coin_flip_streak_b20_runtime;
 
 #[path = "tests/antecedent_producers_b21_runtime.rs"]
 mod antecedent_producers_b21_runtime;
+#[path = "tests/engine_gaps_lane_b23_runtime.rs"]
+mod engine_gaps_lane_b23_runtime;
 
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
@@ -250,6 +252,8 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/condition_action_outcomes_b23_runtime.rs"]
+mod condition_action_outcomes_b23_runtime;
 #[path = "tests/shared_group_action_result_runtime.rs"]
 mod shared_group_action_result_runtime;
 
@@ -469,6 +473,9 @@ mod stack_copy_casting_keywords_runtime;
 
 #[path = "tests/reconfigure_runtime.rs"]
 mod reconfigure_runtime;
+
+#[path = "tests/keyword_grant_lists_b23_runtime.rs"]
+mod keyword_grant_lists_b23_runtime;
 
 #[path = "tests/graveyard_destination_replacement_runtime.rs"]
 mod graveyard_destination_replacement_runtime;
@@ -990,6 +997,44 @@ fn linked_exiled_card_mana_value_fixes_activated_x_declarations() {
         .expect("linked X declarations are generated");
     assert_eq!(declarations.len(), 1);
     assert_eq!(declarations[0].decisions["xValue"], 3);
+}
+
+#[test]
+fn defined_x_reads_the_source_counters_when_the_ability_is_activated() {
+    // `{X}{X}, {T}: ... X is the number of pin counters on this artifact.`
+    // (CR 107.3, 602.2b): the definition fixes X instead of a chosen value.
+    let mut engine = test_engine(2);
+    let mut source = test_instance(
+        "doll-source",
+        test_definition("doll-source", "Artifact"),
+        "player-0",
+    );
+    source.counters.insert("pin".to_string(), 2);
+    engine.state.players[0].battlefield.push(source);
+    let rule = json!({
+        "kind": "activatedAbility",
+        "source": { "kind": "self" },
+        "costs": [
+            { "kind": "payMana", "manaCost": "{X}{X}" },
+            { "kind": "tap", "object": { "kind": "self" } },
+        ],
+        "declaration": { "kind": "castingDeclaration", "decisions": [] },
+        "activationXValue": {
+            "kind": "countCounters",
+            "object": { "kind": "self" },
+            "counter": "pin",
+        },
+        "effects": [{
+            "kind": "untapPermanent",
+            "permanent": { "kind": "self" },
+        }],
+    });
+
+    let declarations = engine
+        .declarations_for_activated_rule(&rule, "player-0", "doll-source")
+        .expect("defined X declarations are generated");
+    assert_eq!(declarations.len(), 1);
+    assert_eq!(declarations[0].decisions["xValue"], 2);
 }
 
 #[test]
@@ -20812,6 +20857,8 @@ mod lowering_scopes_durations_b19_runtime;
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
 
+#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
+mod choice_procedures_vote_b23_runtime;
 #[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
 mod clause_subject_verb_cells_b19_runtime;
 #[path = "tests/condition_atoms_batch19_runtime.rs"]
@@ -20826,5 +20873,7 @@ mod numeric_genitive_that_many_b20_runtime;
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/review_followups_b22_runtime.rs"]
 mod review_followups_b22_runtime;
+#[path = "tests/review_followups_b23_runtime.rs"]
+mod review_followups_b23_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;

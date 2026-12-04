@@ -325,13 +325,19 @@ fn optional_outcome_atom(cursor: &OracleTokenCursor<'_>) -> Option<bool> {
 /// option: `If it shares a creature type with this creature, you may reveal
 /// it.` Lexical lookback only; the program lowering proves the instruction.
 fn previous_sentence_guards_an_option(cursor: &OracleTokenCursor<'_>) -> bool {
+    previous_guarded_option_clause(cursor).is_some()
+}
+
+/// The absolute token range `[start, end)` of the optional clause (`you may
+/// put it onto the battlefield tapped`) of the sentence conditional before
+/// the current sentence, the cursor standing after its opening `if`.
+/// Lexical lookback only.
+fn previous_guarded_option_clause(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
     let position = cursor.position();
-    let Some(period) = position.checked_sub(2) else {
-        return false;
-    };
+    let period = position.checked_sub(2)?;
     let tokens = cursor.token_slice(0, period + 1);
     if tokens.get(period).is_none_or(|token| token.raw != ".") {
-        return false;
+        return None;
     }
     let start = tokens[..period]
         .iter()
@@ -343,10 +349,25 @@ fn previous_sentence_guards_an_option(cursor: &OracleTokenCursor<'_>) -> bool {
             .get(index)
             .is_some_and(|token| token.raw.eq_ignore_ascii_case(expected))
     };
-    let Some(comma) = sentence.iter().position(|token| token.raw == ",") else {
-        return false;
-    };
-    is(0, "if") && is(comma + 1, "you") && is(comma + 2, "may")
+    let comma = sentence.iter().position(|token| token.raw == ",")?;
+    (is(0, "if") && is(comma + 1, "you") && is(comma + 2, "may"))
+        .then_some((start + comma + 1, period))
+}
+
+/// `you don't|didn't VERB RESTATEMENT [this way]` closing a condition atom
+/// (before its comma) after a sentence conditional whose branch grants an
+/// option: the width of a clause that restates that option's instruction
+/// (`If it's a land card, you may put it onto the battlefield tapped. If
+/// you don't put the card onto the battlefield, ...`, CR 608.2c). A bare
+/// `you don't` and an unguarded option stay with their own readers, and so
+/// does a restatement closed by `this way` (`If you didn't put a card onto
+/// the battlefield this way,`), which counts the instruction's results.
+fn guarded_restated_declined_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let (start, end) = previous_guarded_option_clause(cursor)?;
+    let width = super::restated_declined_clause_width(cursor, 0, start, end)?;
+    let counted =
+        width >= 2 && word_is(cursor, width - 2, "this") && word_is(cursor, width - 1, "way");
+    (!counted).then_some(width)
 }
 
 /// True at a sentence-initial `if` whose condition this child may read, or
@@ -484,6 +505,11 @@ fn read_condition_atom(
     if let Some(atom) = super::try_recognize_random_outcome_condition(cursor, context.scope)? {
         return Ok(atom);
     }
+    // Compare over the program's vote tally: `grace gets more votes`, `the
+    // vote is tied` (CR 701.38a, `choice_procedure.rs`).
+    if let Some(atom) = super::try_recognize_vote_condition(cursor, context.scope)? {
+        return Ok(atom);
+    }
     // CastFact, negated: `you didn't cast it from your hand` (CR 601.2a).
     // Read before the player's history, whose `you didn't cast a spell`
     // counts spells instead of reading one object's cast record.
@@ -540,6 +566,23 @@ fn read_condition_atom(
         consume_current(cursor)?;
         return Ok(ConditionAtom::ActionOutcome(
             ActionOutcomeNode::OptionalInstruction { performed },
+        ));
+    }
+    // ActionOutcome restated by its instruction after a guarded option (`If
+    // it's a land card, you may put it onto the battlefield tapped. If you
+    // don't put the card onto the battlefield, ...`): the instruction did
+    // not happen, declined or never offered (CR 608.2c). The program
+    // lowering binds the guarded option or fails.
+    if context.payment.is_none()
+        && context.program.is_some()
+        && let Some(width) = guarded_restated_declined_width(cursor)
+    {
+        cursor.enter("condition.action-outcome.restated-declined");
+        for _ in 0..width {
+            consume_current(cursor)?;
+        }
+        return Ok(ConditionAtom::ActionOutcome(
+            ActionOutcomeNode::RestatedDeclinedInstruction,
         ));
     }
     if word_is(cursor, 0, "you") && super::contraction_is(cursor, 1, "don", "t") {
@@ -621,6 +664,11 @@ fn read_condition_atom(
     // active voice by its performer (`you discard a creature card this way`).
     if super::active_action_result_condition_starts(cursor) {
         return super::recognize_active_action_result_condition_atom(cursor);
+    }
+    // ActionOutcome: the performance of an earlier instruction restated by
+    // its performer (`you search your library this way`, CR 608.2c).
+    if super::performed_action_condition_starts(cursor) {
+        return super::recognize_performed_action_condition_atom(cursor);
     }
     // EventHistory with a player actor: `an opponent searched their library
     // this turn`, `a player cast two or more spells last turn`.

@@ -1,0 +1,689 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static-populations-composition-batch23",
+  "cases": [
+    {
+      "id": "exact-scion-of-draco-gapped-keyword-series",
+      "request": {
+        "cardName": "Scion of Draco",
+        "typeLine": "Artifact Creature — Dragon",
+        "manaCost": "{12}",
+        "oracleText": "Domain — This spell costs {2} less to cast for each basic land type among lands you control.\nFlying\nEach creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"vigilance\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"hexproof\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"lifelink\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"firstStrike\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"trample\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-multiclass-baldric-gapped-keyword-series",
+      "request": {
+        "cardName": "Multiclass Baldric",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature has lifelink if you control a Cleric, deathtouch if you control a Rogue, haste if you control a Warrior, and flying if you control a Wizard.\nAs long as you have a full party, prevent all damage that would be dealt to equipped creature.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"lifelink\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"deathtouch\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"haste\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Wizard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tek-explicit-mixed-predicate-series",
+      "request": {
+        "cardName": "Tek",
+        "typeLine": "Artifact Creature — Dragon",
+        "manaCost": "{5}",
+        "oracleText": "This creature gets +0/+2 as long as you control a Plains, has flying as long as you control an Island, gets +2/+0 as long as you control a Swamp, has first strike as long as you control a Mountain, and has trample as long as you control a Forest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"modifyPowerToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Plains\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Forest\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"trample\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equipment-explicit-series-three-members",
+      "request": {
+        "cardName": "Series Harness Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature gets +2/+0 as long as you control an Equipment, has menace as long as you control a Vehicle, and has haste as long as you control a Dragon.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"menace\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"haste\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Vehicle\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Dragon\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-aura-gapped-series-under-if",
+      "request": {
+        "cardName": "Series Aura Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{G}",
+        "oracleText": "Enchant creature\nEnchanted creature has flying if you control a Bird, reach if you control a Spider, and menace if you control a Demon.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"reach\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"menace\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Spider\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-series-final-member-without-its-own-condition",
+      "request": {
+        "cardName": "Series Gap Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "{4}",
+        "oracleText": "This creature gets +1/+1 as long as you control a Plains, and has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.conditional-series.condition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-relentless-rats-count-named-after-battlefield",
+      "request": {
+        "cardName": "Relentless Rats",
+        "typeLine": "Creature — Rat",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "This creature gets +1/+1 for each other creature on the battlefield named Relentless Rats.\nA deck can have any number of cards named Relentless Rats.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"nameEquals\""
+              },
+              {
+                "pointer": "",
+                "contains": "Relentless Rats"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-count-with-keyword-after-battlefield",
+      "request": {
+        "cardName": "Cloud Tally Probe",
+        "typeLine": "Creature — Elemental Cat",
+        "manaCost": "{W}{U}",
+        "oracleText": "Flying\nThis creature gets +1/+1 for each other creature on the battlefield with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasKeyword\",\"value\":\"flying\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "countPermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-count-artifacts-named-after-battlefield",
+      "request": {
+        "cardName": "Lantern Tally Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{W}",
+        "oracleText": "This creature gets +1/+0 for each artifact on the battlefield named Spirit Lantern.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"nameEquals\""
+              },
+              {
+                "pointer": "",
+                "contains": "Spirit Lantern"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-alloy-golem-self-is-the-chosen-color",
+      "request": {
+        "cardName": "Alloy Golem",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{6}",
+        "oracleText": "As this creature enters, choose a color.\nThis creature is the chosen color. (It's still an artifact.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setStoredColor\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shifting-sky-collection-is-the-chosen-color",
+      "request": {
+        "cardName": "Shifting Sky",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "As this enchantment enters, choose a color.\nAll nonland permanents are the chosen color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setStoredColor\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controlled-artifact-creatures-are-the-chosen-color",
+      "request": {
+        "cardName": "Chosen Paint Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "As this artifact enters, choose a color.\nArtifact creatures you control are the chosen color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setStoredColor\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Artifact\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-color-in-addition-has-no-additive-color-primitive",
+      "request": {
+        "cardName": "Additive Paint Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "As this enchantment enters, choose a color.\nAll creatures are the chosen color in addition to their other colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "traceContainsState": "static.continuous.chosen-color"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-chosen-color-without-entry-producer",
+      "request": {
+        "cardName": "Unchosen Paint Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "All nonland permanents are the chosen color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-color.entry-source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-stonework-packbeast-is-also-type-series",
+      "request": {
+        "cardName": "Stonework Packbeast",
+        "typeLine": "Artifact Creature — Beast",
+        "manaCost": "{2}",
+        "oracleText": "Stonework Packbeast is also a Cleric, Rogue, Warrior, and Wizard.\n{2}: Add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"Cleric\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Rogue\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Warrior\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Wizard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-is-also-two-subtypes",
+      "request": {
+        "cardName": "Twin Calling Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature is also a Ninja and Samurai.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"Ninja\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Samurai\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-is-also-without-article",
+      "request": {
+        "cardName": "Bare Calling Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature is also Cleric, Rogue.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "static.continuous.also-type"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-relic-axe-if-continuation-instead",
+      "request": {
+        "cardName": "Relic Axe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1. If it's a Warrior, it gets +2/+1 instead.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Warrior\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tenza-leading-as-long-as-continuations",
+      "request": {
+        "cardName": "Tenza, Godo's Maul",
+        "typeLine": "Legendary Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +1/+1. As long as it's legendary, it gets an additional +2/+2. As long as it's red, it has trample.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"trample\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"isLegendary\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-aura-leading-condition-continuation",
+      "request": {
+        "cardName": "Knightly Aura Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{W}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+1. As long as it's a Knight, it has vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"vigilance\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Knight\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mystic-subdual-loses-abilities-reminder",
+      "request": {
+        "cardName": "Mystic Subdual",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flash\nEnchant creature\nEnchanted creature gets -2/-0 and loses all abilities. (Mutating onto the creature won't give it new abilities. It can gain abilities in other ways.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"loseAllAbilities\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-upriser-renegade-modified-reminder",
+      "request": {
+        "cardName": "Upriser Renegade",
+        "typeLine": "Creature — Human Samurai",
+        "manaCost": "{1}{R}",
+        "oracleText": "This creature gets +2/+0 for each other modified creature you control. (Equipment, Auras you control, and counters are modifications.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

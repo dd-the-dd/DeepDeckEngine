@@ -3320,6 +3320,18 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt_frame.commit();
                             super::recognize_regeneration_rider(cursor, memory.effects.last_mut())?;
                             SequenceState::ConnectorOrEnd
+                        } else if connector == EffectConnector::And
+                            && super::damage_prevention_rider_starts(cursor)
+                        {
+                            // `... deals 6 damage to that permanent or player
+                            // and the damage can't be prevented` (CR 615.12):
+                            // a rider of the damage, not another action.
+                            attempt_frame.commit();
+                            super::recognize_damage_prevention_rider(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            SequenceState::ConnectorOrEnd
                         } else {
                             attempt_frame.clear();
                             memory.connectors.push(connector);
@@ -3474,12 +3486,71 @@ fn recognize_effect_sequence_attempt_scoped(
                                 cursor.consume(".")?;
                             }
                         }
+                        if super::token_characteristic_amendment_starts(
+                            cursor,
+                            memory.effects.last(),
+                        ) {
+                            // CR 111.4: the sentence states abilities of the
+                            // tokens the sentence just closed created.
+                            attempt_frame.commit();
+                            super::recognize_token_characteristic_amendment(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            cursor.enter("sequence.token-characteristic-amendment.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
                         if super::regeneration_rider_starts(cursor) {
                             // CR 701.19c: the sentence prohibits regenerating
                             // the objects the sentence just closed destroyed.
                             attempt_frame.commit();
                             super::recognize_regeneration_rider(cursor, memory.effects.last_mut())?;
                             cursor.enter("sequence.regeneration-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::damage_prevention_rider_starts(cursor) {
+                            // CR 615.12: the sentence makes the damage the
+                            // sentence just closed dealt unpreventable.
+                            attempt_frame.commit();
+                            super::recognize_damage_prevention_rider(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            cursor.enter("sequence.damage-prevention-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::keyword_restatement_starts(cursor) {
+                            // CR 608.2c: the sentence restates the gated
+                            // keyword grant the sentence just closed, once
+                            // per listed keyword, each gated on its own.
+                            attempt_frame.commit();
+                            let restated = super::recognize_keyword_restatement(
+                                cursor,
+                                &memory.effects,
+                                &memory.conditionals,
+                                memory.sentence_start,
+                            )?;
+                            for sentence in restated {
+                                let gated = memory.effects.len();
+                                memory.connectors.push(EffectConnector::Then);
+                                memory.effects.push(sentence.effect);
+                                let snapshot = memory.anaphor_snapshot();
+                                memory.branch_snapshots.push(snapshot);
+                                memory.conditionals.push(super::SentenceConditionalNode {
+                                    condition: sentence.condition,
+                                    then_first: gated,
+                                    then_end: gated + 1,
+                                    else_end: None,
+                                });
+                            }
+                            memory.else_candidate = None;
+                            cursor.enter("sequence.keyword-restatement.terminator");
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }

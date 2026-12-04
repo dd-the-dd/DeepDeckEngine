@@ -3157,7 +3157,7 @@
       }
     },
     {
-      "id": "parsed-reflexive-equipment-attaches-then-filters-attacking-creatures",
+      "id": "known-gap-reflexive-equipment-token-pronoun-names-the-created-token",
       "request": {
         "cardName": "Dáin Ironfoot",
         "typeLine": "Legendary Creature — Dwarf Warrior",
@@ -3188,9 +3188,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "keyword.unsupported.equip",
-            "found": "equip"
+            "state": "permanent.subject.head",
+            "found": "it"
           }
         ]
       }

@@ -362,6 +362,26 @@ fn characteristic_verb_at(
     {
         return Some(CharacteristicVerb::Gain);
     }
+    // `gains flying and loses trample`, `gains defender and becomes an
+    // artifact`: the granted list ends before a coordinated `lose`,
+    // `become` or `have base` of the same subject, which this frame owns
+    // (CR 613.1d-f). A list followed by anything else stays a keyword grant.
+    if verb_at(cursor, offset, VerbLemma::Gain, agreement)
+        && super::after_effect_owned_granted_list(cursor, offset + 1).is_some_and(|rest| {
+            coordination_connector_length(&rest).is_some_and(|length| {
+                matches!(
+                    characteristic_verb_at(&rest, length, agreement, number),
+                    Some(
+                        CharacteristicVerb::Become
+                            | CharacteristicVerb::Lose
+                            | CharacteristicVerb::HaveBase
+                    )
+                )
+            })
+        })
+    {
+        return Some(CharacteristicVerb::Gain);
+    }
     if verb_at(cursor, offset, VerbLemma::Become, agreement)
         && become_complement_starts(cursor, offset + 1, number)
     {
@@ -1507,7 +1527,8 @@ pub(in crate::oracle::canonical) fn last_program_action_mut(
         | super::EffectProgramNode::Offer { .. }
         | super::EffectProgramNode::CreatedReplacement { .. }
         | super::EffectProgramNode::OncePerTurn { .. }
-        | super::EffectProgramNode::Modal { .. } => None,
+        | super::EffectProgramNode::Modal { .. }
+        | super::EffectProgramNode::TurnOrder { .. } => None,
     }
 }
 

@@ -38,6 +38,10 @@ pub(in crate::oracle::canonical) enum IterationPopulation {
     Opponents,
     /// `each other player`: every player but the ability's controller.
     OtherPlayers,
+    /// `each other player` after an event that records one player
+    /// (`Whenever a player casts ..., for each other player, ...`): every
+    /// player but the event's player (CR 102.1, 603.2).
+    PlayersOtherThanEventPlayer,
 }
 
 /// What one iteration frame ranges over.
@@ -341,6 +345,18 @@ pub(in crate::oracle::canonical) fn recognize_player_iteration_introducer(
     cursor.enter("sequence.for-each-player.population");
     let (population, width) = player_iteration_population_at(cursor)
         .ok_or_else(|| cursor.fail("`for each player|opponent|other player ,`"))?;
+    // `each other player` names the complement of the event's player when
+    // the enclosing trigger binds one (the shared `each other player`
+    // population reader), otherwise of the ability's controller.
+    let population = match population {
+        IterationPopulation::OtherPlayers => match super::each_other_player_population(cursor) {
+            (super::PlayerSetReferenceNode::PlayersOtherThanEventPlayer, _) => {
+                IterationPopulation::PlayersOtherThanEventPlayer
+            }
+            _ => IterationPopulation::OtherPlayers,
+        },
+        population => population,
+    };
     let end = cursor.position() + width - 1;
     cursor.advance_to(end)?;
     cursor.enter("sequence.for-each-player.separator");

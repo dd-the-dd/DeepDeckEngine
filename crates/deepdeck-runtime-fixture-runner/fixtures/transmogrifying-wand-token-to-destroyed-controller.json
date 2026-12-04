@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch23/transmogrifying-wand-token-to-destroyed-controller",
+  "seed": 2323,
+  "ruleFrom": {
+    "parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/lowering-card-action-scopes-batch23.json",
+    "case": "exact-transmogrifying-wand-target-controller-token",
+    "ability": 1
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Wand controller",
+        "manaPool": [
+          "C"
+        ],
+        "battlefield": [
+          {
+            "id": "transmogrifying-wand",
+            "name": "Transmogrifying Wand",
+            "typeLine": "Artifact",
+            "manaCost": "{3}",
+            "counters": {
+              "charge": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "opposing-creature",
+            "name": "Opposing Creature",
+            "typeLine": "Creature — Bear",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "transmogrifying-wand",
+      "abilityRuleIndex": 0,
+      "targets": {
+        "targetPermanent": {
+          "kind": "permanentDefinition",
+          "definitionId": "opposing-creature"
+        }
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "opposing-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "transmogrifying-wand",
+      "equals": true
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "transmogrifying-wand",
+      "counter": "charge",
+      "equals": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 0
+    }
+  ]
+}

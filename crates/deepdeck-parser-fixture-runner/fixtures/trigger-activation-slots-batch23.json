@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/trigger-activation-slots-batch23",
+  "cases": [
+    {
+      "id": "exact-ruby-collector-triggers-only-once",
+      "request": {
+        "cardName": "Ruby Collector",
+        "typeLine": "Creature — Human Detective",
+        "manaCost": "{W}",
+        "oracleText": "When you attack with three or more creatures, conjure a card named Mox Ruby into your hand. This ability triggers only once.\n{1}{R}: Creatures you control get +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerLimit/kind",
+                "equals": "oncePerGameObject"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "controlledCreaturesAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mirelurk-queen-passive-mill-once-each-turn",
+      "request": {
+        "cardName": "Mirelurk Queen",
+        "typeLine": "Creature — Crab Mutant",
+        "manaCost": "{4}{U}",
+        "oracleText": "Vigilance\nWhen this creature enters, target player gets two rad counters.\nWhenever one or more nonland cards are milled, draw a card, then put a +1/+1 counter on this creature. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerLimit/kind",
+                "equals": "onceEachTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lulu-other-flying-attackers",
+      "request": {
+        "cardName": "Lulu, Curious Hollyphant",
+        "typeLine": "Legendary Creature — Elephant Angel",
+        "manaCost": "{2}{W}{U}",
+        "oracleText": "Flying\nWhenever you attack with one or more other creatures with flying, draw that many cards, then discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "controlledCreaturesAttacked"
+              },
+              {
+                "pointer": "/event/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-harbin-five-or-more-soldiers",
+      "request": {
+        "cardName": "Harbin, Vanguard Aviator",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{W}{U}",
+        "oracleText": "Flying\nWhenever you attack with five or more Soldiers, creatures you control get +1/+1 and gain flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "controlledCreaturesAttacked"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-utopia-sprawl-enchanted-forest-tapped-for-mana",
+      "request": {
+        "cardName": "Utopia Sprawl",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{G}",
+        "oracleText": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attachedPermanentManaAbilityActivated"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-genju-of-the-cedars-enchanted-forest-to-graveyard",
+      "request": {
+        "cardName": "Genju of the Cedars",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{G}",
+        "oracleText": "Enchant Forest\n{2}: Enchanted Forest becomes a 4/4 green Spirit creature until end of turn. It's still a land.\nWhen enchanted Forest is put into a graveyard, you may return this card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-lonely-mountain-reduction-then-sorcery-restriction",
+      "request": {
+        "cardName": "The Lonely Mountain",
+        "typeLine": "Land — Mountain",
+        "manaCost": "",
+        "oracleText": "({T}: Add {R}.)\nThis land enters tapped unless you control an Equipment.\n{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-radhas-firebrand-reduction-then-once-each-turn",
+      "request": {
+        "cardName": "Radha's Firebrand",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature attacks, target creature defending player controls with power less than this creature's power can't block this turn.\nDomain — {5}{R}: This creature gets +2/+2 until end of turn. This ability costs {1} less to activate for each basic land type among lands you control. Activate only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-other-soldiers-attack-triggers-only-once",
+      "request": {
+        "cardName": "Rally Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you attack with two or more other Soldiers, you gain 1 life. This ability triggers only once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerLimit/kind",
+                "equals": "oncePerGameObject"
+              },
+              {
+                "pointer": "/event/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-enchanted-island-tapped-for-mana",
+      "request": {
+        "cardName": "Island Sprawl Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Enchant Island\nWhenever enchanted Island is tapped for mana, its controller adds an additional {U}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "attachedPermanentManaAbilityActivated"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-once-each-turn-limit-unchanged",
+      "request": {
+        "cardName": "Each Turn Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you attack with three or more creatures, you gain 1 life. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerLimit/kind",
+                "equals": "onceEachTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-triggers-only-if-zone-limit-fails",
+      "request": {
+        "cardName": "Zone Limit Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you attack with three or more creatures, you gain 1 life. This ability triggers only if this creature is on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "trigger.limit.clause",
+            "found": "if"
+          }
+        ]
+      }
+    }
+  ]
+}

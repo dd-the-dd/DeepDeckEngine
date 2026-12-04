@@ -1,0 +1,677 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-grant-lists-batch23",
+  "cases": [
+    {
+      "id": "astor-exact-granted-equip",
+      "request": {
+        "cardName": "Astor, Bearer of Blades",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "When Astor enters, look at the top seven cards of your library. You may reveal an Equipment or Vehicle card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nEquipment you control have equip {1}.\nVehicles you control have crew 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeywordAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"equip\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "syr-gwyn-exact-granted-equip-quality",
+      "request": {
+        "cardName": "Syr Gwyn, Hero of Ashvale",
+        "typeLine": "Legendary Creature — Human Knight",
+        "manaCost": "{3}{R}{W}{B}",
+        "oracleText": "Vigilance, menace\nWhenever an equipped creature you control attacks, you draw a card and you lose 1 life.\nEquipment you control have equip Knight {0}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeywordAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"equip\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Knight\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trailblazers-boots-exact-nonbasic-landwalk",
+      "request": {
+        "cardName": "Trailblazer's Boots",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has nonbasic landwalk. (It can't be blocked as long as defending player controls a nonbasic land.)\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeywordAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Basic\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vectis-gloves-exact-artifact-landwalk",
+      "request": {
+        "cardName": "Vectis Gloves",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature gets +2/+0 and has artifact landwalk. (It can't be blocked as long as defending player controls an artifact land.)\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Artifact\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "legions-of-lim-dul-exact-snow-swampwalk",
+      "request": {
+        "cardName": "Legions of Lim-Dûl",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Snow swampwalk (This creature can't be blocked as long as defending player controls a snow Swamp.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Snow\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Swamp\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rime-dryad-exact-snow-forestwalk",
+      "request": {
+        "cardName": "Rime Dryad",
+        "typeLine": "Creature — Dryad",
+        "manaCost": "{G}",
+        "oracleText": "Snow forestwalk (This creature can't be blocked as long as defending player controls a snow Forest.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Snow\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Forest\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "zombie-musher-exact-snow-landwalk",
+      "request": {
+        "cardName": "Zombie Musher",
+        "typeLine": "Snow Creature — Zombie",
+        "manaCost": "{3}{B}",
+        "oracleText": "Snow landwalk (This creature can't be blocked as long as defending player controls a snow land.)\n{S}: Regenerate this creature. ({S} can be paid with one mana from a snow source.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Snow\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "livonya-silone-exact-legendary-landwalk",
+      "request": {
+        "cardName": "Livonya Silone",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{2}{R}{R}{G}{G}",
+        "oracleText": "First strike; legendary landwalk (This creature can't be blocked as long as defending player controls a legendary land.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"isLegendary\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"firstStrike\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "canopy-dragon-exact-gains-and-loses",
+      "request": {
+        "cardName": "Canopy Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Trample\n{1}{G}: This creature gains flying and loses trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              },
+              {
+                "pointer": "",
+                "contains": "trample"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "disciple-of-kangee-exact-gains-and-becomes",
+      "request": {
+        "cardName": "Disciple of Kangee",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{W}",
+        "oracleText": "{U}, {T}: Target creature gains flying and becomes blue until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "coercive-recruiter-exact-gains-and-becomes-type",
+      "request": {
+        "cardName": "Coercive Recruiter",
+        "typeLine": "Creature — Orc Pirate",
+        "manaCost": "{4}{R}",
+        "oracleText": "Whenever this creature or another Pirate you control enters, gain control of target creature until end of turn. Untap that creature. Until end of turn, it gains haste and becomes a Pirate in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "haste"
+              },
+              {
+                "pointer": "",
+                "contains": "Pirate"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sensei-golden-tail-exact-compiled-keyword-and-becomes",
+      "request": {
+        "cardName": "Sensei Golden-Tail",
+        "typeLine": "Legendary Creature — Fox Samurai",
+        "manaCost": "{1}{W}",
+        "oracleText": "Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)\n{1}{W}, {T}: Put a training counter on target creature. That creature gains bushido 1 and becomes a Samurai in addition to its other creature types. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bushido"
+              },
+              {
+                "pointer": "",
+                "contains": "Samurai"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fumiko-exact-bushido-x-where-x",
+      "request": {
+        "cardName": "Fumiko the Lowblood",
+        "typeLine": "Legendary Creature — Human Samurai",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Fumiko has bushido X, where X is the number of attacking creatures. (Whenever this creature blocks or becomes blocked, it gets +X/+X until end of turn.)\nCreatures your opponents control attack each combat if able.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantTriggeredAbility\""
+              },
+              {
+                "pointer": "",
+                "contains": "bushido"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kodama-exact-soulshift-x-where-x",
+      "request": {
+        "cardName": "Kodama of the Center Tree",
+        "typeLine": "Legendary Creature — Spirit",
+        "manaCost": "{4}{G}",
+        "oracleText": "Kodama of the Center Tree's power and toughness are each equal to the number of Spirits you control.\nKodama of the Center Tree has soulshift X, where X is the number of Spirits you control. (When this creature dies, you may return target Spirit card with mana value X or less from your graveyard to your hand.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "soulshift"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-ward-and-snow-forestwalk",
+      "request": {
+        "cardName": "Ward Walk Probe",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}",
+        "oracleText": "Creatures you control have ward {2} and snow forestwalk.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantWard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Forest\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-legendary-landwalk-and-rampage",
+      "request": {
+        "cardName": "Rampage Walk Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has legendary landwalk and rampage 2.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"landwalk\""
+              },
+              {
+                "pointer": "",
+                "contains": "rampage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gains-first-strike-and-loses-flying",
+      "request": {
+        "cardName": "Swap Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}",
+        "oracleText": "{2}: This creature gains first strike and loses flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "firstStrike"
+              },
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equipped-bushido-x-hand-size",
+      "request": {
+        "cardName": "Hand Bushido Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has bushido X, where X is the number of cards in your hand.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bushido"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equipment-indestructible-and-equip",
+      "request": {
+        "cardName": "Equip Indestructible Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "Equipment you control have indestructible and equip {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"indestructible\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"equip\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-walk-keyword-item",
+      "request": {
+        "cardName": "Unknown Walk Probe",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}",
+        "oracleText": "Creatures you control have flying and glorpwalk.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword-list.item",
+            "found": "glorpwalk"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-qualifier-without-walk-word",
+      "request": {
+        "cardName": "Qualifier Probe",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}",
+        "oracleText": "Creatures you control have nonbasic flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword-list.item",
+            "found": "nonbasic"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-keyword-x-without-where",
+      "request": {
+        "cardName": "Undefined X Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has bushido X.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.granted-parameterized.count.where-x",
+            "expectedContains": "where X is"
+          }
+        ]
+      }
+    }
+  ]
+}

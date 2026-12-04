@@ -36,6 +36,10 @@ use super::*;
 pub(super) const UNPREVENTABLE_DAMAGE: &str = "unpreventableDamage";
 pub(super) const DAMAGE_LIFE_TOTAL_FLOOR: &str = "damageLifeTotalFloor";
 pub(super) const RETAIN_DAMAGE_DURING_CLEANUP: &str = "retainDamageDuringCleanup";
+/// The marker of a resolving damage action whose damage can't be prevented
+/// (`dealDamage.cantBePrevented`, CR 615.12). It exists only while that
+/// action deals its damage.
+const RESOLVING_UNPREVENTABLE_DAMAGE: &str = "resolvingUnpreventableDamage";
 
 /// Validation of the modifier this module owns. `None` leaves any other
 /// modifier to the battlefield modifier validator.
@@ -214,6 +218,47 @@ impl GameEngine {
     /// damage kind; only a filter over every kind then applies. A filter
     /// with a source slot never matches an unknown source.
     pub(super) fn scoped_damage_cannot_be_prevented(
+        &self,
+        source_card: Option<&CardInstance>,
+        combat: Option<bool>,
+    ) -> bool {
+        self.resolving_damage_cannot_be_prevented()
+            || self.scoped_static_damage_cannot_be_prevented(source_card, combat)
+    }
+
+    /// Runs one damage action whose damage can't be prevented (CR 615.12):
+    /// every damage event it deals, and no other, ignores prevention.
+    pub(super) fn with_unpreventable_damage<T>(
+        &mut self,
+        unpreventable: bool,
+        action: impl FnOnce(&mut Self) -> Result<T, EngineError>,
+    ) -> Result<T, EngineError> {
+        if !unpreventable {
+            return action(self);
+        }
+        self.state
+            .rule_modifiers
+            .push(json!({"kind": RESOLVING_UNPREVENTABLE_DAMAGE}));
+        let result = action(self);
+        if let Some(index) = self
+            .state
+            .rule_modifiers
+            .iter()
+            .rposition(|modifier| value_kind(modifier) == Some(RESOLVING_UNPREVENTABLE_DAMAGE))
+        {
+            self.state.rule_modifiers.remove(index);
+        }
+        result
+    }
+
+    fn resolving_damage_cannot_be_prevented(&self) -> bool {
+        self.state
+            .rule_modifiers
+            .iter()
+            .any(|modifier| value_kind(modifier) == Some(RESOLVING_UNPREVENTABLE_DAMAGE))
+    }
+
+    fn scoped_static_damage_cannot_be_prevented(
         &self,
         source_card: Option<&CardInstance>,
         combat: Option<bool>,

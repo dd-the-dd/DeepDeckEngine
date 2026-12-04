@@ -18,8 +18,26 @@ impl GameEngine {
         let bound_effects = action_result_readers::bind_instruction_tree(effects);
         let effects: &[Value] = &bound_effects;
         self.drain_linked_exile_returns(provider)?;
+        let prohibited_searches =
+            self.prohibited_library_search_choices(effects, stack_object, bindings);
         for (index, effect) in effects.iter().enumerate() {
             self.check_quantity_failure()?;
+            let narrowed_search;
+            let effect =
+                match self.prohibited_search_instruction(effect, &prohibited_searches, decisions) {
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Ordinary => {
+                        effect
+                    }
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Skipped => {
+                        continue;
+                    }
+                    effect_domains::search_prohibition::ProhibitedSearchInstruction::Replaced(
+                        choice,
+                    ) => {
+                        narrowed_search = choice;
+                        &narrowed_search
+                    }
+                };
             let event_count_before = self.state.events.len();
             let libraries_before = self
                 .state
@@ -649,6 +667,12 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
         let materialized = self.materialize_resolution_choices(effect, decisions);
+        let materialized = self.materialize_bound_filter_operands(
+            materialized,
+            stack_object,
+            bindings,
+            decisions,
+        )?;
         let effect = materialized.as_ref();
         let bound_lki = self.bound_object_lki_snapshot(effect);
         // One instruction is one simultaneous event (CR 603.2c).
@@ -698,6 +722,15 @@ impl GameEngine {
             return Ok(());
         }
         if self.execute_random_outcome_effect(
+            effect,
+            stack_object,
+            bindings,
+            decisions,
+            provider,
+        )? {
+            return Ok(());
+        }
+        if self.execute_choice_procedure_effect(
             effect,
             stack_object,
             bindings,

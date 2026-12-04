@@ -387,6 +387,15 @@ fn recognize_activation_trailer(
                 super::recognize_owned_ability_reminder(cursor, effects)?;
             }
         }
+        // `This ability costs {1} less to activate for each ... . Activate
+        // only as a sorcery.`: restrictions are ability metadata wherever
+        // they are written after the body (CR 602.5b); one merge keeps a
+        // restriction stated twice an explicit failure.
+        if super::activation_restriction_starts(cursor) {
+            cursor.enter("activation.effect-sequence.trailing-restriction");
+            let printed = super::recognize_named_activation_restrictions(cursor, name_links)?;
+            restrictions.merge(cursor, printed)?;
+        }
     }
     cursor.enter("activation.effect-sequence.complete");
     cursor.finish()?;

@@ -625,6 +625,10 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// announced with it may read it; no resolving action re-reads the
     /// expression, so this wrapper has no resolution lowering.
     Announced(NumericExpression),
+    /// One quantity of the program's latest vote tally (CR 701.38a): the
+    /// votes of one option, the most votes of any other option, or the
+    /// number of options tied for the most votes (`choice_procedure.rs`).
+    Vote(super::VoteQuantity),
 }
 
 impl NumericExpression {
@@ -950,7 +954,7 @@ impl NumericQuantity {
             Self::Difference(left, right) => left.uses_x() || right.uses_x(),
             Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
             Self::Announced(inner) => inner.uses_x(),
-            Self::RandomInteger { .. } | Self::SetMembers(_) => false,
+            Self::RandomInteger { .. } | Self::SetMembers(_) | Self::Vote(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -1010,6 +1014,7 @@ impl NumericQuantity {
             | Self::EventSpellKickCount
             | Self::EventSpellPower
             | Self::RandomInteger { .. }
+            | Self::Vote(_)
             | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
@@ -1042,7 +1047,7 @@ impl NumericQuantity {
                 super::count_excludes_source(left) || super::count_excludes_source(right)
             }
             Self::Announced(inner) => super::count_excludes_source(inner),
-            Self::RandomInteger { .. } | Self::SetMembers(_) => false,
+            Self::RandomInteger { .. } | Self::SetMembers(_) | Self::Vote(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::Counters {

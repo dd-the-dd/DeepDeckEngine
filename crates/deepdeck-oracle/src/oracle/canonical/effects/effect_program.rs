@@ -96,9 +96,10 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
 /// one path and is not counted.
 fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
     match step {
-        EffectProgramNode::Sequence(sequence) => {
-            sequence.effects.iter().any(effect_shuffles_a_library)
-        }
+        EffectProgramNode::Sequence(sequence)
+        | EffectProgramNode::TurnOrder {
+            sentence: sequence, ..
+        } => sequence.effects.iter().any(effect_shuffles_a_library),
         EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
             program_step_shuffles_a_library(body)
         }
@@ -123,7 +124,10 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
 /// A resolution cost reads no cards: its outcome body is the reader.
 pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgramNode) -> bool {
     let sequence = match step {
-        EffectProgramNode::Sequence(sequence) => sequence,
+        EffectProgramNode::Sequence(sequence)
+        | EffectProgramNode::TurnOrder {
+            sentence: sequence, ..
+        } => sequence,
         EffectProgramNode::Optional { body, .. }
         | EffectProgramNode::Outcome {
             producer: OutcomeProducer::Cost(_),
@@ -523,7 +527,12 @@ fn lower_unlimited_program_step<E>(
         return wrap_lowered_effect_program(cursor, step, empty).map_err(program_failure);
     }
     let before = scope.clone();
-    let wrapped = !matches!(step, EffectProgramNode::Sequence(_));
+    // A turn-order frame orders its own sentence's procedure only; the
+    // sentence runs on every path like a plain one.
+    let wrapped = !matches!(
+        step,
+        EffectProgramNode::Sequence(_) | EffectProgramNode::TurnOrder { .. }
+    );
     scope.set_continuation_reads_cards(!wrapped && later_reads_cards);
     let lowered = lower(cursor, step.inner_sequence(), scope);
     scope.set_continuation_reads_cards(false);
@@ -1629,6 +1638,14 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
 ) -> MachineResult<LoweredEffectSequence> {
     match program {
         EffectProgramNode::Sequence(_) => Ok(lowered),
+        // CR 701.38a: the sentence's one procedure starts with that player.
+        EffectProgramNode::TurnOrder { start, .. } => {
+            cursor.enter("lower.program.turn-order");
+            let mut lowered = lowered;
+            super::apply_turn_order(&mut lowered.effects, *start)
+                .map_err(|expected| cursor.fail(expected))?;
+            Ok(lowered)
+        }
         EffectProgramNode::Steps(_) => {
             cursor.enter("lower.program.steps");
             Err(cursor.fail("program steps lowered one step at a time"))

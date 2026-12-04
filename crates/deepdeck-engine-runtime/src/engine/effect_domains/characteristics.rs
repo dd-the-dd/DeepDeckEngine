@@ -25,7 +25,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                     && effect["object"]
                         .get("player")
                         .is_none_or(player_reference_supported))
-                || object_relation_eval::related_collection_supported(&effect["object"]))
+                || object_relation_eval::related_collection_supported(&effect["object"])
+                // `those creatures` of a batch event, or the objects an
+                // earlier instruction bound (CR 603.2c, 608.2c).
+                || super::event_object_set::named_permanent_set_reference(&effect["object"]))
                 && numeric_expression_supported(&effect["power"])
                 && numeric_expression_supported(&effect["toughness"])
                 && (matches!(
@@ -138,6 +141,17 @@ impl GameEngine {
                                     decisions,
                                 )
                                 .unwrap_or_default(),
+                            _ if super::event_object_set::named_permanent_set_reference(
+                                &effect["object"],
+                            ) =>
+                            {
+                                self.live_named_permanent_set(
+                                    &effect["object"],
+                                    stack_object,
+                                    bindings,
+                                    decisions,
+                                )?
+                            }
                             // A relation (`blocking this creature`) is
                             // prepared by the shared runtime collection.
                             Some("eachPermanent")

@@ -29,6 +29,10 @@ pub(in crate::oracle::canonical) enum QuantifiedPlayerAction {
     Hand(PlayerHandVerb),
     /// `gets N KIND counter(s)`: the singular subjects' counters child.
     Counters(super::PlayerCountersNode),
+    /// `[secretly] votes for OPTION or OPTION` (CR 701.38a): one choice
+    /// procedure of the whole population, never a per-member primitive; it
+    /// is the list's only action (`choice_procedure.rs`).
+    Vote(super::VoteNode),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +71,7 @@ fn is_quantified_action_verb(cursor: &OracleTokenCursor<'_>) -> bool {
 /// clause starts the item in any agreement; the item reports a mismatch.
 fn quantified_action_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     is_quantified_action_verb(cursor)
+        || super::vote_action_starts(cursor)
         || super::player_counters_follow(cursor)
         || player_hand_verb_at(cursor, VerbAgreement::ThirdPersonSingular).is_some()
         || supplied_life_action_starts(cursor, VerbAgreement::ThirdPersonSingular)
@@ -125,6 +130,23 @@ pub(in crate::oracle::canonical) fn recognize_quantified_player_action(
         (recognize_player_set_reference(cursor)?, false)
     };
     cursor.enter("effect.quantified-player.subject");
+    // A vote is the population's one procedure (CR 701.38a): each voter's
+    // choice is tallied before any later instruction, so it takes no list.
+    if super::vote_action_starts(cursor) {
+        let vote = super::recognize_vote_action(cursor)?;
+        cursor.enter("effect.quantified-player.vote.complete");
+        cursor.require(
+            !cursor.peek().is_some_and(|raw| {
+                raw == "," || raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("then")
+            }),
+            "the end of the vote: a vote is its population's only action",
+        )?;
+        return Ok(QuantifiedPlayerActionNode {
+            players,
+            excluding_controller,
+            actions: vec![QuantifiedPlayerAction::Vote(vote)],
+        });
+    }
     // Each member performs the action: a distributive `they` in its operands
     // names that member (`loses 1 life for each creature they control`).
     let mut actions = vec![super::read_with_acting_player(cursor, |action| {

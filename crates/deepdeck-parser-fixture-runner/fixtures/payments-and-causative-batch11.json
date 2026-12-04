@@ -854,7 +854,7 @@
       }
     },
     {
-      "id": "known-gap-exact-die-young-definite-creature-subject",
+      "id": "exact-die-young-definite-creature-subject",
       "request": {
         "cardName": "Die Young",
         "typeLine": "Sorcery",

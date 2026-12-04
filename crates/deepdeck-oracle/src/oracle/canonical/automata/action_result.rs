@@ -1136,7 +1136,7 @@ fn quantified_action_restates(
             ActionResultVerb::Milled | ActionResultVerb::PutIntoGraveyard
         ),
         Action::Draw(_) => verb == ActionResultVerb::Drawn,
-        Action::Life(_) | Action::Counters(_) => false,
+        Action::Life(_) | Action::Counters(_) | Action::Vote(_) => false,
     }
 }
 
@@ -1835,30 +1835,49 @@ pub(in crate::oracle::canonical) fn restated_declined_connector_at(
     producer_start: usize,
     producer_end: usize,
 ) -> Option<usize> {
+    if !cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("if"))
+    {
+        return None;
+    }
+    restated_declined_clause_width(cursor, offset + 1, producer_start, producer_end)
+        .map(|width| width + 2)
+}
+
+/// `you don't|didn't VERB RESTATEMENT [this way]` at `offset`, before the
+/// comma that closes it: the clause of a restated declined outcome (see
+/// `restated_declined_connector_at`) without its introducer. Returns the
+/// clause's width, its comma excluded. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn restated_declined_clause_width(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    producer_start: usize,
+    producer_end: usize,
+) -> Option<usize> {
     let word = |index: usize| cursor.peek_ahead(offset + index);
     let is = |index: usize, expected: &str| {
         word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
     // `don't` or the past `didn't` (`If you didn't put a card onto the
     // battlefield this way,`): both deny the restated instruction.
-    if !(is(0, "if")
-        && is(1, "you")
-        && word(2).is_some_and(|raw| {
+    if !(is(0, "you")
+        && word(1).is_some_and(|raw| {
             let raw = raw.replace('\u{2019}', "'");
             raw.eq_ignore_ascii_case("don't") || raw.eq_ignore_ascii_case("didn't")
         }))
     {
         return None;
     }
-    let lemma = word(3)
+    let lemma = word(2)
         .and_then(super::lookup_effect_verb)
         .filter(|(_, forms)| forms.contains(&super::VerbForm::Base))
         .map(|(entry, _)| entry.lemma)?;
-    // The restatement ends at the connector's comma, within its sentence.
-    let comma = (4..24)
+    // The restatement ends at the clause's comma, within its sentence.
+    let comma = (3..23)
         .take_while(|index| word(*index).is_some_and(|raw| raw != "."))
         .find(|index| word(*index) == Some(","))?;
-    let mut restated = (4..comma).filter_map(word).collect::<Vec<_>>();
+    let mut restated = (3..comma).filter_map(word).collect::<Vec<_>>();
     let this_way = restated.len() >= 2
         && restated[restated.len() - 2].eq_ignore_ascii_case("this")
         && restated[restated.len() - 1].eq_ignore_ascii_case("way");
@@ -1900,7 +1919,136 @@ pub(in crate::oracle::canonical) fn restated_declined_connector_at(
             let raw = raw.to_ascii_lowercase();
             available.contains(&raw) || RESTATED_OBJECT_WORDS.contains(&raw.as_str())
         })
-        .then_some(comma + 1)
+        .then_some(comma)
+}
+
+/// What an earlier instruction's performance records for a `PERFORMER
+/// VERB RESTATEMENT this way` condition whose verb restates no object set
+/// the restated-result readers count (CR 608.2c). The verb comes from the
+/// shared lexicon; each record names the runtime action that runs exactly
+/// when the restated action happened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PerformedActionRecord {
+    /// A search whose searched zones included its performer's library (CR
+    /// 701.23a): the search's `recordLibrarySearch` action runs then and
+    /// only then (an `and/or` search that leaves the library out records
+    /// nothing). A search that found no card still searched (CR 701.23b).
+    LibrarySearch,
+}
+
+impl PerformedActionRecord {
+    pub(in crate::oracle::canonical) const ALL: [Self; 1] = [Self::LibrarySearch];
+
+    /// The record of `lemma` restated with `object` (the words between the
+    /// verb and `this way`) for `performer`, or `None` when the runtime
+    /// keeps no record of that performance.
+    fn of(lemma: super::VerbLemma, performer: ResultPlayer, object: &[&str]) -> Option<Self> {
+        let holder = match performer {
+            ResultPlayer::Controller => "your",
+            ResultPlayer::ActingPlayer => "their",
+        };
+        match (lemma, object) {
+            (super::VerbLemma::Search, [possessor, zone])
+                if possessor.eq_ignore_ascii_case(holder)
+                    && zone.eq_ignore_ascii_case("library") =>
+            {
+                Some(Self::LibrarySearch)
+            }
+            _ => None,
+        }
+    }
+
+    /// The IR name of the record a pending outcome carries.
+    pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
+        match self {
+            Self::LibrarySearch => "librarySearch",
+        }
+    }
+
+    /// The runtime action kind that runs exactly when the action happened.
+    pub(in crate::oracle::canonical) const fn runtime_kind(self) -> &'static str {
+        match self {
+            Self::LibrarySearch => "recordLibrarySearch",
+        }
+    }
+}
+
+/// `you search your library this way`, `they search their library this
+/// way`: the restated performance of an earlier instruction, by its
+/// performer (`you`, the controller; `they`, the acting player of that
+/// instruction).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PerformedActionNode {
+    pub record: PerformedActionRecord,
+    pub performer: ResultPlayer,
+}
+
+/// Lemmas whose `PERFORMER VERB ... this way` restatement this reader owns.
+/// An object-producing verb is the restated-result readers' (`you discard a
+/// creature card this way`), and a cast restates a casting permission,
+/// whose cost rider its own parent reads.
+fn performed_action_lemma(raw: &str) -> Option<super::VerbLemma> {
+    if ActionResultVerb::from_active_word(raw).is_some() {
+        return None;
+    }
+    super::lookup_effect_verb(raw)
+        .filter(|(_, forms)| {
+            forms.contains(&super::VerbForm::Base) || forms.contains(&super::VerbForm::Past)
+        })
+        .map(|(entry, _)| entry.lemma)
+        .filter(|lemma| *lemma == super::VerbLemma::Search)
+}
+
+/// Lexical lookahead for `you|they VERB ... this way` whose verb restates
+/// a performance (`performed_action_lemma`) before the end of the clause.
+pub(in crate::oracle::canonical) fn performed_action_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    ResultPlayer::at(cursor, 0).is_some()
+        && cursor
+            .peek_ahead(1)
+            .and_then(performed_action_lemma)
+            .is_some()
+        && active_result_end(cursor).is_some()
+}
+
+/// `you search your library this way` (CR 608.2c): whether an earlier
+/// instruction performed the restated action. The restatement must name
+/// what the runtime records for the verb (`PerformedActionRecord::of`);
+/// anything else fails here instead of reading another action's record.
+/// The program lowering binds the nearest earlier producer of the record
+/// or fails.
+pub(in crate::oracle::canonical) fn recognize_performed_action_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.action-outcome.performed.subject");
+    let end = active_result_end(cursor)
+        .ok_or_else(|| cursor.fail("a `PERFORMER VERB ... this way` clause"))?;
+    let performer = ResultPlayer::at(cursor, 0)
+        .ok_or_else(|| cursor.fail("`you` or `they`, the performer of the restated action"))?;
+    cursor.enter("condition.action-outcome.performed.verb");
+    let lemma = cursor
+        .peek_ahead(1)
+        .and_then(performed_action_lemma)
+        .ok_or_else(|| cursor.fail("a restated action verb of the shared lexicon"))?;
+    let object = (2..end)
+        .filter_map(|offset| cursor.peek_ahead(offset).map(str::to_owned))
+        .collect::<Vec<_>>();
+    let object = object.iter().map(String::as_str).collect::<Vec<_>>();
+    cursor.enter("condition.action-outcome.performed.record");
+    let record = PerformedActionRecord::of(lemma, performer, &object).ok_or_else(|| {
+        cursor.fail(
+            "a restated action whose performance the runtime records (`search your library`, `search their library`)",
+        )
+    })?;
+    for _ in 0..end {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.consume_phrase(&["this", "way"])?;
+    Ok(ConditionAtom::ActionOutcome(
+        super::ActionOutcomeNode::Performed(PerformedActionNode { record, performer }),
+    ))
 }
 
 /// The identity of a restated verb: an effect-verb lemma or an intransitive

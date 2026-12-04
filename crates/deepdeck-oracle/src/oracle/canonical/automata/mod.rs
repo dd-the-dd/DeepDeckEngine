@@ -49,6 +49,7 @@ mod casting_permission;
 mod casting_reduction;
 mod causative;
 mod characteristic;
+mod choice_procedure;
 mod choose_instruction;
 mod chosen_card_name;
 mod chosen_creature_type;
@@ -138,6 +139,7 @@ mod keyword_action;
 mod keyword_action_payment;
 mod keyword_action_reminder;
 mod keyword_grant;
+mod keyword_restatement;
 mod keyword_template;
 mod labeled_activated_effect_sequence;
 mod land_mana_replacement;
@@ -271,6 +273,7 @@ mod targeting_event;
 mod targeting_prohibition;
 mod temporary_power_toughness;
 mod token;
+mod token_characteristic_amendment;
 mod token_creation_action;
 mod token_descriptor;
 mod token_subtype_list;
@@ -345,6 +348,7 @@ pub(in crate::oracle::canonical) use causative::{
     consume_causative_introducer,
 };
 pub(super) use characteristic::*;
+pub(super) use choice_procedure::*;
 pub(super) use choose_instruction::*;
 pub(super) use chosen_card_name::*;
 pub(super) use chosen_creature_type::*;
@@ -429,6 +433,7 @@ pub(super) use keyword_action::*;
 pub(super) use keyword_action_payment::*;
 pub(super) use keyword_action_reminder::*;
 pub(super) use keyword_grant::*;
+pub(super) use keyword_restatement::*;
 pub(super) use keyword_template::*;
 pub(super) use labeled_activated_effect_sequence::*;
 pub(super) use land_mana_replacement::*;
@@ -560,6 +565,7 @@ pub(super) use targeting_event::*;
 pub(super) use targeting_prohibition::*;
 pub(super) use temporary_power_toughness::*;
 pub(super) use token::*;
+pub(super) use token_characteristic_amendment::*;
 pub(super) use token_creation_action::*;
 pub(super) use token_descriptor::*;
 pub(super) use top_cards::*;
@@ -1779,6 +1785,9 @@ pub(super) struct DamageEffectNode {
     pub source: PermanentOperandNode,
     pub amount: NumericExpression,
     pub recipient: DamageRecipientNode,
+    /// `the damage can't be prevented` (CR 615.12): prevention and
+    /// prevention-like effects do not apply to this damage event.
+    pub unpreventable: bool,
 }
 
 impl DamageEffectNode {

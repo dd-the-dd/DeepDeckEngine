@@ -120,7 +120,7 @@
       }
     },
     {
-      "id": "known-gap-contest-of-claws-that-excess-damage",
+      "id": "exact-contest-of-claws-that-excess-damage",
       "request": {
         "cardName": "Contest of Claws",
         "typeLine": "Sorcery",
@@ -130,12 +130,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.keyword-action.controller"
+            "pointer": "",
+            "contains": "\"bindExcessAs\":\"actionResult:0\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileFromTopUntil\""
           }
         ]
       }

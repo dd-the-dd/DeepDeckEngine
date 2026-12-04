@@ -17,7 +17,17 @@
 //!
 //! ```text
 //! XConstraint := "X" ("can't" | "cannot") "be" ("0" | "greater" "than" Expression) "."
+//!              | "X" "is" Expression "."                   (a defined X, CR 107.3)
+//!              | "Spend" "only" ManaType "mana" "on" "X" "."  (CR 107.3, 601.2g;
+//!                                                    read only where the parent
+//!                                                    asks for it: modal bullets)
 //! ```
+//!
+//! A defined X (`X is the number of pin counters on this artifact.`) is a
+//! declaration of the ability that announces X: the value is not chosen but
+//! determined by the text when X is announced (CR 107.3). Like a bound, it
+//! is written onto the announcing ability by its parent; it is never read as
+//! a `where X` binding of another ability or another face.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{NumericExpression, recognize_variable_definition_expression};
 
@@ -85,6 +95,12 @@ pub(in crate::oracle::canonical) enum XValueConstraint {
     NonZero,
     /// `X can't be greater than EXPR`: X is at most EXPR.
     AtMost(NumericExpression),
+    /// `X is EXPR.`: the value of X is EXPR, determined when X is announced
+    /// (CR 107.3), not chosen by the player.
+    Defined(NumericExpression),
+    /// `Spend only TYPE mana on X.`: each X unit of the announcing cost is
+    /// paid with that mana type (CR 107.3, 601.2g).
+    ManaType(super::ManaTypeNode),
 }
 
 fn negated_copula_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
@@ -105,6 +121,50 @@ pub(in crate::oracle::canonical) fn x_value_constraint_starts(
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("x"))
         && negated_copula_at(cursor, 1)
+}
+
+/// True at `X is` followed by a value: a sentence defining X (CR 107.3).
+/// `X is` is never a definition at a sentence start otherwise; a
+/// conditional (`If X is 5 or more`) starts with its own introducer.
+pub(in crate::oracle::canonical) fn x_value_definition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("x"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("is"))
+        && cursor.peek_ahead(2).is_some_and(|raw| raw != ".")
+}
+
+/// Reads one complete `X is EXPR.` sentence and stops after its
+/// terminator. The value is read with the shared definition grammar; a
+/// value it cannot read, or one that mentions X itself, fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_x_value_definition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<XValueConstraint> {
+    cursor.enter("numeric.x-definition.variable");
+    cursor.consume("x")?;
+    cursor.enter("numeric.x-definition.copula");
+    cursor.consume("is")?;
+    cursor.enter("numeric.x-definition.value");
+    let value = recognize_variable_definition_expression(cursor)?;
+    cursor.require(!value.uses_x(), "a definition of X that does not mention X")?;
+    cursor.enter("numeric.x-definition.terminator");
+    cursor.consume(".")?;
+    Ok(XValueConstraint::Defined(value))
+}
+
+/// Reads one complete `Spend only TYPE mana on X.` sentence with the shared
+/// X payment-restriction reader and stops after its terminator.
+pub(in crate::oracle::canonical) fn recognize_x_mana_type_declaration(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<XValueConstraint> {
+    let mana = super::recognize_x_mana_restriction(cursor)?;
+    cursor.enter("numeric.x-mana-type.terminator");
+    cursor.consume(".")?;
+    Ok(XValueConstraint::ManaType(mana))
 }
 
 /// Reads one complete `X can't be BOUND.` sentence and stops after its

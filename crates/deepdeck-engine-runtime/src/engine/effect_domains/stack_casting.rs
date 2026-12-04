@@ -35,7 +35,7 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect["normalCostsApply"].is_boolean()
                 && effect["optional"].is_boolean()
                 && effect["bind"].is_string()
-                && effect.get("spellWhere").is_none_or(stack_filter_supported)
+                && effect.get("spellWhere").is_none_or(bound_stack_filter_supported)
                 // CR 118.9: an alternative cost the cast pays instead of the
                 // mana cost (madness, CR 702.35a).
                 && super::super::keyword_programs::resolution_alternative_cost_supported(effect)

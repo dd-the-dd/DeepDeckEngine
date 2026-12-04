@@ -100,7 +100,7 @@
       }
     },
     {
-      "id": "known-gap-exact-inalla-the-token-after-outcome",
+      "id": "exact-inalla-the-token-after-outcome",
       "request": {
         "cardName": "Inalla, Archmage Ritualist",
         "typeLine": "Legendary Creature — Human Wizard",
@@ -110,13 +110,20 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "pointer": "",
+            "contains": "\"triggerZone\":\"commandZoneOrBattlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"optionalPayCostPerformEffects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"binding\":\"createdTokens\""
           }
         ]
       }

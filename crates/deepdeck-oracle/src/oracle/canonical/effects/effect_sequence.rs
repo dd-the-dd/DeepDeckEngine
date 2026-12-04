@@ -1437,12 +1437,24 @@ fn lower_local_effect_sequence_with_collections(
                 let enclosing_objects = collections.enter_nested_object_scope(
                     &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                 );
+                // A search of the `you may` sentence is shuffled by a later
+                // instruction of the enclosing sentence group too (`you may
+                // search ... . If you search your library this way, shuffle.`,
+                // CR 701.23a).
+                let outer_later_shuffles = collections.later_step_shuffles_library();
+                collections.set_later_step_shuffles_library(
+                    outer_later_shuffles
+                        || sequence.effects[effect_index + 1..]
+                            .iter()
+                            .any(super::library_search_move::effect_shuffles_a_library),
+                );
                 let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
                     context,
                     collections,
                 );
+                collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
                 let mut lowered = lowered?;
                 // `you may choose a card type. If you do, ...`: the type the
@@ -3263,12 +3275,14 @@ fn lower_local_effect_sequence_with_collections(
                         recipient["exclude"] =
                             super::permanent_subject::exclusion_of_single_object(source);
                     }
-                    effects.push(json!({
+                    let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": source.clone(),
                         "amount": amount.clone(),
                         "recipient": recipient,
-                    }));
+                    });
+                    super::damage::mark_unpreventable_damage(damage, &mut lowered);
+                    effects.push(lowered);
                 }
                 if let Some(member) = optional_member {
                     let bind = format!("iteratedObject{effect_index}");
@@ -3367,12 +3381,14 @@ fn lower_local_effect_sequence_with_collections(
                             cursor.fail(error.expectation()),
                         )
                     })?;
-                    effects.push(json!({
+                    let mut lowered = json!({
                         "kind": "dealDamage",
                         "source": source.clone(),
                         "amount": amount.clone(),
                         "recipient": recipient,
-                    }));
+                    });
+                    super::damage::mark_unpreventable_damage(damage, &mut lowered);
+                    effects.push(lowered);
                 }
             }
             LocalEffectNode::DealDamage(damage)
@@ -3761,6 +3777,37 @@ fn lower_local_effect_sequence_with_collections(
                 }
                 effects.push(creation);
             }
+            // `Destroy target creature. Its controller creates a 2/4 ... token.`
+            // (CR 109.4, 608.2h): the controller of an earlier declared
+            // target is the token's controller, read when the creation
+            // resolves (the departed target's last known information).
+            LocalEffectNode::CreateExplicitTokens(node)
+                if node.body.object_operand().is_none()
+                    && matches!(node.player, LocalPlayerReference::ControllerOf(_)) =>
+            {
+                created_token_controller::lower_controller_of_target_token_creations(
+                    cursor,
+                    node,
+                    sequence,
+                    effect_index,
+                    &target_bindings,
+                    context,
+                    &mut effects,
+                )?;
+            }
+            LocalEffectNode::CreateTokens(node)
+                if matches!(node.player, LocalPlayerReference::ControllerOf(_)) =>
+            {
+                created_token_controller::lower_controller_of_target_creature_tokens(
+                    cursor,
+                    node,
+                    sequence,
+                    effect_index,
+                    &target_bindings,
+                    context,
+                    &mut effects,
+                )?;
+            }
             effect => {
                 let declarations = match context {
                     EffectSequenceLoweringContext::NoExternalX => {
@@ -4055,6 +4102,14 @@ fn lower_local_effect_sequence_with_collections(
         &mut conditional_scopes.conditions,
         &mut effects,
     )?;
+    // `where X is the number of creature cards in target player's
+    // graveyard`: the definition's possessor is a player target too.
+    declare_query_possessor_targets(
+        cursor,
+        &mut effects,
+        &mut decisions,
+        &mut declared_player_targets,
+    )?;
     // `where X is the number of cards revealed this way`: a definition of X
     // restating an earlier action's objects is bound like any other count
     // read by its action (CR 608.2c).
@@ -4153,6 +4208,8 @@ fn lower_local_effect_sequence_with_collections(
     super::bind_created_token_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    // `If you can't` after an instruction of N > 1 objects (CR 609.3).
+    action_performance::require_full_performance(&mut effects);
     if effects.iter().any(super::creates_tokens) {
         collections.note_created_tokens();
     }
@@ -4187,6 +4244,9 @@ struct ConditionalScopes {
     /// conditional, so the observation names no card when the branch is
     /// not taken (CR 608.2c).
     observation_exports: Vec<Vec<Value>>,
+    /// The position of the final move a replacing branch replaces alone
+    /// (`final_move_replacement`): the replaced branch starts there.
+    narrowed: Vec<Option<usize>>,
 }
 
 /// The inputs of a deferred condition read where its branch begins.
@@ -4224,6 +4284,7 @@ impl ConditionalScopes {
             before: vec![None; count],
             after_then: vec![None; count],
             observation_exports: vec![Vec::new(); count],
+            narrowed: vec![None; count],
         })
     }
 
@@ -4310,7 +4371,25 @@ impl ConditionalScopes {
                 let before = self.before[index]
                     .as_ref()
                     .expect("a conditional scope opens before it closes");
-                if !collections.same_scope(reference) || !collections.same_scope(before) {
+                let exclusive = conditional.otherwise_end().or(conditional.replaced_first());
+                let merged = exclusive
+                    .filter(|_| !std::ptr::eq(reference, before))
+                    .and_then(|_| collections.merge_exclusive_observations(reference, before));
+                if let Some((renames, merged)) = merged {
+                    // Both exclusive branches observed one kind of
+                    // collection: the branch written second binds it under
+                    // the names of the first (CR 608.2c).
+                    let second = if conditional.replaced_first().is_some() {
+                        conditional.then_first
+                    } else {
+                        conditional.then_end
+                    };
+                    let (from, _) = previous.action_starts[second];
+                    for effect in &mut previous.effects[from..] {
+                        rename_runtime_names(effect, &renames);
+                    }
+                    collections.restore_scope(&merged);
+                } else if !collections.same_scope(reference) || !collections.same_scope(before) {
                     if !collections.observes_cards()
                         && before.observes_cards()
                         && (std::ptr::eq(reference, before) || !reference.observes_cards())
@@ -4363,6 +4442,19 @@ impl ConditionalScopes {
             }
             if conditional.replaced_first().is_some() && conditional.then_first == effect_index {
                 self.after_then[index] = Some(collections.clone());
+                if let Some(position) = final_move_replacement(
+                    sequence,
+                    conditional,
+                    index,
+                    self,
+                    collections,
+                    &previous,
+                ) {
+                    // Only the final move is replaced: the observation
+                    // before it is common to both branches.
+                    self.narrowed[index] = Some(position);
+                    self.before[index] = Some(collections.before_final_move());
+                }
                 let before = self.before[index]
                     .as_ref()
                     .expect("a replaced sentence opens its conditional scope");
@@ -4446,6 +4538,7 @@ impl ConditionalScopes {
     ) -> Result<(), EffectSequenceLoweringFailure> {
         for (index, conditional) in sequence.conditionals.iter().enumerate().rev() {
             let (start_from, decisions_from) = action_starts[conditional.start()];
+            let start_from = self.narrowed[index].unwrap_or(start_from);
             let (then_from, _) = action_starts[conditional.then_first];
             let (then_to, _) = action_starts[conditional.then_end];
             let (else_to, decisions_to) = action_starts[conditional.end()];
@@ -4495,6 +4588,45 @@ impl ConditionalScopes {
         }
         Ok(())
     }
+}
+
+/// The position of the final move of a replaced sentence that a replacing
+/// branch replaces alone (`Search your library for a Vehicle card, reveal
+/// it, and put it into your hand. If this spell was cast from a graveyard,
+/// put that card onto the battlefield instead.`): the replacing branch is
+/// one move of the observed cards, the replaced sentence made the
+/// observation, and its last action moved exactly that observation. The
+/// replacement then replaces the destination of that move (CR 614.1a),
+/// not the search and reveal before it. `None` keeps the whole sentence as
+/// the replaced branch, where an unobserved reader fails explicitly.
+fn final_move_replacement(
+    sequence: &EffectSequenceNode,
+    conditional: &SentenceConditionalNode,
+    index: usize,
+    scopes: &ConditionalScopes,
+    collections: &CardCollectionMemory,
+    previous: &PreviousActionResult<'_>,
+) -> Option<usize> {
+    let replaced_first = conditional.replaced_first()?;
+    if scopes.before[index]
+        .as_ref()
+        .is_none_or(CardCollectionMemory::observes_cards)
+    {
+        return None;
+    }
+    let view = collections.observed_view()?;
+    let replacing = &sequence.effects[conditional.then_first..conditional.then_end];
+    let [LocalEffectNode::CardAction(CardActionNode::Move { .. })] = replacing else {
+        return None;
+    };
+    if !effects_read_only_observed_cards(replacing) {
+        return None;
+    }
+    let (replaced_from, _) = previous.action_starts[replaced_first];
+    let last = previous.effects.len().checked_sub(1)?;
+    let effect = &previous.effects[last];
+    (last >= replaced_from && effect["kind"] == "moveCards" && &effect["cards"] == view)
+        .then_some(last)
 }
 
 /// `If COND, you may X instead.` (CR 608.2c, 609.3): `instead` replaces the
@@ -4740,7 +4872,14 @@ impl PreviousActionResult<'_> {
             return Ok(None);
         };
         let producers = (from..self.effects.len())
-            .filter(|position| Self::records_performance(&self.effects[*position]))
+            .filter(|position| {
+                Self::records_performance(&self.effects[*position])
+                    || action_performance::recorded_performance_count(
+                        &self.effects[from..],
+                        *position - from,
+                    )
+                    .is_some()
+            })
             .collect::<Vec<_>>();
         let [position] = producers.as_slice() else {
             return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
@@ -5516,6 +5655,13 @@ mod delayed_frame_lowering;
 
 #[path = "affected_collection_lowering.rs"]
 mod affected_collection_lowering;
+
+#[path = "created_token_controller.rs"]
+mod created_token_controller;
+
+#[path = "action_performance.rs"]
+mod action_performance;
+
 #[path = "program_iteration_lowering.rs"]
 mod program_iteration_lowering;
 pub(in crate::oracle::canonical) use affected_collection_lowering::affected_collection_binding;
@@ -5527,9 +5673,11 @@ use delayed_frame_lowering::apply_delayed_frames;
 
 #[path = "optional_outcome.rs"]
 mod optional_outcome;
-pub(in crate::oracle::canonical) use optional_outcome::OPTIONAL_OUTCOME_CONDITION;
 use optional_outcome::resolve_optional_outcomes;
 pub(in crate::oracle::canonical) use optional_outcome::resolve_program_optional_outcomes;
+pub(in crate::oracle::canonical) use optional_outcome::{
+    OPTIONAL_OUTCOME_CONDITION, lower_pending_performed_action,
+};
 
 #[cfg(test)]
 #[path = "where_x_tests.rs"]

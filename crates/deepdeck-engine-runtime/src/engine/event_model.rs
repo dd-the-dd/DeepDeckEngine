@@ -1401,6 +1401,7 @@ impl GameEngine {
         };
         let matched = attacker_ids
             .iter()
+            .filter(|attacker_id| !event_batch::excludes_source_member(event, source, attacker_id))
             .filter(|attacker_id| {
                 self.permanent_position(attacker_id)
                     .is_some_and(|(player_index, card_index)| {
@@ -1703,19 +1704,18 @@ impl GameEngine {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // The record binds the permanent turned face up (CR 708.8), the
+        // source itself included: a trigger condition list `this creature or
+        // another creature you control is turned face up` names it either way.
         for (source, rule) in triggers {
-            if source.instance_id == turned.instance_id {
-                self.put_triggered_ability_on_stack(&source, rule);
-            } else {
-                self.put_triggered_ability_on_stack_with_decisions(
-                    &source,
-                    rule,
-                    BTreeMap::from([(
-                        "triggeringPermanentId".to_string(),
-                        Value::String(turned.instance_id.clone()),
-                    )]),
-                );
-            }
+            self.put_triggered_ability_on_stack_with_decisions(
+                &source,
+                rule,
+                BTreeMap::from([(
+                    "triggeringPermanentId".to_string(),
+                    Value::String(turned.instance_id.clone()),
+                )]),
+            );
             if self.check_quantity_failure().is_err() {
                 return;
             }

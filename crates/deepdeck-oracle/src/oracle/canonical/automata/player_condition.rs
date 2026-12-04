@@ -571,7 +571,13 @@ fn recognize_threshold_value(cursor: &mut OracleTokenCursor<'_>) -> MachineResul
     let value = cursor
         .peek()
         .filter(|raw| !raw.eq_ignore_ascii_case("a") && !raw.eq_ignore_ascii_case("an"))
-        .and_then(|raw| raw.parse::<i64>().ok().or_else(|| parse_number_word(raw)))
+        .and_then(|raw| {
+            raw.parse::<i64>()
+                .ok()
+                .or_else(|| parse_number_word(raw))
+                // `exactly zero cards in hand`: the empty count.
+                .or_else(|| raw.eq_ignore_ascii_case("zero").then_some(0))
+        })
         .ok_or_else(|| cursor.fail("a fixed nonnegative threshold"))?;
     cursor.require(value >= 0, "a fixed nonnegative threshold")?;
     consume_current(cursor)?;

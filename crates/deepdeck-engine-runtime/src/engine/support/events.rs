@@ -125,6 +125,11 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("duringOpponentTurn")
                     .is_none_or(Value::is_boolean)
                 && event.get("sourceMustAttack").is_none_or(Value::is_boolean)
+                // `other` attackers exclude the observing source; it never
+                // combines with the source's own attack.
+                && event.get("excludeSource").is_none_or(|exclude| {
+                    exclude.is_boolean() && event["sourceMustAttack"].as_bool() != Some(true)
+                })
                 && event
                     .get("totalPowerAtLeast")
                     .is_none_or(|value| integer_value(value).is_some_and(|value| value > 0))

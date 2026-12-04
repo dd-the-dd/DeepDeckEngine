@@ -147,7 +147,7 @@
       }
     },
     {
-      "id": "known-gap-aloy-exact-greatest-power-among-them",
+      "id": "exact-aloy-greatest-power-among-them",
       "request": {
         "cardName": "Aloy, Savior of Meridian",
         "typeLine": "Legendary Creature — Human Warrior",
@@ -157,13 +157,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "lower.keyword-action.controller"
+            "pointer": "",
+            "contains": "\"function\":\"greatest\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"property\":\"power\""
           }
         ]
       }

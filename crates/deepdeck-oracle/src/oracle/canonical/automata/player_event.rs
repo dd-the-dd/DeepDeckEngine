@@ -13,6 +13,7 @@
 //!               | Actor "proliferate(s)" | Actor "complete(s) a dungeon"
 //!               | Actor "exert(s)" PermanentObject
 //!               | Actor "mill(s)" CardObject                 -- CR 701.17
+//!               | CardObject ("is" | "are") "milled"         -- any player's mill
 //!               | Actor "lose(s)" "the" "game"               -- CR 104.3
 //!               | Actor "shuffle(s)" ("their"|"your") "library" -- CR 701.24
 //!               | "the" "Ring" "tempts" Actor                -- CR 701.54a
@@ -472,6 +473,49 @@ fn recognize_card_object(
     })
 }
 
+/// The passive of a player card action whose agent is unstated (CR
+/// 701.17): `one or more nonland cards are milled`, `a creature card is
+/// milled`. The card object is the shared card object; the auxiliary agrees
+/// with its cardinality; the agent is any player, the same occurrence as
+/// `a player mills CARD`. `None` (nothing consumed) unless the card object
+/// is followed by the passive auxiliary and the participle of a card
+/// action lemma this reader types.
+fn recognize_passive_card_action(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<LocalTriggerEventNode>> {
+    let mut trial = cursor.clone();
+    let Ok(card) = recognize_card_object(&mut trial) else {
+        return Ok(None);
+    };
+    let auxiliary = if card.is_batch() { "are" } else { "is" };
+    if !(word_at(&trial, 0, auxiliary)
+        && trial
+            .peek_ahead(1)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Mill, super::VerbForm::PastParticiple)))
+    {
+        return Ok(None);
+    }
+    *cursor = trial;
+    cursor.enter("event.player.passive-mill");
+    // The ability's own card is never milled by its own observer, as in
+    // the active form.
+    cursor.require(
+        !card.is_source_card(),
+        "a milled card other than the ability source",
+    )?;
+    cursor.consume(auxiliary)?;
+    consume_verb_word(cursor)?;
+    cursor.enter("event.player.complete");
+    Ok(Some(LocalTriggerEventNode::PlayerEvent {
+        actor: EventActorScope::AnyPlayer,
+        actions: vec![PlayerEventAction::MillCard],
+        one_or_more: false,
+        card: Some(card),
+        permanent: None,
+        first_time_each_turn: false,
+    }))
+}
+
 /// Recognizes `ACTOR VERB…` after the trigger word. The actor comes from the
 /// shared event-actor reader; every verb must agree with it (`you discard`,
 /// `an opponent discards`). The enclosing envelope owns the comma and body.
@@ -494,6 +538,9 @@ pub(in crate::oracle::canonical) fn recognize_player_event(
             permanent: None,
             first_time_each_turn: false,
         });
+    }
+    if let Some(event) = recognize_passive_card_action(cursor)? {
+        return Ok(event);
     }
     cursor.enter("event.player.actor");
     let plural = try_recognize_plural_event_actor_scope(cursor)?;
@@ -1511,10 +1558,20 @@ fn recognize_activated_ability_query(
     Ok((ActivatedAbilityKind::Any, source))
 }
 
-/// Reads `ACTOR attack(s) with N or more ATTACKERS` (CR 508.1): one attack
-/// declaration of the actor containing at least N attackers matching the
-/// shared object query. The attacking player controls the attackers, so the
-/// query carries no second controller relation.
+/// Reads `ACTOR attack(s) with ATTACKERS` (CR 508.1): one attack
+/// declaration of the actor containing the attackers of the shared
+/// quantified subject:
+///
+/// ```text
+/// ATTACKERS := N "or" "more" ["other"] Collection  -- at least N, `other`
+///                                                     excludes the source
+///            | "your" "commander"                   -- at least one of them
+/// ```
+///
+/// The attacking player controls the attackers, so the query carries no
+/// second controller relation. The event clause owns the comma after the
+/// attackers: the collection is read up to it, never across it into the
+/// body (`with three or more creatures, creatures you control get ...`).
 pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<AttackDeclarationNode> {
@@ -1530,15 +1587,29 @@ pub(in crate::oracle::canonical) fn recognize_player_attack_declaration(
     consume_lemma(cursor, VerbLemma::Attack, agreement)?;
     cursor.enter("event.attack-declaration.with");
     cursor.consume("with")?;
-    let attackers = recognize_quantified_event_subject(cursor)?;
+    let commander = super::your_commander_starts(cursor);
+    let boundary = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .find(|(_, raw)| *raw == ",")
+        .map(|(offset, _)| cursor.position() + offset);
+    let mut attackers = match boundary {
+        Some(boundary) => cursor.limited(boundary, recognize_quantified_event_subject)?,
+        None => recognize_quantified_event_subject(cursor)?,
+    };
     cursor.enter("event.attack-declaration.attackers");
+    // `attack with your commander` (CR 903.3, 508.1): a declaration that
+    // contains at least one of the controller's commanders, one event per
+    // declaration however many of them attack.
+    if commander {
+        attackers.multiplicity = EventMultiplicity::PerEvent { minimum: 1 };
+    }
     cursor.require(
         matches!(attackers.multiplicity, EventMultiplicity::PerEvent { .. }),
         "`N or more` attackers of one declaration",
     )?;
     cursor.require(
-        attackers.query.controller.is_none() && !attackers.exclude_source,
-        "attackers without a second controller relation or source exclusion",
+        attackers.query.controller.is_none(),
+        "attackers without a second controller relation",
     )?;
     Ok(AttackDeclarationNode {
         attacker,

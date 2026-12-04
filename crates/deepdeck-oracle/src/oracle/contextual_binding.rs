@@ -264,6 +264,34 @@ pub(crate) fn validate_native_contextual_bindings(
             });
             continue;
         }
+        // CR 608.2c: a restated performance (`If you search your library
+        // this way`) or an optional instruction's outcome (`If you do`) is
+        // bound to its producer by the program lowering. One left pending,
+        // whatever lowering path produced the rule, names no producer and is
+        // never read as true or false.
+        if references_kind(rule, "pendingPerformedAction")
+            || references_kind(rule, "pendingOptionalOutcome")
+        {
+            let source_span_end = ability.source.text.len();
+            ability.status = "unsupported".to_string();
+            ability.rule = None;
+            ability.iterations.clear();
+            ability.diagnostics.push(ParserDiagnostic {
+                code: "oracle_context_binding_failure".to_string(),
+                message: "A restated performance or optional outcome is not bound to an earlier instruction of its program.".to_string(),
+                severity: "unsupported".to_string(),
+                automaton: Some("card-context-binding".to_string()),
+                state: Some("binding.performed-action.pending".to_string()),
+                token_index: None,
+                span_start: Some(0),
+                span_end: Some(source_span_end),
+                expected: Some("an earlier instruction of this program that performs the restated action".to_string()),
+                found: None,
+                trace: Vec::new(),
+                owner: None,
+            });
+            continue;
+        }
         // CR 608.2c: a restated action result (`revealed this way`) is
         // bound to its producer by the program lowering. Only a deferred
         // `where X` definition (`bind` of the whole pending reader) is left
@@ -432,7 +460,12 @@ pub(crate) fn validate_native_contextual_bindings(
             );
             continue;
         }
-        if !references_decision(rule, X_VALUE) || declares_number(rule, X_VALUE) {
+        // An activated ability whose `X is NUMERIC.` sentence defines X
+        // determines it on activation (CR 107.3, 602.2b).
+        if !references_decision(rule, X_VALUE)
+            || declares_number(rule, X_VALUE)
+            || rule.get("activationXValue").is_some()
+        {
             continue;
         }
         if rule["kind"].as_str() == Some("spellAbility")

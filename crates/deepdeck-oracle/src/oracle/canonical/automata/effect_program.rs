@@ -101,6 +101,14 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
         modal: Box<EffectSequenceModalNode>,
         sentence: EffectSequenceNode,
     },
+    /// `Starting with you, SENTENCE.` (CR 701.38a): the sentence's one
+    /// population procedure (a vote) proceeds in turn order from `start`
+    /// instead of from the active player. The lowering proves the sentence
+    /// is exactly one such procedure and fails explicitly otherwise.
+    TurnOrder {
+        start: TurnOrderStart,
+        sentence: EffectSequenceNode,
+    },
 }
 
 /// The part of an instruction producer an outcome connector observes.
@@ -153,7 +161,9 @@ impl EffectProgramNode {
                 declined,
                 ..
             } => declined.as_ref().or(performed.as_ref()).unwrap_or(producer),
-            Self::CreatedReplacement { sentence, .. } | Self::Modal { sentence, .. } => sentence,
+            Self::CreatedReplacement { sentence, .. }
+            | Self::Modal { sentence, .. }
+            | Self::TurnOrder { sentence, .. } => sentence,
             Self::OncePerTurn { body } => body.inner_sequence(),
         }
     }
@@ -204,6 +214,7 @@ impl EffectProgramNode {
             Self::CreatedReplacement { .. } => 1,
             Self::OncePerTurn { body } => body.action_count(),
             Self::Modal { modal, .. } => modal.action_count(),
+            Self::TurnOrder { sentence, .. } => sentence.effects.len(),
         }
     }
 }
@@ -229,6 +240,12 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
     {
         cursor.enter("program.steps.leading-then");
         cursor.consume("then")?;
+    }
+    // `Starting with you, SENTENCE.` (CR 701.38a): the sentence's
+    // population procedure proceeds in turn order from that player; later
+    // sentences are ordinary program steps.
+    if super::turn_order_frame_starts(cursor) {
+        return recognize_turn_order_program(cursor, name_links, name_failure, context);
     }
     // `PROGRAM. Do this only once each turn.`: the rider limits the
     // instruction of the sentences before it; later sentences are ordinary
@@ -435,6 +452,34 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
     recognize_permission_program(cursor, name_links, name_failure, context)
 }
 
+/// `Starting with you, SENTENCE. [STEPS]` (CR 701.38a): the frame owns
+/// exactly its own sentence, read by the shared effect sequence; every later
+/// sentence is an independent step that may read the sentence's results.
+fn recognize_turn_order_program(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<EffectProgramNode> {
+    cursor.enter("program.turn-order");
+    let end = cursor.require_value(
+        top_level_sentence_end(cursor),
+        "a turn-order sentence ending with a period",
+    )?;
+    let start = super::recognize_turn_order_start(cursor)?;
+    cursor.enter("program.turn-order.sentence");
+    let sentence = cursor.bounded(end, |cursor| {
+        recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
+    })?;
+    complete_outcome_block(
+        cursor,
+        EffectProgramNode::TurnOrder { start, sentence },
+        name_links,
+        name_failure,
+        context,
+    )
+}
+
 /// `PROGRAM. Do this only once each turn. [STEPS]`: the program before the
 /// rider (absolute start `rider`) is read on its own bounded range, the rider
 /// limits it as a whole, and any later sentence is an independent step.
@@ -522,6 +567,13 @@ fn recognize_offered_program(
     cursor.enter("program.offer.population");
     let (width, players, excluding_controller) = offered_permission_width(cursor)
         .ok_or_else(|| cursor.fail("`any player`, `any other player` or `any opponent`"))?;
+    // `any other player` after an event that records one player is every
+    // player but that player (CR 102.1), as `each other player` reads it.
+    let (players, excluding_controller) = if excluding_controller && context.frame.event_player {
+        (PlayerSetReferenceNode::PlayersOtherThanEventPlayer, false)
+    } else {
+        (players, excluding_controller)
+    };
     cursor.advance_to(cursor.position() + width)?;
     cursor.enter("program.offer.permission");
     cursor.consume("may")?;
@@ -1548,6 +1600,24 @@ fn complete_outcome_block(
         super::skip_balanced_parenthetical(cursor)?;
         return complete_outcome_block(cursor, block, name_links, name_failure, context);
     }
+    let mut block = block;
+    if super::token_characteristic_amendment_starts(
+        cursor,
+        super::last_program_action_mut(&mut block).as_deref(),
+    ) {
+        // CR 111.4: the sentence states abilities of the tokens the block's
+        // last sentence created, whatever wrapper gates that creation (`If
+        // you do, create ... tokens. Those tokens have ...`).
+        super::recognize_token_characteristic_amendment(
+            cursor,
+            super::last_program_action_mut(&mut block),
+        )?;
+        cursor.enter("program.token-characteristic-amendment.terminator");
+        if cursor.peek() == Some(".") {
+            cursor.consume(".")?;
+        }
+        return complete_outcome_block(cursor, block, name_links, name_failure, context);
+    }
     if super::type_retention_amendment_starts(cursor) {
         // CR 205.1b: the sentence amends the type change the block ends
         // with, whatever wrapper gates that change.
@@ -1848,6 +1918,8 @@ pub(in crate::oracle::canonical) fn effect_program_operator_follows(
         || replacing_sentence(cursor).is_some()
         || super::postposed_replacing_sentence(cursor).is_some()
         || created_replacement_sentence_start(cursor).is_some()
+        // `Starting with you, ...` (CR 701.38a): a turn-order frame.
+        || super::turn_order_frame_starts(cursor)
 }
 
 fn optional_program_starts(cursor: &OracleTokenCursor<'_>) -> bool {
