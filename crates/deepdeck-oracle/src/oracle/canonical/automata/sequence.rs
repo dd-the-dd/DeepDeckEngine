@@ -3118,12 +3118,24 @@ fn recognize_effect_sequence_attempt_scoped(
                     state = SequenceState::Effect;
                     continue;
                 }
-                // An `unless` clause closes its guarded actions: only the
-                // sentence end or a postposed `where X` may follow it.
-                if memory
+                let closes_unless = memory
                     .unless
                     .last()
-                    .is_some_and(|frame| frame.end_effect == memory.effects.len())
+                    .is_some_and(|frame| frame.end_effect == memory.effects.len());
+                // `unless they pay {E}{E} (two energy counters).`: reminder
+                // text that closes the payment has no rules meaning (CR
+                // 207.2); the sentence end must follow it.
+                if closes_unless && cursor.peek() == Some("(") && {
+                    let mut trial = cursor.clone();
+                    skip_balanced_parenthetical(&mut trial).is_ok()
+                        && matches!(trial.peek(), None | Some("."))
+                } {
+                    cursor.enter("sequence.unless.reminder-text");
+                    skip_balanced_parenthetical(cursor)?;
+                }
+                // An `unless` clause closes its guarded actions: only the
+                // sentence end or a postposed `where X` may follow it.
+                if closes_unless
                     && !matches!(cursor.peek(), None | Some("."))
                     && !super::where_x_definition_starts(cursor)
                 {
@@ -3585,13 +3597,40 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(LocalEffectNode::Performed(node))
                                     if node.performer.single_player()
                             );
-                        let clause = super::recognize_unless_clause(
-                            cursor,
+                        // The one guarded action and the antecedents it
+                        // offers a payer (`unless_clause::UnlessGuardedActions`).
+                        let single = (end_effect == first_effect + 1)
+                            .then(|| memory.effects.get(first_effect))
+                            .flatten();
+                        let event_object = super::permanent_subject::object_antecedent_after(
+                            &memory.effects,
+                            memory.permanent_subject_scope,
+                            context,
+                        )
+                        .filter(|antecedent| {
+                            end_effect > first_effect
+                                && matches!(
+                                    antecedent.reference,
+                                    super::PermanentEffectReference::Observed(
+                                        super::TypedObservedEventObject::EventPermanent
+                                    ) | super::PermanentEffectReference::Attached(_)
+                                )
+                        });
+                        let guarded = super::UnlessGuardedActions {
                             target,
                             player,
                             quantified_subject,
                             performed_subject,
-                        )?;
+                            acting_player: single.is_some_and(super::names_one_acting_player),
+                            event_player: context.frame.event_player || memory.event_player_named,
+                            event_object,
+                            // The singular target of a guarded counter is
+                            // the spell (`guarded_singular_target`).
+                            countered_spell: target.filter(|_| {
+                                matches!(single, Some(LocalEffectNode::CounterSpell(_)))
+                            }),
+                        };
+                        let clause = super::recognize_guarded_unless_clause(cursor, &guarded)?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
                             end_effect,

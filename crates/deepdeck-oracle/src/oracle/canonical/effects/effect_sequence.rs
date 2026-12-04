@@ -5101,8 +5101,13 @@ fn apply_unless_frames(
             UnlessClauseNode::Payment {
                 payer: UnlessPayerNode::QuantifiedPlayer,
                 cost,
-            } => lower_distributed_unless_payment(cursor, sequence, frame, cost)?,
-            UnlessClauseNode::Payment { payer, cost } => {
+                alternatives,
+            } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
+            UnlessClauseNode::Payment {
+                payer,
+                cost,
+                alternatives,
+            } => {
                 cursor.enter("lower.unless.payer");
                 let player = match payer {
                     UnlessPayerNode::Controller => controller(),
@@ -5144,6 +5149,14 @@ fn apply_unless_frames(
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
                     }
+                    UnlessPayerNode::ActingPlayer => {
+                        unless_payment_lowering::acting_unless_payer(cursor, &guarded)?
+                    }
+                    UnlessPayerNode::Bound(reference) => {
+                        unless_payment_lowering::bound_unless_payer(
+                            cursor, *reference, targets, players,
+                        )?
+                    }
                     // `they`: the one performer every guarded step names
                     // (`apply_performer` ran before the frames).
                     UnlessPayerNode::Performer => {
@@ -5167,22 +5180,14 @@ fn apply_unless_frames(
                     }
                 };
                 cursor.enter("lower.unless.cost");
-                let cost = lower_unless_cost(cursor, cost)?;
-                let id = format!("unlessPayment{}", frame.first_effect);
-                vec![
-                    json!({ "kind": "tryPayCost", "id": id, "player": player, "cost": cost }),
-                    json!({
-                        "kind": "conditional",
-                        "condition": {
-                            "kind": "costWasPaid",
-                            "decisionId": id,
-                            "value": false,
-                            "required": true,
-                        },
-                        "then": guarded,
-                        "else": [],
-                    }),
-                ]
+                let costs =
+                    unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
+                unless_payment_lowering::unless_payment_steps(
+                    frame.first_effect,
+                    &player,
+                    costs,
+                    guarded,
+                )
             }
             UnlessClauseNode::Condition(condition) => vec![json!({
                 "kind": "conditional",
@@ -5216,6 +5221,7 @@ fn lower_distributed_unless_payment(
     sequence: &EffectSequenceNode,
     frame: &UnlessFrameNode,
     cost: &ResolutionCostNode,
+    alternatives: &[ResolutionCostNode],
 ) -> Result<Vec<Value>, EffectSequenceLoweringFailure> {
     cursor.enter("lower.unless.quantified-payer");
     let node = match sequence.effects.get(frame.first_effect) {
@@ -5236,7 +5242,6 @@ fn lower_distributed_unless_payment(
         ));
     };
     let player_id = format!("unlessPayer{}", frame.first_effect);
-    let payment_id = format!("unlessPayment{}", frame.first_effect);
     let player = json!({ "kind": "boundValue", "id": player_id });
     let unpaid = match action {
         QuantifiedPlayerAction::Life(life) => {
@@ -5276,25 +5281,17 @@ fn lower_distributed_unless_payment(
         })?,
     };
     cursor.enter("lower.unless.cost");
-    let cost = lower_unless_cost(cursor, cost)?;
+    let costs = unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
     Ok(vec![json!({
         "kind": "forEachPlayer",
         "players": lower_quantified_population(node),
         "bind": player_id,
-        "effects": [
-            { "kind": "tryPayCost", "id": payment_id, "player": player, "cost": cost },
-            {
-                "kind": "conditional",
-                "condition": {
-                    "kind": "costWasPaid",
-                    "decisionId": payment_id,
-                    "value": false,
-                    "required": true,
-                },
-                "then": unpaid,
-                "else": [],
-            },
-        ],
+        "effects": unless_payment_lowering::unless_payment_steps(
+            frame.first_effect,
+            &player,
+            costs,
+            unpaid,
+        ),
     })])
 }
 
@@ -5422,6 +5419,8 @@ mod where_x_declaration;
 #[cfg(test)]
 #[path = "unless_frame_tests.rs"]
 mod unless_frame_tests;
+#[path = "unless_payment_lowering.rs"]
+mod unless_payment_lowering;
 
 fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> {
     match operand {

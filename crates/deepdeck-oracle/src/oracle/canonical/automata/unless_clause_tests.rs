@@ -244,3 +244,101 @@ fn unsupported_payers_scopes_and_costs_fail_at_their_own_state() {
         }
     ));
 }
+
+/// `they` / `that player` name the one player of the guarded clause: the
+/// player its own player slot names, each member of its quantified subject,
+/// or the controller of the one countered spell (CR 118.12).
+#[test]
+fn the_guarded_clause_names_the_payer_it_acts_on() {
+    for (text, payer) in [
+        // Compulsive Research: the player of the guarded discard.
+        (
+            "Target player draws three cards. Then that player discards two cards unless they discard a land card.",
+            UnlessPayerNode::ActingPlayer,
+        ),
+        // Hag of Ceaseless Torment: `that player` is each opponent in turn.
+        (
+            "each opponent loses 3 life unless that player sacrifices a nonland permanent or discards a card.",
+            UnlessPayerNode::QuantifiedPlayer,
+        ),
+        // Hope-Ender Coatl: the countered spell's controller.
+        (
+            "counter target spell an opponent controls unless they pay {1}.",
+            UnlessPayerNode::ControllerOf(TargetBinding {
+                effect_index: 0,
+                slot_index: 0,
+            }),
+        ),
+    ] {
+        let UnlessClauseNode::Payment { payer: parsed, .. } = frame(text).clause else {
+            panic!("{text}: a payment clause");
+        };
+        assert_eq!(parsed, payer, "{text}");
+    }
+}
+
+/// `unless PAYER COST or COST` (CR 118.12): each alternative is a whole
+/// payment of the same payer; an alternative may elide the payment verb.
+#[test]
+fn alternative_payments_are_whole_payments_of_the_same_payer() {
+    for (text, alternatives) in [
+        // Torment of Venom: two written verbs.
+        (
+            "Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.",
+            1,
+        ),
+        // Erosion's payment on a declared target (unprinted combination):
+        // `pays {1} or 1 life` elides `pays`.
+        (
+            "destroy target land unless its controller pays {1} or 1 life.",
+            1,
+        ),
+        // Fear My Authority's payment by the controller.
+        (
+            "sacrifice this creature unless you discard a card or pay 3 life.",
+            1,
+        ),
+    ] {
+        let UnlessClauseNode::Payment {
+            alternatives: parsed,
+            ..
+        } = frame(text).clause
+        else {
+            panic!("{text}: a payment clause");
+        };
+        assert_eq!(parsed.len(), alternatives, "{text}: {parsed:?}");
+    }
+    let UnlessClauseNode::Payment { alternatives, .. } =
+        frame("destroy target land unless its controller pays {1} or 1 life.").clause
+    else {
+        panic!("a payment clause");
+    };
+    assert!(matches!(
+        alternatives.as_slice(),
+        [ResolutionCostNode::Payment(ResourcePaymentNode::Life(_))]
+    ));
+}
+
+#[test]
+fn unproved_payers_and_alternatives_stay_explicit_failures() {
+    for (text, state) in [
+        // No acting player: the controller loses life.
+        (
+            "you lose 2 life unless they pay {1}.",
+            "sequence.unless.payer.quantified-player",
+        ),
+        // `that player` without an event player or a guarded player.
+        (
+            "sacrifice this creature unless that player pays {1}.",
+            "sequence.unless.payer.bound-player",
+        ),
+        // An effect verb after `or` is no alternative payment.
+        (
+            "sacrifice this creature unless you discard a card or draw a card.",
+            "sequence.unless.payment-action",
+        ),
+    ] {
+        let failure = sequence(text).unwrap_err();
+        assert_eq!(failure.state, state, "{text}: {failure:?}");
+    }
+}

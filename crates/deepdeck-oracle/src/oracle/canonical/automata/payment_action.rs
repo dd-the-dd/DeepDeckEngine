@@ -1310,6 +1310,25 @@ fn gapped_conjunct_starts(cursor: &OracleTokenCursor<'_>, form: ActingSubject) -
         })
 }
 
+/// `pays {1} or 1 life`, `pay {B} or {3}`: an alternative payment after
+/// `or` without its own verb elides the verb written at `verb_start`, read
+/// exactly like a gapped `and` conjunct over the connector `slot`. `None`
+/// when the alternative writes its own verb or no verb was written.
+pub(in crate::oracle::canonical::automata) fn recognize_gapped_alternative_payment(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: ActingSubject,
+    verb_start: usize,
+    slot: super::super::machine::MachineCheckpoint,
+) -> MachineResult<Option<PaymentActionNode>> {
+    let Some(lemma) = written_payment_lemma(cursor, verb_start) else {
+        return Ok(None);
+    };
+    if !gapped_conjunct_starts(cursor, form) {
+        return Ok(None);
+    }
+    recognize_gapped_payment_action(cursor, form, SourceAntecedent::Absent, slot, lemma).map(Some)
+}
+
 /// Reads the gapped conjunct after a connector: the shared payment action
 /// over a view of the same tokens whose connector slot writes the elided
 /// verb in the payer's agreement. Every token keeps its index and span, so

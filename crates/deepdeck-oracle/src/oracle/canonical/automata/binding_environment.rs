@@ -978,9 +978,11 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::BoundPlayer(binding) => {
             BoundPlayerReference::Bound(PlayerBinding(binding.effect_index))
         }
+        super::UnlessPayerNode::Bound(reference) => *reference,
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
-        | super::UnlessPayerNode::Performer => {
+        | super::UnlessPayerNode::Performer
+        | super::UnlessPayerNode::ActingPlayer => {
             return None;
         }
     };
