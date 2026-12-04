@@ -2331,7 +2331,13 @@ fn lower_spell_targets(
             }
         })
         .collect::<MachineResult<Vec<_>>>()?;
-    Ok(json!({"only": targets.only, "anyOf": alternatives}))
+    let mut lowered = json!({"only": targets.only, "anyOf": alternatives});
+    // `only a single`: exactly one distinct target; absent otherwise so the
+    // established target filters keep their shape.
+    if targets.single {
+        lowered["single"] = json!(true);
+    }
+    Ok(lowered)
 }
 
 /// The characteristics the spell-cast history records for each spell: its

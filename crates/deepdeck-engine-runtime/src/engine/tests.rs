@@ -20879,3 +20879,5 @@ mod review_followups_b22_runtime;
 mod review_followups_b23_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
+#[path = "tests/object_query_atoms_and_sets_batch24_runtime.rs"]
+mod object_query_atoms_and_sets_batch24_runtime;

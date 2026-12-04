@@ -2296,25 +2296,83 @@ fn recognize_keyword_qualifier_after(
         "a supported keyword after `with`",
     )?;
     let first = recognize_parameterless_keyword(cursor).map(SelectorPredicate::HasKeyword)?;
-    // `with flying or reach`: a disjunction of keyword qualifiers on the same
-    // head. `or` continues the list only before another keyword word, so a
-    // following branch with its own head (`or creatures with ...`) is untouched.
+    // `with flying or reach`, `with deathtouch, hexproof, reach, or trample`:
+    // a disjunction of keyword qualifiers on the same head. A connector
+    // continues the list only before another keyword word, so a following
+    // branch with its own head (`or creatures with ...`) is untouched. A
+    // comma run is claimed only when a closing `or` / `and/or` ends it
+    // (`keyword_series_width_at`); `with flying, haste` and the conjunctive
+    // `with flying, first strike, and lifelink` stay unclaimed after the
+    // first keyword.
     let mut alternatives = vec![first];
-    while cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
-        && cursor.peek_ahead(1).is_some_and(keyword_qualifier_word)
-    {
-        cursor.consume("or")?;
-        cursor.enter("selector.keyword-qualifier.alternative");
-        alternatives
-            .push(recognize_parameterless_keyword(cursor).map(SelectorPredicate::HasKeyword)?);
+    while let Some(width) = keyword_series_width_at(cursor, 0) {
+        let end = cursor.position() + width;
+        while cursor.position() < end {
+            cursor.enter("selector.keyword-qualifier.series-separator");
+            if cursor.peek() == Some(",") {
+                cursor.consume(",")?;
+            }
+            if cursor.peek().is_some_and(|raw| {
+                raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and/or")
+            }) {
+                let connector = cursor.peek().unwrap_or_default().to_string();
+                cursor.consume(&connector)?;
+            }
+            cursor.enter("selector.keyword-qualifier.alternative");
+            alternatives
+                .push(recognize_parameterless_keyword(cursor).map(SelectorPredicate::HasKeyword)?);
+        }
     }
     let keywords = match alternatives.len() {
         1 => alternatives.remove(0),
         _ => SelectorPredicate::Union(alternatives),
     };
     Ok(keywords)
+}
+
+/// The token width of a parameterless keyword qualifier at `offset`
+/// (`flying`, `first strike`, `double strike`). Lexical lookahead only.
+fn keyword_qualifier_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let raw = cursor.peek_ahead(offset)?;
+    let next_is = |expected: &str| {
+        cursor
+            .peek_ahead(offset + 1)
+            .is_some_and(|next| next.eq_ignore_ascii_case(expected))
+    };
+    if raw.eq_ignore_ascii_case("first") || raw.eq_ignore_ascii_case("double") {
+        next_is("strike").then_some(2)
+    } else {
+        parameterless_keyword_from_oracle_word(raw).map(|_| 1)
+    }
+}
+
+/// The width of the closed keyword-series tail after a first keyword:
+///
+/// ```text
+/// Tail := ("," Keyword)* [","] ("or" | "and/or") Keyword
+/// ```
+///
+/// A comma run that is not closed by a disjunctive connector is no series
+/// (`None`). Lexical lookahead only; the caller consumes exactly this width.
+fn keyword_series_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let connector_at = |at: usize| {
+        cursor
+            .peek_ahead(at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and/or"))
+    };
+    let mut at = offset;
+    loop {
+        if connector_at(at) {
+            return keyword_qualifier_width_at(cursor, at + 1).map(|width| at + 1 + width - offset);
+        }
+        if cursor.peek_ahead(at) != Some(",") {
+            return None;
+        }
+        if connector_at(at + 1) {
+            return keyword_qualifier_width_at(cursor, at + 2).map(|width| at + 2 + width - offset);
+        }
+        at += 1 + keyword_qualifier_width_at(cursor, at + 1)?;
+    }
 }
 
 /// In Oracle phrases such as `artifact or enchantment spell`, the final
