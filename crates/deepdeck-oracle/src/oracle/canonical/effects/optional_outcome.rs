@@ -16,13 +16,43 @@
 //! where the guard fails. `you do or CONDITION` performs the branch, or
 //! tests the condition where the instruction was declined or never offered.
 //!
+//! A restated declined outcome (`If you don't put the card onto the
+//! battlefield,` after a guarded `you may put it onto the battlefield`)
+//! states that the instruction did not happen: its branch runs where the
+//! option was declined and where the guard kept it from being offered.
+//!
+//! A restated performance (`If you search your library this way`,
+//! `ActionOutcomeNode::Performed`) is lowered as a pending condition that
+//! `resolve_performed_actions` binds to the nearest earlier runtime action
+//! recording that performance (`recordLibrarySearch`), read as
+//! `bindingNotEmpty`: the binding exists only once that action ran.
+//!
 //! Anything else (no optional instruction just before the outcome, a
-//! guarded `If you don't`, an instruction whose performance the runtime
-//! cannot measure) is an explicit failure, never an always-true outcome.
+//! bare guarded `If you don't`, an instruction whose performance the runtime
+//! cannot measure, a performance no earlier action records) is an explicit
+//! failure, never an always-true outcome.
 use super::*;
 
 /// The pending outcome atom the condition lowering emits.
 pub(in crate::oracle::canonical) const OPTIONAL_OUTCOME_CONDITION: &str = "pendingOptionalOutcome";
+
+/// The pending performance atom the condition lowering emits.
+const PERFORMED_ACTION_CONDITION: &str = "pendingPerformedAction";
+
+/// `you search your library this way`: the pending condition naming the
+/// record and the performer, bound by `resolve_performed_actions`.
+pub(in crate::oracle::canonical) fn lower_pending_performed_action(
+    node: &PerformedActionNode,
+) -> Value {
+    json!({
+        "kind": PERFORMED_ACTION_CONDITION,
+        "record": node.record.ir_name(),
+        "performer": match node.performer {
+            ResultPlayer::Controller => "controller",
+            ResultPlayer::ActingPlayer => "actingPlayer",
+        },
+    })
+}
 
 /// Runtime kinds a measured instruction group may contain (the engine's
 /// `optional_action` roles): selections, neutral bookkeeping and measured
@@ -126,6 +156,9 @@ fn mentions_pending_outcome(value: &Value) -> bool {
 enum OutcomeForm {
     /// `you do` (true) / `you don't` (false).
     Outcome { performed: bool },
+    /// `you don't put the card onto the battlefield`: the restated
+    /// instruction did not happen, declined or never offered.
+    RestatedDeclined,
     /// `you do or CONDITION`: the condition is tested where the
     /// instruction was not performed.
     PerformedOr(Value),
@@ -133,6 +166,10 @@ enum OutcomeForm {
 
 fn outcome_form(condition: &Value) -> Option<OutcomeForm> {
     if is_pending_outcome(condition) {
+        if condition["restated"].as_bool() == Some(true) {
+            return (condition["performed"].as_bool() == Some(false))
+                .then_some(OutcomeForm::RestatedDeclined);
+        }
         return condition["performed"]
             .as_bool()
             .map(|performed| OutcomeForm::Outcome { performed });
@@ -239,6 +276,10 @@ pub(super) fn resolve_optional_outcomes(
     cursor: &mut OracleTokenCursor<'_>,
     effects: &mut Vec<Value>,
 ) -> Result<(), EffectSequenceLoweringFailure> {
+    cursor.enter("lower.sentence-condition.performed-action");
+    resolve_performed_actions(effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     let mut index = 0;
     while index < effects.len() {
         let outcome = &effects[index];
@@ -261,6 +302,9 @@ pub(super) fn resolve_optional_outcomes(
         let (performed, declined, unoffered) = match form {
             OutcomeForm::Outcome { performed: true } => (then, otherwise.clone(), otherwise),
             OutcomeForm::Outcome { performed: false } => (otherwise, then, Vec::new()),
+            // The restated instruction did not happen where the guard kept
+            // it from being offered either (CR 608.2c).
+            OutcomeForm::RestatedDeclined => (otherwise, then.clone(), then),
             OutcomeForm::PerformedOr(rest) => {
                 let tested = conditional(rest, then.clone(), otherwise);
                 (then, vec![tested.clone()], vec![tested])
@@ -302,9 +346,10 @@ pub(super) fn resolve_optional_outcomes(
                             Some(
                                 OutcomeForm::Outcome { performed: true }
                                     | OutcomeForm::PerformedOr(_)
+                                    | OutcomeForm::RestatedDeclined
                             )
                         ),
-                        "`you do` after a guarded optional instruction, not `you don't`",
+                        "`you do` or a restated `you don't VERB ...` after a guarded optional instruction, not a bare `you don't`",
                     )
                     .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
                 let mut guard_then = producer["then"].as_array().cloned().unwrap_or_default();
@@ -354,6 +399,11 @@ pub(in crate::oracle::canonical) fn resolve_program_optional_outcomes(
         }
     }
     resolve_optional_outcomes(cursor, effects).map_err(unwrap)?;
+    cursor.enter("lower.sentence-condition.performed-action.producer");
+    cursor.require(
+        !effects.iter().any(mentions_pending_performed),
+        "an earlier instruction of the program recording the restated performance",
+    )?;
     cursor.enter("lower.sentence-condition.optional-outcome.producer");
     cursor.require(
         !effects.iter().any(|effect| {
@@ -362,6 +412,227 @@ pub(in crate::oracle::canonical) fn resolve_program_optional_outcomes(
         }),
         "an optional instruction just before the outcome",
     )
+}
+
+fn is_pending_performed(value: &Value) -> bool {
+    value["kind"].as_str() == Some(PERFORMED_ACTION_CONDITION)
+}
+
+fn mentions_pending_performed(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            is_pending_performed(value) || map.values().any(mentions_pending_performed)
+        }
+        Value::Array(items) => items.iter().any(mentions_pending_performed),
+        _ => false,
+    }
+}
+
+/// The distinct `(record, performer)` pairs of the pending performances
+/// under `value`.
+fn pending_performances(value: &Value, found: &mut Vec<(String, String)>) {
+    match value {
+        Value::Object(map) => {
+            if is_pending_performed(value) {
+                let pair = (
+                    value["record"].as_str().unwrap_or_default().to_owned(),
+                    value["performer"].as_str().unwrap_or_default().to_owned(),
+                );
+                if !found.contains(&pair) {
+                    found.push(pair);
+                }
+                return;
+            }
+            map.values()
+                .for_each(|child| pending_performances(child, found));
+        }
+        Value::Array(items) => items
+            .iter()
+            .for_each(|child| pending_performances(child, found)),
+        _ => {}
+    }
+}
+
+/// Whether the runtime action `effect` records `record` for `performer`:
+/// the record's action kind, run by the controller (`you`) or by another
+/// single player the instruction named (`they`).
+fn records_performance(effect: &Value, record: &str, performer: &str) -> bool {
+    let Some(kind) = PerformedActionRecord::ALL
+        .into_iter()
+        .find(|known| known.ir_name() == record)
+        .map(PerformedActionRecord::runtime_kind)
+    else {
+        return false;
+    };
+    if effect["kind"].as_str() != Some(kind) {
+        return false;
+    }
+    let by_controller = effect["player"] == controller();
+    match performer {
+        "controller" => by_controller,
+        "actingPlayer" => !by_controller && effect["player"].is_object(),
+        _ => false,
+    }
+}
+
+/// Every runtime action under `value` recording the performance, as JSON
+/// pointers relative to `value`.
+fn performance_producers(value: &Value, record: &str, performer: &str, path: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    if records_performance(value, record, performer) {
+        found.push(path.to_owned());
+    }
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                // A condition is no action of the program.
+                if key == "condition" {
+                    continue;
+                }
+                let escaped = key.replace('~', "~0").replace('/', "~1");
+                found.extend(performance_producers(
+                    child,
+                    record,
+                    performer,
+                    &format!("{path}/{escaped}"),
+                ));
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                found.extend(performance_producers(
+                    child,
+                    record,
+                    performer,
+                    &format!("{path}/{index}"),
+                ));
+            }
+        }
+        _ => {}
+    }
+    found
+}
+
+/// The binding a performance producer records into: its existing `bind`,
+/// else one keyed by the producer's own decision (`searchedCards/searched`),
+/// distinct per producer of the program.
+fn performance_binding(producer: &Value, record: &str) -> String {
+    if let Some(existing) = producer["bind"].as_str() {
+        return existing.to_owned();
+    }
+    fn first_decision(value: &Value) -> Option<String> {
+        match value {
+            Value::Object(map) => map
+                .get("decisionId")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| map.values().find_map(first_decision)),
+            Value::Array(items) => items.iter().find_map(first_decision),
+            _ => None,
+        }
+    }
+    match first_decision(&producer["cards"]) {
+        Some(decision) => format!("{decision}/performed:{record}"),
+        None => format!("performed:{record}"),
+    }
+}
+
+/// Replaces every pending performance `(record, performer)` under `value`
+/// with the presence of `binding`.
+fn bind_pending_performance(value: &mut Value, record: &str, performer: &str, binding: &str) {
+    if is_pending_performed(value)
+        && value["record"].as_str() == Some(record)
+        && value["performer"].as_str() == Some(performer)
+    {
+        *value = json!({ "kind": "bindingNotEmpty", "binding": binding });
+        return;
+    }
+    match value {
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|child| bind_pending_performance(child, record, performer, binding)),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|child| bind_pending_performance(child, record, performer, binding)),
+        _ => {}
+    }
+}
+
+/// Whether an object query under `value` reads a library (`zone.kind`).
+fn reads_library_zone(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("zone")
+                .is_some_and(|zone| zone["kind"].as_str() == Some("library"))
+                || map.values().any(reads_library_zone)
+        }
+        Value::Array(items) => items.iter().any(reads_library_zone),
+        _ => false,
+    }
+}
+
+/// Binds every pending performance of `effects` (one lowered level and the
+/// branches nested in it) to the nearest earlier action recording it: the
+/// last earlier instruction of the same level whose actions record the
+/// performance (CR 608.2c). That instruction's recording actions bind one
+/// runtime binding; the condition reads its presence. A pending performance
+/// without an earlier producer at this level is left for the enclosing
+/// program level, which refuses it if still unbound.
+fn resolve_performed_actions(effects: &mut [Value]) -> Result<(), &'static str> {
+    // Branches first: a producer inside the same branch is nearer.
+    for effect in effects.iter_mut() {
+        if let Value::Object(map) = effect {
+            for (key, child) in map.iter_mut() {
+                if key == "condition" {
+                    continue;
+                }
+                if let Value::Array(items) = child
+                    && items.iter().any(|item| item["kind"].is_string())
+                {
+                    resolve_performed_actions(items)?;
+                }
+            }
+        }
+    }
+    for index in 0..effects.len() {
+        let mut pending = Vec::new();
+        pending_performances(&effects[index], &mut pending);
+        for (record, performer) in pending {
+            let Some((producer_index, pointers)) = (0..index).rev().find_map(|earlier| {
+                let pointers = performance_producers(&effects[earlier], &record, &performer, "");
+                (!pointers.is_empty()).then_some((earlier, pointers))
+            }) else {
+                continue;
+            };
+            // A library search record proves a searched library only in an
+            // instruction whose choice reads a library (CR 701.23a).
+            if record == PerformedActionRecord::LibrarySearch.ir_name()
+                && !reads_library_zone(&effects[producer_index])
+            {
+                return Err("an earlier search whose searched zones include the library");
+            }
+            let bindings = pointers
+                .iter()
+                .filter_map(|pointer| effects[producer_index].pointer(pointer))
+                .map(|producer| performance_binding(producer, &record))
+                .collect::<std::collections::BTreeSet<_>>();
+            let binding = match bindings.len() {
+                1 => bindings.into_iter().next().expect("one binding"),
+                _ => {
+                    return Err(
+                        "one binding for the actions of the instruction recording the restated performance",
+                    );
+                }
+            };
+            for pointer in &pointers {
+                if let Some(producer) = effects[producer_index].pointer_mut(pointer) {
+                    producer["bind"] = json!(binding);
+                }
+            }
+            bind_pending_performance(&mut effects[index], &record, &performer, &binding);
+        }
+    }
+    Ok(())
 }
 
 /// `You may look at the top card of your library. If it shares a creature

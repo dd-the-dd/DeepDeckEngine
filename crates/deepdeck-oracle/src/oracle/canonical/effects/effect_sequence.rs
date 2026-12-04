@@ -5487,9 +5487,11 @@ use delayed_frame_lowering::apply_delayed_frames;
 
 #[path = "optional_outcome.rs"]
 mod optional_outcome;
-pub(in crate::oracle::canonical) use optional_outcome::OPTIONAL_OUTCOME_CONDITION;
 use optional_outcome::resolve_optional_outcomes;
 pub(in crate::oracle::canonical) use optional_outcome::resolve_program_optional_outcomes;
+pub(in crate::oracle::canonical) use optional_outcome::{
+    OPTIONAL_OUTCOME_CONDITION, lower_pending_performed_action,
+};
 
 #[cfg(test)]
 #[path = "where_x_tests.rs"]

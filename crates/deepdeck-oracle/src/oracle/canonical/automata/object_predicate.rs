@@ -346,6 +346,11 @@ pub(in crate::oracle::canonical) enum KeywordAbilityName {
     Awaken,
     /// CR 702.164: toxic, whatever its count (`creatures with toxic`).
     Toxic,
+    /// CR 702.35: madness, whatever its cost (`if it has madness`).
+    Madness,
+    /// CR 702.62: suspend, whatever its count and cost (`if it doesn't
+    /// have suspend`).
+    Suspend,
 }
 
 impl KeywordAbilityName {
@@ -357,6 +362,8 @@ impl KeywordAbilityName {
             "kicker" => Self::Kicker,
             "awaken" => Self::Awaken,
             "toxic" => Self::Toxic,
+            "madness" => Self::Madness,
+            "suspend" => Self::Suspend,
             _ => return None,
         })
     }
@@ -370,6 +377,11 @@ impl KeywordAbilityName {
             Self::Kicker => &["kicker"],
             Self::Awaken => &["awaken"],
             Self::Toxic => &["toxic"],
+            // The printed `keywordAbility` rules the madness and suspend
+            // keywords compile to (`alternative_cost_native.rs`,
+            // `suspend_native.rs`).
+            Self::Madness => &["madness"],
+            Self::Suspend => &["suspend"],
         }
     }
 }

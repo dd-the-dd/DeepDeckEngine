@@ -3078,7 +3078,9 @@ impl CardCollectionMemory {
                     KeywordAbilityName::Cycling
                     | KeywordAbilityName::Kicker
                     | KeywordAbilityName::Awaken
-                    | KeywordAbilityName::Toxic => {
+                    | KeywordAbilityName::Toxic
+                    | KeywordAbilityName::Madness
+                    | KeywordAbilityName::Suspend => {
                         return Err(cursor.fail("flashback granted to a card"));
                     }
                 };

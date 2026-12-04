@@ -252,6 +252,8 @@ mod requiting_hex_runtime;
 
 #[path = "tests/shared_group_action_result_runtime.rs"]
 mod shared_group_action_result_runtime;
+#[path = "tests/condition_action_outcomes_b23_runtime.rs"]
+mod condition_action_outcomes_b23_runtime;
 
 #[path = "tests/fatal_push_runtime.rs"]
 mod fatal_push_runtime;
