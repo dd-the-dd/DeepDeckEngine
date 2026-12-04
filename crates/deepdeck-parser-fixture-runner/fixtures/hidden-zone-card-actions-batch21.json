@@ -1,0 +1,500 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "hidden-zone-card-actions-batch21",
+  "cases": [
+    {
+      "id": "exact-bring-to-light-search-exile-then-cast",
+      "request": {
+        "cardName": "Bring to Light",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}{U}",
+        "oracleText": "Converge — Search your library for a creature, instant, or sorcery card with mana value less than or equal to the number of colors of mana spent to cast this spell, exile that card, then shuffle. You may cast that card without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "\"faceDown\":false"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-thada-adel-search-opponent-exile-then-play",
+      "request": {
+        "cardName": "Thada Adel, Acquisitor",
+        "typeLine": "Legendary Creature — Merfolk Rogue",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-search-graveyard-destination-then-return-that-card",
+      "request": {
+        "cardName": "Probe Grave Tutor",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Search your library for a creature card, put that card into your graveyard, then shuffle. You may cast that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-outlaws-fury-conditional-exile-then-play",
+      "request": {
+        "cardName": "Outlaws' Fury",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Creatures you control get +2/+0 until end of turn. If you control an outlaw, exile the top card of your library. Until the end of your next turn, you may play that card. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"bind\""
+              },
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-elemental-mascot-conditional-exile-then-play",
+      "request": {
+        "cardName": "Elemental Mascot",
+        "typeLine": "Creature — Elemental Bird",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Flying, vigilance\nOpus — Whenever you cast an instant or sorcery spell, this creature gets +1/+0 until end of turn. If five or more mana was spent to cast that spell, exile the top card of your library. You may play that card until the end of your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"bind\""
+              },
+              {
+                "pointer": "",
+                "contains": "grantPermission"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nissa-resurgent-animist-conditional-reveal-until-then-hand",
+      "request": {
+        "cardName": "Nissa, Resurgent Animist",
+        "typeLine": "Legendary Creature — Elf Scout",
+        "manaCost": "{2}{G}",
+        "oracleText": "Landfall — Whenever a land you control enters, add one mana of any color. Then if this is the second time this ability has resolved this turn, reveal cards from the top of your library until you reveal an Elf or Elemental card. Put that card into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"bind\""
+              },
+              {
+                "pointer": "",
+                "contains": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kethek-reveal-until-lesser-than-sacrificed",
+      "request": {
+        "cardName": "Kethek, Crucible Goliath",
+        "typeLine": "Legendary Creature — Phyrexian Beast",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "At the beginning of your end step, you may sacrifice another creature. If you do, reveal cards from the top of your library until you reveal a nonlegendary creature card with lesser mana value, put it onto the battlefield, then put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jodah-exile-until-lesser-than-cast-spell",
+      "request": {
+        "cardName": "Probe Jodah Trigger",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{W}{U}{B}{R}{G}",
+        "oracleText": "Whenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary nonland card with lesser mana value. You may cast that card without paying its mana cost. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exileFromTopUntil"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringSpellManaValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-reveal-until-greater-than-declared-target",
+      "request": {
+        "cardName": "Probe Upgrade",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Exile target creature you control, then reveal cards from the top of your library until you reveal a creature card with greater mana value. Put that card onto the battlefield and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\">\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-until-mana-value-at-most-source-counters",
+      "request": {
+        "cardName": "Probe Counter Oracle",
+        "typeLine": "Creature — Beholder",
+        "manaCost": "{4}{B}",
+        "oracleText": "Whenever this creature attacks, exile cards from the top of your library until you exile an instant or sorcery card with mana value less than or equal to the number of +1/+1 counters on this creature. You may cast that card without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exileFromTopUntil"
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<=\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-reveal-until-shares-a-color-with-target",
+      "request": {
+        "cardName": "Probe Chromatic Echo",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target creature. Reveal cards from the top of your library until you reveal a creature card that shares a color with it. Put that card into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "revealFromTopUntilCount"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-stop-filter-relative-comparison-without-antecedent",
+      "request": {
+        "cardName": "Probe Orphan Comparison",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Reveal cards from the top of your library until you reveal a creature card with lesser mana value. Put that card into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-guard-after-a-non-cast-verb",
+      "request": {
+        "cardName": "Probe Misplaced Guard",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile the top card of your library. You may put that card into your hand without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "messageContains": "got without"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-conditional-observation-read-by-the-other-branch",
+      "request": {
+        "cardName": "Probe Split Reader",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "If you control an outlaw, exile the top card of your library. Otherwise, you may play that card this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -377,14 +377,35 @@ pub(in crate::oracle::canonical) fn optional_search_player(
 /// later written instruction (`then shuffle`, `Then that player
 /// shuffles.`), of this sentence group or of a later step of the program;
 /// a search without one is refused, never silently shuffled.
+///
+/// A search that moves its found cards itself into a hand, a graveyard or
+/// exile (`search ..., exile that card, then shuffle. You may cast that
+/// card`) publishes the same found cards, located in that zone (CR 400.7):
+/// one observation whether the move is the search's destination or a later
+/// ordinary action. A battlefield or library-top destination publishes
+/// nothing here: the entered permanents and the reordered library keep
+/// their own antecedent contracts.
 pub(in crate::oracle::canonical) fn observe_bound_library_search(
     cursor: &mut OracleTokenCursor<'_>,
     collections: &mut CardCollectionMemory,
     search: &LibrarySearchEffectNode,
     later: &[LocalEffectNode],
 ) -> MachineResult<()> {
-    if search.destination != SearchDestination::Bound {
-        return Ok(());
+    match search.destination {
+        SearchDestination::Bound => {}
+        SearchDestination::Zone(
+            zone @ (CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Exile),
+        ) => {
+            collections.observe_relocated_searched_cards(
+                search_found_cards(search),
+                search_found_maximum(search),
+                zone,
+            );
+            return Ok(());
+        }
+        SearchDestination::Zone(_)
+        | SearchDestination::Battlefield { .. }
+        | SearchDestination::LibraryTop => return Ok(()),
     }
     cursor.enter("lower.library-search.bound-result.shuffle");
     cursor.require(

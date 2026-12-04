@@ -4128,6 +4128,12 @@ struct ConditionalScopes {
     deferred: Vec<Option<DeferredCondition>>,
     before: Vec<Option<CardCollectionMemory>>,
     after_then: Vec<Option<CardCollectionMemory>>,
+    /// The typed empty bindings of a one-branch conditional whose branch
+    /// made a new card observation a later sentence reads
+    /// (`conditional_observation_initializers`): bound before the
+    /// conditional, so the observation names no card when the branch is
+    /// not taken (CR 608.2c).
+    observation_exports: Vec<Vec<Value>>,
 }
 
 /// The inputs of a deferred condition read where its branch begins.
@@ -4164,6 +4170,7 @@ impl ConditionalScopes {
             deferred: (0..count).map(|_| None).collect(),
             before: vec![None; count],
             after_then: vec![None; count],
+            observation_exports: vec![Vec::new(); count],
         })
     }
 
@@ -4261,6 +4268,17 @@ impl ConditionalScopes {
                         // scope's on every path (`If it's a land card, put
                         // that card onto the battlefield.`).
                         collections.restore_scope(before);
+                    } else if let Some(initializers) = (conditional.otherwise_end().is_none()
+                        && conditional.replaced_first().is_none())
+                    .then(|| collections.conditional_observation_initializers(before))
+                    .flatten()
+                    {
+                        // One branch observed new cards (`If you control an
+                        // outlaw, exile the top card of your library. ...
+                        // you may play that card.`): a later reader reads
+                        // the typed empty collection when the branch was
+                        // not taken (CR 608.2c).
+                        self.observation_exports[index] = initializers;
                     } else {
                         // A branch-local card antecedent is not proven after
                         // the instruction; a later reference fails explicitly.
@@ -4415,6 +4433,10 @@ impl ConditionalScopes {
                     "else": otherwise,
                 }),
             );
+            // The empty bindings of an observation the branch exports
+            // precede the conditional; the branch's producer rebinds them.
+            let initializers = std::mem::take(&mut self.observation_exports[index]);
+            effects.splice(start_from..start_from, initializers);
         }
         Ok(())
     }
