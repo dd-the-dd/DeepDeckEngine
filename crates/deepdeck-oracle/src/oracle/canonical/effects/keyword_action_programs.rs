@@ -781,12 +781,21 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
         )),
         // CR 705.1-705.3: the acting player flips the coins; the outcome is
         // the definite antecedent of `the flip` (`lower_random_result_quantity`).
-        ControllerKeywordAction::FlipCoins => Ok(vec![json!({
-            "kind": "flipCoins",
-            "player": controller(),
-            "count": quantity.ok_or("a number of coins flipped")?,
-            "bind": COIN_FLIP_BINDING,
-        })]),
+        ControllerKeywordAction::FlipCoins(stop) => {
+            let mut flip = json!({
+                "kind": "flipCoins",
+                "player": controller(),
+                "count": quantity.ok_or("a number of coins flipped")?,
+                "bind": COIN_FLIP_BINDING,
+            });
+            // CR 705.2: one coin at a time until the flipping player loses
+            // a flip; every flip of the streak is one outcome of the
+            // instruction.
+            if stop == RepetitionStop::UntilFlipLost {
+                flip["untilFlipLost"] = json!(true);
+            }
+            Ok(vec![flip])
+        }
         // CR 706.1-706.2: the acting player rolls the dice; `the result`
         // reads their total.
         ControllerKeywordAction::RollDice(DieSides(sides)) => {

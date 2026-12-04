@@ -533,6 +533,23 @@ impl GameEngine {
                             );
                             self.check_quantity_failure()?;
                         }
+                        // A created trigger over this permanent (`whenever
+                        // that creature is dealt damage`, CR 603.7c).
+                        self.publish_created_damage_triggers(
+                            damage_events::DamageGroup::RecipientSelf,
+                            &damage_events::DamageEventRecord {
+                                source: source.to_string(),
+                                source_controller: None,
+                                recipient: damage_events::DamageRecipientRecord::Permanent(
+                                    instance_id.clone(),
+                                ),
+                                amount,
+                                combat,
+                                batch: None,
+                            },
+                            &decisions,
+                        );
+                        self.check_quantity_failure()?;
                     }
                     if combat
                         && amount > 0

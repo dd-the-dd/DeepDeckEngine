@@ -3,6 +3,7 @@
 //! ```text
 //! Repetition := "twice" | "thrice" | Amount "times"
 //! Amount     := the shared numeric expression, bounded before `times`
+//! StopRule   := "until" "you" "lose" "a" "flip"
 //! ```
 //!
 //! The adjunct says the whole instruction is performed that many times in a
@@ -68,6 +69,35 @@ pub(in crate::oracle::canonical) fn recognize_repetition_adjunct(
     cursor.enter("action.repetition.times");
     cursor.consume("times")?;
     Ok(count)
+}
+
+/// When a repeated random action stops: after a fixed number of
+/// performances, or at the first flip the acting player loses (CR 705.2,
+/// `flip a coin until you lose a flip`). The stopping flip is performed and
+/// counts among the flips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum RepetitionStop {
+    Count,
+    UntilFlipLost,
+}
+
+/// True when a stop rule (`until you lose a flip`) starts at the cursor.
+pub(in crate::oracle::canonical) fn repetition_stop_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    word_at(cursor, 0, "until")
+}
+
+/// `until you lose a flip`: the acting player's first lost flip ends the
+/// repetition. Any other `until` clause fails explicitly here.
+pub(in crate::oracle::canonical) fn recognize_repetition_stop(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<RepetitionStop> {
+    cursor.enter("action.repetition.until");
+    cursor.consume("until")?;
+    cursor.enter("action.repetition.until.player");
+    cursor.consume("you")?;
+    cursor.enter("action.repetition.until.outcome");
+    cursor.consume_phrase(&["lose", "a", "flip"])?;
+    Ok(RepetitionStop::UntilFlipLost)
 }
 
 #[cfg(test)]

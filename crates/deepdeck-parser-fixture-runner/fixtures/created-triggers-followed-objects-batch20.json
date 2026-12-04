@@ -1,0 +1,366 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "created-triggers-followed-objects-batch20",
+  "cases": [
+    {
+      "id": "exact-hunters-insight-followed-combat-damage",
+      "request": {
+        "cardName": "Hunter's Insight",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose target creature you control. Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"untilEndOfCurrentTurn\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":false"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"source\":{\"kind\":\"self\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arcbond-followed-object-is-dealt-damage",
+      "request": {
+        "cardName": "Arcbond",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose target creature. Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"permanentDealtDamage\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":false"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-barreling-attack-followed-object-becomes-blocked",
+      "request": {
+        "cardName": "Barreling Attack",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Target creature gains trample until end of turn. When that creature becomes blocked this turn, it gets +1/+1 until end of turn for each creature blocking it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"permanentBecameBlocked\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-followed-object-becomes-tapped-without-stated-duration",
+      "request": {
+        "cardName": "Test Watched Land",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Put a +1/+1 counter on target land. Whenever that land becomes tapped, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"whileFollowedObject\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":false"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-preposed-lifetime-followed-attacker",
+      "request": {
+        "cardName": "Test Long Watch",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature. Until your next turn, whenever that creature attacks, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"declaredAttacker\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"untilNextTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-next-upkeep-lifetime-followed-attacker",
+      "request": {
+        "cardName": "Test Upkeep Watch",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature. Until your next upkeep, whenever that creature attacks, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"untilNextUpkeep\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"declaredAttacker\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"followedObject\":\"delayedCapture"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-one-shot-followed-object-without-stated-duration",
+      "request": {
+        "cardName": "Test Patient Ambush",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. When that creature becomes blocked, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"installCreatedTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"duration\":{\"kind\":\"whileFollowedObject\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-followed-object-entering-is-a-new-object",
+      "request": {
+        "cardName": "Test False Return",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Choose target creature. Whenever that creature enters this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "delayed-trigger.followed-object.subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-followed-object-without-antecedent",
+      "request": {
+        "cardName": "Test Lost Watch",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Whenever that creature deals combat damage to a player this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-upkeep-lifetime-over-a-continuous-effect",
+      "request": {
+        "cardName": "Test Fleeting Rally",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Until your next upkeep, creatures you control get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

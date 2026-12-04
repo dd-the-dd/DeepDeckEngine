@@ -2612,8 +2612,9 @@ pub(super) enum ControllerKeywordAction {
     Learn,
     Manifest,
     ManifestDread,
-    /// `flip N coin(s)` (CR 705); the count is the quantity.
-    FlipCoins,
+    /// `flip N coin(s)` (CR 705); the count is the quantity, flipped once
+    /// or repeated until the stop rule holds (`repetition.rs`).
+    FlipCoins(RepetitionStop),
     /// `roll N dK` (CR 706); the count is the quantity.
     RollDice(DieSides),
     /// `clash with an opponent` (CR 701.30).
