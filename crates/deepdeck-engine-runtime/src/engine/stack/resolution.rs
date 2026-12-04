@@ -26,11 +26,20 @@ impl GameEngine {
             .as_ref()
             .is_some_and(keyword_actions::rule_names_keyword_action)
             .then(|| stack_object.clone());
+        // CR 702.122c: a Vehicle becomes crewed when its crew ability resolves.
+        let crewed_vehicle = stack_object
+            .ability_rule
+            .as_ref()
+            .is_some_and(|rule| rule["keywordProvenance"]["keyword"].as_str() == Some("crew"))
+            .then(|| stack_object.card.instance_id.clone());
         self.with_target_numeric_context(context, |engine| {
             engine.resolve_prepared_stack_object_body(stack_object, provider)
         })?;
         if let Some(resolved) = resolved {
             self.publish_keyword_named_actions(&resolved, first_event);
+        }
+        if let Some(vehicle_id) = crewed_vehicle {
+            self.publish_source_crewed(&vehicle_id);
         }
         Ok(())
     }
@@ -372,6 +381,10 @@ impl GameEngine {
             let trigger_source = card.clone();
             self.state.players[controller_index].battlefield.push(card);
             self.apply_stored_copy_aura(&card_id);
+            // CR 303.4f: the Aura entered attached to its host.
+            if let Some(host) = trigger_source.attached_to.as_deref() {
+                self.publish_attachment_changed(&card_id, None, Some(host));
+            }
             if let Some(x_value) = stack_object.decisions.get("xValue").and_then(Value::as_i64) {
                 self.state.rule_modifiers.push(json!({
                     "kind": "permanentCastXValue",

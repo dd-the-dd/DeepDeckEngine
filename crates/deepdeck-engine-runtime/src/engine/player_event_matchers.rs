@@ -76,6 +76,10 @@ pub(super) fn player_outcome_event_supported(event: &Value) -> Option<bool> {
         }
         // CR 724.1: the player became the monarch.
         "becameMonarch" => has_only_fields(event, &["kind", "player"]) && player(),
+        // CR 104.3, 800.4a: the player lost the game and left it. Published
+        // once per eliminated player by `eliminate_players`, observed by the
+        // players still in the game.
+        "playerLostGame" => has_only_fields(event, &["kind", "player"]) && player(),
         // CR 701.23: the player searched their library. The historical
         // `anyPlayer` form has no player relation and keeps its own matcher.
         "librarySearched" if event.get("player").is_some() => {

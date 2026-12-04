@@ -720,6 +720,17 @@ fn event_object_slot(event: &GenericTriggerEventNode) -> Option<EventObjectSlot>
         }) if matches!(actions.as_slice(), [PlayerEventAction::TapForMana]) => {
             permanent(tapped.query.predicate.clone(), false, false)
         }
+        // `this Equipment becomes attached to a creature` / `becomes
+        // unattached from a permanent`: the permanent the attachment record
+        // binds, named with its nominal (`that creature`, CR 701.3).
+        GenericTriggerEventNode::SourceEvent(node) => {
+            node.modifiers.iter().find_map(|modifier| match modifier {
+                super::SourceEventModifier::AttachmentHost(host) => {
+                    permanent(host.query.predicate.clone(), false, false)
+                }
+                _ => None,
+            })
+        }
         _ => None,
     }
 }

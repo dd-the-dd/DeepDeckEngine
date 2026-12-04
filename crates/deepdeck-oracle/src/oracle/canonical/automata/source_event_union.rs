@@ -6,7 +6,8 @@
 //! SourceVerb  := "enters" ["the battlefield"] | "dies" | "attacks" | "blocks"
 //!              | "leaves the battlefield"
 //!              | "is put into a graveyard from the battlefield"
-//!              | "becomes" ("tapped" | "untapped" | "blocked")
+//!              | "becomes" ("tapped" | "untapped" | "blocked" | "crewed" | "plotted")
+//!              | "becomes" ("attached to" | "unattached from") OBJECT-QUERY
 //!              | "becomes the target of" STACK-OBJECT
 //!              | "exploits" COUNTERPART
 //! SourceEvent ModifierTail   -- the shared tail of `event_modifiers.rs`
@@ -54,6 +55,19 @@ pub(in crate::oracle::canonical) enum SourceEventVerb {
     /// `becomes monstrous|renowned` (CR 701.37b, 702.112b): the source gains
     /// a designation an action gives, read by the status registry.
     BecameDesignated(super::PermanentDesignation),
+    /// `becomes crewed` (CR 702.122c): a crew ability of the source resolved.
+    BecameCrewed,
+    /// `becomes plotted` (CR 702.170d): the source card became a
+    /// plotted card in exile, as a special action or by an effect.
+    BecamePlotted,
+    /// `becomes attached to OBJECT` (CR 701.3a): the source Aura, Equipment
+    /// or Fortification became attached to a permanent, always with that
+    /// permanent's query (`SourceEventModifier::AttachmentHost`).
+    BecameAttached,
+    /// `becomes unattached from OBJECT` (CR 701.3d, 301.5c): the source
+    /// stopped being attached to a permanent, always with that permanent's
+    /// query (`SourceEventModifier::AttachmentHost`).
+    BecameUnattached,
 }
 
 impl SourceEventVerb {
@@ -102,6 +116,10 @@ pub(in crate::oracle::canonical) enum SourceEventModifier {
     /// `attacks RECIPIENT [or RECIPIENT]`: the alternatives of the object the
     /// source attacks (CR 506.2, 508.1b), the attack verb's own argument.
     AttackedRecipients(Vec<super::AttackedRecipientNode>),
+    /// The permanent of `becomes attached to OBJECT` / `becomes unattached
+    /// from OBJECT`: the attachment verb's own argument, read by the shared
+    /// object query. The event record binds it (`that permanent`).
+    AttachmentHost(EventCounterpartNode),
 }
 
 impl SourceEventModifier {
@@ -213,6 +231,30 @@ fn read_counterpart(
         verb,
         query,
         one_or_more,
+    }));
+    Ok(())
+}
+
+/// Reads the permanent of an attachment event with the shared object query
+/// (`a creature`, `a permanent`, `a creature you control`). The written
+/// article is singular: one attachment relation is one occurrence.
+fn read_attachment_host(
+    cursor: &mut OracleTokenCursor<'_>,
+    verb: SourceEventVerb,
+    modifiers: &mut Vec<SourceEventModifier>,
+) -> MachineResult<()> {
+    cursor.enter("event.source.attachment.object");
+    let article = cursor
+        .peek()
+        .map(str::to_ascii_lowercase)
+        .filter(|raw| matches!(raw.as_str(), "a" | "an"))
+        .ok_or_else(|| cursor.fail("`a PERMANENT` after the attachment verb"))?;
+    cursor.consume(&article)?;
+    let query = super::recognize_object_query(cursor)?;
+    modifiers.push(SourceEventModifier::AttachmentHost(EventCounterpartNode {
+        verb,
+        query,
+        one_or_more: false,
     }));
     Ok(())
 }
@@ -369,6 +411,29 @@ fn recognize_source_event_verb(
             return Ok(SourceEventVerb::BecameTarget);
         }
         cursor.enter("event.source.becomes");
+        // `attached to` / `unattached from` (CR 701.3): the participles of
+        // the attachment lemmas, each with its own preposition and object.
+        for (lemma, preposition, verb) in [
+            (VerbLemma::Attach, "to", SourceEventVerb::BecameAttached),
+            (
+                VerbLemma::Unattach,
+                "from",
+                SourceEventVerb::BecameUnattached,
+            ),
+        ] {
+            if cursor
+                .peek()
+                .is_some_and(|raw| super::is_verb_form(raw, lemma, super::VerbForm::PastParticiple))
+                && peek_is(cursor, 1, preposition)
+            {
+                cursor.enter("event.source.attachment");
+                let participle = cursor.peek().map(str::to_string).unwrap_or_default();
+                cursor.consume(&participle)?;
+                cursor.consume(preposition)?;
+                read_attachment_host(cursor, verb, modifiers)?;
+                return Ok(verb);
+            }
+        }
         // A designation an action gives (the shared status registry).
         if let Some(designation) = cursor
             .peek()
@@ -379,15 +444,20 @@ fn recognize_source_event_verb(
             cursor.consume(&raw)?;
             return Ok(SourceEventVerb::BecameDesignated(designation));
         }
+        const STATES: &str = "`tapped`, `untapped`, `blocked`, `crewed`, `plotted`, `attached to` or `unattached from`";
         let state = cursor
             .peek()
             .map(str::to_ascii_lowercase)
-            .ok_or_else(|| cursor.fail("`tapped`, `untapped` or `blocked`"))?;
+            .ok_or_else(|| cursor.fail(STATES))?;
         let verb = match state.as_str() {
             "tapped" => SourceEventVerb::BecameTapped,
             "untapped" => SourceEventVerb::BecameUntapped,
             "blocked" => SourceEventVerb::BecameBlocked,
-            _ => return Err(cursor.fail("`tapped`, `untapped` or `blocked`")),
+            // CR 702.122c, 702.170d: the keyword states a Vehicle and a
+            // plotted card enter, written as participle complements.
+            "crewed" => SourceEventVerb::BecameCrewed,
+            "plotted" => SourceEventVerb::BecamePlotted,
+            _ => return Err(cursor.fail(STATES)),
         };
         cursor.consume(&state)?;
         if verb == SourceEventVerb::BecameBlocked && peek_is(cursor, 0, "by") {
@@ -562,13 +632,35 @@ pub(in crate::oracle::canonical) fn recognize_source_or_attached_occurrence(
 /// Reads the state-trigger condition `SOURCE has no COUNTERS on it`,
 /// `SOURCE has N or more COUNTERS on it` or any other count threshold of the
 /// shared condition language (CR 603.8): the possession frame of
-/// the `have` lemma with a counter quantity and its holder anaphor. The
-/// enclosing clause owns the trigger word and the boundary.
+/// the `have` lemma with a counter quantity and its holder anaphor, or the
+/// existential frame of the same state, `there are N or more COUNTERS on
+/// SOURCE` (`there is` for a singular count). The enclosing clause owns the
+/// trigger word and the boundary.
 pub(in crate::oracle::canonical) fn recognize_source_counter_state_event(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<super::SourceCounterStateNode> {
+    if peek_is(cursor, 0, "there") {
+        cursor.enter("event.counter-state.existential");
+        cursor.consume("there")?;
+        let copula = cursor
+            .peek()
+            .map(str::to_ascii_lowercase)
+            .filter(|raw| matches!(raw.as_str(), "are" | "is"))
+            .ok_or_else(|| cursor.fail("`there are` or `there is`"))?;
+        cursor.consume(&copula)?;
+        let (counter, comparison) = read_counter_state_quantity(cursor)?;
+        cursor.enter("event.counter-state.holder");
+        cursor.consume("on")?;
+        let source = recognize_source_reference(cursor, name_links, name_failure)?;
+        cursor.enter("event.counter-state.complete");
+        return Ok(super::SourceCounterStateNode {
+            source,
+            counter,
+            comparison,
+        });
+    }
     cursor.enter("event.counter-state.source");
     let source = recognize_source_reference(cursor, name_links, name_failure)?;
     cursor.enter("event.counter-state.verb");
@@ -580,9 +672,27 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_state_event(
         .map(str::to_string)
         .ok_or_else(|| cursor.fail("the possession verb `has`"))?;
     cursor.consume(&verb)?;
+    let (counter, comparison) = read_counter_state_quantity(cursor)?;
+    cursor.enter("event.counter-state.holder");
+    cursor.consume_phrase(&["on", "it"])?;
+    cursor.enter("event.counter-state.complete");
+    Ok(super::SourceCounterStateNode {
+        source,
+        counter,
+        comparison,
+    })
+}
+
+/// `THRESHOLD COUNTER counters`: the shared count-threshold grammar of the
+/// condition language (`no`, `N or more|fewer`, `at least|most N`, `exactly
+/// N`) and the counter name, read alike by both frames of a counter state.
+fn read_counter_state_quantity(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(
+    crate::oracle::counter_name::CounterName,
+    super::CounterStateComparison,
+)> {
     cursor.enter("event.counter-state.quantity");
-    // The shared count-threshold grammar of the condition language (`no`,
-    // `N or more|fewer`, `at least|most N`, `exactly N`).
     let threshold = super::recognize_count_threshold(cursor, false)?;
     let comparison = match (threshold.operator, threshold.value) {
         (super::ThresholdOperator::AtMost, 0) => super::CounterStateComparison::None,
@@ -603,14 +713,7 @@ pub(in crate::oracle::canonical) fn recognize_source_counter_state_event(
         .map(str::to_string)
         .ok_or_else(|| cursor.fail("`counters`"))?;
     cursor.consume(&noun)?;
-    cursor.enter("event.counter-state.holder");
-    cursor.consume_phrase(&["on", "it"])?;
-    cursor.enter("event.counter-state.complete");
-    Ok(super::SourceCounterStateNode {
-        source,
-        counter,
-        comparison,
-    })
+    Ok((counter, comparison))
 }
 
 /// Reads `SOURCE and at least N other COLLECTION attack` (battalion, CR
