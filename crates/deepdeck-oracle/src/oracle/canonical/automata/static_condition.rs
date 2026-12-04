@@ -221,6 +221,11 @@ fn recognize_player_zone_count_tail(
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.static.graveyard-count.cards");
     let predicate = recognize_search_card_selector(cursor, !singular)?;
+    // `there are N or more CARDS exiled with SOURCE`: the cards the
+    // source's linked abilities exiled (CR 607.2a).
+    if super::card_location_starts(cursor) {
+        return super::linked_exile_count_atom(cursor, predicate, threshold);
+    }
     cursor.enter("condition.static.graveyard-count.zone");
     cursor.consume("in")?;
     cursor.consume("your")?;
@@ -504,12 +509,7 @@ pub(in crate::oracle::canonical) fn recognize_player_comparative_atom(
     let (length, subject) =
         comparative_subject_at(cursor).ok_or_else(|| cursor.fail("a player subject"))?;
     let subject = if subject == ConditionPlayerSubject::EventPlayer {
-        let environment = super::installed_binding_environment(cursor);
-        match super::recognize_condition_player_reference(cursor, &environment)? {
-            super::BoundPlayerReference::EventPlayer => ConditionPlayerSubject::EventPlayer,
-            super::BoundPlayerReference::DefendingPlayer => ConditionPlayerSubject::DefendingPlayer,
-            _ => return Err(cursor.fail("the player the triggering event records")),
-        }
+        super::recognize_condition_player_subject(cursor)?
     } else {
         for _ in 0..length {
             consume_current(cursor)?;
@@ -527,44 +527,119 @@ pub(in crate::oracle::canonical) fn recognize_player_comparative_atom(
     let measure = recognize_comparative_measure(cursor)?;
     cursor.enter("condition.player.comparative.than");
     cursor.consume("than")?;
-    cursor.enter("condition.player.comparative.other");
     let more = operator == NumericComparisonOperator::GreaterThan;
+    Ok(ConditionAtom::Compare(recognize_comparison_against(
+        cursor, subject, more, measure,
+    )?))
+}
+
+/// After `than`: the other side of a two-player comparison of one measure
+/// (CR 102.2-102.3), shared by every comparative atom (`you control more
+/// QUERY than ...`, `you have less life than ...`, `that player controls
+/// more QUERY than you`). The comparison's subject names the player whose
+/// `Player(measure)` is read; the controller's own measure is
+/// `ControllerMeasure` whatever that subject.
+///
+/// Some opponent exceeds a value iff the greatest opponent value does;
+/// every opponent does iff the least one does. `each other player` would
+/// need an extremum over every player but one and fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_comparison_against(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: ConditionPlayerSubject,
+    more: bool,
+    measure: PlayerStateMeasure,
+) -> MachineResult<ConditionComparison> {
+    cursor.enter("condition.comparison.other-player");
+    let operator = if more {
+        NumericComparisonOperator::GreaterThan
+    } else {
+        NumericComparisonOperator::LessThan
+    };
     let controller = || ConditionNumber::ControllerMeasure(measure.clone());
-    // Some opponent exceeds a value iff the greatest opponent value does;
-    // every opponent does iff the least one does (CR 102.2-102.3).
+    let player = || ConditionNumber::Player(measure.clone());
     let greatest = || ConditionNumber::GreatestOpponent(measure.clone());
     let least = || ConditionNumber::LeastOpponent(measure.clone());
-    let (subject, left, right) = match subject {
-        ConditionPlayerSubject::Controller if word_is(cursor, 0, "each") => {
-            cursor.consume_phrase(&["each", "opponent"])?;
-            let others = if more { greatest() } else { least() };
-            (ConditionPlayerSubject::Controller, controller(), others)
-        }
-        ConditionPlayerSubject::Controller => {
-            cursor.consume_phrase(&["an", "opponent"])?;
-            let others = if more { least() } else { greatest() };
-            (ConditionPlayerSubject::Controller, controller(), others)
-        }
-        bound @ (ConditionPlayerSubject::EventPlayer | ConditionPlayerSubject::DefendingPlayer) => {
-            cursor.consume("you")?;
-            (
-                bound,
-                ConditionNumber::Player(measure.clone()),
-                controller(),
-            )
-        }
-        _ => {
-            cursor.consume("you")?;
-            let opponent = if more { greatest() } else { least() };
-            (ConditionPlayerSubject::Controller, opponent, controller())
-        }
-    };
-    Ok(ConditionAtom::Compare(ConditionComparison {
+    let compared = |subject, left, right| ConditionComparison {
         subject,
         left,
         operator,
         right,
-    }))
+    };
+    match subject {
+        ConditionPlayerSubject::Controller => {
+            if word_is(cursor, 0, "each") && word_is(cursor, 1, "other") {
+                cursor.enter("condition.comparison.each-other-player");
+                return Err(cursor.fail(
+                    "`each opponent`, `an opponent` or one bound player; every player but one has no extremum",
+                ));
+            }
+            if word_is(cursor, 0, "each") {
+                cursor.consume_phrase(&["each", "opponent"])?;
+                let others = if more { greatest() } else { least() };
+                return Ok(compared(
+                    ConditionPlayerSubject::Controller,
+                    controller(),
+                    others,
+                ));
+            }
+            if word_is(cursor, 0, "an") {
+                cursor.consume_phrase(&["an", "opponent"])?;
+                // Fewer than some opponent: the greatest opponent value
+                // exceeds the controller's, the same atom as `an opponent
+                // controls more ... than you`.
+                return Ok(if more {
+                    compared(ConditionPlayerSubject::Controller, controller(), least())
+                } else {
+                    ConditionComparison {
+                        subject: ConditionPlayerSubject::Controller,
+                        left: greatest(),
+                        operator: NumericComparisonOperator::GreaterThan,
+                        right: controller(),
+                    }
+                });
+            }
+            if word_is(cursor, 0, "attacking") && word_is(cursor, 1, "player") {
+                // CR 506.2: the active player is the attacking player of
+                // the combat a block restriction is checked for.
+                cursor.enter("condition.comparison.attacking-player");
+                let environment = super::installed_binding_environment(cursor);
+                cursor.require(
+                    environment.frame.combat_defending_player,
+                    "`attacking player` inside a static combat restriction",
+                )?;
+                cursor.consume_phrase(&["attacking", "player"])?;
+                return Ok(compared(
+                    ConditionPlayerSubject::AttackingPlayer,
+                    controller(),
+                    player(),
+                ));
+            }
+            if super::condition_player_reference_starts(cursor) {
+                let other = super::recognize_condition_player_subject(cursor)?;
+                return Ok(compared(other, controller(), player()));
+            }
+            Err(cursor.fail("`each opponent`, `an opponent`, or a bound player"))
+        }
+        ConditionPlayerSubject::Quantified {
+            quantifier: super::PlayerQuantifier::Some,
+            population: super::PlayerPopulation::Opponents,
+        } => {
+            cursor.consume("you")?;
+            let opponent = if more { greatest() } else { least() };
+            Ok(compared(
+                ConditionPlayerSubject::Controller,
+                opponent,
+                controller(),
+            ))
+        }
+        bound @ (ConditionPlayerSubject::EventPlayer
+        | ConditionPlayerSubject::DefendingPlayer
+        | ConditionPlayerSubject::ObjectController(_)) => {
+            cursor.consume("you")?;
+            Ok(compared(bound, player(), controller()))
+        }
+        _ => Err(cursor.fail("a comparison between the controller and another player")),
+    }
 }
 
 /// `an opponent controls more|fewer ...` or `you control more|fewer ...`: a
@@ -578,12 +653,10 @@ pub(in crate::oracle::canonical) fn opponent_count_comparison_starts(
         || (word_is(cursor, 0, "you") && word_is(cursor, 1, "control") && comparative(2))
 }
 
-/// `an opponent controls more QUERY than you` (the greatest opponent count
-/// exceeds the controller's), `you control fewer QUERY than an opponent`
-/// (the same comparison), and `you control more QUERY than each opponent`
-/// (the controller's count exceeds the greatest opponent count). The
-/// permanent query is the shared object query; the comparison is the shared
-/// `Compare` over two player measures.
+/// `an opponent controls more|fewer QUERY than you`, `you control more|fewer
+/// QUERY than an opponent|each opponent|defending player|attacking player`:
+/// two counts of the shared object query, compared by the shared other-side
+/// reader (`recognize_comparison_against`).
 pub(in crate::oracle::canonical) fn recognize_opponent_count_comparison_atom(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ConditionAtom> {
@@ -612,44 +685,21 @@ pub(in crate::oracle::canonical) fn recognize_opponent_count_comparison_atom(
     )?;
     cursor.enter("condition.static.count-comparison.than");
     cursor.consume("than")?;
-    cursor.enter("condition.static.count-comparison.other-player");
-    let measure = || PlayerStateMeasure::ControlledPermanents {
-        predicate: query.predicate.clone(),
+    let subject = if opponent_subject {
+        ConditionPlayerSubject::Quantified {
+            quantifier: super::PlayerQuantifier::Some,
+            population: super::PlayerPopulation::Opponents,
+        }
+    } else {
+        ConditionPlayerSubject::Controller
+    };
+    let measure = PlayerStateMeasure::ControlledPermanents {
+        predicate: query.predicate,
         exclude_source: false,
     };
-    let controller = ConditionNumber::Player(measure());
-    let greatest_opponent = ConditionNumber::GreatestOpponent(measure());
-    // Some opponent exceeds a count iff the greatest opponent count does.
-    let (left, right) = if opponent_subject {
-        cursor.consume("you")?;
-        cursor.require(
-            more,
-            "`more ... than you`; an opponent with fewer permanents needs the least opponent count",
-        )?;
-        (greatest_opponent, controller)
-    } else if word_is(cursor, 0, "an") {
-        cursor.consume("an")?;
-        cursor.consume("opponent")?;
-        cursor.require(
-            !more,
-            "`fewer ... than an opponent`; more than some opponent needs the least opponent count",
-        )?;
-        (greatest_opponent, controller)
-    } else {
-        cursor.consume("each")?;
-        cursor.consume("opponent")?;
-        cursor.require(
-            more,
-            "`more ... than each opponent`; fewer than every opponent needs the least opponent count",
-        )?;
-        (controller, greatest_opponent)
-    };
-    Ok(ConditionAtom::Compare(ConditionComparison {
-        subject: ConditionPlayerSubject::Controller,
-        left,
-        operator: NumericComparisonOperator::GreaterThan,
-        right,
-    }))
+    Ok(ConditionAtom::Compare(recognize_comparison_against(
+        cursor, subject, more, measure,
+    )?))
 }
 
 fn life_history_frame() -> ClauseFrame<'static> {

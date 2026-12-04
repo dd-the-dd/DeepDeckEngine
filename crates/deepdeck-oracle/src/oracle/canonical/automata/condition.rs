@@ -546,6 +546,9 @@ pub(in crate::oracle::canonical) enum ManaSpentAmount {
         operator: NumericComparisonOperator,
         value: i64,
     },
+    /// At least this much mana of one color, whichever color it is (`at
+    /// least three mana of the same color`, CR 105.1, 601.2h).
+    SameColor(u8),
 }
 
 impl ManaSpentAmount {
@@ -1135,6 +1138,108 @@ pub(in crate::oracle::canonical) fn action_result_condition_starts(
             .iter()
             .any(|reference| raw.eq_ignore_ascii_case(reference))
     }) && action_result_copula_offset(cursor).is_some()
+}
+
+/// The copula of a linked-exile presence `offset` tokens ahead and its
+/// width: `is`, `are`, `has been`, `have been` before `exiled with`.
+fn linked_exile_copula_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let width = if word(offset, "is") || word(offset, "are") {
+        1
+    } else if (word(offset, "has") || word(offset, "have")) && word(offset + 1, "been") {
+        2
+    } else {
+        return None;
+    };
+    (word(offset + width, "exiled") && word(offset + width + 1, "with")).then_some(width)
+}
+
+/// The offset of the copula of `QUANTITY CARD(S) is|are|has been|have been
+/// exiled with SOURCE`, within the clause and after a card noun. Lexical
+/// lookahead only.
+fn linked_exile_presence_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let card_noun = |at: usize| {
+        cursor.peek_ahead(at).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("card") || raw.eq_ignore_ascii_case("cards")
+        })
+    };
+    (1..10)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| linked_exile_copula_at(cursor, *offset).is_some())
+        .filter(|offset| (0..*offset).any(card_noun))
+}
+
+/// True at `a card is exiled with this land`, `three or more cards have
+/// been exiled with this artifact`.
+pub(in crate::oracle::canonical) fn linked_exile_presence_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    linked_exile_presence_copula_offset(cursor).is_some()
+}
+
+/// `QUANTITY CARD(S) is|are|has been|have been exiled with SOURCE` (CR
+/// 607.2a): the count of the cards the source's linked abilities exiled,
+/// compared with the written threshold (`a card` is at least one). The
+/// counted noun is the shared card selector; the source is the shared
+/// linked-exile location tail. The count is the one numeric quantity
+/// `LinkedExileCards` that `there are N CARDS exiled with SOURCE` and the
+/// numeric operands also read.
+pub(in crate::oracle::canonical) fn recognize_linked_exile_presence_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.linked-exile.threshold");
+    let copula_offset = linked_exile_presence_copula_offset(cursor)
+        .ok_or_else(|| cursor.fail("a card count before `exiled with`"))?;
+    let copula = cursor.position() + copula_offset;
+    let article = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"));
+    let threshold = super::recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.linked-exile.cards");
+    let predicate = cursor.bounded(copula, |cursor| {
+        super::recognize_search_card_selector(cursor, !article)
+    })?;
+    cursor.enter("condition.linked-exile.copula");
+    let width = linked_exile_copula_at(cursor, 0)
+        .ok_or_else(|| cursor.fail("`is`, `are`, `has been` or `have been`"))?;
+    for _ in 0..width {
+        let word = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&word)?;
+    }
+    linked_exile_count_atom(cursor, predicate, threshold)
+}
+
+/// `exiled with SOURCE` after a counted card noun: the linked-exile count
+/// compared with its threshold (shared by the presence atom and `there
+/// are N CARDS exiled with SOURCE`).
+pub(in crate::oracle::canonical) fn linked_exile_count_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    predicate: ObjectPredicate,
+    threshold: CountThreshold,
+) -> MachineResult<ConditionAtom> {
+    let super::CardLocationNode::LinkedExile = super::recognize_card_location(cursor)?;
+    cursor.enter("condition.linked-exile.card-domain");
+    cursor.require(
+        predicate.is_in_domain(ObjectKind::Card),
+        "a card predicate for the cards exiled with the source",
+    )?;
+    let (operator, value) = threshold_comparison(threshold);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(NumericExpression::Quantity(Box::new(
+            super::NumericQuantity::LinkedExileCards { predicate },
+        ))),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
 }
 
 /// `if a land card was milled this way`, `if no cards were discarded this

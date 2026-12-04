@@ -1,0 +1,791 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch24/condition-atom-language",
+  "cases": [
+    {
+      "id": "exact-hidden-lair-restated-if-after-or",
+      "request": {
+        "cardName": "Hidden Lair",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{T}: Add {U} or {B}. Activate only if this land entered this turn or if you control a basic land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gathering-place-restated-if-after-or",
+      "request": {
+        "cardName": "Gathering Place",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}.\n{T}: Add {G} or {W}. Activate only if this land entered this turn or if you control a basic land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-restated-if-after-and-in-a-sentence-conditional",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "If you control an artifact and if you control an enchantment, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-goon-defending-and-attacking-player",
+      "request": {
+        "cardName": "Goblin Goon",
+        "typeLine": "Creature — Goblin Mutant",
+        "manaCost": "{3}{R}",
+        "oracleText": "This creature can't attack unless you control more creatures than defending player.\nThis creature can't block unless you control more creatures than attacking player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "defendingPlayerCombatRestriction"
+              },
+              {
+                "pointer": "/modifiers/0/restriction",
+                "equals": "cantAttack"
+              },
+              {
+                "pointer": "/modifiers/0/condition/operand/right/player",
+                "equals": {
+                  "kind": "defendingPlayer"
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/keyword",
+                "equals": "cantBlock"
+              },
+              {
+                "pointer": "",
+                "contains": "activePlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "defendingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-monstrous-hound-defending-and-attacking-player",
+      "request": {
+        "cardName": "Monstrous Hound",
+        "typeLine": "Creature — Dog",
+        "manaCost": "{3}{R}",
+        "oracleText": "This creature can't attack unless you control more lands than defending player.\nThis creature can't block unless you control more lands than attacking player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "defendingPlayerCombatRestriction"
+              },
+              {
+                "pointer": "/modifiers/0/restriction",
+                "equals": "cantAttack"
+              },
+              {
+                "pointer": "/modifiers/0/condition/operand/right/player",
+                "equals": {
+                  "kind": "defendingPlayer"
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/keyword",
+                "equals": "cantBlock"
+              },
+              {
+                "pointer": "",
+                "contains": "activePlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "defendingPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-even-the-odds-fewer-than-each-opponent",
+      "request": {
+        "cardName": "Even the Odds",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Cast this spell only if you control fewer creatures than each opponent.\nCreate three 1/1 white Soldier creature tokens.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              },
+              {
+                "pointer": "",
+                "contains": "least"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-archaeomancers-map-entering-land-controller-comparative",
+      "request": {
+        "cardName": "Archaeomancer's Map",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this artifact enters, search your library for up to two basic Plains cards, reveal them, put them into your hand, then shuffle.\nWhenever a land an opponent controls enters, if that player controls more lands than you, you may put a land card from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "contains": "permanentEntered"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-attack-trigger-count-comparison-against-defending-player",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever this creature attacks, if you control more creatures than defending player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "contains": "countPermanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-controls-fewer-than-you-reads-the-least-opponent",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "If an opponent controls fewer lands than you, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "opponentExtremum"
+              },
+              {
+                "pointer": "",
+                "contains": "least"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-than-each-other-player-has-no-extremum",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "If you control more creatures than each other player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attacking-player-outside-a-combat-restriction",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, if you control more creatures than attacking player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-comparison-missing-its-left-side",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "If more creatures than each other player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-henge-walker-same-color-mana",
+      "request": {
+        "cardName": "Henge Walker",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{3}",
+        "oracleText": "Adamant — If at least three mana of the same color was spent to cast this spell, this creature enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-clockwork-servant-same-color-mana",
+      "request": {
+        "cardName": "Clockwork Servant",
+        "typeLine": "Artifact Creature — Gnome",
+        "manaCost": "{3}",
+        "oracleText": "Adamant — When this creature enters, if at least three mana of the same color was spent to cast it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exactly-n-mana-of-the-same-color",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{3}",
+        "oracleText": "When this creature enters, if exactly three mana of the same color was spent to cast it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-linked-exile-presence-activation-restriction",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "When this artifact enters, exile target card from a graveyard.\n{T}: Draw a card. Activate only if a card is exiled with this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsExiledWithSource"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-there-are-n-cards-exiled-with-source-trigger-guard",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "When this artifact enters, exile target card from a graveyard.\nAt the beginning of your upkeep, if there are two or more cards exiled with this artifact, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsExiledWithSource"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cards-exiled-with-another-object",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, if a card is exiled with target creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-ugins-labyrinth-mana-instead",
+      "request": {
+        "cardName": "Ugin's Labyrinth",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Imprint — When this land enters, you may exile a colorless card with mana value 7 or greater from your hand.\n{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead.\n{T}: Return the exiled card to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-colfenors-urn-graveyard-arrival",
+      "request": {
+        "cardName": "Colfenor's Urn",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Whenever a creature with toughness 4 or greater is put into your graveyard from the battlefield, you may exile it.\nAt the beginning of the end step, if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the battlefield under their owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "trigger.object-event.graveyard-arrival"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-negative-zone-portal",
+      "request": {
+        "cardName": "Negative Zone Portal",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Exile target card from an opponent's graveyard. If it's a creature card, draw a card.\nAt the beginning of your upkeep, if there are four or more creature cards exiled with this artifact, flip a coin. If you lose the flip, sacrifice this artifact and return a card exiled with it at random to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-veteran-survivor",
+      "request": {
+        "cardName": "Veteran Survivor",
+        "typeLine": "Creature — Human Survivor",
+        "manaCost": "{W}",
+        "oracleText": "Survival — At the beginning of your second main phase, if this creature is tapped, exile up to one target card from a graveyard.\nAs long as there are three or more cards exiled with this creature, it gets +3/+3 and has hexproof. (It can't be the target of spells or abilities your opponents control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-hired-hexblade-mana-from-a-treasure",
+      "request": {
+        "cardName": "Hired Hexblade",
+        "typeLine": "Creature — Elf Warlock",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, if mana from a Treasure was spent to cast it, you draw a card and you lose 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.cast.mana-spent.amount"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-deicide-exiled-card-antecedent",
+      "request": {
+        "cardName": "Deicide",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target enchantment. If the exiled card is a God card, search its controller's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.participle-antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-firemane-angel-zone-of-function",
+      "request": {
+        "cardName": "Firemane Angel",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{3}{R}{W}{W}",
+        "oracleText": "Flying, first strike\nAt the beginning of your upkeep, if Firemane Angel is in your graveyard or on the battlefield, you may gain 1 life.\n{6}{R}{R}{W}{W}: Return this card from your graveyard to the battlefield. Activate only during your upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.zone-of-function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-fearless-swashbuckler-this-combat-history",
+      "request": {
+        "cardName": "Fearless Swashbuckler",
+        "typeLine": "Creature — Fish Pirate",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Haste\nVehicles you control have haste.\nWhenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-athreos-target-payer-unless",
+      "request": {
+        "cardName": "Athreos, God of Passage",
+        "typeLine": "Legendary Enchantment Creature — God",
+        "manaCost": "{1}{W}{B}",
+        "oracleText": "Indestructible\nAs long as your devotion to white and black is less than seven, Athreos isn't a creature.\nWhenever another creature you own dies, return it to your hand unless target opponent pays 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.unless.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-deflecting-palm-prevented-this-way",
+      "request": {
+        "cardName": "Deflecting Palm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-if-its-a-god-without-an-antecedent",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "If it's a God, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-if-you-pay-without-a-payment-producer",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "If you pay, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
