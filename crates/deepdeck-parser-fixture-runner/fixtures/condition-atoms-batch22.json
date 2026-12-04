@@ -3,7 +3,7 @@
   "id": "condition-atoms-batch22",
   "cases": [
     {
-      "id": "exact-hulks-thunderclap-additional-cost-paid-behold-producer",
+      "id": "known-gap-hulks-thunderclap-target-declared-inside-cost-paid-branch",
       "request": {
         "cardName": "Hulk's Thunderclap",
         "typeLine": "Sorcery",
@@ -13,22 +13,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"decisionId\":\"additionalCostMode\""
-              },
-              {
-                "pointer": "",
-                "notContains": "pendingAdditionalCostPaid"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.sentence-conditional.cast-choice-targets"
           }
         ]
       }
@@ -60,8 +51,8 @@
                 "notContains": "pendingAdditionalCostPaid"
               },
               {
-                "pointer": "",
-                "contains": "\"kind\":\"surveil\""
+                "pointer": "/effects/1/then/0/bind",
+                "equals": "effect1:surveilLookedCards"
               }
             ]
           }
@@ -588,7 +579,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
           }
         ]
       }

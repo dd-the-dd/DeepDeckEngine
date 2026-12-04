@@ -607,7 +607,10 @@ impl GameEngine {
         if let TargetRef::Permanent { instance_id } = &target {
             if let Some((p, c)) = self.permanent_position(instance_id) {
                 let permanent = &self.state.players[p].battlefield[c];
-                if source_is_creature
+                // CR 615.12: no prevention applies to damage that can't be
+                // prevented, static or otherwise.
+                if !damage_cannot_be_prevented
+                    && source_is_creature
                     && self.permanent_has_self_static_modifier(
                         permanent,
                         "preventCreatureDamageToSelf",
@@ -627,9 +630,13 @@ impl GameEngine {
                 }
                 // CR 615.1a: a static prevention may be restricted to combat
                 // damage; other damage to the same permanent is still dealt.
-                if self.static_modifier_applies_to_where("preventDamage", permanent, |modifier| {
-                    combat || !modifier["combatOnly"].as_bool().unwrap_or(false)
-                }) {
+                if !damage_cannot_be_prevented
+                    && self.static_modifier_applies_to_where(
+                        "preventDamage",
+                        permanent,
+                        |modifier| combat || !modifier["combatOnly"].as_bool().unwrap_or(false),
+                    )
+                {
                     events.record_event(
                         "damagePrevented",
                         None,

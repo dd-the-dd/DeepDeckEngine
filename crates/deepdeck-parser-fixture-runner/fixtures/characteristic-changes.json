@@ -776,7 +776,7 @@
       }
     },
     {
-      "id": "near-miss-copy-exception-replacing-types-has-no-primitive",
+      "id": "sibling-copy-exception-replacing-creature-types",
       "request": {
         "cardName": "Exception Probe",
         "typeLine": "Sorcery",
@@ -786,12 +786,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "traceContainsState": "token.copy.except.retention"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/token/except/0",
+                "equals": {
+                  "kind": "setCreatureSubtypes",
+                  "subtypes": [
+                    "Bird"
+                  ]
+                }
+              }
+            ]
           }
         ]
       }

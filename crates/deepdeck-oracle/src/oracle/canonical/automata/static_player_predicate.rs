@@ -287,8 +287,12 @@ pub(in crate::oracle::canonical) fn static_player_predicate_starts(
             && (word_is(cursor, 2, "draw")
                 || word_is(cursor, 2, "untap")
                 || word_is(cursor, 2, "upkeep")))
+        // `don't lose the game`: unspent mana a player doesn't lose stays
+        // with the mana readers.
         || ((word_is(cursor, 0, "don't") || word_is(cursor, 0, "doesn't"))
-            && word_is(cursor, 1, "lose"))
+            && word_is(cursor, 1, "lose")
+            && word_is(cursor, 2, "the")
+            && word_is(cursor, 3, "game"))
         || word_is(cursor, 0, "maximum")
 }
 

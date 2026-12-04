@@ -653,12 +653,36 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.copy"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/1/condition/left/function",
+                "equals": "mostCommon"
+              },
+              {
+                "pointer": "/effects/0/effects/1/condition/left/property",
+                "equals": "cardTypes"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "createCardCopy"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "castAnyNumber"
+              }
+            ]
           }
         ]
       }

@@ -2692,24 +2692,25 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "player-subject.bound.resolve",
-            "found": "That"
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/effects/0/maximum/objects/binding",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/player/id",
+                "equals": "possessorTargetPlayer"
+              }
+            ]
           }
         ]
       }

@@ -158,11 +158,20 @@ fn dealt_damage_near_misses_fail_inside_the_trigger_frame() {
         ),
         json!({"kind": "eventPattern", "lemma": "dealDamage", "source": self_ref()})
     );
-    // A one-or-more batch of damage sources to a permanent recipient.
+    // A one-or-more batch of damage sources to a permanent recipient is
+    // one trigger per simultaneous event and recipient (CR 603.2c).
+    assert_eq!(
+        event(
+            "Whenever one or more creatures you control deal combat damage to a creature, draw a card.",
+            "Creature"
+        )["aggregation"],
+        "sourceBatch"
+    );
+    // Near miss: a recipient batch has no batch matcher.
     assert_eq!(
         committed_state(
-            "Whenever one or more creatures you control deal combat damage to a creature, draw a card."
+            "Whenever one or more creatures you control deal combat damage to one or more creatures, draw a card."
         ),
-        "trigger.dealt-damage.source-support"
+        "trigger.dealt-damage.source-batch-support"
     );
 }

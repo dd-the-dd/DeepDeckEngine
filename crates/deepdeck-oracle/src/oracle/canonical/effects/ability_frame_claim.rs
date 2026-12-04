@@ -683,8 +683,7 @@ pub(in crate::oracle::canonical) fn claim_unclaimed_ability_frame(
             let index = if word_at(tokens, start, "as") {
                 after_comma
             } else {
-                entry_modification_verb(tokens, start, clause_end)
-                    .map_or(start, |verb| verb + 1)
+                entry_modification_verb(tokens, start, clause_end).map_or(start, |verb| verb + 1)
             };
             fail_at(
                 input,
@@ -702,6 +701,13 @@ pub(in crate::oracle::canonical) fn claim_unclaimed_ability_frame(
         AbilityFrame::Prevention => static_prevention_frame_failure(input, start),
         AbilityFrame::OptionalPermission => optional_permission_frame_failure(input, start),
         AbilityFrame::ConditionalStatic | AbilityFrame::StaticContinuous => {
+            // Damage as a static subject (`Damage can't be prevented.`)
+            // reports where its own frame stopped.
+            if let StaticDamagePreventionAttempt::Failed(failure) =
+                try_parse_static_damage_prevention(input)
+            {
+                return failure;
+            }
             static_continuous_frame_failure(input).unwrap_or_else(|| {
                 fail_at(
                     input,

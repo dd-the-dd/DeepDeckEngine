@@ -712,12 +712,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "engine.gap.additional-cost-action"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "chosenObjectsCost"
+              }
+            ]
           }
         ]
       }

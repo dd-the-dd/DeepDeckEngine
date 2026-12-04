@@ -447,7 +447,7 @@
         "cardName": "Who Probe",
         "typeLine": "Sorcery",
         "manaCost": "{2}",
-        "oracleText": "Each player who attacked this turn draws a card.",
+        "oracleText": "Each player who attacked you this turn draws a card.",
         "layout": "normal",
         "faces": []
       },
@@ -458,7 +458,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "player-set.relative.who.verb"
+            "state": "player-set.relative.who.attacked.defender"
           }
         ]
       }

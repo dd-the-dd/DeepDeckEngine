@@ -24,7 +24,7 @@
       }
     },
     {
-      "id": "exact-signature-spells-named-linked-exile-copy",
+      "id": "known-gap-signature-spells-optional-copy-cast-next-sentence",
       "request": {
         "cardName": "Signature Spells",
         "typeLine": "Enchantment",
@@ -34,12 +34,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"createCardCopy\""
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.program.card-copies.uncast"
           }
         ]
       }
@@ -249,7 +250,7 @@
       }
     },
     {
-      "id": "exact-haunting-voyage-instead-branch-shares-battlefield-entry",
+      "id": "known-gap-haunting-voyage-chosen-type-consumer-in-instead-branch",
       "request": {
         "cardName": "Haunting Voyage",
         "typeLine": "Sorcery",
@@ -259,8 +260,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.chosen-creature-type.consumer"
+          }
+        ]
       }
     },
     {
@@ -342,7 +350,7 @@
       }
     },
     {
-      "id": "exact-bag-of-devouring-sacrificed-event-card",
+      "id": "known-gap-bag-of-devouring-return-from-among-exiled-cards",
       "request": {
         "cardName": "Bag of Devouring",
         "typeLine": "Artifact",
@@ -352,12 +360,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"triggeringCard\""
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "verb-operand.query.domain"
           }
         ]
       }

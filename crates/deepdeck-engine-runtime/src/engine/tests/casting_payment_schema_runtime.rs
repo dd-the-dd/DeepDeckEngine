@@ -42,11 +42,11 @@ fn main_phase_engine(mana: &[&str]) -> GameEngine {
     engine.state.priority_player = Some(0);
     engine.state.step = GameStep::PrecombatMain;
     engine.state.players[0].mana_pool = floating_mana(mana);
-    engine.state.players[1].battlefield = vec![test_instance(
-        "opposing-creature",
-        test_definition("opposing-creature", "Creature - Test"),
-        "player-1",
-    )];
+    // A 2/5 survives the damage the spells deal, so the marked damage is read.
+    let mut creature = test_definition("opposing-creature", "Creature - Test");
+    creature.toughness = Some("5".to_string());
+    engine.state.players[1].battlefield =
+        vec![test_instance("opposing-creature", creature, "player-1")];
     engine
 }
 
@@ -120,7 +120,7 @@ fn march_exiles_the_announced_cards_and_reduces_its_cost() {
                     matches!(target, TargetRef::Card { instance_id } if instance_id == "black-payment")
                 })
                 && action.targets.values().any(|target| {
-                    matches!(target, TargetRef::Card { instance_id } if instance_id == "opposing-creature")
+                    matches!(target, TargetRef::Permanent { instance_id } if instance_id == "opposing-creature")
                 })
         })
         .cloned()

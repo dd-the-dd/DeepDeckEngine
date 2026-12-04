@@ -2,6 +2,34 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "turn-scope-fourth-spell-of-a-turn-triggers-once-across-casters",
   "seed": 2204,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "spellCast",
+      "where": null,
+      "anyPlayer": true,
+      "spellCastOrdinal": 4,
+      "spellCastOrdinalScope": "turn"
+    },
+    "effects": [
+      {
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "count": {
+          "kind": "integer",
+          "value": 1
+        }
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "players": [

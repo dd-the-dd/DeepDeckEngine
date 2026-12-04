@@ -183,10 +183,11 @@ fn union_and_affected_object_readers_are_gated_by_modifier() {
             "objects":{"kind":"union","selectors":[{"kind":"self"}]},
             "power":{"kind":"integer","value":1},"toughness":{"kind":"integer","value":1}})
     ));
-    // Only the P/T bonus evaluates an amount for each affected object.
+    // The P/T bonus and the base P/T (layer 7b, CR 613.4b) evaluate an
+    // amount for each affected object.
     let count = json!({"kind":"countPermanents","where":creatures(),
         "excludeAffectedObject":true});
-    assert!(!battlefield_static_modifier_supported(
+    assert!(battlefield_static_modifier_supported(
         &json!({"kind":"setBasePowerToughness",
             "objects":{"kind":"permanents","where":creatures()},
             "power":count,"toughness":count})

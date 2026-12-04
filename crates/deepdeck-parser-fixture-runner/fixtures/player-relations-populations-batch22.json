@@ -325,7 +325,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "traceContainsState": "player-set.relative.who.performance.producer"
+            "state": "player-set.relative.who.verb",
+            "found": "didn't"
           }
         ]
       }

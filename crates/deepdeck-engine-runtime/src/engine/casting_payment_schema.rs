@@ -62,6 +62,29 @@ fn declared_object_of(id: &str, choice: &str) -> bool {
 }
 
 impl GameEngine {
+    /// The generic mana the spell's declared reductions remove for the
+    /// numbers a declaration already announced (CR 601.2f): what an X paid
+    /// as {X} can exceed the mana available by. An amount not yet
+    /// evaluable adds nothing.
+    pub(super) fn declared_cost_reduction_allowance(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) -> i32 {
+        declared_cost_reductions(card)
+            .filter_map(|reduction| {
+                self.numeric_expression_with_source_and_decisions(
+                    &reduction["amount"],
+                    controller_id,
+                    None,
+                    decisions,
+                )
+            })
+            .map(|amount| amount.max(0))
+            .fold(0, i32::saturating_add)
+    }
+
     /// The spell's additional costs of one kind, through the branches its
     /// announced mode selects.
     fn selected_casting_additional_costs(

@@ -123,6 +123,7 @@
       },
       "expect": {
         "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
@@ -348,6 +349,7 @@
       },
       "expect": {
         "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,

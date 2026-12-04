@@ -334,6 +334,11 @@ struct SequenceMemory {
     open_iteration: Option<OpenIteration>,
     /// Closed iteration frames in written order (CR 608.2c).
     iterations: Vec<super::IterationFrameNode>,
+    /// The declared player possessors written so far in the sentence being
+    /// read, keyed by its first action: two of them (`tap all creatures
+    /// target player controls and all lands target opponent controls`)
+    /// leave a later `that player` ambiguous.
+    sentence_possessors: Option<(usize, usize)>,
 }
 
 /// A distributive frame whose body sentence is being read. The antecedents
@@ -2919,15 +2924,23 @@ fn recognize_effect_sequence_attempt_scoped(
                 // binding, so a later `that player` names it (CR 608.2c). A
                 // nested optional program declares its own actions, and two
                 // possessors of one action leave the anaphor ambiguous.
-                if !matches!(&effect, LocalEffectNode::OptionalSequence(_))
-                    && unquoted_declared_possessors(
+                if !matches!(&effect, LocalEffectNode::OptionalSequence(_)) {
+                    let possessors = unquoted_declared_possessors(
                         cursor
                             .token_slice(effect_start, cursor.position())
                             .iter()
                             .map(|token| token.raw.as_str()),
-                    ) == 1
-                {
-                    memory.last_player_target = Some(PlayerTargetBinding { effect_index });
+                    );
+                    let written = match memory.sentence_possessors {
+                        Some((sentence, written)) if sentence == memory.sentence_start => written,
+                        _ => 0,
+                    } + possessors;
+                    memory.sentence_possessors = Some((memory.sentence_start, written));
+                    if possessors == 1 && written == 1 {
+                        memory.last_player_target = Some(PlayerTargetBinding { effect_index });
+                    } else if possessors > 0 {
+                        memory.last_player_target = None;
+                    }
                 }
                 // `look at target player's hand`, `reveal the top card of
                 // target opponent's library`: the declared zone owner is the

@@ -494,10 +494,18 @@ fn deals_damage_without_recipient_is_the_aggregated_damage_pattern() {
         )["kind"],
         "damageDealtBySource"
     );
-    // Near miss: a one-or-more source batch is still unproved.
+    // A one-or-more source batch without a recipient is one trigger per
+    // simultaneous damage event (CR 603.2c).
+    let batch = event(
+        "Whenever one or more creatures you control deal damage, you gain 1 life.",
+        "Creature",
+    );
+    assert_eq!(batch["aggregation"], "sourceBatch");
+    assert!(batch.get("recipient").is_none());
+    // Near miss: a counted batch above one is not the one-or-more batch.
     assert_eq!(
-        committed_state("Whenever one or more creatures you control deal damage, you gain 1 life."),
-        "trigger.dealt-damage.source-support"
+        committed_state("Whenever two or more creatures you control deal damage, you gain 1 life."),
+        "trigger.object-event.threshold-support"
     );
 }
 

@@ -36,9 +36,11 @@ fn declared_target_relation(candidates: &Value) -> Option<(&str, &str, bool)> {
 
 impl GameEngine {
     /// The player a committed single target names through `relation`: the
-    /// controller or owner of the permanent, or the card's owner.
+    /// controller or owner of the permanent, or a player target itself (the
+    /// shared player-reference reading of `controllerOf` a player).
     fn declared_target_player(&self, relation: &str, target: &TargetRef) -> Option<String> {
         match target {
+            TargetRef::Player { player_id } => Some(player_id.clone()),
             TargetRef::Permanent { instance_id } => {
                 let (player_index, card_index) = self.permanent_position(instance_id)?;
                 let permanent = &self.state.players[player_index].battlefield[card_index];

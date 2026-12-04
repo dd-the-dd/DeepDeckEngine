@@ -17900,8 +17900,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "event.player.ability-query.relative",
-            "found": ","
+            "state": "numeric.genitive.property",
+            "found": "cost"
           }
         ]
       }

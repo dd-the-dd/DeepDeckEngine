@@ -44,12 +44,19 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 0,
+            "index": 1,
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "createTokens"
+                "pointer": "/effects/1/kind",
+                "equals": "createTokens"
+              },
+              {
+                "pointer": "/effects/1/quantity",
+                "equals": {
+                  "id": "whereX",
+                  "kind": "boundValue"
+                }
               }
             ]
           }
@@ -71,7 +78,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
           }
         ]
       }

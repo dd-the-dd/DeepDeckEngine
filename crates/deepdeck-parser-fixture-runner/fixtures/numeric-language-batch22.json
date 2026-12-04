@@ -187,6 +187,7 @@
       },
       "expect": {
         "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "code": "oracle_machine_failure"
@@ -206,6 +207,7 @@
       },
       "expect": {
         "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "code": "oracle_machine_failure"
@@ -358,6 +360,7 @@
       },
       "expect": {
         "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "code": "oracle_machine_failure"
@@ -443,6 +446,7 @@
       },
       "expect": {
         "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "code": "oracle_machine_failure"
@@ -462,6 +466,7 @@
       },
       "expect": {
         "outcome": "failure",
+        "cardStatus": "unsupported",
         "diagnostics": [
           {
             "code": "oracle_machine_failure"

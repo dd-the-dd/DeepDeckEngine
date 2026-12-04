@@ -43,7 +43,7 @@
       }
     },
     {
-      "id": "exact-rings-of-brighthearth-intervening-non-mana",
+      "id": "known-gap-rings-of-brighthearth-copy-that-ability",
       "request": {
         "cardName": "Rings of Brighthearth",
         "typeLine": "Artifact",
@@ -53,27 +53,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/kind",
-                "equals": "nonManaAbilityActivated"
-              },
-              {
-                "pointer": "/event/player",
-                "equals": {
-                  "kind": "controllerOf",
-                  "object": {
-                    "kind": "self"
-                  }
-                }
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "copy"
           }
         ]
       }

@@ -490,16 +490,17 @@ fn cuombajj_witches_lets_the_opponent_choose_the_second_target() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn march_of_wretched_sorrow_keeps_its_typed_engine_gap() {
-    // Rielle's first discard each turn is executable since batch 18
-    // (`engine_gaps_lane_b18_runtime`); the exile-count reduction is not.
-    let name = "March of Wretched Sorrow";
+fn declinable_announced_x_exile_keeps_its_typed_engine_gap() {
+    // March of Wretched Sorrow's announced exile and its reduction are
+    // executable since batch 22 (`casting_payment_schema_runtime`). Near
+    // miss: an announced X inside a declinable cost has no count producer.
+    let name = "Probe Declinable Exile";
     let parsed = parse(
         name,
         "Instant",
-        "{X}{B}",
-        "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.
-March of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life.",
+        "{X}{U}",
+        "As an additional cost to cast this spell, you may exile X cards from your graveyard.
+Draw X cards.",
     );
     assert_ne!(parsed.status, "canonical", "{name}");
     let states = diagnostic_states(&parsed);
