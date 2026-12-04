@@ -92,6 +92,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_color_guarded_modal(
                 (target_id, candidates, minimum, maximum, operation)
             }
             ColorGuardedModalActionNode::DestroyPermanent(effect) => {
+                if effect.has_shared_lowering_riders() {
+                    return Err(cursor.fail("a destroy mode without a zone-change rider"));
+                }
                 let (base_id, candidates, minimum, maximum) = lower_single_target(&effect.target);
                 let target_id = format!("{mode_id}:{base_id}");
                 (

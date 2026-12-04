@@ -2209,6 +2209,19 @@ pub(super) struct ZoneChangeEffectNode {
     pub related: Option<PermanentSelectionOperandNode>,
 }
 
+impl ZoneChangeEffectNode {
+    /// Whether the node carries a rider only the shared zone-change lowering
+    /// (`lower_targeted_zone_change_node`) represents: a related collection
+    /// moved with the target, an `until` duration or a regeneration
+    /// prohibition. A parent that lowers the action itself refuses such a
+    /// node rather than dropping the rider.
+    pub(in crate::oracle::canonical) fn has_shared_lowering_riders(&self) -> bool {
+        self.related.is_some()
+            || self.until.is_some()
+            || self.regeneration != ZoneChangeRegenerationPolicy::Allowed
+    }
+}
+
 /// The event ending a one-shot `until` zone change (CR 610.3). Its second
 /// one-shot effect returns the object to its previous zone under its owner's
 /// control (CR 610.3c).

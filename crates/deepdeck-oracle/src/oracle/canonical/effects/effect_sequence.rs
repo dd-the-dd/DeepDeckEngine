@@ -5423,7 +5423,9 @@ fn lower_unless_cost(
             }
         }
     }
-    Ok(lower_resolution_cost(cost))
+    lower_resolution_cost(cost).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })
 }
 
 fn references_x_value(value: &Value) -> bool {

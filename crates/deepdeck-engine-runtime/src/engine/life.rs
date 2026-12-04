@@ -390,7 +390,6 @@ impl GameEngine {
                 self.publish_life_loss_consequences(
                     &loss.player_id,
                     loss.amount,
-                    source,
                     source_controller.as_deref(),
                 );
             }
@@ -404,7 +403,6 @@ impl GameEngine {
         &mut self,
         player_id: &str,
         amount: i32,
-        source: &str,
         source_controller: Option<&str>,
     ) {
         if amount == 1 {
@@ -446,33 +444,9 @@ impl GameEngine {
             }
         }
         if amount > 0 {
-            let active_player_id = self.state.players[self.state.active_player].id.clone();
-            let already_increased = self.state.events.iter().any(|event| {
-                event.turn_number == self.state.turn_number
-                    && event.kind == "speedIncreased"
-                    && event.player_id.as_deref() == Some(active_player_id.as_str())
-            });
-            if player_id != active_player_id && !already_increased {
-                let active_index = self.state.active_player;
-                let speed = self.state.players[active_index]
-                    .counters
-                    .get(super::state_condition_atoms::SPEED_COUNTER)
-                    .copied()
-                    .unwrap_or(0);
-                // CR 702.179d: only a player with speed, below max speed.
-                if (1..super::state_condition_atoms::MAX_SPEED).contains(&speed) {
-                    self.state.players[active_index].counters.insert(
-                        super::state_condition_atoms::SPEED_COUNTER.to_string(),
-                        speed + 1,
-                    );
-                    self.record_event(
-                        "speedIncreased",
-                        Some(active_player_id),
-                        Some(source.to_string()),
-                        json!({ "speed": speed + 1 }),
-                    );
-                }
-            }
+            // CR 702.179d: the active player's inherent speed ability
+            // (`speed.rs`).
+            self.enqueue_speed_trigger(player_id);
             self.enqueue_life_lost_triggers(player_id, amount);
         }
     }

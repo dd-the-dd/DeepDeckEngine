@@ -59,7 +59,7 @@ pub(in crate::oracle::canonical) fn lower_payment_instruction(
     match payment {
         PaymentInstructionNode::Fixed(resource) => Ok(vec![pay_cost(
             player,
-            lower_resolution_cost(&ResolutionCostNode::Payment(resource.clone())),
+            lower_resolution_cost(&ResolutionCostNode::Payment(resource.clone()))?,
         )]),
         PaymentInstructionNode::Amount {
             resource,

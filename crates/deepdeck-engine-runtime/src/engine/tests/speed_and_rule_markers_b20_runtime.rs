@@ -177,3 +177,179 @@ fn a_bounded_x_refuses_values_outside_its_bounds() {
     assert_eq!(announced_x_values(&engine, &at_most_two, 5), vec![0, 1, 2]);
     assert_eq!(announced_x_values(&engine, &at_most_two, 1), vec![0, 1]);
 }
+
+fn speed_of(engine: &GameEngine, index: usize) -> Option<i32> {
+    engine.state.players[index].counters.get("speed").copied()
+}
+
+fn pending_speed_triggers(engine: &GameEngine) -> usize {
+    engine
+        .state
+        .stack
+        .iter()
+        .filter(|object| {
+            object
+                .ability_rule
+                .as_ref()
+                .is_some_and(|rule| rule["event"]["kind"] == "speedIncreaseTrigger")
+        })
+        .count()
+}
+
+/// CR 702.179d: an opponent's life loss during the active player's turn
+/// triggers the active player's inherent speed ability. The increase is a
+/// triggered ability on the stack, not an immediate change, and the ability
+/// triggers only once each turn.
+#[test]
+fn speed_increases_through_a_triggered_ability_once_each_turn() {
+    let mut engine = test_engine(3);
+    engine.state.active_player = 0;
+    engine.state.players[0]
+        .counters
+        .insert("speed".to_string(), 1);
+    engine
+        .lose_life("player-1", 2, "speed-test-source")
+        .expect("the opponent loses life");
+    assert_eq!(pending_speed_triggers(&engine), 1, "the ability triggers");
+    assert_eq!(
+        speed_of(&engine, 0),
+        Some(1),
+        "nothing changes before it resolves"
+    );
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(7))
+        .expect("the speed ability resolves");
+    assert_eq!(speed_of(&engine, 0), Some(2));
+    // Once each turn: another opponent's loss this turn does not trigger.
+    engine
+        .lose_life("player-2", 1, "speed-test-source")
+        .expect("another opponent loses life");
+    assert_eq!(pending_speed_triggers(&engine), 0);
+    // The active player's own loss never triggers it.
+    engine.state.turn_number += 1;
+    engine
+        .lose_life("player-0", 1, "speed-test-source")
+        .expect("the active player loses life");
+    assert_eq!(pending_speed_triggers(&engine), 0);
+    // A new turn: the ability triggers again.
+    engine
+        .lose_life("player-1", 1, "speed-test-source")
+        .expect("the opponent loses life");
+    assert_eq!(pending_speed_triggers(&engine), 1);
+    // A player without speed has no speed ability (CR 702.179b).
+    let mut without_speed = test_engine(2);
+    without_speed.state.active_player = 0;
+    without_speed
+        .lose_life("player-1", 3, "speed-test-source")
+        .expect("the opponent loses life");
+    assert_eq!(pending_speed_triggers(&without_speed), 0);
+    assert_eq!(speed_of(&without_speed, 0), None);
+}
+
+/// CR 702.179d, 603.4: `if that player's speed is less than 4` is checked
+/// as the ability triggers and as it resolves. At max speed it does not
+/// trigger and so does not use the turn's trigger; a speed that reached 4
+/// while the ability waited stays 4.
+#[test]
+fn the_speed_ability_checks_its_intervening_if_twice() {
+    let mut engine = test_engine(2);
+    engine.state.active_player = 0;
+    engine.state.players[0]
+        .counters
+        .insert("speed".to_string(), 4);
+    engine
+        .lose_life("player-1", 1, "speed-test-source")
+        .expect("the opponent loses life");
+    assert_eq!(
+        pending_speed_triggers(&engine),
+        0,
+        "max speed does not trigger"
+    );
+    engine.state.players[0]
+        .counters
+        .insert("speed".to_string(), 3);
+    engine
+        .lose_life("player-1", 1, "speed-test-source")
+        .expect("the opponent loses life");
+    assert_eq!(
+        pending_speed_triggers(&engine),
+        1,
+        "the untriggered ability left the turn's trigger unused"
+    );
+    engine.state.players[0]
+        .counters
+        .insert("speed".to_string(), 4);
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(7))
+        .expect("the speed ability resolves");
+    assert_eq!(speed_of(&engine, 0), Some(4));
+}
+
+/// CR 702.179f, 109.5: a max speed ability of a card in a graveyard reads
+/// the speed of the player who may activate it, its owner, never a stale
+/// controller recorded on the card.
+#[test]
+fn a_graveyard_max_speed_ability_reads_its_owners_speed() {
+    let mut definition = test_definition("graveyard-racer", "Creature - Pilot");
+    definition.rules = vec![json!({
+        "kind": "activatedAbility",
+        "source": { "kind": "self" },
+        "activationZone": "graveyard",
+        "activationCondition": controller_has_max_speed(),
+        "costs": [{ "kind": "exileSource", "object": { "kind": "self" }, "zone": "graveyard" }],
+        "effects": [{
+            "kind": "gainLife",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "amount": { "kind": "integer", "value": 2 },
+        }],
+    })];
+    assert!(activated_rule_supported(&definition.rules[0]));
+    let offered = |owner_speed: i32, other_speed: i32| {
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        let mut card = test_instance("graveyard-racer", definition.clone(), "player-0");
+        card.controller = "player-1".to_string();
+        engine.state.players[0].graveyard.push(card);
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        engine.state.players[0]
+            .counters
+            .insert("speed".to_string(), owner_speed);
+        engine.state.players[1]
+            .counters
+            .insert("speed".to_string(), other_speed);
+        engine.legal_priority_actions(0).iter().any(|action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("graveyard-racer")
+        })
+    };
+    assert!(offered(4, 1), "the owner has max speed");
+    assert!(!offered(3, 4), "another player's max speed never opens it");
+}
+
+/// Bolg of the North: the reflexive trigger's `where X is that excess
+/// damage` reads the damage instruction before its conditional, so the
+/// whole card executes and amasses X.
+#[test]
+fn bolg_of_the_north_amasses_the_excess_damage() {
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Bolg of the North".to_string(),
+        type_line: "Legendary Creature \u{2014} Goblin Soldier".to_string(),
+        mana_cost: Some("{2}{B}{R}".to_string()),
+        oracle_text: Some("When Bolg enters, you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)".to_string()),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:?}", parsed.diagnostics);
+    let rule = parsed.abilities[0].rule.clone().expect("a rule");
+    assert!(rule_is_executable(&rule), "{rule:#}");
+    let bound = super::super::action_result_readers::bind_rule(&rule).into_owned();
+    assert!(
+        !bound.to_string().contains("pendingActionResultQuantity"),
+        "{bound:#}"
+    );
+    assert!(bound.to_string().contains(
+        "\"id\":\"whereX\",\"kind\":\"bind\",\"value\":{\"id\":\"actionResult:0\",\"kind\":\"boundValue\"}"
+    ), "{bound:#}");
+}

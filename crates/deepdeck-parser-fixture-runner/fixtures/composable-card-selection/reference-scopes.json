@@ -406,6 +406,18 @@
             "pointer": "",
             "contains": "\"cards\":{\"decisionId\":\"searchedCards\",\"kind\":\"decisionResult\"},\"kind\":\"revealCards\""
           }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/effects/0/bind", "equals": "lookedCards" },
+              { "pointer": "/effects/6/kind", "equals": "revealCards" },
+              { "pointer": "/effects/6/cards/kind", "equals": "decisionResult" },
+              { "pointer": "/effects/6/cards/decisionId", "equals": "searchedCards" }
+            ]
+          }
         ]
       }
     }

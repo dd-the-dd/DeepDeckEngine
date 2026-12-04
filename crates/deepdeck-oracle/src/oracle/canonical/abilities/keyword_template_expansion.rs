@@ -183,11 +183,7 @@ fn lower_ninjutsu(
     let costs = recognize_activation_cost_sequence(&mut cursor)?;
     cursor.enter("keyword.template.intrinsic.costs-complete");
     cursor.finish()?;
-    let lowered = costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let lowered = lower_activation_cost_list(&mut cursor, &costs.costs)?;
     cursor.enter("keyword.template.intrinsic.returned-attacker");
     let returned = lowered
         .iter()
@@ -417,11 +413,7 @@ fn lower_class_level_up(
         !zones.hand && !zones.graveyard,
         "costs paid by a Class on the battlefield",
     )?;
-    let lowered = costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let lowered = lower_activation_cost_list(&mut cursor, &costs.costs)?;
     let decisions = lower_activation_cost_decisions(&costs);
     let mut rule = json!({
         "kind": "activatedAbility",

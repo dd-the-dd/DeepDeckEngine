@@ -110,12 +110,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_earthbend_activation(
     };
 
     let uses_x = numeric_atom_uses_x(&node.quantity);
-    let costs = node
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &node.costs.costs)?;
     let lowered = lower_earthbend_action(
         &EarthbendActionNode {
             quantity: node.quantity,
