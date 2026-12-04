@@ -483,6 +483,12 @@ fn read_condition_atom(
     if let Some(atom) = super::try_recognize_random_outcome_condition(cursor, context.scope)? {
         return Ok(atom);
     }
+    // CastFact, negated: `you didn't cast it from your hand` (CR 601.2a).
+    // Read before the player's history, whose `you didn't cast a spell`
+    // counts spells instead of reading one object's cast record.
+    if negated_controller_cast_width(cursor, context).is_some() {
+        return recognize_controller_cast_source_atom(cursor, context);
+    }
     if let Some(atom) = super::try_recognize_history_static_atom(cursor, context)? {
         return Ok(atom);
     }
@@ -633,6 +639,12 @@ fn read_condition_atom(
     if super::object_event_history_starts(cursor) {
         return super::recognize_object_event_history_atom(cursor);
     }
+    // Compare: a universal over a battlefield query (`all lands on the
+    // battlefield are Islands`, `all nonland permanents you control are
+    // white`): no member of the query fails the predicate.
+    if let Some(atom) = try_recognize_universal_quantity_atom(cursor)? {
+        return Ok(atom);
+    }
     // Compare: an object quantity where it is now (`no creatures are on the
     // battlefield`, `a Warrior card is in your graveyard`, `three or more
     // creatures are attacking`).
@@ -713,6 +725,12 @@ fn read_condition_atom(
         let object = recognize_participle_subject(cursor, context)?;
         let phrase = recognize_object_verb_phrase(cursor, false)?;
         return finish_object_verb_phrase(cursor, context, object, phrase);
+    }
+    // ObjectSatisfies with a definite description as subject (`the
+    // creature you control`, `the chosen creature`, `the creature`): the one
+    // declared target or role the shared resolvers name (CR 608.2c).
+    if let Some(atom) = try_recognize_definite_subject_atom(cursor, context)? {
+        return Ok(atom);
     }
     // An elided predicate (`If it doesn't, scry 1.`): the object predicate
     // of the preceding sentence's condition, restated for the same object.
@@ -1049,15 +1067,46 @@ pub(in crate::oracle::canonical) fn player_state_atom(
 /// After `you cast`: a pronoun or a reference to the ability's own source
 /// (a cast fact), rather than a counted spell query (an event history).
 fn cast_object_follows(cursor: &OracleTokenCursor<'_>, context: &ConditionContext<'_>) -> bool {
+    cast_object_follows_at(cursor, 2, context)
+}
+
+/// The cast object (a pronoun or the source's own reference) `offset`
+/// tokens ahead. Lexical lookahead only.
+fn cast_object_follows_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+    context: &ConditionContext<'_>,
+) -> bool {
     ["it", "him", "her", "them"]
         .iter()
-        .any(|pronoun| word_is(cursor, 2, pronoun))
+        .any(|pronoun| word_is(cursor, offset, pronoun))
         || source_reference_starts_at(
-            cursor.position() + 2,
-            cursor.peek_ahead(2),
+            cursor.position() + offset,
+            cursor.peek_ahead(offset),
             context.name_links,
             context.name_failure,
         )
+}
+
+/// The width of the negating auxiliary of `you didn't cast` / `you did not
+/// cast` after `you`, when a cast object follows the verb (CR 601.2a): the
+/// negated cast record of the ability's own source. Lexical lookahead only.
+fn negated_controller_cast_width(
+    cursor: &OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> Option<usize> {
+    if !word_is(cursor, 0, "you") {
+        return None;
+    }
+    let width = if contraction_is(cursor, 1, "didn", "t") {
+        1
+    } else if word_is(cursor, 1, "did") && word_is(cursor, 2, "not") {
+        2
+    } else {
+        return None;
+    };
+    (word_is(cursor, 1 + width, "cast") && cast_object_follows_at(cursor, 2 + width, context))
+        .then_some(width)
 }
 
 /// A genitive property operand starts here: `that NOUN's power` (the binding
@@ -1516,8 +1565,45 @@ fn recognize_controller_cast_source_atom(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.sentence.cast.subject");
+    // `you didn't cast it [from your hand]` (CR 601.2a): the negation of the
+    // same cast record, which a permanent keeps for itself.
+    let negation = negated_controller_cast_width(cursor, context);
     cursor.consume("you")?;
+    for _ in 0..negation.unwrap_or(0) {
+        consume_current(cursor)?;
+    }
     cursor.consume("cast")?;
+    let atom = recognize_controller_cast_source_tail(cursor, context)?;
+    if negation.is_none() {
+        return Ok(atom);
+    }
+    cursor.enter("condition.sentence.cast.negation");
+    match atom {
+        ConditionAtom::CastFact(CastFactNode {
+            spell,
+            fact: CastFact::Cast { zone, negated },
+        }) => {
+            cursor.require(
+                !negated,
+                "one negation of a cast record (`didn't cast it from anywhere other than` is not one)",
+            )?;
+            Ok(ConditionAtom::CastFact(CastFactNode {
+                spell,
+                fact: CastFact::Cast {
+                    zone,
+                    negated: true,
+                },
+            }))
+        }
+        _ => Err(cursor.fail("a negated cast record, not a negated cast timing")),
+    }
+}
+
+/// After `you cast`: the cast object and its optional origin or timing.
+fn recognize_controller_cast_source_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.sentence.cast.object");
     let pronoun = ["it", "him", "her", "them"]
         .iter()
@@ -3241,10 +3327,117 @@ pub(in crate::oracle::canonical) fn recognize_possessed_characteristic(
             keyword,
         )));
     }
+    // `has the greatest power or is tied for greatest power among creatures
+    // on the battlefield` (CR 107.1): the object's property reaches the
+    // extremum of a battlefield population.
+    if word_is(cursor, 0, "the")
+        && cursor
+            .peek_ahead(1)
+            .and_then(super::extremum_function)
+            .is_some()
+    {
+        return recognize_possessed_superlative(cursor);
+    }
     cursor.enter("condition.sentence.object.property");
     let property = recognize_selector_numeric_property(cursor)?;
     cursor.enter("condition.sentence.object.comparison");
     recognize_numeric_property_comparison_tail(cursor, property)
+}
+
+/// `the EXTREMUM PROPERTY [among POPULATION] or is tied for [the] EXTREMUM
+/// PROPERTY [among POPULATION]`, after a possession verb (CR 107.1): the
+/// object's property compared with the shared aggregate of one battlefield
+/// population, which the object belongs to. The tie makes the comparison
+/// inclusive (`>=` the greatest, `<=` the least), evaluated when the
+/// condition is checked. The population is stated once, before or after
+/// the tie; the strict form (no tie) and a restated different extremum,
+/// property or population are refused instead of approximated.
+fn recognize_possessed_superlative(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("condition.sentence.object.superlative");
+    cursor.consume("the")?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    let function = cursor.require_value(
+        super::extremum_function(&raw),
+        "`greatest`, `highest`, `least` or `lowest`",
+    )?;
+    cursor.consume(&raw)?;
+    let property = recognize_selector_numeric_property(cursor)?;
+    let stated = recognize_superlative_population(cursor)?;
+    cursor.enter("condition.sentence.object.superlative.tie");
+    let copula = word_is(cursor, 1, "is") || word_is(cursor, 1, "was");
+    cursor.require(
+        word_is(cursor, 0, "or") && copula && word_is(cursor, 2, "tied"),
+        "`or is tied for ...`: an object that may share the extremum (the strict superlative is not read)",
+    )?;
+    for _ in 0..3 {
+        consume_current(cursor)?;
+    }
+    let restated = if word_is(cursor, 0, "for") {
+        cursor.consume("for")?;
+        if word_is(cursor, 0, "the") {
+            cursor.consume("the")?;
+        }
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.require(
+            super::extremum_function(&raw) == Some(function),
+            "the same extremum restated after `tied for`",
+        )?;
+        cursor.consume(&raw)?;
+        let restated_property = recognize_selector_numeric_property(cursor)?;
+        cursor.require(
+            restated_property == property,
+            "the same property restated after `tied for`",
+        )?;
+        recognize_superlative_population(cursor)?
+    } else {
+        None
+    };
+    cursor.enter("condition.sentence.object.superlative.population");
+    let population = match (stated, restated) {
+        (Some(population), None) | (None, Some(population)) => population,
+        (Some(first), Some(second)) if first == second => first,
+        (Some(_), Some(_)) => {
+            return Err(cursor.fail("one population restated by the tie"));
+        }
+        (None, None) => {
+            return Err(cursor.fail(
+                "the population the superlative ranks (`among creatures on the battlefield`)",
+            ));
+        }
+    };
+    let extremum = ObjectAggregateNode {
+        function,
+        property: AggregateProperty::from_selector(property),
+        objects: AggregateObjects::Permanents(population),
+        require_members: true,
+    }
+    .into_expression()
+    .ok_or_else(|| cursor.fail("a numeric property ranked by the superlative"))?;
+    Ok(ObjectPredicate::NumericComparison {
+        left: property,
+        operator: match function {
+            AggregateFunction::Least => NumericComparisonOperator::LessThanOrEqual,
+            _ => NumericComparisonOperator::GreaterThanOrEqual,
+        },
+        right: Box::new(extremum),
+    })
+}
+
+/// `among POPULATION` after a superlative: the battlefield collection of the
+/// shared aggregate reader, or `None` when no population is stated here.
+fn recognize_superlative_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ObjectQueryNode>> {
+    if !word_is(cursor, 0, "among") {
+        return Ok(None);
+    }
+    cursor.consume("among")?;
+    match super::recognize_aggregate_operand(cursor)? {
+        AggregateObjects::Permanents(query) => Ok(Some(query)),
+        _ => Err(cursor.fail("a population of battlefield permanents")),
+    }
 }
 
 /// Lexical lookahead after a possession verb: a characteristic
@@ -3591,13 +3784,24 @@ fn resolve_typed_object_anaphor(
             let one = *one;
             card = Some(one);
             candidates.retain(|candidate| *candidate != one);
+        } else if cards.is_empty() {
+            // The card an earlier action selected (`reveal the top card of
+            // your library. You may put that card onto the battlefield if
+            // it's a permanent card`) is the card the move puts there.
+            card = lexical_result_card(cursor, program);
         }
     }
     match candidates.as_slice() {
-        [reference] => Ok(ObjectAnaphor {
-            object: *reference,
-            card,
-        }),
+        [reference] => {
+            let card = match card {
+                Some(card) => Some(card),
+                None => lexical_card_alternative(cursor, program, *reference),
+            };
+            Ok(ObjectAnaphor {
+                object: *reference,
+                card: card.filter(|card| card != reference),
+            })
+        }
         // No permanent subject and no card result: the program's other
         // published antecedents, in the one binding environment (a declared
         // spell or `any target`, an action result, the cast record).
@@ -3610,6 +3814,48 @@ fn resolve_typed_object_anaphor(
         }
         _ => Err(cursor.fail("exactly one proven antecedent for the pronoun, not several")),
     }
+}
+
+/// The card a pronoun may name instead of its default antecedent when that
+/// default is only the ability's frame object (the source or the event's
+/// object, no lexical scope of the program): the one card an earlier action
+/// of the program selected or moved (`When this creature dies, reveal the
+/// top card of your library. If it's a land card, ...`, CR 608.2c). It is
+/// the typed alternative of `ObjectAnaphor::typed_by`, taken only by a
+/// predicate that the default antecedent cannot answer and the card can (CR
+/// 400.7); a lexical permanent scope keeps its own antecedent.
+fn lexical_card_alternative(
+    cursor: &OracleTokenCursor<'_>,
+    program: &SentenceConditionContext<'_>,
+    default: ConditionObjectReference,
+) -> Option<ConditionObjectReference> {
+    let frame_default = matches!(default, ConditionObjectReference::Permanent(_))
+        && matches!(
+            program.effects.permanent_subject_scope,
+            super::permanent_subject::PermanentSubjectScope::AbilityContext
+        );
+    frame_default
+        .then(|| lexical_result_card(cursor, program))
+        .flatten()
+}
+
+/// The one card (not a permanent) an earlier action of the program selected
+/// or moved, as a condition subject. A sacrificed permanent is not the card
+/// it became (CR 400.7), so its result is none.
+fn lexical_result_card(
+    cursor: &OracleTokenCursor<'_>,
+    program: &SentenceConditionContext<'_>,
+) -> Option<ConditionObjectReference> {
+    let environment = condition_binding_environment(cursor, program.effects);
+    environment
+        .result_object
+        .as_ref()
+        .filter(|result| {
+            result.number == GrammaticalNumber::Singular
+                && !result.reference.permanent
+                && result.verb != Some(ActionResultVerb::Sacrificed)
+        })
+        .map(|result| ConditionObjectReference::Permanent(result.permanent_reference()))
 }
 
 fn resolve_card_anaphor(
@@ -3733,6 +3979,158 @@ fn recognize_participle_subject(
     Ok(ConditionObjectReference::CostPaid(object))
 }
 
+/// The binding environment a definite description subject resolves in: the
+/// program's condition environment plus the singular targets and chosen
+/// objects the program parent published (`declared_objects`,
+/// `chosen_objects`), the rows a description restates (CR 608.2c).
+fn condition_description_environment(
+    cursor: &OracleTokenCursor<'_>,
+    effects: &EffectRecognitionContext,
+) -> BindingEnvironment {
+    let mut environment = condition_binding_environment(cursor, effects);
+    let installed = installed_binding_environment(cursor);
+    environment.declared_objects = installed.declared_objects;
+    environment.chosen_objects = installed.chosen_objects;
+    environment
+}
+
+/// `the NOUN CONTROLLER VERB-PHRASE` (`If the creature you control entered
+/// this turn`), `the ROLE NOUN VERB-PHRASE` (`if the chosen creature has
+/// flying`) or `the NOUN VERB-PHRASE` (`if the creature has trample`): a
+/// definite description of one object the program declared, chose or
+/// recorded, resolved by the shared description resolvers, then the one
+/// verb phrase of every referenced object. `the NOUN CONTROLLER` restates a
+/// declared target and nothing else reads it, so its missing or ambiguous
+/// antecedent is committed; a role or plain description without an
+/// antecedent, or without a verb phrase after it, leaves the cursor for the
+/// other atom families. Only an effect program publishes these
+/// antecedents.
+fn try_recognize_definite_subject_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+) -> MachineResult<Option<ConditionAtom>> {
+    let Some(program) = context.program else {
+        return Ok(None);
+    };
+    let described = super::definite_description_starts(cursor);
+    if !(described
+        || super::definite_role_reference_starts(cursor)
+        || super::plain_definite_object_anaphor_starts(cursor))
+    {
+        return Ok(None);
+    }
+    let environment = condition_description_environment(cursor, program.effects);
+    let mut trial = cursor.clone();
+    trial.enter("condition.sentence.object.definite-subject");
+    let resolved = if described {
+        super::recognize_definite_description(&mut trial, &environment)
+    } else {
+        super::recognize_definite_object_reference(&mut trial, &environment)
+    };
+    let reference = match resolved {
+        Ok(reference) => reference,
+        Err(failure) if described => return Err(failure),
+        Err(_) => return Ok(None),
+    };
+    let verb_follows = object_copula_width(&trial, false).is_some()
+        || possession_verb_width(&trial).is_some()
+        || super::relative_predicate_starts(&trial);
+    if !verb_follows {
+        return Ok(None);
+    }
+    *cursor = trial;
+    let object = ConditionObjectReference::Permanent(reference);
+    refuse_untracked_object_history(cursor)?;
+    let past_possession = past_possession_at(cursor);
+    let phrase = recognize_object_verb_phrase(cursor, false)?;
+    refuse_live_past_possession(cursor, context, object, past_possession)?;
+    finish_object_verb_phrase(cursor, context, object, phrase).map(Some)
+}
+
+/// The offset of the copula of `all|each OBJECTS [on the battlefield]
+/// are|is [not] PREDICATE` before the end of the clause. Lexical lookahead
+/// only; `all of ...` and `each of ...` are partitive sets, not this atom.
+fn universal_quantity_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !(word_is(cursor, 0, "all") || word_is(cursor, 0, "each")) || word_is(cursor, 1, "of") {
+        return None;
+    }
+    (2..14)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| {
+            word_is(cursor, *offset, "are")
+                || word_is(cursor, *offset, "is")
+                || contraction_is(cursor, *offset, "aren", "t")
+                || contraction_is(cursor, *offset, "isn", "t")
+        })
+}
+
+/// `all lands on the battlefield are Islands`, `all nonland permanents you
+/// control are white`, `each creature you control is a Wizard`: the
+/// universal over a battlefield query of the shared object query, with the
+/// predicate of the shared copula reader (CR 109.2). It holds when no member
+/// of the query fails the predicate, `Compare(count(QUERY and not
+/// PREDICATE), <=, 0)`, so an empty query holds vacuously; the count is the
+/// one battlefield permanent count of the located quantities. A subject the
+/// query does not read as battlefield permanents leaves the cursor for the
+/// other atom families; once it is read, the predicate is committed.
+fn try_recognize_universal_quantity_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ConditionAtom>> {
+    let Some(copula) = universal_quantity_copula_offset(cursor) else {
+        return Ok(None);
+    };
+    // CR 110.1: `on the battlefield` restates the permanent domain.
+    let located = copula >= 4
+        && word_is(cursor, copula - 3, "on")
+        && word_is(cursor, copula - 2, "the")
+        && word_is(cursor, copula - 1, "battlefield");
+    let query_end = cursor.position() + if located { copula - 3 } else { copula };
+    let mut trial = cursor.clone();
+    trial.enter("condition.universal-quantity.objects");
+    consume_current(&mut trial)?;
+    let Ok(query) = trial.bounded(query_end, |trial| {
+        super::recognize_query_excluding_source(trial, recognize_object_query)
+    }) else {
+        return Ok(None);
+    };
+    if !query.denotes_battlefield_permanents() {
+        return Ok(None);
+    }
+    *cursor = trial;
+    if located {
+        cursor.consume_phrase(&["on", "the", "battlefield"])?;
+    }
+    cursor.enter("condition.universal-quantity.copula");
+    let negated = contraction_is(cursor, 0, "aren", "t") || contraction_is(cursor, 0, "isn", "t");
+    consume_current(cursor)?;
+    cursor.enter("condition.universal-quantity.predicate");
+    let predicate = recognize_object_state_predicate(cursor, true)?;
+    let predicate = if negated {
+        ObjectPredicate::Not(Box::new(predicate))
+    } else {
+        predicate
+    };
+    cursor.enter("condition.universal-quantity.domain");
+    cursor.require(
+        predicate.supports_domain(ObjectKind::Permanent),
+        "a characteristic a battlefield permanent can have",
+    )?;
+    super::battlefield_permanent_count_atom(
+        cursor,
+        query,
+        Some(ObjectPredicate::Not(Box::new(predicate))),
+        CountThreshold {
+            operator: ThresholdOperator::AtMost,
+            value: 0,
+        },
+    )
+    .map(Some)
+}
+
 fn finish_referenced_object(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
@@ -3759,8 +4157,21 @@ fn finish_referenced_object(
         _ => object,
     };
     cursor.enter("condition.sentence.object.domain");
+    // `if this card is suspended` in the intervening `if` of a triggered
+    // ability (CR 702.62b, 113.6): the ability functions from exile, where
+    // its source is a card; the guard declares that zone of function
+    // (`SourceZoneOfFunction::of_atom`) and stays the rechecked condition.
+    // Any other parent reads its source on the battlefield.
+    let domain = if object == ConditionObjectReference::SOURCE
+        && context.scope == ConditionScope::TriggerGuard
+        && super::SourceZoneOfFunction::of_source_predicate(&predicate).is_some()
+    {
+        ObjectKind::Card
+    } else {
+        condition_object_domain(object)
+    };
     cursor.require(
-        predicate.supports_domain(condition_object_domain(object)),
+        predicate.supports_domain(domain),
         "a characteristic evaluable in the referenced object's domain",
     )?;
     Ok(ReferencedObjectConditionNode { object, predicate })

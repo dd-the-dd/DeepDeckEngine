@@ -808,6 +808,13 @@ fn lower_object_condition(
     {
         return Ok(json!({ "kind": "castChoiceMade", "spell": self_ref(), "choice": choice }));
     }
+    // `if this card is suspended` (CR 702.62b): the source card in exile,
+    // with suspend and a time counter, read where the trigger functions.
+    if node.object == ConditionObjectReference::SOURCE
+        && node.predicate == ObjectPredicate::Status(ObjectStatus::Suspended)
+    {
+        return Ok(json!({ "kind": "sourceIsSuspended" }));
+    }
     let Some(bindings) = bindings else {
         if let ConditionObjectReference::Permanent(PermanentEffectReference::Attached(_)) =
             node.object
