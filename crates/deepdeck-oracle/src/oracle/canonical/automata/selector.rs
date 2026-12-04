@@ -2679,15 +2679,17 @@ fn anaphoric_subject(cursor: &OracleTokenCursor<'_>) -> Option<AnaphoricSubject>
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    let (words, third_person, state): (&'static [&'static str], bool, &'static str) =
+    const THEY: &[&str] = &["they"];
+    const THAT_OPPONENT: &[&str] = &["that", "opponent"];
+    let (words, third_person, state) =
         if word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast")) {
-            (&["they"], false, "selector.controller-qualifier.they")
+            (THEY, false, "selector.controller-qualifier.they")
         } else if word(0, "that")
             && word(1, "opponent")
             && (word(2, "controls") || word(2, "owns") || word(2, "casts"))
         {
             (
-                &["that", "opponent"],
+                THAT_OPPONENT,
                 true,
                 "selector.controller-qualifier.that-opponent",
             )
