@@ -736,7 +736,13 @@ fn lower_delayed_trigger(
             .collect::<Vec<_>>(),
     );
     let captured_names = captures.names();
-    let earlier = binding_use(before);
+    let mut earlier = binding_use(before);
+    // An earlier creation whose tokens only a later reader names is bound
+    // once the whole program is lowered (`bind_created_token_readers`, CR
+    // 608.2c): it produces the created tokens the delayed actions capture.
+    if before.iter().any(super::creates_tokens) {
+        earlier.produced.insert(CREATED_TOKENS_BINDING.to_owned());
+    }
     let captured = inside
         .read
         .difference(&inside.produced)

@@ -29,6 +29,12 @@ pub(super) const PUT_THERE_FROM_BATTLEFIELD: &str = "putThereFromBattlefieldThis
 pub(super) const PUT_THERE_THIS_TURN: &str = "putThereThisTurn";
 /// `that was milled this turn` (CR 701.13b): its latest arrival was a mill.
 pub(super) const MILLED_THIS_TURN: &str = "milledThisTurn";
+/// `that you discarded this turn` (CR 701.8a): its latest arrival was a
+/// discard.
+pub(super) const DISCARDED_THIS_TURN: &str = "discardedThisTurn";
+/// `that you cycled this turn` (CR 702.29a): its latest arrival was the
+/// discard paying its cycling cost.
+pub(super) const CYCLED_THIS_TURN: &str = "cycledThisTurn";
 
 /// Event kinds recording a permanent leaving the battlefield for the zone
 /// the card is now in.
@@ -49,7 +55,11 @@ const MILL_ARRIVAL: &str = "cardMilled";
 pub(super) fn is_card_history_kind(kind: &str) -> bool {
     matches!(
         kind,
-        PUT_THERE_FROM_BATTLEFIELD | PUT_THERE_THIS_TURN | MILLED_THIS_TURN
+        PUT_THERE_FROM_BATTLEFIELD
+            | PUT_THERE_THIS_TURN
+            | MILLED_THIS_TURN
+            | DISCARDED_THIS_TURN
+            | CYCLED_THIS_TURN
     )
 }
 
@@ -134,9 +144,40 @@ impl GameEngine {
             .find_map(|event| zone_arrival(event, instance_id))
     }
 
+    /// `Some(cycling)` when the card's latest zone arrival of this turn was
+    /// a discard (CR 701.8a), `cycling` when that discard paid a cycling
+    /// cost (CR 702.29a); `None` otherwise. The batched graveyard arrival
+    /// from a hand follows the per-card discard record of the same move, so
+    /// the walk passes it and classifies the move by that record.
+    fn latest_discard_this_turn(&self, instance_id: &str) -> Option<bool> {
+        for event in self
+            .state
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.turn_number == self.state.turn_number)
+        {
+            if event.kind == "cardsEnteredGraveyard"
+                && event.detail["from"].as_str() == Some("hand")
+            {
+                continue;
+            }
+            if event.kind == "cardDiscarded"
+                && event.card_instance_id.as_deref() == Some(instance_id)
+            {
+                return Some(event.detail["cycling"].as_bool() == Some(true));
+            }
+            if zone_arrival(event, instance_id).is_some() {
+                return None;
+            }
+        }
+        None
+    }
+
     /// The value of one card zone-history atom for this card instance:
     /// `putThereFromBattlefieldThisTurn`, `putThereThisTurn` (any recorded
-    /// arrival this turn) or `milledThisTurn` (CR 701.13b). `None` for any
+    /// arrival this turn), `milledThisTurn` (CR 701.13b), `discardedThisTurn`
+    /// or `cycledThisTurn` (CR 701.8a, 702.29a). `None` for any
     /// other kind.
     pub(super) fn card_history_matches(&self, instance_id: &str, kind: &str) -> Option<bool> {
         Some(match kind {
@@ -147,6 +188,8 @@ impl GameEngine {
             MILLED_THIS_TURN => {
                 self.latest_zone_arrival_this_turn(instance_id) == Some(ZoneArrival::Milled)
             }
+            DISCARDED_THIS_TURN => self.latest_discard_this_turn(instance_id).is_some(),
+            CYCLED_THIS_TURN => self.latest_discard_this_turn(instance_id) == Some(true),
             _ => return None,
         })
     }

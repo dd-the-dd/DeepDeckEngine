@@ -567,7 +567,7 @@
       }
     },
     {
-      "id": "near-miss-cast-spell-creature-is-not-carried-onto-the-permanent",
+      "id": "exact-cast-spell-creature-enters-with-the-recorded-counter",
       "request": {
         "cardName": "Probe Card",
         "typeLine": "Creature — Elf",
@@ -577,13 +577,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent",
-            "expectedContains": "cast spell becomes"
+            "pointer": "",
+            "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
           }
         ]
       }

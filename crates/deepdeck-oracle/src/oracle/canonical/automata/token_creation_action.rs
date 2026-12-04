@@ -32,6 +32,9 @@ pub(in crate::oracle::canonical) struct TokenCopyNode {
     /// grammar (a target, the source, a bound reference).
     pub object: PermanentOperandNode,
     pub exceptions: TokenCopyExceptionsNode,
+    /// `that attacks [DEFENDER] this turn if able` (CR 508.1d), read by the
+    /// shared token relative-clause reader.
+    pub attack_requirement: Option<super::TokenAttackRequirementNode>,
 }
 
 /// What a `create` verb creates, independent of who performs it: the
@@ -823,6 +826,7 @@ fn recognize_token_copy(
         !matches!(object, PermanentOperandNode::Collection { .. }),
         "one copied object, not a collection",
     )?;
+    let attack_requirement = super::recognize_token_attack_requirement(trial, singular)?;
     let exceptions = if trial.peek() == Some(",")
         && trial
             .peek_ahead(1)
@@ -839,7 +843,11 @@ fn recognize_token_copy(
     } else {
         TokenCopyExceptionsNode::default()
     };
-    Ok(TokenCopyNode { object, exceptions })
+    Ok(TokenCopyNode {
+        object,
+        exceptions,
+        attack_requirement,
+    })
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {

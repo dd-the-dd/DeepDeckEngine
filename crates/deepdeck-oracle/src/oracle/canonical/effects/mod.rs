@@ -13,6 +13,7 @@ mod block_restriction;
 mod card_action;
 mod card_type_partition;
 mod cast_quota;
+mod cast_spell_entry;
 mod casting_reduction;
 mod choose_target_domain;
 mod chosen_card_name;
@@ -49,6 +50,7 @@ mod effect_program;
 mod effect_sequence;
 mod emblem;
 mod empower_jace;
+mod entry_counted_action;
 mod entry_counters;
 mod entry_frame;
 mod entry_or_repeat_trigger;
@@ -186,6 +188,7 @@ pub(super) use block_restriction::*;
 pub(super) use card_action::*;
 pub(super) use card_type_partition::*;
 pub(super) use cast_quota::*;
+pub(super) use cast_spell_entry::*;
 pub(super) use casting_reduction::*;
 pub(super) use chosen_card_name::*;
 pub(super) use chosen_creature_type::*;
@@ -218,6 +221,7 @@ pub(super) use effect_program::*;
 pub(super) use effect_sequence::*;
 pub(super) use emblem::*;
 pub(super) use empower_jace::*;
+pub(super) use entry_counted_action::*;
 pub(super) use entry_counters::*;
 pub(super) use entry_frame::*;
 pub(super) use entry_or_repeat_trigger::*;
@@ -341,9 +345,9 @@ pub(super) use trigger_program::*;
 mod permanent_subject;
 pub(in crate::oracle::canonical) use keyword_grant::lower_keyword_grant_to_object;
 pub(in crate::oracle::canonical) use permanent_subject::{
-    RESOLUTION_COST_PAID_OBJECT, bind_resolution_cost_readers, bound_permanent_reference_value,
-    bound_player_reference_value, lower_bound_permanent_reference,
-    lower_ordinary_permanent_subject, ordinary_action_targets,
+    RESOLUTION_COST_PAID_OBJECT, bind_created_token_readers, bind_resolution_cost_readers,
+    bound_permanent_reference_value, bound_player_reference_value, creates_tokens,
+    lower_bound_permanent_reference, lower_ordinary_permanent_subject, ordinary_action_targets,
 };
 
 #[cfg(test)]

@@ -355,11 +355,13 @@ fn genitive_property_reads_the_named_object() {
 
 #[test]
 fn spell_genitive_reads_the_cast_record() {
-    // Real card: Manaplasm. Unused recombination: the cast spell's mana
-    // value as a life gain.
+    // Real card: Manaplasm. Unused recombinations: the cast spell's mana
+    // value as a life gain, and the magecraft event (CR 702.150a), whose
+    // copied spell records its mana value as a cast spell does.
     for oracle in [
         "Whenever you cast a spell, this creature gets +X/+X until end of turn, where X is that spell's mana value.",
         "Whenever an opponent casts a spell, you gain life equal to that spell's mana value.",
+        "Whenever you cast or copy an instant or sorcery spell, you gain life equal to that spell's mana value.",
     ] {
         let (status, rules, states) = parse(CREATURE, oracle);
         assert_eq!(status, "canonical", "{oracle}: {states:?}");
@@ -368,10 +370,10 @@ fn spell_genitive_reads_the_cast_record() {
             "{oracle}: {rules:?}"
         );
     }
-    // Near miss: a copied spell has no cast record to read.
+    // Near miss: an event that records no spell has no spell to read.
     let (status, _, _) = parse(
         CREATURE,
-        "Whenever you cast or copy an instant or sorcery spell, you gain life equal to that spell's mana value.",
+        "Whenever another creature you control dies, you gain life equal to that spell's mana value.",
     );
     assert_ne!(status, "canonical");
 }

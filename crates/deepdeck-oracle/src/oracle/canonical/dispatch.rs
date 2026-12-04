@@ -122,6 +122,20 @@ fn parse_native_rule(
             },
         };
     }
+    // CR 702.159: `Visit —` / `Prize —` on an Attraction face are rules
+    // labels, never a rules-free ability word.
+    if claims_attraction_label_family(input) {
+        return match parse_attraction_label(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
     // CR 207.2c-d: an ability word or flavor word labels the ability and has
     // no rules meaning. The ability boundary strips it once; every frame then
     // reads only the body. Failures are reported at their position in the

@@ -77,6 +77,18 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub event_object: Option<EventObjectSlot>,
     /// The event is the cast of one spell (`that spell`).
     pub event_spell: bool,
+    /// The event is the cast or the copy of one spell (`Whenever you cast or
+    /// copy an instant or sorcery spell`, CR 707.10): a copy has no cast
+    /// record, but both records keep the spell's mana value, which `that
+    /// spell's mana value` reads (`spell_mana_value_recorded`). Only the
+    /// trigger parent sets it.
+    pub event_spell_copy: bool,
+    /// The predicate the spell a cast record binds satisfies (`Whenever you
+    /// cast a creature spell`): the permanent that spell becomes is named
+    /// `that creature` only when the predicate implies the nominal
+    /// (`cast_spell_entry.rs`, CR 400.7, 608.3f). Set with `event_spell`;
+    /// `None` otherwise.
+    pub event_spell_predicate: Option<ObjectPredicate>,
     /// The event is the cast of the ability's own source spell (`When you
     /// cast this spell`, CR 601.2i): `this spell` / `it` name that spell.
     pub source_spell_cast: bool,
@@ -94,6 +106,14 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// moved permanent as its antecedent (`inherit_program_step_antecedents`,
     /// CR 400.7, 608.2c). Only the program parent sets it; `None` otherwise.
     pub inherited_moved_selector: Option<TargetSelector>,
+    /// The tokens the last action of an earlier program step created, when
+    /// a following independent step inherits them as its object set (`You
+    /// may pay {2}. If you do, create a 1/1 white Soldier creature token.
+    /// That token gains haste`, CR 111.1, 608.2c). The lowering binds the
+    /// creation the reader names (`bind_created_token_readers`); when the
+    /// creation did not happen the binding names no object. Only the program
+    /// parent sets it (`inherit_program_step_antecedents`); `None` otherwise.
+    pub inherited_created_tokens: Option<ObjectSetAntecedent>,
     /// The token index where a replacing sentence's postposed `instead`
     /// was written (`If COND, NAME deals 4 damage instead.`). Only the
     /// replacing parent sets it (`recognize_replacing_sequence`); a damage
@@ -423,6 +443,12 @@ impl FrameBindings {
     pub(in crate::oracle::canonical) fn from_context(context: &EffectRecognitionContext) -> Self {
         context.frame.clone()
     }
+
+    /// The event's record keeps the mana value of one spell it cast or
+    /// copied (`triggeringSpellManaValue`, CR 601.2i, 707.10).
+    pub(in crate::oracle::canonical) fn spell_mana_value_recorded(&self) -> bool {
+        self.event_spell || self.event_spell_copy
+    }
 }
 
 /// The frame bindings plus the lexical antecedents at one program position.
@@ -709,6 +735,15 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.damage_source = latest_damage_source(effects);
     environment.declared_damage_source = sole_declared_damage_source(effects);
     retype_moved_object(&mut environment, effects);
+    // The tokens an earlier program step created stay the object set of
+    // this step while every action of it so far acted on them (`That token
+    // gains haste. Sacrifice it ...`, CR 608.2c).
+    if environment.objects.is_none()
+        && let Some(inherited) = environment.frame.inherited_created_tokens.as_ref()
+    {
+        environment.objects =
+            super::permanent_subject::prior_object_set_from(effects, Some(inherited));
+    }
     environment
 }
 
@@ -943,9 +978,12 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::BoundPlayer(binding) => {
             BoundPlayerReference::Bound(PlayerBinding(binding.effect_index))
         }
+        super::UnlessPayerNode::Bound(reference) => *reference,
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
-        | super::UnlessPayerNode::Performer => {
+        | super::UnlessPayerNode::Performer
+        | super::UnlessPayerNode::ActingPlayer
+        | super::UnlessPayerNode::EventStackObjectController => {
             return None;
         }
     };
@@ -1056,9 +1094,63 @@ pub(in crate::oracle::canonical) fn inherit_program_step_antecedents(
             super::EffectProgramNode::Sequence(sequence) => sequence,
             _ => return context.clone(),
         },
+        // `You may pay {2}. If you do, create a token. That token gains
+        // haste.`: only the tokens the outcome body created are inherited
+        // (CR 111.1, 608.2c); a complementary branch would leave two
+        // candidate producers, so it publishes nothing. A reflexive body
+        // resolves later as its own ability (CR 603.12): a following step
+        // of this resolution never sees what it creates.
+        super::EffectProgramNode::Outcome {
+            body,
+            otherwise: None,
+            outcome: PerformanceOutcome::Performed | PerformanceOutcome::Declined,
+            ..
+        } => {
+            let mut inherited = context.clone();
+            if let super::EffectProgramNode::Sequence(sequence) = body.as_ref() {
+                inherit_created_tokens(&mut inherited, sequence);
+            }
+            return inherited;
+        }
         _ => return context.clone(),
     };
-    inherit_sequence_antecedents(context, sequence)
+    let mut inherited = inherit_sequence_antecedents(context, sequence);
+    inherit_created_tokens(&mut inherited, sequence);
+    inherited
+}
+
+/// The created-token inheritance of a following program step (CR 111.1,
+/// 608.2c): when the last action of `sequence` created tokens, or acted on
+/// the tokens it created, those tokens are the following step's object set
+/// (`That token gains haste`, `Sacrifice them ...`), and one created token
+/// is also its singular permanent subject (`It gains haste`). The lowering
+/// binds the producing creation (`bind_created_token_readers`).
+fn inherit_created_tokens(
+    inherited: &mut EffectRecognitionContext,
+    sequence: &super::EffectSequenceNode,
+) {
+    let created = PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens);
+    let Some(set) = super::permanent_subject::prior_object_set_from(
+        &sequence.effects,
+        inherited.frame.inherited_created_tokens.as_ref(),
+    )
+    .filter(|set| set.denotes == ObjectSetDenotation::Bound(created))
+    // Several written token bodies are several creations; a following step
+    // binds one creation only, so it inherits none of them.
+    .filter(|_| {
+        !matches!(
+            sequence.effects.last(),
+            Some(super::LocalEffectNode::CreateExplicitTokens(node)) if !node.additional.is_empty()
+        )
+    }) else {
+        inherited.frame.inherited_created_tokens = None;
+        return;
+    };
+    if set.number == GrammaticalNumber::Singular {
+        inherited.permanent_subject_scope = PermanentSubjectScope::Local(Some(created));
+        inherited.permanent_subject_selector = set.selector.clone();
+    }
+    inherited.frame.inherited_created_tokens = Some(set);
 }
 
 /// The same inheritance from one producing sentence: the body of an
@@ -2512,7 +2604,11 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
     // controller|owner` in a clause's argument names that clause's singular
     // subject (`enchanted creature deals 1 damage to its owner`), as a
     // possessive `its` does. An event subject keeps its own reading.
-    let subject = (environment.object.is_none()
+    // The member of a distributive subject (`Each creature deals 1 damage
+    // to its controller`) is the nearest antecedent of its own clause's
+    // possessive, before any earlier program object (CR 608.2c).
+    let distributive = environment.distributive_subject && environment.subject.is_some();
+    let subject = ((environment.object.is_none() || distributive)
         && environment
             .frame
             .event_object
@@ -2525,9 +2621,14 @@ pub(in crate::oracle::canonical) fn recognize_bound_player_reference(
         reference,
         selector: None,
     });
+    let antecedent = if distributive {
+        subject.as_ref().or(environment.object.as_ref())
+    } else {
+        environment.object.as_ref().or(subject.as_ref())
+    };
     recognize_object_related_player(
         cursor,
-        environment.object.as_ref().or(subject.as_ref()),
+        antecedent,
         environment.frame.event_object.as_ref(),
         environment.frame.event_spell,
     )
@@ -4711,8 +4812,13 @@ fn object_set_head(cursor: &OracleTokenCursor<'_>) -> Option<ObjectSetHead> {
             "those" => number == GrammaticalNumber::Plural,
             _ => true,
         };
+        // `the token created this way` (CR 701.36a populate, 111.1): the
+        // participle restates the creation the antecedent already is.
+        let created_this_way = word(prefix + 2).as_deref() == Some("created")
+            && word(prefix + 3).as_deref() == Some("this")
+            && word(prefix + 4).as_deref() == Some("way");
         return agrees.then_some(ObjectSetHead {
-            width: prefix + 2,
+            width: prefix + 2 + if created_this_way { 3 } else { 0 },
             number,
             nominal: None,
             tokens: true,
@@ -5028,7 +5134,7 @@ pub(in crate::oracle::canonical) fn recognize_bound_object_property(
     cursor.enter("numeric.genitive.antecedent");
     // `that spell's mana value`: the spell the cast record binds, unless a
     // lexical spell target of the program has that nominal.
-    if environment.frame.event_spell
+    if environment.frame.spell_mana_value_recorded()
         && nominal == TargetNominal::Domain(ObjectKind::Spell)
         && property == SelectorNumericProperty::ManaValue
         && !environment.object.as_ref().is_some_and(|antecedent| {

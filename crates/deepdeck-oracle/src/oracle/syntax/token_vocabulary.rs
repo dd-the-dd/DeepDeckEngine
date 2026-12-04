@@ -56,7 +56,8 @@ impl OpenPattern {
         match self {
             Self::ManaSymbol if raw.starts_with('{') && raw.ends_with('}') && raw.len() >= 3 => {
                 Some(match normalized {
-                    "{e}" => ("magicVocabulary", "counterSymbol"),
+                    // CR 107.14 energy, CR 107.17 ticket: player counters.
+                    "{e}" | "{tk}" => ("magicVocabulary", "counterSymbol"),
                     "{t}" | "{q}" => ("cost", "tapSymbol"),
                     _ => ("cost", "manaSymbol"),
                 })

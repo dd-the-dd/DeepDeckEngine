@@ -1216,9 +1216,35 @@ fn lower_aggregate_collection(
             let chosen = target?(*binding)?;
             Some(json!({ "kind": "chosenTargets", "id": chosen["id"].clone() }))
         }
+        AggregateObjects::Set(reference) => lower_bound_object_set(*reference, target),
         AggregateObjects::Object(_)
         | AggregateObjects::EventSpell
         | AggregateObjects::ActionResult { .. } => None,
+    }
+}
+
+/// The runtime collection of every member of one bound object set (`those
+/// creatures`, `them`, CR 608.2c): a declared plural slot through the
+/// reading action's targets, else the set binding the producer recorded
+/// (`boundObjects` of created tokens or of an affected collection, the
+/// batch event's recorded objects). A reference that names one object, or
+/// that no producer records as a set, has no set lowering.
+pub(in crate::oracle::canonical) fn lower_bound_object_set(
+    reference: PermanentEffectReference,
+    target: Option<&dyn Fn(TargetBinding) -> Option<Value>>,
+) -> Option<Value> {
+    match reference {
+        PermanentEffectReference::TargetSet(binding) => {
+            let chosen = target?(binding)?;
+            Some(json!({ "kind": "chosenTargets", "id": chosen["id"].clone() }))
+        }
+        PermanentEffectReference::Target(_) => None,
+        reference => bound_permanent_reference_value(reference, &[]).filter(|value| {
+            matches!(
+                value.get("kind").and_then(Value::as_str),
+                Some("boundObjects" | "decisionResult")
+            )
+        }),
     }
 }
 

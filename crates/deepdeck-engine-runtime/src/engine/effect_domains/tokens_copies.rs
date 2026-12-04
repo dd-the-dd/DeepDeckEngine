@@ -83,7 +83,16 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect
                     .get("exileWhenSourceLeaves")
                     .is_none_or(Value::is_boolean)
+                // CR 508.1d: an attack requirement of each created token.
+                && effect.get("combatRequirement").is_none_or(
+                    super::super::combat_requirements::created_token_requirement_supported,
+                )
                 && effect.get("bind").is_none_or(Value::is_string)
+                // CR 111.1: one creation of several written token bodies
+                // joins the tokens it creates to the binding of the first.
+                && effect.get("bindJoin").is_none_or(|join| {
+                    join.as_bool() == Some(true) && effect["bind"].is_string()
+                })
         }
         // CR 707.2, 611.2c: each object of a battlefield operand (the
         // source, a target, a bound or observed object, a collection)
@@ -547,8 +556,25 @@ impl GameEngine {
                         }));
                     }
                 }
+                if let Some(requirement) = effect.get("combatRequirement") {
+                    self.install_created_token_requirement(
+                        requirement,
+                        &created_ids,
+                        stack_object,
+                        bindings,
+                    )?;
+                }
                 if let Some(binding) = effect["bind"].as_str() {
-                    bindings.insert(binding.to_string(), RuntimeBinding::Objects(created_ids));
+                    let mut bound = match bindings.get(binding) {
+                        Some(RuntimeBinding::Objects(earlier))
+                            if effect["bindJoin"].as_bool() == Some(true) =>
+                        {
+                            earlier.clone()
+                        }
+                        _ => Vec::new(),
+                    };
+                    bound.extend(created_ids);
+                    bindings.insert(binding.to_string(), RuntimeBinding::Objects(bound));
                 }
             }
             _ => {

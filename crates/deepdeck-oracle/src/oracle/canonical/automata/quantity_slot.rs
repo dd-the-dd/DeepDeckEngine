@@ -321,7 +321,8 @@ impl CostAmountVerb {
             | ActionResultVerb::Drawn
             | ActionResultVerb::PutIntoGraveyard
             | ActionResultVerb::PutIntoYourGraveyard
-            | ActionResultVerb::Died => return None,
+            | ActionResultVerb::Died
+            | ActionResultVerb::PutOntoBattlefield => return None,
         })
     }
 }

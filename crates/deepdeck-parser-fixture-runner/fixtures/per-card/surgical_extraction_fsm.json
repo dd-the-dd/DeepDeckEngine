@@ -264,7 +264,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "effect.counter.event-spell"
+            "state": "effect.stack-object.targeting-event"
           }
         ],
         "resultAssertions": [

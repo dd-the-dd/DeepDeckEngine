@@ -757,7 +757,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "player-subject.bound.resolve"
+            "state": "player-subject.bound.disjunction"
           }
         ]
       }

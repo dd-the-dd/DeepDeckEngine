@@ -71,7 +71,7 @@ fn discard_card_composes_with_unrelated_costs_effects_and_card_qualifiers() {
     assert_ne!(decisions[0]["id"], decisions[1]["id"]);
     assert_eq!(
         decisions[0]["id"],
-        lower_local_activation_costs(&both.costs[0])[0]["card"]["id"]
+        lower_local_activation_costs(&both.costs[0]).unwrap()[0]["card"]["id"]
     );
     assert!(!both.source_zone_requirements().hand);
 
@@ -100,7 +100,7 @@ fn counted_discard_declares_one_choice_and_pays_one_discard_per_card() {
     assert_eq!(decisions.len(), 1);
     assert_eq!(decisions[0]["kind"], "chooseObjects");
     assert_eq!(decisions[0]["quantity"]["value"], integer(2));
-    let paid = lower_local_activation_costs(&costs.costs[2]);
+    let paid = lower_local_activation_costs(&costs.costs[2]).unwrap();
     let id = decisions[0]["id"].as_str().unwrap();
     assert_eq!(
         paid,
@@ -123,7 +123,7 @@ fn random_discard_is_selected_by_the_engine_while_paying() {
         assert!(lower_activation_cost_decisions(&costs).is_empty(), "{text}");
         let discard = costs.costs.last().unwrap();
         assert_eq!(
-            lower_local_activation_costs(discard),
+            lower_local_activation_costs(discard).unwrap(),
             vec![json!({
                 "kind": "discardCards",
                 "player": controller(),

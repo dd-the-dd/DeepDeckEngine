@@ -1496,6 +1496,20 @@ fn lower_local_effect_sequence_with_collections(
                     "spell": {"kind": "triggeringStackObject"},
                 }));
             }
+            // `counter that spell [or ability]` naming a bound stack object:
+            // the targeting event's, or an earlier declaration (CR 608.2c).
+            LocalEffectNode::CounterSpell(CounterEffectNode {
+                bound: Some(bound), ..
+            }) => {
+                cursor.enter("lower.counter.bound-stack-object");
+                effects.push(lower_bound_counter_action(bound, &target_bindings).map_err(
+                    |expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    },
+                )?);
+            }
             LocalEffectNode::CounterSpell(counter) => {
                 cursor.enter("lower.counter.target");
                 let [slot] = counter.target.slots.as_slice() else {
@@ -1543,6 +1557,18 @@ fn lower_local_effect_sequence_with_collections(
                 effects.push(program_iteration_lowering::lower_repeat_process(
                     cursor, node,
                 )?);
+            }
+            // CR 614.1c, 400.7: the counters the permanent the triggering
+            // spell becomes enters with, recorded on that spell.
+            LocalEffectNode::CastSpellEntryCounters(node) => {
+                let count = lower_sequence_bound_amount(
+                    cursor,
+                    &node.count,
+                    sequence,
+                    &target_bindings,
+                    context,
+                )?;
+                effects.push(super::lower_cast_spell_entry_counters(node, count));
             }
             LocalEffectNode::Retarget(node) => {
                 let id = format!("retargetObject{effect_index}");
@@ -2450,6 +2476,30 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(json!({"kind": "exchangeControl", "objects": pair}));
                     }
                 }
+            }
+            // `copy that spell` naming a bound stack object (CR 608.2c): the
+            // declaration of an earlier instruction or the targeting event's.
+            LocalEffectNode::CopyStackObject(copy) if copy.bound.is_some() => {
+                let except = lower_stack_copy_exceptions(cursor, &copy.exceptions)
+                    .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+                cursor.enter("lower.copy-stack-object.bound-object");
+                let bound = copy
+                    .bound
+                    .as_ref()
+                    .expect("the guard matched a bound copied object");
+                let object =
+                    lower_bound_copy_object(bound, &target_bindings).map_err(|expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    })?;
+                let actions = lower_stack_copy_actions(copy, object, controller(), except.as_ref())
+                    .map_err(|expected| {
+                        EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail(expected),
+                        )
+                    })?;
+                effects.extend(actions);
             }
             LocalEffectNode::CopyStackObject(copy) if copy.event_spell || copy.resolving_spell => {
                 // The spell the triggering cast record binds, or the
@@ -3726,12 +3776,20 @@ fn lower_local_effect_sequence_with_collections(
                 })?;
                 // `create ... tokens. They gain ...`: the created tokens are
                 // bound only when the next action names them.
+                // Several written bodies are one created set: each later
+                // creation joins the binding of the first (CR 111.1).
                 if matches!(effect, LocalEffectNode::CreateExplicitTokens(_))
                     && created_tokens_are_next_antecedent(sequence, effect_index)
-                    && let [creation] = lowered.as_mut_slice()
-                    && creation["kind"] == "createTokens"
+                    && lowered
+                        .iter()
+                        .all(|creation| creation["kind"] == "createTokens")
                 {
-                    creation["bind"] = json!(CREATED_TOKENS_BINDING);
+                    for (index, creation) in lowered.iter_mut().enumerate() {
+                        creation["bind"] = json!(CREATED_TOKENS_BINDING);
+                        if index > 0 {
+                            creation["bindJoin"] = json!(true);
+                        }
+                    }
                 }
                 // `draw N cards and reveal them`: the drawn cards are the
                 // antecedent of the next card action, never otherwise bound.
@@ -4080,6 +4138,13 @@ fn lower_local_effect_sequence_with_collections(
             "names an optional sentence declared or bound that no later action of its sequence reuses",
         )));
     }
+    cursor.enter("lower.created-tokens.reader");
+    super::bind_created_token_readers(&mut effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
+    if effects.iter().any(super::creates_tokens) {
+        collections.note_created_tokens();
+    }
     // An outcome body of this scope (`If you do, that player ...`) names
     // this sequence's player targets under their inherited bindings.
     collections
@@ -4105,6 +4170,12 @@ struct ConditionalScopes {
     deferred: Vec<Option<DeferredCondition>>,
     before: Vec<Option<CardCollectionMemory>>,
     after_then: Vec<Option<CardCollectionMemory>>,
+    /// The typed empty bindings of a one-branch conditional whose branch
+    /// made a new card observation a later sentence reads
+    /// (`conditional_observation_initializers`): bound before the
+    /// conditional, so the observation names no card when the branch is
+    /// not taken (CR 608.2c).
+    observation_exports: Vec<Vec<Value>>,
 }
 
 /// The inputs of a deferred condition read where its branch begins.
@@ -4141,6 +4212,7 @@ impl ConditionalScopes {
             deferred: (0..count).map(|_| None).collect(),
             before: vec![None; count],
             after_then: vec![None; count],
+            observation_exports: vec![Vec::new(); count],
         })
     }
 
@@ -4238,6 +4310,17 @@ impl ConditionalScopes {
                         // scope's on every path (`If it's a land card, put
                         // that card onto the battlefield.`).
                         collections.restore_scope(before);
+                    } else if let Some(initializers) = (conditional.otherwise_end().is_none()
+                        && conditional.replaced_first().is_none())
+                    .then(|| collections.conditional_observation_initializers(before))
+                    .flatten()
+                    {
+                        // One branch observed new cards (`If you control an
+                        // outlaw, exile the top card of your library. ...
+                        // you may play that card.`): a later reader reads
+                        // the typed empty collection when the branch was
+                        // not taken (CR 608.2c).
+                        self.observation_exports[index] = initializers;
                     } else {
                         // A branch-local card antecedent is not proven after
                         // the instruction; a later reference fails explicitly.
@@ -4392,6 +4475,10 @@ impl ConditionalScopes {
                     "else": otherwise,
                 }),
             );
+            // The empty bindings of an observation the branch exports
+            // precede the conditional; the branch's producer rebinds them.
+            let initializers = std::mem::take(&mut self.observation_exports[index]);
+            effects.splice(start_from..start_from, initializers);
         }
         Ok(())
     }
@@ -5078,8 +5165,13 @@ fn apply_unless_frames(
             UnlessClauseNode::Payment {
                 payer: UnlessPayerNode::QuantifiedPlayer,
                 cost,
-            } => lower_distributed_unless_payment(cursor, sequence, frame, cost)?,
-            UnlessClauseNode::Payment { payer, cost } => {
+                alternatives,
+            } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
+            UnlessClauseNode::Payment {
+                payer,
+                cost,
+                alternatives,
+            } => {
                 cursor.enter("lower.unless.payer");
                 let player = match payer {
                     UnlessPayerNode::Controller => controller(),
@@ -5121,6 +5213,20 @@ fn apply_unless_frames(
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
                     }
+                    UnlessPayerNode::ActingPlayer => {
+                        unless_payment_lowering::acting_unless_payer(cursor, &guarded)?
+                    }
+                    UnlessPayerNode::Bound(reference) => {
+                        unless_payment_lowering::bound_unless_payer(
+                            cursor, *reference, targets, players,
+                        )?
+                    }
+                    // The controller of the stack object the triggering
+                    // event records: live, else its caster (CR 110.2).
+                    UnlessPayerNode::EventStackObjectController => json!({
+                        "kind": "controllerOf",
+                        "object": {"kind": "triggeringStackObject"},
+                    }),
                     // `they`: the one performer every guarded step names
                     // (`apply_performer` ran before the frames).
                     UnlessPayerNode::Performer => {
@@ -5144,22 +5250,14 @@ fn apply_unless_frames(
                     }
                 };
                 cursor.enter("lower.unless.cost");
-                let cost = lower_unless_cost(cursor, cost)?;
-                let id = format!("unlessPayment{}", frame.first_effect);
-                vec![
-                    json!({ "kind": "tryPayCost", "id": id, "player": player, "cost": cost }),
-                    json!({
-                        "kind": "conditional",
-                        "condition": {
-                            "kind": "costWasPaid",
-                            "decisionId": id,
-                            "value": false,
-                            "required": true,
-                        },
-                        "then": guarded,
-                        "else": [],
-                    }),
-                ]
+                let costs =
+                    unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
+                unless_payment_lowering::unless_payment_steps(
+                    frame.first_effect,
+                    &player,
+                    costs,
+                    guarded,
+                )
             }
             UnlessClauseNode::Condition(condition) => vec![json!({
                 "kind": "conditional",
@@ -5193,6 +5291,7 @@ fn lower_distributed_unless_payment(
     sequence: &EffectSequenceNode,
     frame: &UnlessFrameNode,
     cost: &ResolutionCostNode,
+    alternatives: &[ResolutionCostNode],
 ) -> Result<Vec<Value>, EffectSequenceLoweringFailure> {
     cursor.enter("lower.unless.quantified-payer");
     let node = match sequence.effects.get(frame.first_effect) {
@@ -5213,7 +5312,6 @@ fn lower_distributed_unless_payment(
         ));
     };
     let player_id = format!("unlessPayer{}", frame.first_effect);
-    let payment_id = format!("unlessPayment{}", frame.first_effect);
     let player = json!({ "kind": "boundValue", "id": player_id });
     let unpaid = match action {
         QuantifiedPlayerAction::Life(life) => {
@@ -5253,25 +5351,17 @@ fn lower_distributed_unless_payment(
         })?,
     };
     cursor.enter("lower.unless.cost");
-    let cost = lower_unless_cost(cursor, cost)?;
+    let costs = unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
     Ok(vec![json!({
         "kind": "forEachPlayer",
         "players": lower_quantified_population(node),
         "bind": player_id,
-        "effects": [
-            { "kind": "tryPayCost", "id": payment_id, "player": player, "cost": cost },
-            {
-                "kind": "conditional",
-                "condition": {
-                    "kind": "costWasPaid",
-                    "decisionId": payment_id,
-                    "value": false,
-                    "required": true,
-                },
-                "then": unpaid,
-                "else": [],
-            },
-        ],
+        "effects": unless_payment_lowering::unless_payment_steps(
+            frame.first_effect,
+            &player,
+            costs,
+            unpaid,
+        ),
     })])
 }
 
@@ -5321,7 +5411,9 @@ fn lower_unless_cost(
             }
         }
     }
-    Ok(lower_resolution_cost(cost))
+    lower_resolution_cost(cost).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })
 }
 
 fn references_x_value(value: &Value) -> bool {
@@ -5399,6 +5491,8 @@ mod where_x_declaration;
 #[cfg(test)]
 #[path = "unless_frame_tests.rs"]
 mod unless_frame_tests;
+#[path = "unless_payment_lowering.rs"]
+mod unless_payment_lowering;
 
 fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> {
     match operand {

@@ -1170,6 +1170,31 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::recognize_distributive_member_damage(cursor, member)?,
                         );
                     }
+                    // `Each creature deals damage to itself equal to its
+                    // power.` (CR 608.2c): a universal collection subject
+                    // of a damage clause is a frame over its members, the
+                    // same frame a preposed `For each OBJECTS,` opens.
+                    if memory.open_iteration.is_none()
+                        && memory.distributed.is_empty()
+                        && preposed_for_each.is_none()
+                        && let Some((domain, subject_end)) =
+                            super::distributive_collection_damage_subject(
+                                cursor,
+                                memory.effects.len(),
+                                name_links,
+                                name_failure,
+                                &base_action_context,
+                            )
+                    {
+                        attempt_frame.commit();
+                        let member = memory.effects.len();
+                        open_iteration(&mut memory, domain);
+                        *cursor = subject_end;
+                        causative = false;
+                        break LocalEffectNode::DealDamage(
+                            super::recognize_collection_member_damage(cursor, member)?,
+                        );
+                    }
                     // `This turn, EFFECTS.` / `This turn, whenever EVENT,
                     // EFFECTS.` (CR 611.2a): the preposed current-turn window
                     // of the sentence, read before the ordinary readers so
@@ -1514,6 +1539,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                     || (super::permanent_subject::singular_created_token_antecedent(
                                         antecedent.reference,
                                         &memory.effects,
+                                        action_context.frame.inherited_created_tokens.as_ref(),
                                     ) && !tokens_created_per_member(&memory))
                             });
                         if permanent_antecedent
@@ -1604,6 +1630,28 @@ fn recognize_effect_sequence_attempt_scoped(
                             }
                             super::CollectionOperandAttempt::NotClaimed
                             | super::CollectionOperandAttempt::RejectedCandidate(_) => {}
+                        }
+                        // `NAME and up to one other target creature can't
+                        // be blocked this turn` (CR 608.2c): one ordinary
+                        // action per coordinated subject, in written order.
+                        match super::try_recognize_coordinated_object_subjects(
+                            attempt,
+                            name_links,
+                            name_failure,
+                            &action_context,
+                        ) {
+                            Ok(Some(actions)) => {
+                                let mut actions = actions;
+                                actions.reverse();
+                                let first = actions.pop().expect("two coordinated subjects");
+                                distributed_rest = actions;
+                                return Ok(first);
+                            }
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
                         }
                         let legacy = attempt.attempt(|child| {
                             recognize_effect(
@@ -3117,12 +3165,24 @@ fn recognize_effect_sequence_attempt_scoped(
                     state = SequenceState::Effect;
                     continue;
                 }
-                // An `unless` clause closes its guarded actions: only the
-                // sentence end or a postposed `where X` may follow it.
-                if memory
+                let closes_unless = memory
                     .unless
                     .last()
-                    .is_some_and(|frame| frame.end_effect == memory.effects.len())
+                    .is_some_and(|frame| frame.end_effect == memory.effects.len());
+                // `unless they pay {E}{E} (two energy counters).`: reminder
+                // text that closes the payment has no rules meaning (CR
+                // 207.2); the sentence end must follow it.
+                if closes_unless && cursor.peek() == Some("(") && {
+                    let mut trial = cursor.clone();
+                    skip_balanced_parenthetical(&mut trial).is_ok()
+                        && matches!(trial.peek(), None | Some("."))
+                } {
+                    cursor.enter("sequence.unless.reminder-text");
+                    skip_balanced_parenthetical(cursor)?;
+                }
+                // An `unless` clause closes its guarded actions: only the
+                // sentence end or a postposed `where X` may follow it.
+                if closes_unless
                     && !matches!(cursor.peek(), None | Some("."))
                     && !super::where_x_definition_starts(cursor)
                 {
@@ -3140,7 +3200,10 @@ fn recognize_effect_sequence_attempt_scoped(
                         Some("and" | ",")
                     )
                     && cursor.peek() != Some("then");
-                let sentence_head = if sentence_closed_by_quote {
+                // `..., claim the prize!` (CR 702.159b): an exclamation
+                // mark that ends the ability closes its last sentence.
+                let exclamation_end = cursor.peek() == Some("!") && cursor.peek_ahead(1).is_none();
+                let sentence_head = if sentence_closed_by_quote || exclamation_end {
                     Some(".".to_string())
                 } else {
                     cursor.peek().map(str::to_ascii_lowercase)
@@ -3336,7 +3399,9 @@ fn recognize_effect_sequence_attempt_scoped(
                         memory.sentence_duration = None;
                         memory.close_sentence_delay();
                         memory.close_iteration();
-                        if !sentence_closed_by_quote {
+                        if exclamation_end {
+                            cursor.consume("!")?;
+                        } else if !sentence_closed_by_quote {
                             cursor.consume(".")?;
                         }
                         memory.close_conditional_branch();
@@ -3584,13 +3649,53 @@ fn recognize_effect_sequence_attempt_scoped(
                                 Some(LocalEffectNode::Performed(node))
                                     if node.performer.single_player()
                             );
-                        let clause = super::recognize_unless_clause(
-                            cursor,
+                        // `counter that spell or ability unless its controller
+                        // pays`: the guarded counter's object is the stack
+                        // object the triggering event records.
+                        let event_stack_object = matches!(
+                            memory.effects.last(),
+                            Some(LocalEffectNode::CounterSpell(counter))
+                                if counter.event_spell
+                                    || matches!(
+                                        counter.bound,
+                                        Some(super::BoundStackObjectNode::TargetingStackObject { .. })
+                                    )
+                        );
+                        // The one guarded action and the antecedents it
+                        // offers a payer (`unless_clause::UnlessGuardedActions`).
+                        let single = (end_effect == first_effect + 1)
+                            .then(|| memory.effects.get(first_effect))
+                            .flatten();
+                        let event_object = super::permanent_subject::object_antecedent_after(
+                            &memory.effects,
+                            memory.permanent_subject_scope,
+                            context,
+                        )
+                        .filter(|antecedent| {
+                            end_effect > first_effect
+                                && matches!(
+                                    antecedent.reference,
+                                    super::PermanentEffectReference::Observed(
+                                        super::TypedObservedEventObject::EventPermanent
+                                    ) | super::PermanentEffectReference::Attached(_)
+                                )
+                        });
+                        let guarded = super::UnlessGuardedActions {
                             target,
                             player,
                             quantified_subject,
                             performed_subject,
-                        )?;
+                            acting_player: single.is_some_and(super::names_one_acting_player),
+                            event_player: context.frame.event_player || memory.event_player_named,
+                            event_object,
+                            // The singular target of a guarded counter is
+                            // the spell (`guarded_singular_target`).
+                            countered_spell: target.filter(|_| {
+                                matches!(single, Some(LocalEffectNode::CounterSpell(_)))
+                            }),
+                            event_stack_object,
+                        };
+                        let clause = super::recognize_guarded_unless_clause(cursor, &guarded)?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
                             end_effect,
@@ -3792,6 +3897,11 @@ fn alternative_chooser_is_explicit(effect: &LocalEffectNode) -> bool {
 fn guarded_singular_target(memory: &SequenceMemory, first_effect: usize) -> Option<TargetBinding> {
     let effect_index = memory.effects.len().checked_sub(1)?;
     if let Some(LocalEffectNode::CounterSpell(counter)) = memory.effects.last() {
+        // `counter that spell unless its controller pays`: the earlier
+        // declaration the counter restates.
+        if let Some(super::BoundStackObjectNode::DeclaredTarget { binding, .. }) = &counter.bound {
+            return Some(*binding);
+        }
         return (counter.target.slots.len() == 1
             && counter.target.slots[0].cardinality.maximum == 1)
             .then_some(TargetBinding {
@@ -4047,6 +4157,14 @@ fn recognize_effect(
             context,
         )
         .map(LocalEffectNode::PreventDamage);
+    }
+    // `Whenever you cast a creature spell, that creature enters with an
+    // additional +1/+1 counter on it` (CR 614.1c, 400.7): the permanent the
+    // cast spell becomes, claimed only when the cast record proves it.
+    if super::cast_spell_entry_counters_starts(cursor) {
+        attempt_frame.commit();
+        return super::recognize_cast_spell_entry_counters(cursor)
+            .map(LocalEffectNode::CastSpellEntryCounters);
     }
     // `repeat this process [once | N more times]` (CR 608.2c): a step of
     // program control; the process is the program read before it.

@@ -35,8 +35,12 @@ pub(in crate::oracle::canonical) fn try_parse_static_granted_activation(
     if grant.collection.exclude_source {
         objects["excludeSource"] = json!(true);
     }
+    let costs = match lower_activation_cost_list(&mut cursor, &grant.ability.costs.costs) {
+        Ok(costs) => costs,
+        Err(failure) => return StaticGrantedActivationParseAttempt::Failed(failure),
+    };
     let ability = json!({"kind":"manaAbility","source":self_ref(),
-        "costs":grant.ability.costs.costs.iter().flat_map(lower_local_activation_costs).collect::<Vec<_>>(),
+        "costs":costs,
         "effects":[lower_add_mana_effect(&grant.ability.effect)]});
     StaticGrantedActivationParseAttempt::Parsed(draft(
         json!({

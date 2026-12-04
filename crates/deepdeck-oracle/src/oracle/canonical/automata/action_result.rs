@@ -90,10 +90,18 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// departures whose destination was a graveyard, read on their last
     /// known information (CR 608.2h).
     Died,
+    /// Cards a card move put onto the battlefield (CR 110.2, 400.7): `if an
+    /// Equipment is put onto the battlefield this way`, `if an artifact
+    /// entered this way`. Each card became a permanent that keeps the
+    /// move's recorded identity, so a restated permanent noun is re-read on
+    /// the permanents that are on the battlefield. Only a card move whose
+    /// destination is the battlefield produces it; a token creation or any
+    /// other entry fails at lowering instead of being counted.
+    PutOntoBattlefield,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 13] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 14] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -107,6 +115,7 @@ impl ActionResultVerb {
         Self::PutIntoGraveyard,
         Self::PutIntoYourGraveyard,
         Self::Died,
+        Self::PutOntoBattlefield,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -156,6 +165,7 @@ impl ActionResultVerb {
             Self::PutIntoGraveyard => "putIntoGraveyard",
             Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
             Self::Died => "died",
+            Self::PutOntoBattlefield => "putOntoBattlefield",
         }
     }
 
@@ -192,6 +202,8 @@ impl ActionResultVerb {
                 "sacrificePermanents",
                 "sacrificePermanent",
             ],
+            // A card move onto the battlefield (`records_result`).
+            Self::PutOntoBattlefield => &[],
         }
     }
 
@@ -209,7 +221,13 @@ impl ActionResultVerb {
                     == serde_json::json!({ "kind": "controllerOf", "object": { "kind": "self" } })
             }
             Some(kind) if self.runtime_kinds().contains(&kind) => true,
-            Some("moveCards") => self == Self::Exiled && effect["to"]["kind"] == "exile",
+            Some("moveCards") => match self {
+                Self::Exiled => effect["to"]["kind"] == "exile",
+                // `bind` records the cards the move put onto the battlefield,
+                // which are the permanents they became (CR 110.2).
+                Self::PutOntoBattlefield => effect["to"]["kind"] == "battlefield",
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -236,7 +254,10 @@ impl ActionResultVerb {
     /// battlefield (a tap changes no zone, CR 701.26a), so a restated
     /// permanent noun can be re-read on the bound permanents.
     pub(in crate::oracle::canonical) const fn preserves_permanents(self) -> bool {
-        matches!(self, Self::Tapped | Self::DealtDamage)
+        matches!(
+            self,
+            Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield
+        )
     }
 }
 
@@ -305,6 +326,13 @@ fn put_destination_at(
     cursor: &OracleTokenCursor<'_>,
     offset: usize,
 ) -> Option<(ActionResultVerb, usize)> {
+    // `onto the battlefield`: the destination of a card move (CR 110.2).
+    if word_is(cursor, offset, "onto")
+        && word_is(cursor, offset + 1, "the")
+        && word_is(cursor, offset + 2, "battlefield")
+    {
+        return Some((ActionResultVerb::PutOntoBattlefield, 3));
+    }
     if !word_is(cursor, offset, "into") {
         return None;
     }
@@ -1222,6 +1250,13 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
             action_result_verb_produced_by(ActionResultVerb::Destroyed, effect)
                 || action_result_verb_produced_by(ActionResultVerb::Sacrificed, effect)
         }
+        // `You may put an Aura or Equipment card from among them onto the
+        // battlefield`: a card move whose destination is the battlefield.
+        ActionResultVerb::PutOntoBattlefield => matches!(
+            effect,
+            LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. })
+                if destination.zone == super::CardZoneName::Battlefield
+        ),
     }
 }
 
@@ -1316,6 +1351,16 @@ fn antecedent_noun(
     reference: &ActionResultReferenceNode,
 ) -> Option<RestatedNoun> {
     let predicate = &reference.predicate;
+    // The moved cards are permanents now (CR 400.7): only the generic noun
+    // counts them here; a characteristic is re-read by the condition
+    // lowering on the permanents, never as a card filter.
+    if reference.verb == ActionResultVerb::PutOntoBattlefield {
+        return matches!(
+            predicate,
+            ObjectPredicate::ObjectKind(ObjectKind::Card | ObjectKind::Permanent)
+        )
+        .then_some(RestatedNoun::All);
+    }
     let card_noun = || {
         if *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card) {
             Some(RestatedNoun::All)

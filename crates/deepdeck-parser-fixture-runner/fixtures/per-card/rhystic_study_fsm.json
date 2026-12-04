@@ -28,7 +28,22 @@
                     "kind": "payMana",
                     "manaCost": "{3}"
                   },
-                  "declineEffects": [
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
                     {
                       "effects": [
                         {
@@ -53,12 +68,7 @@
                         }
                       }
                     }
-                  ],
-                  "effects": [],
-                  "kind": "optionalPayCostPerformEffects",
-                  "player": {
-                    "kind": "triggeringPlayer"
-                  }
+                  ]
                 }
               ],
               "event": {
@@ -102,7 +112,22 @@
                     "kind": "payMana",
                     "manaCost": "{2}"
                   },
-                  "declineEffects": [
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
                     {
                       "effects": [
                         {
@@ -127,12 +152,7 @@
                         }
                       }
                     }
-                  ],
-                  "effects": [],
-                  "kind": "optionalPayCostPerformEffects",
-                  "player": {
-                    "kind": "triggeringPlayer"
-                  }
+                  ]
                 }
               ],
               "event": {
@@ -176,7 +196,22 @@
                     "kind": "payMana",
                     "manaCost": "{1}"
                   },
-                  "declineEffects": [
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
                     {
                       "effects": [
                         {
@@ -201,12 +236,7 @@
                         }
                       }
                     }
-                  ],
-                  "effects": [],
-                  "kind": "optionalPayCostPerformEffects",
-                  "player": {
-                    "kind": "triggeringPlayer"
-                  }
+                  ]
                 }
               ],
               "event": {
@@ -225,7 +255,7 @@
       }
     },
     {
-      "id": "trailing-sentence-fails-full-consumption",
+      "id": "trailing-sentence-is-a-second-instruction",
       "request": {
         "cardName": "Rhystic Study",
         "typeLine": "Enchantment",
@@ -234,58 +264,25 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
             "recognizer": "native",
             "abilityType": "triggeredAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "unless",
-            "tokenIndex": 12
-          },
-          {
-            "abilityIndex": 0,
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "player-spell-tax-draw",
-            "state": "trigger.player-spell-tax-draw.complete",
-            "expected": "end of input",
-            "found": "Draw",
-            "tokenIndex": 18
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "unless",
-            "tokenIndex": 12
-          },
-          {
-            "code": "oracle_candidate_machine_failure",
-            "automaton": "player-spell-tax-draw",
-            "state": "trigger.player-spell-tax-draw.complete",
-            "expected": "end of input",
-            "found": "Draw",
-            "tokenIndex": 18
+            "status": "canonical"
           }
         ],
         "resultAssertions": [
           {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "pointer": "",
+            "contains": "\"kind\":\"tryPayCost\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"optionalEffects\""
           }
         ]
       }

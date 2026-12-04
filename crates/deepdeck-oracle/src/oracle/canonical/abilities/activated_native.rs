@@ -375,12 +375,31 @@ pub(in crate::oracle::canonical) fn with_activation_object_cost_decisions(
     with_activation_object_cost_source_context(rule, costs)
 }
 
+/// Every written activation cost in order (CR 602.2b), as the payments the
+/// engine makes. A cost whose payment has no representation (an evaluated
+/// life amount its payer cannot pay as written) is a typed refusal of the
+/// activation, never a panic.
+pub(in crate::oracle::canonical) fn lower_activation_cost_list(
+    cursor: &mut OracleTokenCursor<'_>,
+    costs: &[LocalActivationCostNode],
+) -> MachineResult<Vec<Value>> {
+    let mut lowered = Vec::new();
+    for cost in costs {
+        lowered.extend(lower_local_activation_costs(cost).map_err(|expected| {
+            cursor.enter("lower.activation.cost");
+            cursor.fail(expected)
+        })?);
+    }
+    Ok(lowered)
+}
+
 /// One activation cost can lower to several payments: tapping N chosen
-/// permanents is N independent `tap` costs, one per declared choice.
+/// permanents is N independent `tap` costs, one per declared choice. `Err`
+/// names the payment the cost cannot be lowered to.
 pub(in crate::oracle::canonical) fn lower_local_activation_costs(
     cost: &LocalActivationCostNode,
-) -> Vec<Value> {
-    match cost {
+) -> Result<Vec<Value>, &'static str> {
+    Ok(match cost {
         LocalActivationCostNode::TapObjects(cost) => {
             let id = activation_cost_tap_id(cost);
             (0..cost.tap.count)
@@ -456,14 +475,14 @@ pub(in crate::oracle::canonical) fn lower_local_activation_costs(
                 })
                 .collect()
         }
-        other => vec![lower_local_activation_cost(other)],
-    }
+        other => vec![lower_local_activation_cost(other)?],
+    })
 }
 
 pub(in crate::oracle::canonical) fn lower_local_activation_cost(
     cost: &LocalActivationCostNode,
-) -> Value {
-    match cost {
+) -> Result<Value, &'static str> {
+    Ok(match cost {
         LocalActivationCostNode::PayMana(mana) => lower_resource_mana_payment(mana),
         LocalActivationCostNode::TapSelf(_) => json!({
             "kind": "tap",
@@ -471,7 +490,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
         }),
         LocalActivationCostNode::PayLife(payment) => {
             lower_resource_life_payment(payment, ResourcePaymentPayer::ActivationController)
-                .expect("`activation_cost_from_payment` admits only a payable life amount")
+                .ok_or("a life amount the activating controller pays as written")?
         }
         LocalActivationCostNode::PayPlayerCounters(payment) => {
             lower_resource_player_counter_payment(
@@ -619,7 +638,7 @@ pub(in crate::oracle::canonical) fn lower_local_activation_cost(
             "to": { "kind": "exile" },
         }),
         LocalActivationCostNode::Designated(cost) => lower_designated_activation_cost(cost),
-    }
+    })
 }
 
 /// Objects named by place need no declaration: the engine finds them when

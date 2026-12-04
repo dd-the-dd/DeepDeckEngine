@@ -185,11 +185,16 @@ fn attack_declarations_count_their_attackers() {
 }
 
 #[test]
-fn attack_declarations_refuse_what_their_matcher_cannot_count() {
-    // The matcher filters every attacker, the source included.
+fn attack_declarations_count_filtered_companions_and_refuse_foreign_batches() {
+    // The source must attack with a counted, filtered set of companions
+    // (Training's matcher): the filter applies to the companions only.
+    let companions =
+        event("Whenever this creature and at least two other Knights attack, draw a card.");
+    assert_eq!(companions["kind"], "controlledCreaturesAttacked");
+    assert_eq!(companions["sourceMustAttack"], true);
     assert_eq!(
-        failure("Whenever this creature and at least two other Knights attack, draw a card.").state,
-        "engine.gap.event-matcher"
+        companions["companions"],
+        json!({"minimum": 2, "where": {"kind": "subtypeContains", "value": "Knight"}})
     );
     // Only the controller's declaration is counted.
     assert_eq!(

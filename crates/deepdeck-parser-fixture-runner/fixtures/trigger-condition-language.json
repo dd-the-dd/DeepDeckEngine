@@ -605,7 +605,7 @@
       }
     },
     {
-      "id": "near-miss-filtered-companions",
+      "id": "sibling-filtered-companions",
       "request": {
         "cardName": "Trigger Language Probe",
         "typeLine": "Creature — Human Knight",
@@ -615,19 +615,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported"
+            "status": "canonical"
           }
         ],
-        "diagnostics": [
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "pointer": "",
+            "contains": "\"companions\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"minimum\":2"
+          },
+          {
+            "pointer": "",
+            "contains": "\"Knight\""
           }
         ]
       }

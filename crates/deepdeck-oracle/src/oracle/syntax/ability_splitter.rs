@@ -65,6 +65,26 @@ fn replacing_ability_word_sentence<'a>(type_line: &str, line: &'a str) -> Option
     {
         return None;
     }
+    // `Threshold — If seven or more cards are in your graveyard, instead
+    // destroy all creatures ...` (CR 207.2c, 608.2c): a preposed replacing
+    // conditional amends the spell ability's previous instruction too. Its
+    // `instead` opens the body after the condition's comma or closes the
+    // sentence. A following sentence of the paragraph (`Creatures destroyed
+    // this way can't be regenerated.`) stays with it; a second conditional
+    // or a quoted ability is not this sentence.
+    if let Some(conditional) = body.strip_prefix("If ") {
+        let sentence = conditional
+            .split_once(". ")
+            .map_or(conditional, |(first, _)| first);
+        let preposed = (sentence.contains(", instead ")
+            || sentence
+                .trim_end()
+                .trim_end_matches('.')
+                .ends_with(" instead"))
+            && !sentence.contains(" if ")
+            && !conditional.contains('"');
+        return preposed.then_some(body);
+    }
     let mut depth = 0_usize;
     let mut quoted = false;
     let mut instead = false;
@@ -83,7 +103,6 @@ fn replacing_ability_word_sentence<'a>(type_line: &str, line: &'a str) -> Option
             && body[index..].starts_with("instead")
             && body[..index].ends_with(' ')
             && !body[..index].contains(" if ")
-            && !body.starts_with("If ")
         {
             instead = true;
         }

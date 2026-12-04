@@ -153,6 +153,57 @@ pub(in crate::oracle::canonical) fn recognize_token_entry_clause(
     Ok(Some(state))
 }
 
+/// `that attacks [DEFENDER] this turn if able` after the created tokens
+/// (CR 508.1d): a requirement each created token has to attack this turn,
+/// directed at one player when the shared attacked-defender reader names
+/// one (`that player`, `that opponent`, the member of an enclosing player
+/// iteration), else any defender. The requirement is installed on the
+/// tokens as they are created; it is no characteristic of the token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct TokenAttackRequirementNode {
+    pub defender: EnteringAttackNode,
+}
+
+/// The `that attack(s) ... this turn if able` relative clause of created
+/// tokens, or `None` when none starts. The verb agrees with the token
+/// quantity. Once `that attack(s)` is read the clause is committed: a
+/// defender other than a player or any defender, or a window other than
+/// `this turn`, fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_token_attack_requirement(
+    cursor: &mut OracleTokenCursor<'_>,
+    singular: bool,
+) -> MachineResult<Option<TokenAttackRequirementNode>> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(cursor, 0, "that") && (word(cursor, 1, "attacks") || word(cursor, 1, "attack"))) {
+        return Ok(None);
+    }
+    cursor.enter("token.attack-requirement.verb");
+    cursor.require(
+        word(cursor, 1, "attacks") == singular,
+        "an attack verb agreeing with the token quantity",
+    )?;
+    cursor.consume("that")?;
+    cursor.consume(if singular { "attacks" } else { "attack" })?;
+    cursor.enter("token.attack-requirement.defender");
+    let defender = recognize_entering_attack_defender(cursor)?;
+    cursor.require(
+        !matches!(
+            defender,
+            EnteringAttackNode::PlayerOrPlaneswalkerTheyControl(_)
+        ),
+        "one attacked player or any defender (CR 508.1d)",
+    )?;
+    cursor.enter("token.attack-requirement.window");
+    cursor.consume_phrase(&["this", "turn"])?;
+    cursor.enter("token.attack-requirement.if-able");
+    cursor.consume_phrase(&["if", "able"])?;
+    Ok(Some(TokenAttackRequirementNode { defender }))
+}
+
 /// The colors written after the token noun (CR 105.1, 111.4): `that's all
 /// colors`, `that are red, green, and white`. `None` when no such relative
 /// clause starts; an entry-state clause is read by its own reader.

@@ -326,6 +326,13 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
     // argument frame: the coins, the dice or the opponent.
     match action {
         ControllerKeywordAction::FlipCoins(_) => return recognize_coin_flip_arguments(cursor),
+        // `roll to visit your Attractions` (CR 701.52a) shares the lemma.
+        ControllerKeywordAction::RollDice(_) if super::roll_to_visit_follows(cursor) => {
+            return super::recognize_attraction_action_arguments(
+                cursor,
+                super::AttractionKeywordAction::RollToVisit,
+            );
+        }
         ControllerKeywordAction::RollDice(_) => return recognize_die_roll_arguments(cursor),
         ControllerKeywordAction::Clash => return recognize_clash_arguments(cursor),
         ControllerKeywordAction::EndTurn => return recognize_end_turn_arguments(cursor),
@@ -334,6 +341,9 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
         }
         ControllerKeywordAction::CommandZone(action) => {
             return super::recognize_command_zone_action_arguments(cursor, action);
+        }
+        ControllerKeywordAction::Attraction(action) => {
+            return super::recognize_attraction_action_arguments(cursor, action);
         }
         _ => {}
     }

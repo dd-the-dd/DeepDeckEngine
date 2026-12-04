@@ -79,6 +79,15 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
                 }),
             );
         }
+        // CR 506.2, 508.1b: the member is the reference player of the
+        // restriction's evaluation, so the shared combat fact reads whether
+        // a creature attacks the member in the current combat.
+        PlayerRelativePredicate::BeingAttacked => {
+            fields.insert(
+                "where".to_string(),
+                json!({ "kind": "controllerIsBeingAttacked" }),
+            );
+        }
         PlayerRelativePredicate::Performance { .. }
         | PlayerRelativePredicate::Superlative { .. } => {
             return Err("a predicate about the member alone");
@@ -121,7 +130,8 @@ pub(in crate::oracle::canonical) fn lower_player_population_query(
         Some(
             predicate @ (PlayerRelativePredicate::State { .. }
             | PlayerRelativePredicate::History(_)
-            | PlayerRelativePredicate::ComparedWithController(_)),
+            | PlayerRelativePredicate::ComparedWithController(_)
+            | PlayerRelativePredicate::BeingAttacked),
         ) => {
             for (field, value) in lower_player_member_restriction(predicate)? {
                 lowered[field.as_str()] = value;

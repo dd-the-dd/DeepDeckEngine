@@ -231,11 +231,12 @@ fn unsupported_unless_shapes_stay_explicit_failures() {
             // supported: `escape_cast_record_guards_the_entry_sacrifice`.)
             "condition.sentence.object.antecedent",
         ),
-        // `that player` is the triggering player, not a player declared by
-        // the guarded action; never guessed.
+        // `that player` without a triggering player, a declared player or
+        // a player the guarded action acts on: never guessed. (The event's
+        // player pays: `the_event_player_and_the_acting_player_pay`.)
         (
             "Enchantment",
-            "Whenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.",
+            "When this enchantment enters, you may draw a card unless that player pays {4}.",
             "sequence.unless.payer.bound-player",
         ),
     ] {
@@ -273,4 +274,97 @@ fn escape_cast_record_guards_the_entry_sacrifice() {
     let text = rule.to_string();
     assert!(text.contains("sacrifice"), "{rule:#}");
     assert!(text.contains("scape"), "{rule:#}");
+}
+
+/// The first step of `kind`, searching nested programs in order.
+fn find_kind<'a>(value: &'a Value, kind: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some(kind) => Some(value),
+        Value::Object(map) => map.values().find_map(|child| find_kind(child, kind)),
+        Value::Array(items) => items.iter().find_map(|child| find_kind(child, kind)),
+        _ => None,
+    }
+}
+
+/// CR 118.12 with payers the binding environment or the guarded action
+/// names: the event's player (Nether Void), the player the guarded action
+/// acts on (Painful Quandary, Mogis), the controller of the event's object
+/// (Plague Fiend).
+#[test]
+fn the_event_player_and_the_acting_player_pay() {
+    let triggering_player = json!({ "kind": "triggeringPlayer" });
+    for (type_line, text, guarded, payer) in [
+        (
+            "Enchantment",
+            "Whenever a player casts a spell, counter it unless that player pays {3}.",
+            None,
+            triggering_player.clone(),
+        ),
+        (
+            "Enchantment",
+            "Whenever an opponent casts a spell, that player loses 5 life unless they discard a card.",
+            Some("loseLife"),
+            triggering_player.clone(),
+        ),
+        (
+            "Legendary Enchantment Creature \u{2014} God",
+            "At the beginning of each opponent's upkeep, this creature deals 2 damage to that player unless they sacrifice a creature of their choice.",
+            Some("dealDamage"),
+            triggering_player.clone(),
+        ),
+        (
+            "Creature \u{2014} Horror",
+            "Whenever this creature deals combat damage to a creature, destroy that creature unless its controller pays {2}.",
+            Some("destroyPermanent"),
+            json!({ "kind": "controllerOf", "object": { "kind": "triggeringPermanent" } }),
+        ),
+    ] {
+        let rule = rule(type_line, text);
+        let payment = find_kind(&rule["effects"], "tryPayCost")
+            .unwrap_or_else(|| panic!("{text}: a payment step in {rule:#}"));
+        assert_eq!(payment["player"], payer, "{text}");
+        if let Some(guarded) = guarded {
+            let unpaid = find_kind(&rule["effects"], "conditional").expect("guard");
+            assert_eq!(unpaid["then"][0]["kind"], guarded, "{text}: {rule:#}");
+        }
+    }
+}
+
+/// `unless they sacrifice a permanent or discard a card` (CR 118.12): the
+/// payer may pay each alternative in turn; paying none performs the
+/// guarded actions. In a distributed frame each player chooses.
+#[test]
+fn alternative_payments_nest_one_attempt_per_written_payment() {
+    let hag = rule(
+        "Creature \u{2014} Hag",
+        "At the beginning of your upkeep, each opponent loses 3 life unless that player sacrifices a nonland permanent or discards a card.",
+    );
+    let each = find_kind(&hag["effects"], "forEachPlayer").expect("distributed frame");
+    let steps = &each["effects"];
+    assert_eq!(steps[0]["kind"], "tryPayCost");
+    assert_eq!(steps[0]["id"], "unlessPayment0");
+    let second = &steps[1]["then"];
+    assert_eq!(second[0]["kind"], "tryPayCost");
+    assert_eq!(second[0]["id"], "unlessPayment0:alternative1");
+    assert_eq!(second[0]["player"], steps[0]["player"]);
+    assert_eq!(second[0]["cost"]["kind"], "discardCard");
+    assert_eq!(
+        second[1]["condition"]["decisionId"],
+        "unlessPayment0:alternative1"
+    );
+    assert_eq!(second[1]["then"][0]["kind"], "loseLife");
+    // Unprinted combination: a declared target's controller with an elided
+    // payment verb.
+    let erosion = rule(
+        "Sorcery",
+        "Destroy target land unless its controller pays {1} or 1 life.",
+    );
+    let first = find_kind(&erosion["effects"], "tryPayCost").expect("payment");
+    assert_eq!(
+        first["cost"],
+        json!({ "kind": "payMana", "manaCost": "{1}" })
+    );
+    let text = erosion.to_string();
+    assert!(text.contains("unlessPayment0:alternative1"), "{erosion:#}");
+    assert!(text.contains("payLife"), "{erosion:#}");
 }

@@ -122,6 +122,10 @@ pub(in crate::oracle::canonical) fn recognize_source_reference(
                             // CR 205.3: `this Equipment`, `this Aura`, `this
                             // Saga`... name the source by one of its subtypes.
                             || lookup_noncreature_subtype(raw).is_some()
+                            // `As this object enters` (CR 109.1): the
+                            // comprehensive rules' keyword definitions name
+                            // the source by the generic noun `object`.
+                            || raw.eq_ignore_ascii_case("object")
                             // `this token's power` (CR 111.1): the token's
                             // own quoted ability names it by `token`, whose
                             // possessive is not a lexical type possessive.

@@ -689,6 +689,7 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
             || dealt_damage_to_player_at(cursor, 1).is_some()
             || negated_past_at(cursor, 1).is_some()
             || zone_arrival_width_at(cursor, 1).is_some()
+            || discard_history_at(cursor, 1).is_some()
             || same_characteristic_possession_at(cursor, 1).is_some()
             || negated_counter_possession_at(cursor, 1).is_some())
 }
@@ -698,7 +699,8 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
 ///
 /// ```text
 /// Arrival := ("was" | "were") ( "put" "there" "from" "the" "battlefield"
-///                             | "put" "there" | "milled" ) "this" "turn"
+///                             | "put" "there" ["from" "anywhere"]
+///                             | "milled" ) "this" "turn"
 /// ```
 ///
 /// `there` names the parent's zone; a clause naming another zone (`put
@@ -717,13 +719,18 @@ fn zone_arrival_history_at(
             .all(|(index, expected)| word_at(cursor, offset + 1 + index, expected))
             .then_some(1 + phrase.len())
     };
-    const FORMS: [(&[&str], ObjectStatus); 3] = [
+    const FORMS: [(&[&str], ObjectStatus); 4] = [
         (
             &["put", "there", "from", "the", "battlefield", "this", "turn"],
             ObjectStatus::PutThereFromBattlefieldThisTurn,
         ),
         (
             &["put", "there", "this", "turn"],
+            ObjectStatus::PutThereThisTurn,
+        ),
+        // `from anywhere` states no origin: any arrival this turn.
+        (
+            &["put", "there", "from", "anywhere", "this", "turn"],
             ObjectStatus::PutThereThisTurn,
         ),
         (&["milled", "this", "turn"], ObjectStatus::MilledThisTurn),
@@ -739,6 +746,80 @@ fn zone_arrival_width_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Optio
     zone_arrival_history_at(cursor, offset).map(|(_, width)| width)
 }
 
+/// The discard history of a card in a graveyard at `offset` (CR 701.8a,
+/// 702.29a), with its width:
+///
+/// ```text
+/// Discard := ["you"] Verb ("or" Verb)* "this" "turn"
+///          | ("was" | "were") Verb ("or" Verb)* "this" "turn"
+/// Verb    := "discarded" | "cycled"
+/// ```
+///
+/// `you` names the discarding player, who is the card's owner (a hand holds
+/// only its owner's cards, CR 400.3): the recognizer composes the ownership
+/// relation. Pure lookahead.
+fn discard_history_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(bool, Vec<ObjectStatus>, usize)> {
+    let verb = |at: usize| {
+        if word_at(cursor, at, "discarded") {
+            Some(ObjectStatus::DiscardedThisTurn)
+        } else if word_at(cursor, at, "cycled") {
+            Some(ObjectStatus::CycledThisTurn)
+        } else {
+            None
+        }
+    };
+    let you = word_at(cursor, offset, "you");
+    let passive = word_at(cursor, offset, "was") || word_at(cursor, offset, "were");
+    if !you && !passive {
+        return None;
+    }
+    let mut at = offset + 1;
+    let mut statuses = vec![verb(at)?];
+    at += 1;
+    while word_at(cursor, at, "or") {
+        let status = verb(at + 1)?;
+        if !statuses.contains(&status) {
+            statuses.push(status);
+        }
+        at += 2;
+    }
+    (word_at(cursor, at, "this") && word_at(cursor, at + 1, "turn")).then_some((
+        you,
+        statuses,
+        at + 2 - offset,
+    ))
+}
+
+/// Reads the discard history at the cursor (see [`discard_history_at`]).
+fn recognize_discard_history(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectPredicate> {
+    cursor.enter("selector.relative-clause.discard-history");
+    let (you, statuses, width) = cursor.require_value(
+        discard_history_at(cursor, 0),
+        "`you discarded|cycled ... this turn` or `was discarded this turn`",
+    )?;
+    consume_words(cursor, width)?;
+    let mut members = statuses
+        .into_iter()
+        .map(ObjectPredicate::Status)
+        .collect::<Vec<_>>();
+    let history = if members.len() == 1 {
+        members.remove(0)
+    } else {
+        ObjectPredicate::Union(members)
+    };
+    Ok(if you {
+        ObjectPredicate::Intersection(vec![
+            ObjectPredicate::OwnedByAbilityController { negated: false },
+            history,
+        ])
+    } else {
+        history
+    })
+}
+
 /// A relative clause after a card zone (`cards in your graveyard that were
 /// put there from the battlefield this turn`, `cards in your hand that have
 /// the same name as a creature you control`): the clauses this slot reads
@@ -749,6 +830,7 @@ pub(in crate::oracle::canonical) fn card_zone_relative_clause_starts(
 ) -> bool {
     is_relative_pronoun(cursor)
         && (zone_arrival_width_at(cursor, 1).is_some()
+            || discard_history_at(cursor, 1).is_some()
             || same_characteristic_possession_at(cursor, 1).is_some())
 }
 
@@ -759,7 +841,8 @@ pub(in crate::oracle::canonical) fn card_zone_relative_clause_starts(
 pub(in crate::oracle::canonical) fn card_zone_history_clause_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    is_relative_pronoun(cursor) && zone_arrival_width_at(cursor, 1).is_some()
+    is_relative_pronoun(cursor)
+        && (zone_arrival_width_at(cursor, 1).is_some() || discard_history_at(cursor, 1).is_some())
 }
 
 /// `the same name as` / `the same mana value as` at `offset`: the compared
@@ -1283,6 +1366,11 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
         cursor.enter("selector.relative-clause.zone-history");
         consume_words(cursor, width)?;
         return Ok(ObjectPredicate::Status(history));
+    }
+    if discard_history_at(cursor, 0).is_some() {
+        // `cards in your graveyard that you cycled or discarded this turn`
+        // (CR 701.8a, 702.29a).
+        return recognize_discard_history(cursor);
     }
     if let Some(width) = negated_counter_possession_at(cursor, 0) {
         // `that doesn't have a +1/+1 counter on it`: the negation of the

@@ -872,7 +872,7 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
                 .peek_ahead(1)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("from"))
         {
-            return recognize_reveal_until(cursor, CardCollectionVerb::Revealed).map(Some);
+            return recognize_reveal_until(cursor, CardCollectionVerb::Revealed, frame).map(Some);
         }
         return operand(cursor).map(|value| Some(CardActionNode::Reveal(value)));
     }
@@ -890,7 +890,7 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
                 .peek_ahead(1)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("from"))
         {
-            return recognize_reveal_until(cursor, CardCollectionVerb::Exiled).map(Some);
+            return recognize_reveal_until(cursor, CardCollectionVerb::Exiled, frame).map(Some);
         }
         let cards = operand(cursor)?;
         let destination = recognize_card_action_destination(cursor, "exile")?;
@@ -2223,6 +2223,54 @@ fn antecedent_spell_mana_value(cursor: &OracleTokenCursor<'_>) -> MachineResult<
     ))
 }
 
+/// `lesser|greater mana value`: the implicit right operand of a relative
+/// comparison (CR 202.3) is the mana value of the clause's antecedent. The
+/// spell a triggering cast event records first (CR 603.2, `Whenever you
+/// cast a legendary spell, exile ... a legendary nonland card with lesser
+/// mana value`); otherwise the same antecedent `its mana value` names,
+/// through the one possessive resolver: the object an earlier instruction
+/// of the resolution sacrificed or moved (`you may sacrifice another
+/// creature. If you do, reveal ... a nonlegendary creature card with lesser
+/// mana value`), a declared target (`Exile target creature you control,
+/// then reveal ... a creature card with greater mana value`), or the
+/// event's object. The comparative is read as that possessive over a same-
+/// length token view; nothing is approximated, and a clause without any
+/// antecedent keeps the resolver's explicit failure.
+fn relative_comparison_antecedent(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("card-action.permit.query.comparison.relative-antecedent");
+    let comparative = cursor
+        .peek()
+        .filter(|raw| raw.eq_ignore_ascii_case("lesser") || raw.eq_ignore_ascii_case("greater"))
+        .map(str::to_owned)
+        .ok_or_else(|| cursor.fail("`lesser` or `greater` mana value"))?;
+    if cursor
+        .binding_environment()
+        .is_some_and(|environment| environment.frame.event_spell)
+    {
+        cursor.consume(&comparative)?;
+        cursor.consume_phrase(&["mana", "value"])?;
+        return Ok(NumericExpression::EventValue(
+            EventNumericBinding::CastSpellManaValue,
+        ));
+    }
+    let start = cursor.position();
+    let mut view = cursor.token_slice(0, usize::MAX).to_vec();
+    view[start].raw = "its".to_string();
+    let environment = super::installed_binding_environment(cursor);
+    let mut trial = cursor.with_tokens(&view);
+    let expression = super::recognize_environment_possessive_property(&mut trial, &environment)?;
+    let end = trial.position();
+    cursor.consume(&comparative)?;
+    cursor.consume_phrase(&["mana", "value"])?;
+    cursor.require(
+        cursor.position() == end,
+        "the mana value of the relative comparison's antecedent",
+    )?;
+    Ok(expression)
+}
+
 /// The right operand of a mana-value comparison: `that damage` (the amount
 /// the triggering damage event records, CR 120.3), `that spell's mana value`
 /// (the triggering cast's spell), or the shared query numeric expression
@@ -2335,15 +2383,16 @@ fn recognize_spell_comparison_qualifier(
             cursor.consume_phrase(&["equal", "or"])?;
         }
         let lesser = peek_word(cursor, 0, "lesser");
-        cursor.consume(if lesser { "lesser" } else { "greater" })?;
-        cursor.consume_phrase(&["mana", "value"])?;
         let operator = match (lesser, inclusive) {
             (true, true) => NumericComparisonOperator::LessThanOrEqual,
             (true, false) => NumericComparisonOperator::LessThan,
             (false, true) => NumericComparisonOperator::GreaterThanOrEqual,
             (false, false) => NumericComparisonOperator::GreaterThan,
         };
-        return Ok(comparison(operator, antecedent_spell_mana_value(cursor)?));
+        return Ok(comparison(
+            operator,
+            relative_comparison_antecedent(cursor)?,
+        ));
     }
     cursor.consume_phrase(&["mana", "value"])?;
     cursor.enter("card-action.permit.query.comparison.relation");
@@ -2422,21 +2471,19 @@ fn recognize_postposed_numeric_qualifier(
 /// finish the phrase with a comparison this frame owns (`with equal or
 /// lesser mana value`, `with mana value less than or equal to that
 /// damage`), the phrase is read up to that `with` and this frame reads the
-/// comparison.
+/// comparison. A permission reads the spell and card domains; the stop
+/// query of a reveal-until reads the card domain alone.
 fn recognize_permitted_noun_phrase(
     cursor: &mut OracleTokenCursor<'_>,
     frame: CardActionReadContext<'_>,
+    domains: &'static [ObjectKind],
 ) -> MachineResult<(ObjectNounPhrase, Option<ObjectPredicate>)> {
-    const DOMAINS: &[ObjectKind] = &[ObjectKind::Spell, ObjectKind::Card];
     let mut first = None;
     for context in [
         ObjectQueryContext::ORDINARY,
         ObjectQueryContext::resolution(frame.source_available),
     ] {
-        let expectation = ObjectNounPhraseExpectation {
-            domains: DOMAINS,
-            context,
-        };
+        let expectation = ObjectNounPhraseExpectation { domains, context };
         let mut trial = cursor.clone();
         match recognize_object_noun_phrase(&mut trial, expectation) {
             Ok(phrase) => {
@@ -2461,7 +2508,7 @@ fn recognize_permitted_noun_phrase(
     };
     let end = cursor.position() + offset;
     let phrase = cursor.bounded(end, |inner| {
-        recognize_object_noun_phrase(inner, ObjectNounPhraseExpectation::in_domains(DOMAINS))
+        recognize_object_noun_phrase(inner, ObjectNounPhraseExpectation::in_domains(domains))
     })?;
     let comparison = recognize_spell_comparison_qualifier(cursor, frame)?;
     Ok((phrase, Some(comparison)))
@@ -2496,7 +2543,11 @@ fn try_recognize_permitted_card_query(
             )?;
             return Ok(CardOperandNode::CommandZone { predicate });
         }
-        let (phrase, comparison) = recognize_permitted_noun_phrase(&mut trial, frame)?;
+        let (phrase, comparison) = recognize_permitted_noun_phrase(
+            &mut trial,
+            frame,
+            &[ObjectKind::Spell, ObjectKind::Card],
+        )?;
         let quantity = match phrase.determiner {
             None | Some(ObjectDeterminer::Universal { each: false }) => {
                 CardSelectionQuantityNode::All { except_cast: false }
@@ -2594,6 +2645,7 @@ fn try_recognize_permitted_card_query(
 fn recognize_reveal_until(
     cursor: &mut OracleTokenCursor<'_>,
     verb: CardCollectionVerb,
+    frame: CardActionReadContext<'_>,
 ) -> MachineResult<CardActionNode> {
     cursor.enter("card-action.reveal-until.source");
     cursor.consume_phrase(&["cards", "from", "the", "top", "of", "your", "library"])?;
@@ -2621,11 +2673,12 @@ fn recognize_reveal_until(
     }
     cursor.enter("card-action.reveal-until.quantity");
     // One object noun phrase: its count and card query; this parent
-    // type-checks a chosen exact count of unscoped cards.
-    let phrase = recognize_object_noun_phrase(
-        cursor,
-        ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
-    )?;
+    // type-checks a chosen exact count of unscoped cards. The stop query is
+    // the same resolution-owned card query a permission reads (CR 608.2c):
+    // a comparison may read the source's numeric facts where the frame
+    // proves its source, and a relative `with lesser mana value` reads the
+    // clause's antecedent (`relative_comparison_antecedent`).
+    let (phrase, comparison) = recognize_permitted_noun_phrase(cursor, frame, &[ObjectKind::Card])?;
     if !active {
         // `is|are revealed`: the participle of the action's own verb, the
         // auxiliary agreeing with the stated count.
@@ -2660,9 +2713,13 @@ fn recognize_reveal_until(
         phrase.query.relations().is_empty() && phrase.domain == Some(ObjectKind::Card),
         "an unscoped card-domain predicate for the revealed cards",
     )?;
+    let predicate = match comparison {
+        Some(comparison) => intersect_predicate(phrase.query.predicate().clone(), comparison),
+        None => phrase.query.predicate().clone(),
+    };
     Ok(CardActionNode::RevealUntil {
         quantity,
-        predicate: phrase.query.predicate().clone(),
+        predicate,
         owner: LocalPlayerReference::Controller,
         verb,
     })

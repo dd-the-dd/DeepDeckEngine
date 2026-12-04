@@ -38,6 +38,8 @@ impl GameEngine {
         cast_events::mark_spell_copy(&mut card.flags);
         let card_id = card.instance_id.clone();
         let copied_definition = card.definition.clone();
+        // CR 707.10: the copy has the original's mana cost and choices.
+        let copied_mana_value = mana_value_with_decisions(&copied_definition, &original.decisions);
         self.state.stack.push(StackObject {
             id: stack_id.clone(),
             controller: original.controller.clone(),
@@ -94,10 +96,16 @@ impl GameEngine {
             self.put_triggered_ability_on_stack_with_decisions(
                 &source,
                 rule,
-                BTreeMap::from([(
-                    "triggeringStackId".to_string(),
-                    Value::String(stack_id.clone()),
-                )]),
+                BTreeMap::from([
+                    (
+                        "triggeringStackId".to_string(),
+                        Value::String(stack_id.clone()),
+                    ),
+                    (
+                        "triggeringSpellManaValue".to_string(),
+                        Value::from(copied_mana_value),
+                    ),
+                ]),
             );
             if self.check_quantity_failure().is_err() {
                 return stack_id;

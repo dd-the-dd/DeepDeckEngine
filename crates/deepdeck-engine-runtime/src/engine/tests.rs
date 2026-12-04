@@ -14,6 +14,9 @@ mod landwalk_runtime;
 #[path = "tests/keyword_expansion_runtime.rs"]
 mod keyword_expansion_runtime;
 
+#[path = "tests/keyword_template_definitions_runtime.rs"]
+mod keyword_template_definitions_runtime;
+
 #[path = "tests/league_regression_runtime.rs"]
 mod league_regression_runtime;
 
@@ -166,6 +169,9 @@ mod followed_object_triggers_b20_runtime;
 
 #[path = "tests/coin_flip_streak_b20_runtime.rs"]
 mod coin_flip_streak_b20_runtime;
+
+#[path = "tests/antecedent_producers_b21_runtime.rs"]
+mod antecedent_producers_b21_runtime;
 
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;
@@ -20803,5 +20809,7 @@ mod condition_atoms_batch19_runtime;
 mod condition_referenced_object_predicates_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
+#[path = "tests/postnominal_operand_continuation_b21_runtime.rs"]
+mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;

@@ -361,7 +361,7 @@
       }
     },
     {
-      "id": "known-gap-thada-adel-exact-search-event-players-library",
+      "id": "exact-thada-adel-search-event-players-library",
       "request": {
         "cardName": "Thada Adel, Acquisitor",
         "typeLine": "Legendary Creature — Merfolk Rogue",
@@ -371,14 +371,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.permit.window"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

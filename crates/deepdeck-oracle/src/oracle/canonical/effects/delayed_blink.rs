@@ -66,7 +66,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_attack_delayed_return_counter
         "the current source as the attacking object",
     )?;
     cursor.require(
-        node.exile.action == ZoneChangeAction::Exile && node.exile.target.slots.len() == 1,
+        node.exile.action == ZoneChangeAction::Exile
+            && node.exile.target.slots.len() == 1
+            && !node.exile.has_shared_lowering_riders(),
         "one atomic targeted exile effect",
     )?;
     cursor.require(

@@ -532,7 +532,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "condition.sentence.atom-kind"
+            "state": "clause.verb.unsupported"
           }
         ]
       }
@@ -637,7 +637,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.antecedent"
+            "state": "selector.predicate.complete"
           }
         ]
       }

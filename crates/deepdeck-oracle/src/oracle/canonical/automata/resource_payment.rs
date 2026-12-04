@@ -90,8 +90,8 @@ pub(in crate::oracle::canonical) fn player_counter_payment_starts(
 }
 
 /// Reads the counters of a player-counter payment. Each `{E}` symbol is one
-/// energy counter (CR 107.14); a written quantity counts one symbol. Only the
-/// registered energy symbol is a player-counter symbol.
+/// energy counter (CR 107.14), each `{TK}` one ticket counter (CR 107.17);
+/// a written quantity counts one symbol.
 pub(in crate::oracle::canonical) fn recognize_player_counter_payment(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<PlayerCounterPaymentNode> {
@@ -110,18 +110,25 @@ pub(in crate::oracle::canonical) fn recognize_player_counter_payment(
     };
     cursor.enter("cost.player-counters.symbol");
     let mut symbols = 0_i64;
+    let mut named: Option<&'static str> = None;
     while cursor
         .peek_token()
         .is_some_and(|token| token.token_type == "counterSymbol")
     {
         let symbol = cursor.consume_type("counterSymbol")?;
-        cursor.require(
-            symbol.raw.eq_ignore_ascii_case("{E}"),
-            "the registered energy-counter symbol `{E}`",
+        // `{E}` energy (CR 107.14), `{TK}` ticket (CR 107.17).
+        let name = cursor.require_value(
+            super::player_counter_symbol_name(&symbol.raw),
+            "a registered player-counter symbol (`{E}`, `{TK}`)",
         )?;
+        cursor.require(
+            named.is_none_or(|previous| previous == name),
+            "repeated symbols of one player-counter kind",
+        )?;
+        named = Some(name);
         symbols += 1;
     }
-    cursor.require(symbols > 0, "an energy-counter symbol `{E}`")?;
+    let name = cursor.require_value(named, "a player-counter symbol (`{E}`, `{TK}`)")?;
     let count = match written {
         Some(count) => {
             cursor.require(symbols == 1, "one counter symbol after a written quantity")?;
@@ -131,7 +138,7 @@ pub(in crate::oracle::canonical) fn recognize_player_counter_payment(
     };
     cursor.enter("cost.player-counters.complete");
     Ok(PlayerCounterPaymentNode {
-        counter: CounterName::from_parts(["energy"]).expect("a non-empty counter name"),
+        counter: CounterName::from_parts([name]).expect("a non-empty counter name"),
         count,
     })
 }

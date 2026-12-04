@@ -473,7 +473,7 @@
       }
     },
     {
-      "id": "exact-soul-of-eternity-encore-relative-requirement-remains",
+      "id": "exact-soul-of-eternity-encore-relative-requirement",
       "request": {
         "cardName": "Soul of Eternity",
         "typeLine": "Creature — Avatar",
@@ -483,14 +483,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "keyword.template.expansion",
-            "messageContains": "sequence.connector-or-end"
+            "pointer": "",
+            "contains": "\"combatRequirement\""
           }
         ]
       }
@@ -666,7 +664,7 @@
       }
     },
     {
-      "id": "exact-torment-of-hailfire-following-process-body-remains",
+      "id": "exact-torment-of-hailfire-following-process-body",
       "request": {
         "cardName": "Torment of Hailfire",
         "typeLine": "Sorcery",
@@ -676,12 +674,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"kind\":\"repeatEffects\""
+          },
+          {
+            "pointer": "",
+            "contains": "unlessPayment1:alternative1"
           }
         ]
       }

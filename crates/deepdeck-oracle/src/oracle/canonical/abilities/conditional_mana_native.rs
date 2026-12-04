@@ -78,12 +78,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_conditional_mana_activation(
         "a tap-self activation cost",
     )?;
 
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &ability.costs.costs)?;
     let activation_condition = lower_activation_condition(&ability.activation_condition);
     let trace = cursor
         .transitions()

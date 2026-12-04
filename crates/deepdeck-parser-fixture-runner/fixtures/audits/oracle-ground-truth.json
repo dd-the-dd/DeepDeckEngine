@@ -7935,23 +7935,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "lower.card-action.bindings"
+            "abilityType": "triggeredAbility",
+            "status": "canonical"
           }
         ]
       }
@@ -16579,24 +16571,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "modal-effect-sequence-mode",
-            "state": "effect.copy-stack-object.target-domain",
-            "found": "."
+            "abilityType": "spellAbility",
+            "status": "canonical"
           }
         ]
       }
@@ -21217,7 +21200,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "selector.predicate.complete",
+            "state": "clause.verb.unsupported",
             "found": "."
           }
         ]

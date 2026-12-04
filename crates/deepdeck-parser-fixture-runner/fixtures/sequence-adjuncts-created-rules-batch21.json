@@ -1,0 +1,697 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "sequence-adjuncts-created-rules-batch21",
+  "cases": [
+    {
+      "id": "exact-painful-quandary",
+      "request": {
+        "cardName": "Painful Quandary",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Whenever an opponent casts a spell, that player loses 5 life unless they discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"discardCard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-spelltithe-enforcer",
+      "request": {
+        "cardName": "Spelltithe Enforcer",
+        "typeLine": "Creature — Elephant Wizard",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Whenever an opponent casts a spell, that player sacrifices a permanent of their choice unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nether-void",
+      "request": {
+        "cardName": "Nether Void",
+        "typeLine": "World Enchantment",
+        "manaCost": "{3}{B}",
+        "oracleText": "Whenever a player casts a spell, counter it unless that player pays {3}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mogis-god-of-slaughter",
+      "request": {
+        "cardName": "Mogis, God of Slaughter",
+        "typeLine": "Legendary Enchantment Creature — God",
+        "manaCost": "{2}{B}{R}",
+        "oracleText": "Indestructible\nAs long as your devotion to black and red is less than seven, Mogis isn't a creature.\nAt the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they sacrifice a creature of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-compulsive-research",
+      "request": {
+        "cardName": "Compulsive Research",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player draws three cards. Then that player discards two cards unless they discard a land card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"discardCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plague-fiend",
+      "request": {
+        "cardName": "Plague Fiend",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever this creature deals combat damage to a creature, destroy that creature unless its controller pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPermanent\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-death-charmer",
+      "request": {
+        "cardName": "Death Charmer",
+        "typeLine": "Creature — Worm Mercenary",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature deals combat damage to a creature, that creature's controller loses 2 life unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"loseLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-seizures",
+      "request": {
+        "cardName": "Seizures",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nWhenever enchanted creature becomes tapped, this Aura deals 3 damage to that creature's controller unless that player pays {3}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"dealDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hope-ender-coatl",
+      "request": {
+        "cardName": "Hope-Ender Coatl",
+        "typeLine": "Creature — Eldrazi Snake",
+        "manaCost": "{2}{U}",
+        "oracleText": "Devoid (This card has no color.)\nFlash\nWhen you cast this spell, counter target spell an opponent controls unless they pay {1}.\nFlying",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hag-of-ceaseless-torment",
+      "request": {
+        "cardName": "Hag of Ceaseless Torment",
+        "typeLine": "Creature — Hag Warlock",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, each opponent loses 3 life unless that player sacrifices a nonland permanent or discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"forEachPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "unlessPayment0:alternative1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-torment-of-venom",
+      "request": {
+        "cardName": "Torment of Venom",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Put three -1/-1 counters on target creature. Its controller loses 3 life unless they sacrifice another nonland permanent of their choice or discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.payment-other-antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-thornplate-intimidator",
+      "request": {
+        "cardName": "Thornplate Intimidator",
+        "typeLine": "Creature — Rat Rogue",
+        "manaCost": "{3}{B}",
+        "oracleText": "Offspring {3} (You may pay an additional {3} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "unlessPayment0:alternative1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-erosion",
+      "request": {
+        "cardName": "Erosion",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}{U}{U}",
+        "oracleText": "Enchant land\nAt the beginning of the upkeep of enchanted land's controller, destroy that land unless that player pays {1} or 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "unlessPayment0:alternative1"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"payLife\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-liberty-prime-recharged",
+      "request": {
+        "cardName": "Liberty Prime, Recharged",
+        "typeLine": "Legendary Artifact Creature — Robot",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "Vigilance, trample, haste\nWhenever Liberty Prime attacks or blocks, sacrifice it unless you pay {E}{E} (two energy counters).\n{2}, {T}, Sacrifice an artifact: You get {E}{E} and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-spider-man-noir",
+      "request": {
+        "cardName": "Spider-Man Noir",
+        "typeLine": "Legendary Creature — Spider Human Hero",
+        "manaCost": "{4}{B}",
+        "oracleText": "Menace\nWhenever a creature you control attacks alone, put a +1/+1 counter on it. Then surveil X, where X is the number of counters on it. (Look at the top X cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lydia-frye",
+      "request": {
+        "cardName": "Lydia Frye",
+        "typeLine": "Legendary Creature — Human Assassin",
+        "manaCost": "{2}{U/B}",
+        "oracleText": "Lydia Frye can't be blocked by creatures with power 3 or greater.\nAt the beginning of your end step, surveil X, where X is the number of tapped Assassins you control. (Look at the top X cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cerebral-download",
+      "request": {
+        "cardName": "Cerebral Download",
+        "typeLine": "Instant",
+        "manaCost": "{4}{U}",
+        "oracleText": "Surveil X, where X is the number of artifacts you control. Then draw three cards. (To surveil X, look at the top X cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-declared-target-controller-elided-alternative",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy target land unless its controller pays {1} or 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "unlessPayment0:alternative1"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"payLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-event-player-mill-unless-life",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent casts a spell, that player mills two cards unless they pay 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-scry-x-plural-reminder",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Scry X, where X is the number of lands you control. (To scry X, look at the top X cards of your library, then put any number of them on the bottom and the rest on top in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"lookAtTopCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-without-event-player",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "When this enchantment enters, you may draw a card unless that player pays {4}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reminder-before-another-action",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {E}{E} (two energy counters) and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-owner-payer-with-alternative",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Destroy target artifact unless its owner pays {2} or 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-effect-verb-after-or",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you discard a card or draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-they-without-acting-player",
+      "request": {
+        "cardName": "Sequence Adjunct Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you lose 2 life unless they pay {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

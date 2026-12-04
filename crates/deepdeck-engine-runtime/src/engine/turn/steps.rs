@@ -617,6 +617,9 @@ impl GameEngine {
         }
         self.transition_to_step(GameStep::PrecombatMain);
         self.advance_active_player_sagas(provider)?;
+        // CR 505.5: after the lore counters, the active player rolls to
+        // visit their Attractions.
+        self.roll_to_visit_turn_based_action()?;
         self.enqueue_step_triggers("precombatMain");
         self.enqueue_paradigm_triggers();
         self.run_priority_window(provider)?;

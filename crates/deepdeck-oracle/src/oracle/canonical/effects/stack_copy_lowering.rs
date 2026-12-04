@@ -3,6 +3,26 @@
 //! resolving spell itself.
 use super::super::*;
 
+/// The copied object of `copy that spell [or ability]` over a bound stack
+/// object (CR 707.10). A declared target is copied whatever its kind; the
+/// targeting event's object is copied only under `that spell or ability`,
+/// since the event's own selector, which alone would prove `that spell`, is
+/// not published to the program.
+pub(in crate::oracle::canonical) fn lower_bound_copy_object(
+    bound: &BoundStackObjectNode,
+    target_bindings: &[(TargetBinding, String)],
+) -> Result<Value, &'static str> {
+    if matches!(
+        bound,
+        BoundStackObjectNode::TargetingStackObject { spell_only: true }
+    ) {
+        return Err(
+            "`copy that spell or ability` after a targeting event (a spell-only nominal is not proved)",
+        );
+    }
+    bound_stack_object_value(bound, target_bindings).map(|(object, _)| object)
+}
+
 /// The copy actions of one instruction. A literal count is that many
 /// ordinary copies; a variable count (`X times`, `for each COUNTABLE`) is
 /// one action whose `times` the runtime evaluates as it resolves.

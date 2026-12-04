@@ -8,6 +8,8 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
     Some(match value_kind(effect) {
         Some("becomeMonarch" | "temptWithRing") => player_reference_supported(&effect["player"]),
         Some("takeInitiative") => crate::engine::initiative::take_initiative_supported(effect),
+        // CR 702.179d: the inherent speed ability's effect (`speed.rs`).
+        Some("increaseSpeed") => crate::engine::speed::increase_speed_supported(effect),
         Some("skipTurnPart") => {
             player_reference_supported(&effect["player"])
                 && matches!(
@@ -48,6 +50,9 @@ impl GameEngine {
             Some("becomeMonarch") => self.become_monarch(&player_id),
             // CR 725.3-725.4: the initiative and its venture trigger.
             Some("takeInitiative") => self.take_initiative(&player_id)?,
+            Some("increaseSpeed") => {
+                self.increase_speed(&player_id, &stack_object.card.instance_id)
+            }
             Some("temptWithRing") => {
                 self.tempt_player_with_ring(&player_id, stack_object, provider)?;
             }

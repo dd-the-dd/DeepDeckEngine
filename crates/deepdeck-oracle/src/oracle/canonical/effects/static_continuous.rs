@@ -206,7 +206,7 @@ pub(in crate::oracle::canonical) fn read_leading_static_conditions(
             conditions.push(recognize_static_condition_for(
                 cursor,
                 condition_context(input, false),
-                condition_subject(input, false),
+                condition_subject(input, false, false),
             )?);
         } else if allow_if && word_in(cursor.peek(), &["if"]) {
             // `If CONDITION, BODY` of a static body (the caller excluded a
@@ -218,7 +218,7 @@ pub(in crate::oracle::canonical) fn read_leading_static_conditions(
             conditions.push(recognize_static_condition_for(
                 cursor,
                 condition_context(input, false),
-                condition_subject(input, false),
+                condition_subject(input, false, false),
             )?);
         } else {
             break;
@@ -932,7 +932,7 @@ fn read_player_predicates(
         if trailing_condition_starts(cursor) {
             cursor.require(condition.is_none(), "one condition for the static ability")?;
             cursor.enter("static.continuous.trailing-condition");
-            condition = Some(read_trailing_condition(cursor, input, false, false)?);
+            condition = Some(read_trailing_condition(cursor, input, false, false, false)?);
         }
         cursor.enter("static.continuous.player-terminator");
         cursor.consume(".")?;
@@ -1008,6 +1008,13 @@ fn read_object_predicates(
     let subject_number = subject.number;
     let source_subject = *objects == self_ref();
     let attached_subject = objects["kind"] == "attachedPermanent";
+    // `Each land gets +2/+2 as long as it's a creature`: `each` distributes
+    // the singular subject over a battlefield collection, so a trailing
+    // condition's `it` denotes each affected permanent (CR 611.3a).
+    let distributed_subject = subject_number == TypeChangeNumber::Singular
+        && !source_subject
+        && !attached_subject
+        && objects["kind"] == "permanents";
     let mut modifiers = Vec::new();
     let mut granted = Vec::new();
     let mut changes_types = false;
@@ -1502,6 +1509,7 @@ fn read_object_predicates(
                     input,
                     source_subject,
                     attached_subject,
+                    distributed_subject,
                 )?);
                 cursor.enter("static.continuous.trailing-condition.terminator");
                 cursor.consume(".")?;
@@ -1564,7 +1572,116 @@ fn read_object_predicates(
     }
     cursor.enter("static.continuous.complete");
     cursor.finish()?;
+    fold_distributed_conditions(cursor, &mut modifiers, &mut sentences)?;
     resolve_sentence_conditions(cursor, modifiers, sentences)
+}
+
+/// Whether the atom tests the member a distributive subject denotes.
+fn reads_distributed_subject(atom: &ConditionAtom) -> bool {
+    match atom {
+        ConditionAtom::ObjectSatisfies(node) => {
+            node.object == ConditionObjectReference::DistributedSubject
+        }
+        ConditionAtom::ObjectZone(node) => {
+            node.object == ConditionObjectReference::DistributedSubject
+        }
+        ConditionAtom::ObjectControl(node) => {
+            node.object == ConditionObjectReference::DistributedSubject
+        }
+        _ => false,
+    }
+}
+
+/// The object predicate a condition states about each member of a
+/// distributive subject: every atom tests that member's characteristics,
+/// composed by the condition's own conjunction, disjunction and negation.
+/// Any other atom (a zone, a controller, a player's state) has no
+/// per-member reading here: `None`.
+fn distributed_predicate(condition: &StaticConditionNode) -> Option<ObjectPredicate> {
+    let operands = |operands: &[StaticConditionNode]| {
+        operands
+            .iter()
+            .map(distributed_predicate)
+            .collect::<Option<Vec<_>>>()
+    };
+    match condition {
+        BooleanConditionNode::Atom(ConditionAtom::ObjectSatisfies(node))
+            if node.object == ConditionObjectReference::DistributedSubject =>
+        {
+            Some(node.predicate.clone())
+        }
+        BooleanConditionNode::Atom(_) => None,
+        BooleanConditionNode::And(children) => {
+            operands(children).map(ObjectPredicate::Intersection)
+        }
+        BooleanConditionNode::Or(children) => operands(children).map(ObjectPredicate::Union),
+        BooleanConditionNode::Not(child) => {
+            distributed_predicate(child).map(|predicate| ObjectPredicate::Not(Box::new(predicate)))
+        }
+    }
+}
+
+/// `Each land gets +2/+2 as long as it's a creature` (CR 611.3a, 613.1):
+/// the condition is evaluated for each member of the distributive subject
+/// on its own, so it decides which permanents the sentence's modifiers
+/// affect, never whether the whole ability applies. The member's
+/// predicate is intersected with the affected objects of every modifier of
+/// that sentence, and the sentence keeps no gate of its own. A condition
+/// that mixes the member with any other proposition, or a sentence an
+/// `instead` or `Otherwise` sentence reads, is refused explicitly.
+fn fold_distributed_conditions(
+    cursor: &mut OracleTokenCursor<'_>,
+    modifiers: &mut [Value],
+    sentences: &mut [StaticSentence],
+) -> MachineResult<()> {
+    for index in 0..sentences.len() {
+        let Some(condition) = sentences[index].condition.as_ref() else {
+            continue;
+        };
+        if !condition_any(condition, &reads_distributed_subject) {
+            continue;
+        }
+        cursor.enter("static.continuous.distributed-condition");
+        cursor.require(
+            sentences[index].kind == ContinuationKind::Plain
+                && sentences
+                    .get(index + 1)
+                    .is_none_or(|next| next.kind == ContinuationKind::Plain),
+            "a per-member condition of a sentence no `instead` or `Otherwise` sentence reads",
+        )?;
+        let predicate = cursor.require_value(
+            distributed_predicate(condition),
+            "a condition whose every atom tests the characteristics of each member of the distributive subject",
+        )?;
+        let filter = lower_permanent_object_predicate(&predicate);
+        cursor.require(
+            !filter.is_null(),
+            "a per-member characteristic that lowers to a permanent filter",
+        )?;
+        let end = sentences
+            .get(index + 1)
+            .map_or(modifiers.len(), |next| next.first_modifier);
+        let first = sentences[index].first_modifier;
+        cursor.require(
+            first < end
+                && modifiers[first..end]
+                    .iter()
+                    .all(|modifier| modifier["objects"]["kind"] == "permanents"),
+            "modifiers over the permanents of the distributive subject",
+        )?;
+        for modifier in &mut modifiers[first..end] {
+            let objects = &mut modifier["objects"];
+            let restricted = match objects.get("where") {
+                Some(existing) if !existing.is_null() => {
+                    and(vec![existing.clone(), filter.clone()])
+                }
+                _ => filter.clone(),
+            };
+            objects["where"] = restricted;
+        }
+        sentences[index].condition = None;
+    }
+    Ok(())
 }
 
 /// After a sentence's period: `Otherwise, PREDICATES`, or a pronoun of the
@@ -2699,12 +2816,13 @@ fn read_trailing_condition(
     input: &AbilityInput<'_>,
     source_subject: bool,
     attached_subject: bool,
+    distributed_subject: bool,
 ) -> MachineResult<StaticConditionNode> {
     if let Some(turn_condition) = recognize_optional_turn_condition(cursor)? {
         return Ok(turn_condition);
     }
     let context = condition_context(input, source_subject);
-    let subject = condition_subject(input, attached_subject);
+    let subject = condition_subject(input, attached_subject, distributed_subject);
     if as_long_as_starts(cursor) {
         cursor.consume_phrase(&["as", "long", "as"])?;
         return recognize_static_condition_for(cursor, context, subject);
@@ -2720,10 +2838,15 @@ fn read_trailing_condition(
 
 /// The source's attachment (from its face) and whether the ability's
 /// subject is the attached permanent, for the condition's references.
-fn condition_subject(input: &AbilityInput<'_>, attached_subject: bool) -> StaticConditionSubject {
+fn condition_subject(
+    input: &AbilityInput<'_>,
+    attached_subject: bool,
+    distributed_subject: bool,
+) -> StaticConditionSubject {
     StaticConditionSubject {
         source_attachment: source_attachment_role(input.face_type_line),
         attached_subject,
+        distributed_subject,
     }
 }
 

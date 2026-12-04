@@ -266,7 +266,7 @@
           {
             "abilityIndex": 2,
             "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "state": "numeric.mana-spent-colors.spell"
           }
         ]
       }
@@ -293,7 +293,7 @@
       }
     },
     {
-      "id": "known-gap-sibling-artifact-spell-enters-with-counter",
+      "id": "sibling-artifact-spell-enters-with-counter",
       "request": {
         "cardName": "Probe Foundry",
         "typeLine": "Artifact",
@@ -303,12 +303,27 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"+1/+1\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":1}"
+              }
+            ]
           }
         ]
       }

@@ -35,6 +35,15 @@ pub(super) fn rule_supported(rule: &Value) -> bool {
                 })
                 && declaration_shape_supported(rule)
         }
+        // CR 718.1: a printing's lit numbers; CR 702.159b: the prize
+        // actions a visit ability's `claim the prize` performs.
+        Some("attractionLights") => attractions::lights_rule_supported(rule),
+        Some("attractionPrize") => {
+            attractions::prize_rule_shape_supported(rule)
+                && rule["effects"]
+                    .as_array()
+                    .is_some_and(|effects| effects.iter().all(effect_supported))
+        }
         Some("keywordAbility" | "keywordAbilityGroup") => keyword_rule_supported(rule),
         Some("rulesMarker") => {
             let legacy_text_marker = rule["text"].is_string()

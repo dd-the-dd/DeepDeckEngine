@@ -389,7 +389,7 @@
       }
     },
     {
-      "id": "search-breaks-old-card-antecedent",
+      "id": "search-result-replaces-the-looked-at-card-antecedent",
       "request": {
         "cardName": "Synthetic Collection Scope search-breaks-old-card-antecedent",
         "typeLine": "Sorcery",
@@ -399,12 +399,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"cards\":{\"decisionId\":\"searchedCards\",\"kind\":\"decisionResult\"},\"kind\":\"revealCards\""
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/effects/0/bind", "equals": "lookedCards" },
+              { "pointer": "/effects/6/kind", "equals": "revealCards" },
+              { "pointer": "/effects/6/cards/kind", "equals": "decisionResult" },
+              { "pointer": "/effects/6/cards/decisionId", "equals": "searchedCards" }
+            ]
           }
         ]
       }

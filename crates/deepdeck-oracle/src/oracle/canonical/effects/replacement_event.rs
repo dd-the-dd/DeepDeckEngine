@@ -46,6 +46,10 @@ fn lower_event_replacement(
     if let (ReplacedEventNode::SourceEntry, ReplacementProgramNode::EntryCost { cost, optional }) =
         (&node.event, &node.program)
     {
+        let cost = lower_resolution_cost(cost).map_err(|expected| {
+            cursor.enter("replacement.event.entry-cost");
+            cursor.fail(expected)
+        })?;
         return Ok(lower_source_entry_cost(cost, *optional));
     }
     let modifier = match (&node.event, &node.program) {
@@ -163,7 +167,7 @@ fn lower_replacement_body(
 /// you don't, put it into its owner's graveyard.` (CR 614.1c, 614.12): the
 /// entry decision pays the shared resolution cost, and the unpaid outcome
 /// replaces the entry with the owner's graveyard.
-fn lower_source_entry_cost(cost: &ResolutionCostNode, optional: bool) -> CanonicalRuleDraft {
+fn lower_source_entry_cost(cost: Value, optional: bool) -> CanonicalRuleDraft {
     let decision = "entryCost";
     draft(
         json!({
@@ -173,7 +177,7 @@ fn lower_source_entry_cost(cost: &ResolutionCostNode, optional: bool) -> Canonic
             "decisions": [{
                 "id": decision,
                 "kind": "payEntryCost",
-                "cost": lower_resolution_cost(cost),
+                "cost": cost,
                 "optional": optional,
             }],
             "replacement": [{

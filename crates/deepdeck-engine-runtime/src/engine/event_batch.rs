@@ -126,7 +126,52 @@ impl GameEngine {
                 || attacker_ids.contains(&source.instance_id))
             && super::integer_value(&event["totalPowerAtLeast"])
                 .is_none_or(|minimum| total_power >= minimum)
+            && event.get("companions").is_none_or(|companions| {
+                self.attack_companions_observed(companions, source, attacker_ids)
+            })
             && self.member_event_condition_holds(event, source)
+    }
+
+    /// `SOURCE and at least N other PREDICATE attack` (CR 702.149a): at
+    /// least `minimum` attackers other than the source, controlled by the
+    /// source's controller, satisfy `where`. A comparison with the source's
+    /// own characteristic (`with power greater than this creature's power`)
+    /// is bound to the source's current value when the attack is declared;
+    /// an unreadable source value matches no companion.
+    fn attack_companions_observed(
+        &self,
+        companions: &Value,
+        source: &super::CardInstance,
+        attacker_ids: &[String],
+    ) -> bool {
+        let mut domain = serde_json::json!({ "where": companions["where"].clone() });
+        if super::source_bound_operands::bind_candidates(&mut domain, &mut |expression| {
+            self.source_operand_value(expression, source)
+        })
+        .is_none()
+        {
+            return false;
+        }
+        let count = attacker_ids
+            .iter()
+            .filter(|attacker_id| **attacker_id != source.instance_id)
+            .filter(|attacker_id| {
+                self.permanent_position(attacker_id)
+                    .is_some_and(|(player_index, card_index)| {
+                        let permanent = &self.state.players[player_index].battlefield[card_index];
+                        permanent.controller == source.controller
+                            && (domain["where"].is_null()
+                                || self.permanent_matches_effective_filter(
+                                    permanent,
+                                    &domain["where"],
+                                ))
+                    })
+            })
+            .count();
+        count
+            >= super::integer_value(&companions["minimum"])
+                .unwrap_or(1)
+                .max(1) as usize
     }
 }
 

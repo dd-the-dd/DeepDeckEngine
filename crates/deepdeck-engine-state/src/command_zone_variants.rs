@@ -50,6 +50,10 @@ pub struct CommandZoneVariants {
     /// player may cast from the command zone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owned_command_cards: Vec<CardInstance>,
+    /// Each player's supplementary Attraction deck, top card first (CR
+    /// 718.2); opened Attractions leave it face up (CR 701.51b).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attraction_decks: Vec<VariantDeck>,
 }
 
 impl CommandZoneVariants {
@@ -61,6 +65,7 @@ impl CommandZoneVariants {
             && self.face_up_schemes.is_empty()
             && self.planar_die_rolls.is_none()
             && self.owned_command_cards.is_empty()
+            && self.attraction_decks.is_empty()
     }
 
     /// The planar die rolls made this turn (CR 901.9).

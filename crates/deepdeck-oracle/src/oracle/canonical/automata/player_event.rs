@@ -188,6 +188,16 @@ pub(in crate::oracle::canonical) enum PlayerEventAction {
     /// `shuffle(s) their library` (CR 701.24): the player shuffled their own
     /// library.
     ShuffleLibrary,
+    /// `open(s) an Attraction` (CR 701.51c): one Attraction put onto the
+    /// battlefield by opening it.
+    OpenAttraction,
+    /// `roll(s) to visit your Attractions` (CR 701.52a): one roll to visit.
+    RollToVisitAttractions,
+    /// `visit(s) an Attraction` (CR 701.52a): one Attraction the player
+    /// controls whose lit number the roll to visit equals.
+    VisitAttraction,
+    /// `claim(s) the prize of an Attraction` (CR 702.159b).
+    ClaimAttractionPrize,
 }
 
 /// The die results a roll event observes (CR 706.2). Both bounds inclusive;
@@ -258,6 +268,10 @@ impl PlayerEventAction {
                 | Self::MillCard
                 | Self::LoseGame
                 | Self::ShuffleLibrary
+                | Self::OpenAttraction
+                | Self::RollToVisitAttractions
+                | Self::VisitAttraction
+                | Self::ClaimAttractionPrize
         )
     }
 
@@ -881,6 +895,12 @@ fn recognize_player_action_frame(
         cursor.enter("event.player.complete");
         return Ok(Some(event(vec![PlayerEventAction::CommitCrime], None)));
     }
+    // The Attraction keyword actions (CR 701.51, 701.52, 702.159); `roll to
+    // visit` is read before the die-roll complement of the same lemma.
+    if let Some(action) = recognize_attraction_event_verb(cursor, actor, agreement, one_or_more)? {
+        cursor.enter("event.player.complete");
+        return Ok(Some(event(vec![action], None)));
+    }
     // Random and contested outcomes of the acting player (CR 701.30, 705,
     // 706): each verb is a lexicon lemma with its own complement.
     if let Some(action) = recognize_outcome_verb(cursor, agreement)? {
@@ -1092,8 +1112,14 @@ fn recognize_lexicon_player_action(
             cursor.enter("event.player.get-energy");
             consume_verb_word(cursor)?;
             cursor.consume_phrase(&["one", "or", "more"])?;
-            // The shared player-counter symbol reader: only `{E}` names a
-            // player counter (CR 107.14), with its optional reminder.
+            // The shared player-counter symbol reader, restricted to the
+            // energy symbol `{E}` (CR 107.14) this event observes.
+            cursor.require(
+                cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("{E}")),
+                "the energy symbol `{E}` (no other player-counter event is observed)",
+            )?;
             super::recognize_written_amount_symbol(cursor)?;
             super::recognize_uncounted_energy_reminder(cursor)?;
             cursor.enter("event.player.complete");
@@ -1133,6 +1159,63 @@ fn recognize_lexicon_player_action(
         }
         _ => unreachable!("every lexicon player-action lemma has a complement frame"),
     }
+}
+
+/// `open(s) an Attraction` (CR 701.51c), `roll(s) to visit your|their
+/// Attractions` (CR 701.52a), `visit(s) an Attraction` (CR 701.52a: each
+/// Attraction visited by one roll) and `claim(s) the prize of an
+/// Attraction` (CR 702.159b). `None` when none of these surfaces is at the
+/// cursor (nothing consumed); once the verb is read, another complement
+/// fails explicitly.
+fn recognize_attraction_event_verb(
+    cursor: &mut OracleTokenCursor<'_>,
+    actor: EventActorScope,
+    agreement: VerbAgreement,
+    one_or_more: bool,
+) -> MachineResult<Option<PlayerEventAction>> {
+    if keyword_surface_at(cursor, "roll", agreement)
+        && word_at(cursor, 1, "to")
+        && word_at(cursor, 2, "visit")
+    {
+        cursor.enter("event.player.roll-to-visit");
+        consume_verb_word(cursor)?;
+        cursor.consume_phrase(&["to", "visit"])?;
+        // The visited Attractions are the rolling player's own.
+        cursor.enter("event.player.roll-to-visit.owner");
+        let owner = if actor == EventActorScope::Controller && !one_or_more {
+            "your"
+        } else {
+            "their"
+        };
+        cursor.consume_phrase(&[owner, "attractions"])?;
+        return Ok(Some(PlayerEventAction::RollToVisitAttractions));
+    }
+    let (state, complement, action): (_, &[&str], _) =
+        if keyword_surface_at(cursor, "open", agreement) {
+            (
+                "event.player.open-attraction",
+                &["an", "attraction"],
+                PlayerEventAction::OpenAttraction,
+            )
+        } else if keyword_surface_at(cursor, "visit", agreement) {
+            (
+                "event.player.visit-attraction",
+                &["an", "attraction"],
+                PlayerEventAction::VisitAttraction,
+            )
+        } else if keyword_surface_at(cursor, "claim", agreement) {
+            (
+                "event.player.claim-prize",
+                &["the", "prize", "of", "an", "attraction"],
+                PlayerEventAction::ClaimAttractionPrize,
+            )
+        } else {
+            return Ok(None);
+        };
+    cursor.enter(state);
+    consume_verb_word(cursor)?;
+    cursor.consume_phrase(complement)?;
+    Ok(Some(action))
 }
 
 /// The surface of a keyword action without a lexicon lemma, in `agreement`.

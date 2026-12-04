@@ -58,3 +58,224 @@ pub(super) fn grant_entering_keywords(card: &mut CardInstance, operation: &Value
         }));
     }
 }
+
+/// The entering objects chosen for a counted entry action (CR 614.12,
+/// 702.82a, 702.38a): `any number of` permanents its controller controls
+/// or cards in its controller's hand, matching the shared object filter.
+pub(super) fn choose_entry_objects_supported(decision: &Value) -> bool {
+    // A stated `excludesSimultaneouslyEntering` (CR 702.38a) restates the
+    // exclusion every entry choice applies (`simultaneous_entry_frame`).
+    let exclusion = &decision["excludesSimultaneouslyEntering"];
+    if !(exclusion.is_null() || exclusion.is_boolean()) {
+        return false;
+    }
+    match decision["zone"].as_str() {
+        Some("battlefield") => card_filter_supported(&decision["where"]),
+        Some("hand") => {
+            object_predicate_eval::resolution_card_share_filter_supported(&decision["where"])
+        }
+        _ => false,
+    }
+}
+
+/// `sacrificeEntryChoices` / `revealEntryChoices {decisionId, result}`:
+/// performs the counted action on the chosen objects and records how many
+/// it affected under `result` for the entering state that restates it.
+pub(super) fn entry_counted_action_supported(operation: &Value) -> bool {
+    operation["decisionId"].is_string() && operation["result"].is_string()
+}
+
+impl GameEngine {
+    /// The replacement's own source while the permanent enters: the entering
+    /// card, controlled by its entering controller (CR 614.12).
+    fn entering_replacement_source(card: &CardInstance, decision_id: &str) -> StackObject {
+        StackObject {
+            id: format!("entryReplacement:{}:{decision_id}", card.instance_id),
+            controller: card.controller.clone(),
+            card: card.clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("replacementEffect".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        }
+    }
+
+    /// The candidates of `chooseEntryObjects`: the controller's matching
+    /// permanents, or the matching cards in the controller's hand. A share
+    /// with `it` reads the entering card (its last known information as
+    /// the replacement's source, CR 608.2h). The entering card itself is in
+    /// neither zone, so it is never a candidate (CR 702.38a); neither is any
+    /// other card of the batch entering at the same time, even while the
+    /// runtime still holds it in its previous zone (CR 614.12, 702.38a).
+    fn entry_object_candidates(
+        &self,
+        card: &CardInstance,
+        decision: &Value,
+        decision_id: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<Vec<String>, EngineError> {
+        let player_index = self.player_index(&card.controller)?;
+        let player = &self.state.players[player_index];
+        Ok(match decision["zone"].as_str() {
+            // A permanent is stored under its owner's battlefield; the
+            // controller's permanents include ones it gained control of.
+            Some("battlefield") => self
+                .state
+                .players
+                .iter()
+                .flat_map(|player| player.battlefield.iter())
+                .filter(|permanent| permanent.controller == card.controller)
+                .filter(|permanent| {
+                    !self
+                        .simultaneous_entry_frame
+                        .contains(&permanent.instance_id)
+                })
+                .filter(|permanent| {
+                    self.permanent_matches_effective_filter(permanent, &decision["where"])
+                })
+                .map(|permanent| permanent.instance_id.clone())
+                .collect(),
+            Some("hand") => {
+                let source = Self::entering_replacement_source(card, decision_id);
+                let prepared = self.prepare_runtime_object_filter(
+                    &decision["where"],
+                    &source,
+                    &BTreeMap::new(),
+                    decisions,
+                )?;
+                player
+                    .hand
+                    .iter()
+                    .filter(|candidate| candidate.instance_id != card.instance_id)
+                    .filter(|candidate| {
+                        !self
+                            .simultaneous_entry_frame
+                            .contains(&candidate.instance_id)
+                    })
+                    .filter(|candidate| {
+                        self.card_matches_prepared_share_filter(
+                            &candidate.definition,
+                            &prepared,
+                            decisions,
+                        )
+                    })
+                    .map(|candidate| candidate.instance_id.clone())
+                    .collect()
+            }
+            _ => return Err(EngineError::new("unsupported entry object zone")),
+        })
+    }
+
+    /// Asks the entering permanent's controller for any number of the
+    /// candidates (none included).
+    pub(super) fn choose_entry_objects_decision(
+        &mut self,
+        card: &mut CardInstance,
+        provider: &mut dyn DecisionProvider,
+        decision: &Value,
+        decision_id: &str,
+        decisions: &mut BTreeMap<String, Value>,
+    ) -> Result<(), EngineError> {
+        let candidates = self.entry_object_candidates(card, decision, decision_id, decisions)?;
+        let mut selections = Vec::new();
+        for count in (0..=candidates.len()).rev() {
+            selections.extend(Self::resolution_selections(
+                &candidates,
+                count,
+                MAX_DECLARATION_OPTIONS.saturating_sub(selections.len()),
+            ));
+        }
+        let options = selections
+            .into_iter()
+            .enumerate()
+            .map(|(index, selection)| LegalAction {
+                id: format!("choose:{decision_id}:{index}"),
+                kind: ActionKind::ChooseResolution,
+                player_id: card.controller.clone(),
+                label: format!("Choose {} entering object(s)", selection.len()),
+                card_instance_id: Some(card.instance_id.clone()),
+                payment_sources: Vec::new(),
+                decisions: BTreeMap::from([(
+                    decision_id.to_string(),
+                    Value::Array(selection.into_iter().map(Value::String).collect()),
+                )]),
+                targets: BTreeMap::new(),
+                target_order: Vec::new(),
+                attacker_id: None,
+                blocker_id: None,
+            })
+            .collect::<Vec<_>>();
+        let choice = self.choose_action(
+            provider,
+            EngineDecisionRequest {
+                id: format!("replacement:{}:{decision_id}", card.instance_id),
+                kind: DecisionKind::ReplacementChoice,
+                player_id: card.controller.clone(),
+                source_card: Some(card.clone()),
+                source_card_instance_id: Some(card.instance_id.clone()),
+                choice: None,
+                options,
+            },
+        )?;
+        decisions.insert(
+            decision_id.to_string(),
+            choice
+                .decisions
+                .get(decision_id)
+                .cloned()
+                .unwrap_or_else(|| Value::Array(Vec::new())),
+        );
+        Ok(())
+    }
+
+    /// Sacrifices (CR 701.21a) or reveals (CR 701.16a) the chosen objects
+    /// and returns how many the action affected: a permanent that can't be
+    /// sacrificed is not counted (CR 608.2c `this way`).
+    pub(super) fn apply_entry_counted_action(
+        &mut self,
+        card: &CardInstance,
+        operation: &Value,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<i64, EngineError> {
+        let decision_id = operation["decisionId"].as_str().unwrap_or_default();
+        let chosen = decisions
+            .get(decision_id)
+            .and_then(Value::as_array)
+            .ok_or_else(|| EngineError::new("entry object choice is missing"))?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect::<Vec<_>>();
+        let source = Self::entering_replacement_source(card, decision_id);
+        let affected = match value_kind(operation) {
+            Some("sacrificeEntryChoices") => {
+                self.sacrifice_effect_collection(chosen, &[card.controller.clone()], &source)?
+            }
+            Some("revealEntryChoices") => {
+                let player_index = self.player_index(&card.controller)?;
+                let revealed = chosen
+                    .into_iter()
+                    .filter(|id| {
+                        self.state.players[player_index]
+                            .hand
+                            .iter()
+                            .any(|candidate| &candidate.instance_id == id)
+                    })
+                    .collect::<Vec<_>>();
+                if !revealed.is_empty() {
+                    self.record_event(
+                        "cardsRevealed",
+                        Some(card.controller.clone()),
+                        Some(card.instance_id.clone()),
+                        json!({ "cardIds": revealed, "stackId": source.id }),
+                    );
+                }
+                revealed
+            }
+            _ => return Err(EngineError::new("unsupported entry counted action")),
+        };
+        i64::try_from(affected.len()).map_err(|_| EngineError::new("entry count overflow"))
+    }
+}

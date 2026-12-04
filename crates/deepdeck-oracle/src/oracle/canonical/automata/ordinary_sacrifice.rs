@@ -67,7 +67,7 @@ pub(in crate::oracle::canonical) fn recognize_ordinary_sacrifice_effect(
     }
     let read = |cursor: &mut OracleTokenCursor<'_>| {
         source_sacrifice::atomic_action::recognize_sacrifice_action(cursor, |cursor| {
-            let operand = recognize_selected_sacrifice_operand(
+            let mut operand = recognize_selected_sacrifice_operand(
                 cursor,
                 SacrificeOperandOwner::AbilityController,
             )?;
@@ -85,6 +85,19 @@ pub(in crate::oracle::canonical) fn recognize_ordinary_sacrifice_effect(
                 source_sacrifice::atomic_action::selection_method::recognize_acting_player_choice_marker(
                     cursor,
                 )?;
+                // `a permanent of their choice that shares a card type with
+                // it`: the shared postnominal list of the operand continues
+                // after the chooser marker.
+                if let SacrificeEffectNode::Selected { object, count } = &mut operand {
+                    cursor.enter("effect.sacrifice.postnominal");
+                    let plural = count.is_plural();
+                    object.predicate = continue_unrelated_predicate(
+                        cursor,
+                        ObjectQueryContext::ORDINARY,
+                        object.predicate.clone(),
+                        plural,
+                    )?;
+                }
             }
             Ok(operand)
         })

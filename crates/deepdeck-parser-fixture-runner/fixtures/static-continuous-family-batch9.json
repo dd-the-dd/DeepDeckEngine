@@ -1095,7 +1095,7 @@
       }
     },
     {
-      "id": "known-gap-kira-inner-counter-of-the-targeting-spell",
+      "id": "exact-kira-inner-counter-of-the-targeting-spell",
       "request": {
         "cardName": "Kira, Great Glass-Spinner",
         "typeLine": "Legendary Creature — Spirit",
@@ -1105,14 +1105,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

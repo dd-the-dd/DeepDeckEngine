@@ -25,6 +25,7 @@ mod amass;
 mod arithmetic_expression;
 mod attach;
 mod attack_tax;
+mod attraction;
 mod become_types;
 mod binding_environment;
 mod block_restriction;
@@ -43,6 +44,7 @@ mod card_zone_collection;
 mod cast_payment_record;
 mod cast_prohibition;
 mod cast_quota;
+mod cast_spell_entry;
 mod casting_permission;
 mod casting_reduction;
 mod causative;
@@ -317,6 +319,7 @@ pub(super) use arithmetic_expression::{
 };
 pub(super) use attach::*;
 pub(super) use attack_tax::*;
+pub(super) use attraction::*;
 pub(super) use become_types::*;
 pub(super) use binding_environment::*;
 pub(super) use block_restriction::*;
@@ -334,6 +337,7 @@ pub(super) use card_zone_collection::*;
 pub(super) use cast_payment_record::*;
 pub(super) use cast_prohibition::*;
 pub(super) use cast_quota::*;
+pub(super) use cast_spell_entry::*;
 pub(super) use casting_permission::*;
 pub(super) use casting_reduction::*;
 pub(in crate::oracle::canonical) use causative::{
@@ -1841,6 +1845,11 @@ pub(super) struct CounterEffectNode {
     /// `counter that spell`: the spell the triggering cast record binds,
     /// not a declared target (the target list is then empty).
     pub event_spell: bool,
+    /// `counter that spell [or ability]` naming a stack object another
+    /// binding of the frame or program proved (`effects.rs`): the targeting
+    /// event's stack object or an earlier declared stack-object target. The
+    /// target list is then empty and `event_spell` is false.
+    pub bound: Option<BoundStackObjectNode>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2196,6 +2205,19 @@ pub(super) struct ZoneChangeEffectNode {
     pub related: Option<PermanentSelectionOperandNode>,
 }
 
+impl ZoneChangeEffectNode {
+    /// Whether the node carries a rider only the shared zone-change lowering
+    /// (`lower_targeted_zone_change_node`) represents: a related collection
+    /// moved with the target, an `until` duration or a regeneration
+    /// prohibition. A parent that lowers the action itself refuses such a
+    /// node rather than dropping the rider.
+    pub(in crate::oracle::canonical) fn has_shared_lowering_riders(&self) -> bool {
+        self.related.is_some()
+            || self.until.is_some()
+            || self.regeneration != ZoneChangeRegenerationPolicy::Allowed
+    }
+}
+
 /// The event ending a one-shot `until` zone change (CR 610.3). Its second
 /// one-shot effect returns the object to its previous zone under its owner's
 /// control (CR 610.3c).
@@ -2455,6 +2477,9 @@ pub(super) enum LocalEffectNode {
     /// `repeat this process` (CR 608.2c): the program read before it is
     /// performed again.
     RepeatProcess(RepeatProcessNode),
+    /// `that creature enters with N additional COUNTER counters on it` in a
+    /// cast trigger: the permanent the cast spell becomes (CR 614.1c).
+    CastSpellEntryCounters(CastSpellEntryCountersNode),
 }
 
 /// Verb frame `tap OBJECT`: the object slot is the shared permanent operand
@@ -2655,6 +2680,9 @@ pub(super) enum ControllerKeywordAction {
     /// `planeswalk`, `abandon this scheme`, `set that scheme in motion`
     /// (CR 701.31-701.33, `command_zone_action.rs`).
     CommandZone(CommandZoneKeywordAction),
+    /// `open an Attraction`, `roll to visit your Attractions`, `claim the
+    /// prize` (CR 701.51, 701.52, 702.159b, `attraction.rs`).
+    Attraction(AttractionKeywordAction),
     /// `end the turn` (CR 723.1): the stack is exiled, combat ends and the
     /// turn proceeds to its cleanup step.
     EndTurn,
@@ -2670,7 +2698,11 @@ impl ControllerKeywordAction {
             "manifest" => Some(Self::Manifest),
             "end" => Some(Self::EndTurn),
             other => lexical_controller_action(other).or_else(|| {
-                CommandZoneKeywordAction::from_imperative_verb(other).map(Self::CommandZone)
+                CommandZoneKeywordAction::from_imperative_verb(other)
+                    .map(Self::CommandZone)
+                    .or_else(|| {
+                        AttractionKeywordAction::from_imperative_verb(other).map(Self::Attraction)
+                    })
             }),
         }
     }

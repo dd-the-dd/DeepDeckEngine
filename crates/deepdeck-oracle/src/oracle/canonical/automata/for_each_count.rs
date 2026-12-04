@@ -340,6 +340,12 @@ fn recognize_counted_collection(
     if super::paid_resource_result_starts(cursor) {
         return super::recognize_paid_resource_result(cursor);
     }
+    // `of those creatures`, `of them`, `of the exiled cards`, `of your
+    // opponents who lost life this turn`: the partitive of a counting
+    // introducer names every member of one set (`partitive_count_starts`).
+    if partitive_count_starts(cursor) {
+        return recognize_partitive_count(cursor);
+    }
     // `cards revealed this way`: the objects an earlier action affected.
     if !distinct_measure_among_starts(cursor) && action_result_reference_starts(cursor) {
         return recognize_action_result_count(cursor);
@@ -855,13 +861,20 @@ fn created_token_filter(predicate: ObjectPredicate) -> Option<Option<ObjectPredi
 }
 
 /// `opponent(s) you attacked ...` / `opponents you have`: the counted
-/// players are opponents.
+/// players are opponents. `player(s) you attacked ...` names the same
+/// players: only an opponent can be attacked (CR 508.1b), so the attacked
+/// population is never wider than the opponents.
 fn opponent_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    cursor.peek().is_some_and(|raw| {
-        raw.eq_ignore_ascii_case("opponent") || raw.eq_ignore_ascii_case("opponents")
-    }) && cursor
-        .peek_ahead(1)
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
+    let attacked_players = cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("player") || raw.eq_ignore_ascii_case("players")
+    }) && word_at(cursor, 1, "you")
+        && word_at(cursor, 2, "attacked");
+    attacked_players
+        || cursor.peek().is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("opponent") || raw.eq_ignore_ascii_case("opponents")
+        }) && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
 }
 
 /// Lexical lookahead: `players in the game`.
@@ -1259,6 +1272,156 @@ fn aggregate_expression(
     )
 }
 
+/// An object-set reference in an aggregate slot (CR 608.2c): `them`,
+/// `those NOUNs`, `the chosen NOUNs`, `the tokens`. A set the program bound
+/// (declared targets, a produced or observed set) is read as that set; the
+/// battlefield collection an earlier action affected, which the binding
+/// environment proves unchanged, is read again by the same query.
+fn recognize_aggregate_set_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AggregateObjects> {
+    cursor.enter("numeric.aggregate.set-reference");
+    let environment = installed_binding_environment(cursor);
+    match recognize_object_set_reference(cursor, &environment)? {
+        PermanentOperandNode::BoundReference(reference) => Ok(AggregateObjects::Set(reference)),
+        PermanentOperandNode::Collection {
+            mut objects,
+            exclude_source,
+        } => {
+            cursor.enter("numeric.aggregate.set-reference.collection");
+            objects.exclude_source |= exclude_source;
+            cursor.require(
+                !predicate_needs_declaration(&objects.predicate),
+                "an aggregated collection predicate independent of targets and declared variables",
+            )?;
+            Ok(AggregateObjects::Permanents(objects))
+        }
+        _ => Err(cursor.fail("an object set the program bound for an aggregate to read")),
+    }
+}
+
+/// Lexical lookahead for a restated earlier action result in a set slot.
+fn restated_result_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    action_result_reference_starts(cursor) || participle_collection_starts(cursor)
+}
+
+/// A restated earlier action result (CR 608.2c): `OBJECTS VERBed this
+/// way`, its definite form `the OBJECTS VERBed this way`, or `the VERBed
+/// OBJECTS`. The article names the same affected objects; the shared
+/// action-result reader owns the noun, verb and `this way`.
+fn recognize_restated_result(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ActionResultReferenceNode> {
+    if participle_collection_starts(cursor) {
+        return recognize_participle_collection(cursor);
+    }
+    if word_at(cursor, 0, "the") {
+        cursor.enter("numeric.restated-result.definite");
+        cursor.consume("the")?;
+    }
+    recognize_action_result_reference(cursor)
+}
+
+/// Lexical lookahead for the partitive of a counting introducer (`for
+/// each of SET`, `the number of SET`): an object-set reference, a definite
+/// restated action result, or `your opponents`. `of its colors` stays the
+/// colors reader's.
+fn partitive_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !word_at(cursor, 0, "of") || object_colors_starts(cursor) {
+        return false;
+    }
+    let mut set = cursor.clone();
+    if set.advance_to(set.position() + 1).is_err() {
+        return false;
+    }
+    object_set_reference_starts(&set)
+        || participle_collection_starts(&set)
+        || (word_at(&set, 0, "the") && action_result_reference_starts(&set))
+        || (word_at(&set, 0, "your") && word_at(&set, 1, "opponents"))
+}
+
+/// `of SET` counted (CR 608.2c): every member of one set.
+///
+/// ```text
+/// Partitive := "of" ( SetReference | RestatedResult | "your" Opponents )
+/// Opponents := "opponents" [PlayerRestriction]
+/// ```
+///
+/// A set reference must name a set the program bound; a restated result is
+/// read after an earlier action of the same program; `your opponents` is the
+/// shared opponent population, restricted by the shared relative reader.
+fn recognize_partitive_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.for-each.partitive");
+    cursor.consume("of")?;
+    if word_at(cursor, 0, "your") && word_at(cursor, 1, "opponents") {
+        cursor.enter("numeric.for-each.partitive.opponents");
+        cursor.consume("your")?;
+        if comparative_player_count_starts(cursor) {
+            return recognize_comparative_player_count(cursor);
+        }
+        if player_population_count_starts(cursor) {
+            return recognize_player_population_count(cursor);
+        }
+        if opponent_count_starts(cursor) {
+            return recognize_opponent_count(cursor);
+        }
+        // CR 102.3: every opponent of the ability's controller.
+        cursor.consume("opponents")?;
+        return Ok(NumericExpression::OpponentCount(OpponentFact::Any));
+    }
+    if object_set_reference_starts(cursor) {
+        cursor.enter("numeric.for-each.partitive.set");
+        let environment = installed_binding_environment(cursor);
+        return match recognize_object_set_reference(cursor, &environment)? {
+            PermanentOperandNode::BoundReference(reference) => Ok(NumericExpression::Quantity(
+                Box::new(NumericQuantity::SetMembers(reference)),
+            )),
+            // The collection an earlier action affected, proved unchanged
+            // by the binding environment: the same query counted again.
+            PermanentOperandNode::Collection {
+                objects,
+                exclude_source,
+            } => {
+                cursor.enter("numeric.for-each.partitive.collection");
+                cursor.require(
+                    !predicate_needs_declaration(&objects.predicate),
+                    "a counted collection predicate independent of targets and declared variables",
+                )?;
+                Ok(NumericExpression::PermanentCount(Box::new(
+                    PermanentCountNode {
+                        predicate: objects.predicate,
+                        controller: objects.controller,
+                        exclude_source: objects.exclude_source || exclude_source,
+                        measure: PermanentCountMeasure::Objects,
+                    },
+                )))
+            }
+            _ => Err(cursor.fail("an object set the program bound for a count to read")),
+        };
+    }
+    cursor.enter("numeric.for-each.partitive.result");
+    cursor.require(
+        restated_result_starts(cursor),
+        "an object set reference, a restated action result or `your opponents` after `of`",
+    )?;
+    let reference = recognize_restated_result(cursor)?;
+    cursor.enter("numeric.for-each.partitive.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier action of this program whose affected objects the partitive counts",
+    )?;
+    Ok(NumericExpression::ActionResultQuantity {
+        reader_effect: reader,
+        quantity: ActionResultQuantity::Objects(reference),
+    })
+}
+
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
     cursor
         .peek_ahead(offset)
@@ -1309,6 +1472,21 @@ pub(in crate::oracle::canonical) fn recognize_aggregate_operand(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<AggregateObjects> {
     cursor.enter("numeric.aggregate.operand");
+    // `among them`, `among those creatures`, `among the tokens`: the set an
+    // earlier action declared or produced (`aggregate_set_reference`).
+    if object_set_reference_starts(cursor) {
+        let mut reference = cursor.clone();
+        match recognize_aggregate_set_reference(&mut reference) {
+            Ok(objects) => {
+                *cursor = reference;
+                return Ok(objects);
+            }
+            // A pronoun or demonstrative has no other reading; only `the
+            // tokens` may still be an ordinary collection below.
+            Err(error) if !word_at(cursor, 0, "the") => return Err(error),
+            Err(_) => {}
+        }
+    }
     let mut trial = cursor.clone();
     if let Ok(scoped) = recognize_scoped_object_query(&mut trial)
         && scoped.departures.is_none()
@@ -1367,11 +1545,7 @@ fn recognize_aggregate_action_result(
         allow_action_results,
         "an aggregate over an earlier action's result where the parent reads program results",
     )?;
-    let reference = if action_result_reference_starts(cursor) {
-        recognize_action_result_reference(cursor)?
-    } else {
-        recognize_participle_collection(cursor)?
-    };
+    let reference = recognize_restated_result(cursor)?;
     super::require_no_result_adjuncts(cursor, &reference)?;
     cursor.enter("numeric.aggregate.reader");
     let reader = cursor
@@ -1647,18 +1821,13 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
     let property = recognize_selector_numeric_property(cursor)?;
     cursor.consume("of")?;
     cursor.enter("numeric.property-total.collection");
-    let restated = action_result_reference_starts(cursor);
-    if restated || participle_collection_starts(cursor) {
+    if restated_result_starts(cursor) {
         cursor.enter("numeric.property-total.action-result");
         cursor.require(
             allow_action_results,
             "a total over an earlier action's result where the parent reads program results",
         )?;
-        let reference = if restated {
-            recognize_action_result_reference(cursor)?
-        } else {
-            recognize_participle_collection(cursor)?
-        };
+        let reference = recognize_restated_result(cursor)?;
         super::require_no_result_adjuncts(cursor, &reference)?;
         cursor.enter("numeric.property-total.reader");
         let reader = cursor

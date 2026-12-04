@@ -387,6 +387,12 @@ fn recognize_effect_reminder(
                 super::recognize_incubate_reminder(cursor, action.quantity.as_ref()),
             ),
             super::ControllerKeywordAction::EndTurn => fixed(cursor, Fixed::EndTurn),
+            super::ControllerKeywordAction::Attraction(super::AttractionKeywordAction::Open) => {
+                mechanic(super::recognize_open_attraction_reminder(
+                    cursor,
+                    action.quantity.as_ref(),
+                ))
+            }
             // `To manifest a card` restates one manifested card.
             super::ControllerKeywordAction::Manifest
                 if action.quantity

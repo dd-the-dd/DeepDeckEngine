@@ -40,12 +40,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_labeled_activated_zone_change
         "a nonempty short ability label",
     )?;
 
-    let costs = ability
-        .costs
-        .costs
-        .iter()
-        .flat_map(lower_local_activation_costs)
-        .collect::<Vec<_>>();
+    let costs = lower_activation_cost_list(&mut cursor, &ability.costs.costs)?;
     let activates_from_hand = ability
         .costs
         .costs
