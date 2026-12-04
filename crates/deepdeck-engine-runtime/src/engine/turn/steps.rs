@@ -645,6 +645,9 @@ impl GameEngine {
         // CR 505.5: after the lore counters, the active player rolls to
         // visit their Attractions.
         self.roll_to_visit_turn_based_action()?;
+        // Unstable Contraptions: then their CRANK! counter moves to the
+        // next sprocket and they crank that sprocket's Contraptions.
+        self.crank_turn_based_action(provider)?;
         self.enqueue_step_triggers("precombatMain");
         self.enqueue_paradigm_triggers();
         self.run_priority_window(provider)?;

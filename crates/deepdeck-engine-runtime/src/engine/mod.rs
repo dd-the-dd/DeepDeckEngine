@@ -61,6 +61,7 @@ mod combat_history;
 mod combat_requirements;
 mod command_zone;
 mod condition_durations;
+mod contraptions;
 mod copy_program;
 mod cost_paid_card_properties;
 mod cost_payment;

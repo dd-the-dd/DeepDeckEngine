@@ -44,6 +44,11 @@ fn recognize_keyword_quantity(
     action: PermanentKeywordAction,
     antecedent: Option<TargetBinding>,
 ) -> MachineResult<Option<NumericExpression>> {
+    // `assembles a Contraption` / `N Contraptions`: the count is read with
+    // its noun by the Contraption child (`contraption.rs`).
+    if action == PermanentKeywordAction::Assemble {
+        return super::recognize_contraption_count(cursor).map(Some);
+    }
     let quantity = match action.quantity_policy() {
         KeywordQuantityPolicy::None => return Ok(None),
         KeywordQuantityPolicy::Optional => {
@@ -344,6 +349,9 @@ pub(in crate::oracle::canonical) fn recognize_controller_keyword_action(
         }
         ControllerKeywordAction::Attraction(action) => {
             return super::recognize_attraction_action_arguments(cursor, action);
+        }
+        ControllerKeywordAction::Contraption(action) => {
+            return super::recognize_contraption_action_arguments(cursor, action);
         }
         _ => {}
     }

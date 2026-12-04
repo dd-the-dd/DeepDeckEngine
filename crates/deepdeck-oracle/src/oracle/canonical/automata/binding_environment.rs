@@ -2034,8 +2034,9 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
             ..
         }) => card.is_source_card(),
         // `Whenever you tap this creature for mana, it deals 1 damage to
-        // you` (CR 106.12): the tapped permanent of the occurrence is the
-        // source itself.
+        // you` (CR 106.12) or `whenever you crank this Contraption`
+        // (`contraption.rs`): the tapped or cranked permanent of the
+        // occurrence is the source itself.
         Event::Local(Local::PlayerEvent {
             card: None,
             permanent: Some(permanent),

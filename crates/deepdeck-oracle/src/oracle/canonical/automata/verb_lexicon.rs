@@ -205,6 +205,16 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     /// reader, and `target player looks at ...` is that reader's
     /// instruction performed by that player (`performer.rs`).
     Look,
+    /// `assemble a Contraption` / `assemble N Contraptions` (Unstable
+    /// Contraptions, CR 701.45a): the top cards of the acting player's
+    /// Contraption deck enter the battlefield, each assigned to one of that
+    /// player's sprockets (`contraption.rs`). A permanent subject (`it
+    /// assembles a Contraption`) assembles for its controller.
+    Assemble,
+    /// `crank OBJECT` (Unstable Contraptions): the Contraption assigned to
+    /// the sprocket the acting player's CRANK! counter moved to is cranked.
+    /// An event verb (`whenever you crank this Contraption`).
+    Crank,
 }
 
 /// One inflected form of a lemma.
@@ -346,6 +356,9 @@ pub(in crate::oracle::canonical) enum ArgumentFrame {
     /// `for OPTION, OPTION or OPTION` after `vote` (CR 701.38a): the named
     /// options of the vote (`choice_procedure.rs`).
     VoteChoices,
+    /// `a Contraption` | `N Contraptions` | `a number of Contraptions equal
+    /// to AMOUNT` after `assemble`: the assembled count (`contraption.rs`).
+    ContraptionCount,
 }
 
 impl ArgumentFrame {
@@ -389,7 +402,8 @@ impl ArgumentFrame {
             | Self::FaceStatus
             | Self::RoomDoor
             | Self::LookedAtCards
-            | Self::VoteChoices => None,
+            | Self::VoteChoices
+            | Self::ContraptionCount => None,
         }
     }
 }
@@ -1412,6 +1426,23 @@ const NON_PERFORMED_LEXICON: &[VerbEntry] = &[
         frames: &[ArgumentFrame::LookedAtCards],
         voices: &[Voice::Active],
     },
+    // `assemble a Contraption` (Unstable Contraptions): the imperative is
+    // the controller's keyword action and a permanent subject's `assembles`
+    // its controller's (`contraption.rs`). Not yet a performed row: `target
+    // player assembles ...` keeps failing explicitly until the performer's
+    // lowering of the assembling player is proved.
+    VerbEntry {
+        lemma: VerbLemma::Assemble,
+        forms: VerbForms {
+            base: "assemble",
+            third_person_singular: "assembles",
+            past: "assembled",
+            past_participle: "assembled",
+            present_participle: "assembling",
+        },
+        frames: &[ArgumentFrame::ContraptionCount],
+        voices: &[Voice::Active],
+    },
 ];
 
 /// Lemmas read only by event clauses (player actions and object state
@@ -1478,6 +1509,21 @@ const EVENT_VERB_LEXICON: &[VerbEntry] = &[
         },
         frames: &[ArgumentFrame::Intransitive],
         voices: &[Voice::Active],
+    },
+    // `crank this Contraption` (Unstable Contraptions): observed when the
+    // acting player cranks a Contraption assigned to the sprocket their
+    // CRANK! counter moved to (`contraption.rs`).
+    VerbEntry {
+        lemma: VerbLemma::Crank,
+        forms: VerbForms {
+            base: "crank",
+            third_person_singular: "cranks",
+            past: "cranked",
+            past_participle: "cranked",
+            present_participle: "cranking",
+        },
+        frames: &[ArgumentFrame::ObjectSelection],
+        voices: &[Voice::Active, Voice::Passive],
     },
 ];
 

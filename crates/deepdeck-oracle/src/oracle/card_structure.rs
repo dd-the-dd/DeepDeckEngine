@@ -69,6 +69,13 @@ pub struct CardStructurePlan {
     /// face, and the deck builder attaches the printing's lights.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attraction_face: bool,
+    /// Unstable Contraptions (CR 205.3g, 701.45a): a Contraption card of its
+    /// owner's Contraption deck, the same supplementary-deck profile as an
+    /// Attraction. It is assembled onto one of its owner's sprockets, never
+    /// drawn or cast; the plan types the face and the deck builder keeps it
+    /// out of the library.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contraption_face: bool,
 }
 
 /// A card that remains in the command zone throughout the game and whose
@@ -121,6 +128,19 @@ impl CommandZoneFace {
 /// CR 718.1, 205.3j: an Artifact card with the Attraction subtype after the
 /// type line's dash. Only the subtype words are read.
 pub fn attraction_face(type_line: &str) -> bool {
+    supplementary_artifact_face(type_line, "attraction")
+}
+
+/// CR 205.3g (Unstable Contraptions): an Artifact card with the Contraption
+/// subtype after the type line's dash, the card of a Contraption deck.
+pub fn contraption_face(type_line: &str) -> bool {
+    supplementary_artifact_face(type_line, "contraption")
+}
+
+/// An Artifact card whose subtypes include the artifact type of a
+/// supplementary deck (an Attraction deck, a Contraption deck). Only the
+/// subtype words after the dash are read.
+fn supplementary_artifact_face(type_line: &str, artifact_type: &str) -> bool {
     let Some((card_types, subtypes)) = type_line
         .split_once('—')
         .or_else(|| type_line.split_once(" - "))
@@ -131,7 +151,7 @@ pub fn attraction_face(type_line: &str) -> bool {
         part.split(|c: char| !c.is_alphanumeric())
             .any(|candidate| candidate.eq_ignore_ascii_case(word))
     };
-    has_word(card_types, "artifact") && has_word(subtypes, "attraction")
+    has_word(card_types, "artifact") && has_word(subtypes, artifact_type)
 }
 
 /// Whether a face reads static abilities (CR 604.1): a permanent face reads
@@ -517,17 +537,17 @@ pub fn plan_card_structure(
             })
             .collect()
     };
+    let first_type_line = request
+        .faces
+        .first()
+        .map_or(request.type_line.as_str(), |face| face.type_line.as_str());
     Ok(CardStructurePlan {
         kind,
         layout: request.layout.clone(),
         parts,
         command_zone_face: command_face,
-        attraction_face: attraction_face(
-            request
-                .faces
-                .first()
-                .map_or(request.type_line.as_str(), |face| face.type_line.as_str()),
-        ),
+        attraction_face: attraction_face(first_type_line),
+        contraption_face: contraption_face(first_type_line),
     })
 }
 
