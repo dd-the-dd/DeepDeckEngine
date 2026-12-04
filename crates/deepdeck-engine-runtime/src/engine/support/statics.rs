@@ -160,6 +160,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier
                     .get("protectPlaneswalkers")
                     .is_none_or(Value::is_boolean)
+                && modifier.get("condition").is_none_or(condition_supported)
+                && modifier
+                    .get("attackers")
+                    .is_none_or(permanent_filter_supported)
         }
         Some("cantAttackSourceController") => {
             static_object_selector_supported(&modifier["objects"])

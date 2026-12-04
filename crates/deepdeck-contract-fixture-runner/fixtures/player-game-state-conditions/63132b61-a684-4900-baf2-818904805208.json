@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "compiled-input/63132b61-a684-4900-baf2-818904805208/player-game-state",
+  "cardName": "The Space Family Goblinson",
+  "oracleId": "63132b61-a684-4900-baf2-818904805208",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable",
+  "input": {
+    "id": "26177224-3c0e-4081-8468-3cd9981ddb0a",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": "1",
+    "toughness": "1",
+    "oracle": {
+      "cardName": "The Space Family Goblinson",
+      "typeLine": "Legendary Creature — Goblin Guest",
+      "manaCost": "{2}{R}{G}",
+      "oracleText": "The Space Family Goblinson has trample as long as you've rolled three or more dice this turn.\nWhenever you roll a die, put a +1/+1 counter on The Space Family Goblinson.",
+      "layout": "normal",
+      "faces": []
+    }
+  }
+}

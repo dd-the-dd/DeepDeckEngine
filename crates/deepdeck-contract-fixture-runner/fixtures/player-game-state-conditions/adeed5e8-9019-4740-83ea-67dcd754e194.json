@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "compiled-input/adeed5e8-9019-4740-83ea-67dcd754e194/player-game-state",
+  "cardName": "Faramir, Field Commander",
+  "oracleId": "adeed5e8-9019-4740-83ea-67dcd754e194",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable",
+  "input": {
+    "id": "17c2250a-9af1-40de-9f09-7e8c7daec520",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": "3",
+    "toughness": "3",
+    "oracle": {
+      "cardName": "Faramir, Field Commander",
+      "typeLine": "Legendary Creature — Human Soldier",
+      "manaCost": "{3}{W}",
+      "oracleText": "At the beginning of your end step, if a creature died under your control this turn, draw a card.\nWhenever the Ring tempts you, if you chose a creature other than Faramir as your Ring-bearer, create a 1/1 white Human Soldier creature token.",
+      "layout": "normal",
+      "faces": []
+    }
+  }
+}

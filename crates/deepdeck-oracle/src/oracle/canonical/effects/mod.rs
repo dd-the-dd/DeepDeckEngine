@@ -56,6 +56,7 @@ mod event_bound_payment;
 mod exile;
 mod explicit_token_creation;
 mod explore_program;
+mod game_state_condition;
 mod graveyard_card_entry_life;
 mod graveyard_card_return;
 mod graveyard_characteristic;
@@ -329,6 +330,7 @@ pub(super) use zone_change::*;
 pub(super) use zone_change_search::*;
 pub(super) use zone_change_token::*;
 
+pub(super) use game_state_condition::*;
 pub(super) use player_condition::*;
 pub(super) use trigger_event::*;
 pub(super) use trigger_program::*;

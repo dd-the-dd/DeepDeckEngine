@@ -142,6 +142,11 @@ pub(in crate::oracle::canonical) enum PlayerStateMeasure {
     /// The size of the player's party (CR 700.8): up to one each of
     /// Cleric, Rogue, Warrior and Wizard among the creatures they control.
     PartySize,
+    /// The recorded actions of the player this turn, counted together
+    /// (`you've scried or surveilled this turn`, `you've rolled three or
+    /// more dice this turn`): one count per scry, surveil, die or loyalty
+    /// activation (`game_state_condition.rs`).
+    ActionsPerformedThisTurn(Vec<super::PerformedPlayerAction>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -837,7 +842,7 @@ pub(in crate::oracle::canonical) fn recognize_controller_comparison_body(
 /// `life`, or `[CARD-QUALIFIERS] cards in [their] hand|graveyard`: the
 /// possessed measure a comparison with you reads for both players. The cards
 /// are the shared card selector's (`creature cards`).
-fn recognize_compared_possession(
+pub(in crate::oracle::canonical) fn recognize_compared_possession(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<PlayerStateMeasure> {
     if word_is(cursor, 0, "life") {

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "compiled-input/69aa6809-5468-413a-94c9-562e6de93957/player-game-state",
+  "cardName": "Baird, Steward of Argive",
+  "oracleId": "69aa6809-5468-413a-94c9-562e6de93957",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable",
+  "input": {
+    "id": "91bbe20b-0d39-46fc-a09a-fc8c676f1fe7",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": "2",
+    "toughness": "4",
+    "oracle": {
+      "cardName": "Baird, Steward of Argive",
+      "typeLine": "Legendary Creature — Human Soldier",
+      "manaCost": "{2}{W}{W}",
+      "oracleText": "Vigilance\nCreatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.",
+      "layout": "normal",
+      "faces": []
+    }
+  }
+}

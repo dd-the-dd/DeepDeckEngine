@@ -68,6 +68,9 @@ pub(in crate::oracle::canonical) fn lower_player_measure(
         }),
         // CR 700.8: the engine's party-size quantity of that player.
         PlayerStateMeasure::PartySize => json!({ "kind": "partySize", "player": player }),
+        PlayerStateMeasure::ActionsPerformedThisTurn(actions) => {
+            lower_performed_actions(actions, player)
+        }
     }
 }
 

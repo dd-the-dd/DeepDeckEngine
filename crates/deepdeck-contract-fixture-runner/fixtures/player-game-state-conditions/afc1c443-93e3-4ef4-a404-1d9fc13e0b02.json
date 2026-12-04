@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "compiled-input/afc1c443-93e3-4ef4-a404-1d9fc13e0b02/player-game-state",
+  "cardName": "Safana, Calimport Cutthroat",
+  "oracleId": "afc1c443-93e3-4ef4-a404-1d9fc13e0b02",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable",
+  "input": {
+    "id": "e9367f66-6556-459c-a43d-5ba7a84b568d",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": "3",
+    "toughness": "2",
+    "oracle": {
+      "cardName": "Safana, Calimport Cutthroat",
+      "typeLine": "Legendary Creature — Human Rogue",
+      "manaCost": "{2}{B}",
+      "oracleText": "Menace\nAt the beginning of your end step, if you have the initiative, create a Treasure token. Create three of those tokens instead if you've completed a dungeon.\nChoose a Background (You can have a Background as a second commander.)",
+      "layout": "normal",
+      "faces": []
+    }
+  }
+}
