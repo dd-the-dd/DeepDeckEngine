@@ -162,13 +162,23 @@ pub(in crate::oracle::canonical) fn recognize_token_entry_clause(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct TokenAttackRequirementNode {
     pub defender: EnteringAttackNode,
+    pub window: TokenAttackRequirementWindow,
 }
 
-/// The `that attack(s) ... this turn if able` relative clause of created
-/// tokens, or `None` when none starts. The verb agrees with the token
-/// quantity. Once `that attack(s)` is read the clause is committed: a
+/// How long a created token's attack requirement lasts (CR 508.1d):
+/// `this turn`, or `each combat`, a requirement of the token itself for as
+/// long as it is that permanent (CR 400.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum TokenAttackRequirementWindow {
+    ThisTurn,
+    EachCombat,
+}
+
+/// The `that attack(s) ... this turn|each combat if able` relative clause
+/// of created tokens, or `None` when none starts. The verb agrees with the
+/// token quantity. Once `that attack(s)` is read the clause is committed: a
 /// defender other than a player or any defender, or a window other than
-/// `this turn`, fails explicitly.
+/// `this turn` or `each combat`, fails explicitly.
 pub(in crate::oracle::canonical) fn recognize_token_attack_requirement(
     cursor: &mut OracleTokenCursor<'_>,
     singular: bool,
@@ -198,10 +208,16 @@ pub(in crate::oracle::canonical) fn recognize_token_attack_requirement(
         "one attacked player or any defender (CR 508.1d)",
     )?;
     cursor.enter("token.attack-requirement.window");
-    cursor.consume_phrase(&["this", "turn"])?;
+    let window = if word(cursor, 0, "each") && word(cursor, 1, "combat") {
+        cursor.consume_phrase(&["each", "combat"])?;
+        TokenAttackRequirementWindow::EachCombat
+    } else {
+        cursor.consume_phrase(&["this", "turn"])?;
+        TokenAttackRequirementWindow::ThisTurn
+    };
     cursor.enter("token.attack-requirement.if-able");
     cursor.consume_phrase(&["if", "able"])?;
-    Ok(Some(TokenAttackRequirementNode { defender }))
+    Ok(Some(TokenAttackRequirementNode { defender, window }))
 }
 
 /// The colors written after the token noun (CR 105.1, 111.4): `that's all

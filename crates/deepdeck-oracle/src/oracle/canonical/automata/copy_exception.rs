@@ -80,7 +80,10 @@ fn name_exception_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
 }
 
 /// `its name is NAME` (CR 707.9b): the copy has the name the resolver
-/// linked here, read whole even when it contains a comma.
+/// linked here, read whole even when it contains a comma. A name the
+/// resolver did not link whole (`Mishra's Warform`, a character's new name)
+/// is a given name (CR 201.2): the shared given-name reader's capitalized
+/// words, with an epithet after a comma (`Ezri Dax, Newly Joined`).
 fn recognize_name_exception<Subject>(
     cursor: &mut OracleTokenCursor<'_>,
     changes: &mut BecomeTypesNode<Subject>,
@@ -90,16 +93,32 @@ fn recognize_name_exception<Subject>(
     cursor.consume(&possessive)?;
     cursor.consume_phrase(&["name", "is"])?;
     cursor.enter("token.copy.except.name.link");
+    cursor.require(changes.copy_name.is_none(), "one name exception")?;
     let position = cursor.position();
     let link = cursor
         .source_names()
         .iter()
         .find(|link| link.token_start == position && link.token_end > position)
-        .map(|link| (link.token_end, link.canonical_name.clone()))
-        .ok_or_else(|| cursor.fail("a card name the resolver linked"))?;
-    cursor.require(changes.copy_name.is_none(), "one name exception")?;
-    cursor.advance_to(link.0)?;
-    changes.copy_name = Some(link.1);
+        .map(|link| (link.token_end, link.canonical_name.clone()));
+    let capitalized_at = |cursor: &OracleTokenCursor<'_>, index: usize| {
+        cursor
+            .token_slice(index, index + 1)
+            .first()
+            .is_some_and(|token| token.raw.chars().next().is_some_and(char::is_uppercase))
+    };
+    if let Some((end, name)) = link.filter(|(end, _)| !capitalized_at(cursor, *end)) {
+        cursor.advance_to(end)?;
+        changes.copy_name = Some(name);
+        return Ok(());
+    }
+    cursor.enter("token.copy.except.name.given");
+    let mut name = recognize_given_token_name(cursor)?;
+    while cursor.peek() == Some(",") && capitalized_at(cursor, cursor.position() + 1) {
+        cursor.consume(",")?;
+        let epithet = recognize_given_token_name(cursor)?;
+        name = format!("{name}, {epithet}");
+    }
+    changes.copy_name = Some(name);
     Ok(())
 }
 
@@ -399,9 +418,39 @@ fn recognize_copula_exception(
             "one type exception",
         )?;
         let nouns = recognize_type_change_nouns(cursor, nouns_number)?;
+        // `it's a 3/3 black Wraith with menace`, `a 1/1 white Spirit
+        // creature with flying in addition to its other types`: abilities
+        // the copy has, written after its type nouns (CR 707.9b).
+        if word_at(cursor, 0, "with") {
+            cursor.enter("token.copy.except.with");
+            cursor.consume("with")?;
+            let list =
+                recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?;
+            changes.characteristics.keywords.extend(list.keywords);
+            changes.characteristics.abilities.extend(list.abilities);
+        }
+        if !(word_at(cursor, 0, "in") && word_at(cursor, 1, "addition")) {
+            // `except it's a 4/4 black Zombie`: without a retention clause
+            // the stated creature types replace the copied creature types
+            // and the card types are kept (CR 205.1a, 707.9b). A replaced
+            // card type or land type has no copiable-value primitive.
+            cursor.enter("token.copy.except.replacing-types");
+            cursor.require(
+                nouns.card_types.is_empty()
+                    && !nouns.subtypes.is_empty()
+                    && nouns
+                        .subtypes
+                        .iter()
+                        .all(|subtype| matches!(subtype, TypeChangeSubtype::Creature(_))),
+                "creature types replacing the copied ones, or `in addition to its other types`",
+            )?;
+            changes.subtypes = nouns.subtypes;
+            changes.retention = TypeChangeRetention::ReplacesSameClass;
+            return Ok(());
+        }
         cursor.enter("token.copy.except.retention");
         // A copy exception that adds types keeps the copied ones only when
-        // the text says so; a replacing type exception has no primitive.
+        // the text says so.
         cursor.consume_phrase(&["in", "addition", "to"])?;
         consume_retention_possessive(cursor, number)?;
         cursor.consume("other")?;

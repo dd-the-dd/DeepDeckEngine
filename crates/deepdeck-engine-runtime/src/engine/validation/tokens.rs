@@ -48,6 +48,10 @@ pub(in super::super) fn copy_exception_supported(exception: &Value) -> bool {
             .as_array()
             .is_some_and(|subtypes| !subtypes.is_empty() && subtypes.iter().all(Value::is_string)),
         Some("setColors") => colors(&exception["colors"]),
+        // CR 205.1a: the stated creature types replace the copied ones.
+        Some("setCreatureSubtypes") => exception["subtypes"]
+            .as_array()
+            .is_some_and(|subtypes| !subtypes.is_empty() && subtypes.iter().all(Value::is_string)),
         Some("grantKeyword") => {
             keyword_kind_supported(&serde_json::json!({ "kind": exception["keyword"] }))
         }
