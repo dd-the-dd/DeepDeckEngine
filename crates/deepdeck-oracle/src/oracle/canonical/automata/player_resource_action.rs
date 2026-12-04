@@ -25,7 +25,7 @@ use super::source_sacrifice::atomic_action::player_subject::{
 };
 use super::{
     LocalObjectReference, NumericExpression, NumericObjectProperty, PlayerBinding,
-    PlayerEffectSubject, VerbAgreement, recognize_counter_name,
+    PlayerEffectSubject, VerbAgreement, recognize_player_counter_name,
     recognize_source_name_possessive_property, recognize_source_object_property,
     source_name_possessive_property_starts,
 };
@@ -112,7 +112,7 @@ pub(in crate::oracle::canonical) fn player_resource_action_follows(
         }
         let mut probe = cursor.clone();
         return probe.advance_to(probe.position() + 2).is_ok()
-            && recognize_counter_name(&mut probe).is_ok()
+            && recognize_player_counter_name(&mut probe).is_ok()
             && probe
                 .peek()
                 .is_some_and(|raw| raw.eq_ignore_ascii_case("counters"));
@@ -152,7 +152,7 @@ pub(in crate::oracle::canonical) fn recognize_player_resource_fragment(
             });
         }
         cursor.enter("player-action.resource.counters");
-        let counter = recognize_counter_name(cursor)?;
+        let counter = recognize_player_counter_name(cursor)?;
         cursor.consume("counters")?;
         return Ok(PlayerResourceFrame {
             player: subject,

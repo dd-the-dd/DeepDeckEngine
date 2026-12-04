@@ -3135,9 +3135,9 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "selector.predicate.start",
-            "found": "double-faced"
+            "automaton": "optional-sentence-body",
+            "state": "reference.source-or-anaphor.object-antecedent",
+            "found": "it"
           }
         ]
       }

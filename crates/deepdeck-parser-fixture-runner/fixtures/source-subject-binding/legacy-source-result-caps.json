@@ -34,12 +34,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/1/source/kind",
+                "equals": "self"
+              }
+            ]
           }
         ]
       }

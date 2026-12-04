@@ -289,22 +289,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/activeWhile/zone/kind",
-                "equals": "commandZoneOrBattlefield"
-              },
-              {
-                "pointer": "/modifiers/0/kind",
-                "equals": "reduceCastingCost"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.controller-qualifier.relation-or-negation",
+            "found": "cast"
           }
         ]
       }
@@ -315,7 +307,7 @@
         "cardName": "Probe Elf Lord",
         "typeLine": "Legendary Creature — Elf",
         "manaCost": "{1}{G}{G}",
-        "oracleText": "As long as this creature is on the battlefield or in the command zone, other Elf spells you cast cost {1} less to cast.",
+        "oracleText": "As long as this creature is on the battlefield or in the command zone, Elf spells you cast cost {1} less to cast.",
         "layout": "normal",
         "faces": []
       },

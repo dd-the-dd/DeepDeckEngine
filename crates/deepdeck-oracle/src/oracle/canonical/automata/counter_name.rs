@@ -57,6 +57,27 @@ pub(in crate::oracle::canonical) fn recognize_counter_name(
     }
 }
 
+/// A counter name a player can have (CR 122.1): the lexer's player counter
+/// type word (`energy`), which is never part of an object counter name, or
+/// any contextually resolved counter name (`poison`, `experience`).
+pub(in crate::oracle::canonical) fn recognize_player_counter_name(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CounterName> {
+    if cursor
+        .peek_token()
+        .is_some_and(|token| token.token_type == "counterTypeWord")
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("counter") || raw.eq_ignore_ascii_case("counters")
+        })
+    {
+        cursor.enter("counter-name.player-type-word");
+        let word = cursor.consume_type("counterTypeWord")?;
+        return CounterName::from_parts([word.raw.as_str()])
+            .ok_or_else(|| cursor.fail("a non-empty canonical counter name"));
+    }
+    recognize_counter_name(cursor)
+}
+
 /// A counter name whose `counter(s)` noun is shared with a later option of
 /// a coordinated list (`a +1/+1, first strike, or trample counter`). The lexer
 /// classifies only the span right before the noun, so each earlier name is

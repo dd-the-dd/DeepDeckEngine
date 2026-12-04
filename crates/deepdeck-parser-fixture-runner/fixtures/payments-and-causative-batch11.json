@@ -864,11 +864,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/3/object/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/3/power/right/id",
+                "equals": "effect0:chosenNumber:paid"
+              }
+            ]
           }
         ]
       }

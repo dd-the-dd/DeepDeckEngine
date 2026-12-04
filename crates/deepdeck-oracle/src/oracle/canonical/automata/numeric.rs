@@ -1517,6 +1517,14 @@ pub(in crate::oracle::canonical) fn recognize_numeric_bound_player(
         }
         return Err(cursor.fail("an acting or event player for `they`"));
     }
+    // `each opponent loses life equal to the life that player lost this
+    // turn`: inside a player population's own action, `that player` is the
+    // member performing it, as `they` is.
+    if environment.acting_player && word_is(cursor, 0, "that") && word_is(cursor, 1, "player") {
+        cursor.enter("numeric.bound-player.acting-member");
+        cursor.consume_phrase(&["that", "player"])?;
+        return Ok(super::BoundPlayerReference::ActingPlayer);
+    }
     cursor.enter("numeric.bound-player.reference");
     cursor.require(
         super::bound_player_reference_starts(cursor),

@@ -121,9 +121,27 @@ fn near_misses_stay_explicit_failures() {
         "When this creature dies, each player sacrifices a creature you control of their choice.",
         // The marker is `their`, never `your`, for a third-person actor.
         "When this creature dies, each player sacrifices a creature of your choice.",
-        // A trailing payment continuation is not swallowed by the sacrifice.
-        "When this creature dies, each opponent sacrifices a creature of their choice unless they pay {1}.",
     ] {
         assert!(parse(text, "triggeredAbility").is_err(), "{text}");
     }
+}
+
+#[test]
+fn a_trailing_unless_payment_wraps_each_members_sacrifice() {
+    // The quantified unless frame owns the payment (CR 118.12): each member
+    // may pay; only a member who does not sacrifices, never the whole set.
+    let program = effects(
+        "When this creature dies, each opponent sacrifices a creature of their choice unless they pay {1}.",
+    );
+    assert_eq!(program.len(), 1);
+    let iteration = &program[0];
+    assert_eq!(iteration["kind"], "forEachPlayer");
+    let payer = iteration["bind"].as_str().expect("the member binding");
+    assert_eq!(iteration["effects"][0]["kind"], "tryPayCost");
+    assert_eq!(iteration["effects"][0]["player"]["id"], payer);
+    let unpaid = &iteration["effects"][1];
+    assert_eq!(unpaid["kind"], "conditional");
+    assert_eq!(unpaid["condition"]["value"], false);
+    assert_eq!(unpaid["then"][1]["kind"], "sacrificePermanents");
+    assert_eq!(unpaid["then"][1]["player"]["id"], payer);
 }

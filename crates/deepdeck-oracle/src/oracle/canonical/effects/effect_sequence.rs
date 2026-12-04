@@ -5289,7 +5289,13 @@ fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> 
         PermanentOperandNode::Targets(targets) => targets
             .slots
             .iter()
-            .filter_map(|slot| lower_target_selector_candidates(&slot.selector).map(|(id, _)| id))
+            .filter_map(|slot| {
+                // A declared spell or permanent subject is numbered with the
+                // projection its consumer declares (`become_types`).
+                lower_target_selector_candidates(&slot.selector)
+                    .or_else(|| super::selection::lower_spell_or_permanent_slot_candidates(slot))
+                    .map(|(id, _)| id)
+            })
             .collect(),
         _ => Vec::new(),
     }

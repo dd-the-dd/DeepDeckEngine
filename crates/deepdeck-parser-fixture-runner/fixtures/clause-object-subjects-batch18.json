@@ -693,7 +693,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "sequence.regeneration-rider.antecedent"
+            "state": "effect.zone-change.terminator"
           }
         ]
       }

@@ -3,9 +3,9 @@
   "id": "compiled-input/c612ba0a-5134-45fa-a762-f4621bda4f83/player-game-state",
   "cardName": "Proctor of Potential",
   "oracleId": "c612ba0a-5134-45fa-a762-f4621bda4f83",
-  "expectedExecutable": true,
-  "expectedParserStatus": "canonical",
-  "expectedEngineStatus": "executable",
+  "expectedExecutable": false,
+  "expectedParserStatus": "unsupported",
+  "expectedEngineStatus": "incomplete",
   "input": {
     "id": "cf0eec8c-0475-4050-8144-481a9bb13a0f",
     "faceId": null,

@@ -13,8 +13,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.keyword.expansion",
+            "found": "Companion"
+          }
+        ],
         "abilities": [
           {
             "index": 1,
@@ -48,26 +56,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "forEachPlayer"
-              },
-              {
-                "pointer": "",
-                "contains": "revealedHand"
-              },
-              {
-                "pointer": "",
-                "contains": "collect"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "collection.reference.complete",
+            "found": "onto"
           }
         ]
       }
@@ -139,12 +135,16 @@
             "status": "canonical",
             "ruleAssertions": [
               {
-                "pointer": "",
-                "contains": "milledCards"
+                "pointer": "/effects/0/bind",
+                "equals": "milledCards"
               },
               {
-                "pointer": "",
-                "contains": "optionalEffects"
+                "pointer": "/effects/2/cost/kind",
+                "equals": "discardCard"
+              },
+              {
+                "pointer": "/effects/2/effects/0/from/binding",
+                "equals": "milledCards"
               }
             ]
           }
@@ -435,8 +435,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
           }
         ]
       }

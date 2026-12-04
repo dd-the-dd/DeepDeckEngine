@@ -617,7 +617,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "state": "event.object.verb"
           }
         ]
       }

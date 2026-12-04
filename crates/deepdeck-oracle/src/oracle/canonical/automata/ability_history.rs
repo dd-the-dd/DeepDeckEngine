@@ -338,6 +338,11 @@ pub(in crate::oracle::canonical) fn recognize_activation_payment_condition(
         ActivationPaymentKind::ManaFromSource => {
             cursor.consume_phrase(&["mana", "from"])?;
             cursor.enter("condition.activation-payment.mana-source");
+            // `mana from a Treasure`: the indefinite article heads the
+            // source; the object query reads the noun phrase after it.
+            if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") {
+                consume_current(cursor)?;
+            }
             let query = recognize_object_query(cursor)?;
             cursor.require(
                 query.controller.is_none() && !query.exclude_source,

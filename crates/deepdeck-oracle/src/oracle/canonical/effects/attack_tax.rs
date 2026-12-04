@@ -48,7 +48,8 @@ pub(in crate::oracle::canonical) fn claims_promoted_attack_tax_family(
     !separator(prohibition)
         && (start..prohibition).any(|index| is(index, "creatures"))
         && is(prohibition + 1, "attack")
-        && is(prohibition + 2, "you")
+        // Any written protected player is claimed: the reader owns the
+        // refusal of one other than the ability controller.
         && window(&["unless", "their", "controller", "pays"])
         && window(&["for", "each"])
 }

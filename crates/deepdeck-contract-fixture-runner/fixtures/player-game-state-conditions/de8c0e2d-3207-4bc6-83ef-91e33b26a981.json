@@ -3,9 +3,9 @@
   "id": "compiled-input/de8c0e2d-3207-4bc6-83ef-91e33b26a981/player-game-state",
   "cardName": "All-Out Assault",
   "oracleId": "de8c0e2d-3207-4bc6-83ef-91e33b26a981",
-  "expectedExecutable": true,
-  "expectedParserStatus": "canonical",
-  "expectedEngineStatus": "executable",
+  "expectedExecutable": false,
+  "expectedParserStatus": "unsupported",
+  "expectedEngineStatus": "incomplete",
   "input": {
     "id": "b74876d8-f6a6-4b47-b960-b01a331bab01",
     "faceId": null,

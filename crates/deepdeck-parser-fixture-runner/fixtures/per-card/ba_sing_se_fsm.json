@@ -1073,39 +1073,11 @@
       "expect": {
         "outcome": "failure",
         "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "activatedAbility",
-            "noUnknownTokens": true
-          }
-        ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "earthbend-activation",
-            "state": "earthbend.action.variable-binding",
-            "expected": "an {X} mana cost binding the Earthbend X value",
-            "found": ".",
-            "tokenIndex": 6
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "earthbend-activation",
-            "state": "earthbend.action.variable-binding",
-            "expected": "an {X} mana cost binding the Earthbend X value",
-            "found": ".",
-            "tokenIndex": 6
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source",
+            "messageContains": "neither an explicit `xValue` declaration nor {X}"
           }
         ]
       }

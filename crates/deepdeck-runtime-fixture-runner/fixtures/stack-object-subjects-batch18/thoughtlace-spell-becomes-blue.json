@@ -46,7 +46,7 @@
     ]
   },
   "initialState": {
-    "activePlayerId": "player-1",
+    "activePlayerId": "player-0",
     "players": [
       {
         "id": "player-0",
@@ -121,7 +121,18 @@
             "typeLine": "Creature — Bear",
             "manaCost": "{R}",
             "power": "2",
-            "toughness": "2"
+            "toughness": "2",
+            "rules": [
+              {
+                "kind": "keywordAbility",
+                "ability": {
+                  "kind": "flash"
+                },
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
           }
         ]
       }
@@ -166,17 +177,13 @@
       "equals": true
     },
     {
-      "kind": "permanentColorSymbol",
+      "kind": "permanentMatchesEffectiveFilter",
       "playerId": "player-1",
       "definitionId": "red-bear",
-      "symbol": "R",
-      "equals": true
-    },
-    {
-      "kind": "permanentColorSymbol",
-      "playerId": "player-1",
-      "definitionId": "red-bear",
-      "symbol": "U",
+      "filter": {
+        "kind": "colorContains",
+        "value": "U"
+      },
       "equals": false
     },
     {

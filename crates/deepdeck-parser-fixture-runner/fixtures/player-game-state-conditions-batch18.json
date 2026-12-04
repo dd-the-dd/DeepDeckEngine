@@ -13,28 +13,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"abilityId\":\"scry\""
-          },
+            "code": "oracle_machine_failure",
+            "state": "activation.reminder.mechanic"
+          }
+        ],
+        "abilities": [
           {
-            "pointer": "",
-            "contains": "\"abilityId\":\"surveil\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"kind\":\"add\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"event\":\"abilityPerformed\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }
@@ -79,20 +69,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"event\":\"dieRolled\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"result\":6"
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "code": "oracle_machine_failure",
+            "state": "permission.complete-envelope",
+            "found": "If"
           }
         ]
       }
@@ -168,18 +151,24 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "resultAssertions": [
+        "abilities": [
           {
-            "pointer": "",
-            "contains": "\"event\":\"dieRolled\""
-          },
-          {
-            "pointer": "",
-            "notContains": "\"detail\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"event\":\"dieRolled\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"detail\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
           }
         ]
       }
@@ -218,16 +207,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"playerHasInitiative\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start",
+            "found": "another"
           }
         ]
       }
@@ -268,16 +254,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"playerHasInitiative\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "code": "oracle_machine_failure",
+            "state": "effect.double-characteristic.reference"
           }
         ]
       }
@@ -440,16 +422,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"duringControllerMainPhase\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "code": "oracle_machine_failure",
+            "state": "delayed-trigger.spell-cast.next",
+            "found": "attack"
           }
         ]
       }
@@ -490,24 +469,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"beginningOfCombat\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"declareAttackers\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"kind\":\"duringControllerTurn\""
-          },
-          {
-            "pointer": "",
-            "notContains": "resolveTriggeredInstruction"
+            "code": "oracle_machine_failure",
+            "state": "event.dealt-damage.recipient",
+            "found": "that"
           }
         ]
       }

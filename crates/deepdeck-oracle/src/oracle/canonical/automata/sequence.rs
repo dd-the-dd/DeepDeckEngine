@@ -1275,6 +1275,10 @@ fn recognize_effect_sequence_attempt_scoped(
                             || super::player_designation_follows(attempt).is_some()
                             || super::skip_turn_part_follows(attempt)
                             || super::defending_player_starts(attempt)
+                            // `Exchange life totals with ...`, `Lose all
+                            // unspent mana`: a capitalized imperative the
+                            // name resolver could not link is the verb.
+                            || super::player_resource_action_follows(attempt)
                             || !source_reference_starts_at(
                                 attempt.position(),
                                 attempt.peek(),
@@ -3990,7 +3994,12 @@ fn recognize_keyword_action_frame(
             .map(LocalEffectNode::PermanentKeywordAction),
         );
     }
-    if super::ControllerKeywordAction::from_imperative_verb(word).is_some() {
+    // `exchange life totals with ...` / `exchange your life total with ...`
+    // trade player resources (CR 701.12c/g): the player-action frame owns
+    // them, not the zone exchange of the acting player's cards.
+    if super::ControllerKeywordAction::from_imperative_verb(word).is_some()
+        && !super::player_resource_action_follows(cursor)
+    {
         return Some(
             super::recognize_controller_keyword_action(cursor, inputs.antecedent)
                 .map(LocalEffectNode::ControllerKeywordAction),

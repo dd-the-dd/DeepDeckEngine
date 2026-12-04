@@ -57,14 +57,21 @@ fn takenuma_departure_observer_functions_from_the_command_zone() {
         "Plane \u{2014} Kamigawa",
         "Whenever a creature leaves the battlefield, its controller draws a card.\nWhenever chaos ensues, return target creature card from your graveyard to your hand.",
     );
+    // The departure is the generic look-back move pattern out of the
+    // battlefield (CR 603.10a), not the self-departure kind.
     let departure = rules
         .iter()
         .find(|rule| {
             triggered_event_variants(&rule["event"])
                 .iter()
-                .any(|event| value_kind(event) == Some("permanentLeftBattlefield"))
+                .any(|event| {
+                    event["lemma"] == "move"
+                        && event["from"] == "battlefield"
+                        && event.get("to").is_none()
+                })
         })
         .expect("a departure observer");
+    assert_eq!(departure["triggerZone"], "command", "{departure:#}");
     assert!(observed_from_card_zone(departure), "{departure:#}");
 }
 

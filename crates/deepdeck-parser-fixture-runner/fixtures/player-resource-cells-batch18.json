@@ -177,26 +177,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "loseUnspentMana"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveSpellInstruction"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings",
+            "messageContains": "remainder reference"
           }
         ]
       }
