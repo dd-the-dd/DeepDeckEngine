@@ -393,6 +393,12 @@ fn recognize_effect_reminder(
                     action.quantity.as_ref(),
                 ))
             }
+            super::ControllerKeywordAction::Contraption(
+                super::ContraptionKeywordAction::Assemble,
+            ) => mechanic(super::recognize_assemble_reminder(
+                cursor,
+                action.quantity.as_ref(),
+            )),
             // `To manifest a card` restates one manifested card.
             super::ControllerKeywordAction::Manifest
                 if action.quantity
@@ -429,6 +435,9 @@ fn recognize_effect_reminder(
                 super::PermanentDesignation::Prepared,
             ) => fixed(cursor, Fixed::BecomePrepared),
             super::PermanentKeywordAction::BecomeBlocked => fixed(cursor, Fixed::BecomeBlocked),
+            super::PermanentKeywordAction::Assemble => mechanic(
+                super::recognize_assemble_reminder(cursor, action.quantity.as_ref()),
+            ),
             _ => None,
         },
         Effect::TemporaryKeywordGrant(grant) if !grant.keywords.is_empty() => {

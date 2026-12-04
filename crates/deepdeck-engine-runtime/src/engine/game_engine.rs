@@ -273,6 +273,7 @@ impl GameEngine {
         };
         engine.setup_command_zone_variants(&setup.players);
         engine.setup_attraction_decks(&setup.players);
+        engine.setup_contraption_decks(&setup.players);
         engine.admit_initial_object_identities()?;
         Ok(engine)
     }

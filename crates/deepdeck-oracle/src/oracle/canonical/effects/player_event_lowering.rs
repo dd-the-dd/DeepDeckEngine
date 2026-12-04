@@ -25,6 +25,9 @@
 //! roll to visit           attractionsVisitRolled CR 701.52a
 //! visit an Attraction     attractionVisited CR 701.52a (player form)
 //! claim the prize of an Attraction  attractionPrizeClaimed CR 702.159b
+//! crank this Contraption  contraptionCranked (contraption self, Unstable)
+//! crank a CONTRAPTION     contraptionCranked (player, where)
+//! assemble a Contraption  contraptionAssembled (Unstable)
 //! When CONDITION          stateConditionMet CR 603.8
 //! ```
 //!
@@ -46,6 +49,8 @@ fn outcome_kind(action: PlayerEventAction) -> Option<&'static str> {
         PlayerEventAction::RollToVisitAttractions => "attractionsVisitRolled",
         PlayerEventAction::VisitAttraction => "attractionVisited",
         PlayerEventAction::ClaimAttractionPrize => "attractionPrizeClaimed",
+        PlayerEventAction::CrankContraption => "contraptionCranked",
+        PlayerEventAction::AssembleContraption => "contraptionAssembled",
         _ => return None,
     })
 }
@@ -137,6 +142,32 @@ fn lower_outcome(
             )?;
             let filter = lower_permanent_object_predicate(predicate);
             cursor.require(!filter.is_null(), "a lowered exerted-permanent predicate")?;
+            lowered["where"] = filter;
+        }
+        // `you crank this Contraption`: the source's own crank, observed by
+        // the cranked Contraption (its controller is the cranking player).
+        // `you crank a Contraption`: any Contraption of the acting player
+        // matching the shared permanent predicate.
+        PlayerEventAction::CrankContraption => {
+            cursor.enter("trigger.player-event.cranked-contraption");
+            let permanent =
+                permanent.ok_or_else(|| cursor.fail("the cranked Contraption of the event"))?;
+            if permanent.is_source_card() {
+                cursor.require(
+                    actor == EventActorScope::Controller,
+                    "the source's controller cranking it (`you crank this Contraption`)",
+                )?;
+                return Ok(json!({"kind": kind, "contraption": self_ref()}));
+            }
+            let predicate = &permanent.query.predicate;
+            cursor.require(
+                !permanent.exclude_source
+                    && !predicate.contains_numeric_comparison()
+                    && domain_filter_is_representable(predicate),
+                "a representable cranked-Contraption predicate without numeric characteristics",
+            )?;
+            let filter = lower_permanent_object_predicate(predicate);
+            cursor.require(!filter.is_null(), "a lowered cranked-Contraption predicate")?;
             lowered["where"] = filter;
         }
         PlayerEventAction::CompleteDungeon => {

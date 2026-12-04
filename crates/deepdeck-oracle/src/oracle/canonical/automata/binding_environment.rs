@@ -1863,6 +1863,20 @@ pub(in crate::oracle::canonical) fn event_names_source_object(
             one_or_more: false,
             ..
         }) => card.is_source_card(),
+        // `whenever you crank this Contraption`: the cranked source is the
+        // event's permanent object (`contraption.rs`).
+        Event::Local(Local::PlayerEvent {
+            actions,
+            permanent: Some(permanent),
+            one_or_more: false,
+            ..
+        }) if matches!(
+            actions.as_slice(),
+            [super::PlayerEventAction::CrankContraption]
+        ) =>
+        {
+            permanent.is_source_card()
+        }
         Event::Sacrificed(node) => node.source && node.object.is_none() && !node.one_or_more,
         Event::SpellCast(node) => node.targets.as_ref().is_some_and(|targets| {
             !targets.alternatives.is_empty()

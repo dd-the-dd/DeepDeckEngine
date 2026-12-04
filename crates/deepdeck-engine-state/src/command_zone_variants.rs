@@ -5,6 +5,8 @@
 //! object a player can cast (CR 901.3, 904.3); they keep their own typed
 //! state instead of joining `EnginePlayer::command_zone`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::CardInstance;
@@ -54,6 +56,19 @@ pub struct CommandZoneVariants {
     /// 718.2); opened Attractions leave it face up (CR 701.51b).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attraction_decks: Vec<VariantDeck>,
+    /// Each player's supplementary Contraption deck, top card first
+    /// (Unstable Contraptions); assembled Contraptions leave it face up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contraption_decks: Vec<VariantDeck>,
+    /// The sprocket (1 to 3) each Contraption on the battlefield is assigned
+    /// to, by instance id; a sprocket belongs to the Contraption's
+    /// controller.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contraption_sprockets: BTreeMap<String, u8>,
+    /// The sprocket each player's CRANK! counter is on, by player id; a
+    /// player absent from the map has not cranked yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub crank_counters: BTreeMap<String, u8>,
 }
 
 impl CommandZoneVariants {
@@ -66,6 +81,9 @@ impl CommandZoneVariants {
             && self.planar_die_rolls.is_none()
             && self.owned_command_cards.is_empty()
             && self.attraction_decks.is_empty()
+            && self.contraption_decks.is_empty()
+            && self.contraption_sprockets.is_empty()
+            && self.crank_counters.is_empty()
     }
 
     /// The planar die rolls made this turn (CR 901.9).
