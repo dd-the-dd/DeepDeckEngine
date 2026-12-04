@@ -473,23 +473,41 @@ fn lower_populate_program(scope: &str) -> Vec<Value> {
 /// less; it may be cast without paying its mana cost if the resulting spell's
 /// mana value is N or less, otherwise it is put into its owner's hand; the
 /// rest go to the bottom in a random order. The same primitives as cascade.
+///
+/// `discover X, where X is ...` (CR 701.57a, 608.2h): a numeric quantity is
+/// determined once, as the discover begins, and bound; the exile-until stop
+/// query and the cast limit both compare with that one bound number, never
+/// re-evaluate the expression while cards are exiled.
 fn lower_discover_program(quantity: &Value, scope: &str) -> Result<Vec<Value>, String> {
-    let threshold = quantity["value"]
+    let mut program = Vec::new();
+    let threshold = match quantity["value"]
         .as_i64()
         .filter(|_| quantity["kind"] == "integer")
-        .ok_or("a literal discover quantity for the exile-until threshold")?;
+    {
+        Some(literal) => integer(literal),
+        // `where X is ...`: the program already bound the number once.
+        None if quantity["kind"] == "boundValue" && quantity["id"].is_string() => quantity.clone(),
+        None => {
+            if quantity["kind"].as_str().is_none() {
+                return Err("a numeric discover quantity for the exile-until threshold".into());
+            }
+            let quantity_id = format!("{scope}:discoverQuantity");
+            program.push(json!({ "kind": "bind", "id": quantity_id, "value": quantity }));
+            json!({ "kind": "boundValue", "id": quantity_id })
+        }
+    };
     let exiled_id = format!("{scope}:discoverExiled");
     let hit_id = format!("{scope}:discovered");
     let at_most = json!({
         "kind": "compare",
         "left": { "kind": "manaValueOf", "object": { "kind": "candidate" } },
         "operator": "<=",
-        "right": integer(threshold),
+        "right": threshold,
     });
     let hit = json!({ "kind": "boundObjects", "binding": hit_id });
     let library = json!({ "kind": "library", "player": controller() });
     let exile = json!({ "kind": "exile", "player": controller() });
-    Ok(vec![
+    program.extend([
         json!({
             "kind": "exileFromTopUntil", "zone": library, "bind": exiled_id,
             "stopCardBind": hit_id, "faceDown": false,
@@ -513,7 +531,8 @@ fn lower_discover_program(quantity: &Value, scope: &str) -> Result<Vec<Value>, S
             "to": { "kind": "library", "player": controller(), "position": "bottom" },
             "order": { "kind": "random" },
         }),
-    ])
+    ]);
+    Ok(program)
 }
 
 /// CR 701.39a: choose a creature you control with the least toughness (or
