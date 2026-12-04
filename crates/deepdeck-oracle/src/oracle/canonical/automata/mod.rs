@@ -2170,6 +2170,11 @@ pub(super) struct ZoneChangeEffectNode {
     pub regeneration: ZoneChangeRegenerationPolicy,
     /// `until EVENT` (CR 610.3), attached by the enclosing sequence.
     pub until: Option<ZoneChangeUntilNode>,
+    /// `target creature and all Auras attached to it`: a universal
+    /// collection related to the one declared target, moved together with
+    /// it by the same instruction (CR 608.2c). Read only by a return to its
+    /// owners' hands (`effects.rs`); its anaphor names this action's slot.
+    pub related: Option<PermanentSelectionOperandNode>,
 }
 
 /// The event ending a one-shot `until` zone change (CR 610.3). Its second

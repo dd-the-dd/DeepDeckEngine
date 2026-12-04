@@ -739,6 +739,7 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
     let mut state = ZoneChangeState::Action;
     let mut action = None;
     let mut target = None;
+    let mut related: Option<super::PermanentSelectionOperandNode> = None;
     loop {
         state = match state {
             ZoneChangeState::Action => {
@@ -846,6 +847,7 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                         target: cursor.require_value(target, "a populated zone-change target")?,
                         regeneration: ZoneChangeRegenerationPolicy::Allowed,
                         until: None,
+                        related: None,
                     }));
                 }
                 cursor.enter("effect.zone-change.target.validation");
@@ -980,16 +982,26 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                 }
             }
             ZoneChangeState::DestinationRelation => {
+                if support == ZoneChangeTargetSupport::TargetCollection
+                    && related_collection_follows(cursor)
+                {
+                    let declared = cursor.require_value(
+                        target.as_ref(),
+                        "a populated zone-change target before its related collection",
+                    )?;
+                    related = Some(recognize_related_collection(cursor, declared)?);
+                }
                 cursor.enter("effect.zone-change.destination.relation");
                 cursor.consume("to")?;
                 ZoneChangeState::DestinationObject
             }
             ZoneChangeState::DestinationObject => {
                 cursor.enter("effect.zone-change.destination.object");
+                let plural = target_collection_is_plural(target.as_ref()) || related.is_some();
                 // `return target permanent you both own and control to your
                 // hand`: a permanent goes to its owner's hand whatever
                 // possessive is written (CR 400.3), as for a library above.
-                if !target_collection_is_plural(target.as_ref())
+                if !plural
                     && cursor
                         .peek()
                         .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
@@ -1003,16 +1015,12 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                 }
                 // The possessive agrees with the target collection: one
                 // scalar object is `its`, a collection is `their`.
-                cursor.consume(if target_collection_is_plural(target.as_ref()) {
-                    "their"
-                } else {
-                    "its"
-                })?;
+                cursor.consume(if plural { "their" } else { "its" })?;
                 ZoneChangeState::DestinationPlayerRole
             }
             ZoneChangeState::DestinationPlayerRole => {
                 cursor.enter("effect.zone-change.destination.player-role");
-                let plural = target_collection_is_plural(target.as_ref());
+                let plural = target_collection_is_plural(target.as_ref()) || related.is_some();
                 let owner = cursor
                     .peek()
                     .filter(|raw| {
@@ -1029,7 +1037,7 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
             }
             ZoneChangeState::DestinationZone => {
                 cursor.enter("effect.zone-change.destination.zone");
-                if target_collection_is_plural(target.as_ref())
+                if (target_collection_is_plural(target.as_ref()) || related.is_some())
                     && cursor
                         .peek()
                         .is_some_and(|raw| raw.eq_ignore_ascii_case("hands"))
@@ -1047,6 +1055,7 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                     target: cursor.require_value(target, "a populated zone-change target")?,
                     regeneration: ZoneChangeRegenerationPolicy::Allowed,
                     until: None,
+                    related,
                 }));
             }
         };
@@ -1316,6 +1325,76 @@ fn recognize_owner_hand_destination(
         cursor.consume("hands")
     } else {
         cursor.consume("hand")
+    }
+}
+
+/// `and all|each QUERY` after the declared target of a return: a universal
+/// collection coordinated with that target. Pure lookahead.
+fn related_collection_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("all") || raw.eq_ignore_ascii_case("each"))
+}
+
+/// `TARGET and all|each QUERY` (`Return target creature and all Auras
+/// attached to it to their owners' hands`): the second operand of one
+/// object-to-zone instruction is the shared universal collection, read
+/// with the action's own declared slot as the singular object antecedent,
+/// so `it` / `that permanent` and `other` name that target (CR 608.2c).
+/// Both operands move together (CR 608.2b: an illegal target leaves the
+/// rest of the instruction to the resolution rules). The slot must be one
+/// required permanent target; a choice, a reference or another target list
+/// in the second position fails here instead of being approximated.
+fn recognize_related_collection(
+    cursor: &mut OracleTokenCursor<'_>,
+    declared: &super::TargetListNode,
+) -> MachineResult<super::PermanentSelectionOperandNode> {
+    cursor.enter("effect.zone-change.related-set");
+    let [slot] = declared.slots.as_slice() else {
+        return Err(cursor.fail("one declared target slot before a coordinated related collection"));
+    };
+    cursor.require(
+        slot.cardinality == TargetCardinality::EXACTLY_ONE
+            && slot.count.is_none()
+            && slot.selector.is_permanent_target(),
+        "exactly one required target permanent before a coordinated related collection",
+    )?;
+    cursor.consume("and")?;
+    cursor.enter("effect.zone-change.related-set.operand");
+    let mut environment = cursor.binding_environment().cloned().unwrap_or_default();
+    // The slot this action declares: the sequence installs the action's own
+    // index; a standalone instruction is action zero of its ability.
+    let effect_index = environment.effect_index.unwrap_or(0);
+    environment.object = Some(super::ObjectSubjectAntecedent {
+        reference: super::PermanentEffectReference::Target(super::TargetBinding {
+            effect_index,
+            slot_index: 0,
+        }),
+        selector: Some(slot.selector.clone()),
+    });
+    environment.local_object_scope = true;
+    environment.object_producer = None;
+    environment.result_object = None;
+    environment.objects = None;
+    let enclosing = cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+    let operand =
+        recognize_verb_object_operand(cursor, VerbObjectOperandExpectation::OBJECT_TO_ZONE);
+    cursor.replace_binding_environment(enclosing);
+    let operand = operand?;
+    cursor.enter("effect.zone-change.related-set.kind");
+    match operand {
+        VerbObjectOperandNode::Collection { objects, .. } => {
+            Ok(super::PermanentSelectionOperandNode {
+                bounds: None,
+                query: objects,
+            })
+        }
+        _ => Err(cursor.fail(
+            "a universal permanent collection (`all|each QUERY`) coordinated with the declared target",
+        )),
     }
 }
 

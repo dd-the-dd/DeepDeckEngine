@@ -61,7 +61,33 @@ pub(in crate::oracle::canonical) fn parse_promoted_atomic_zone_change(
         used_base_ids.push(base);
         super::effect_sequence::target_id_for_ordinal(base, ordinal, total)
     })?;
+    // The one scalar slot this standalone instruction declares is the
+    // anchor its related collection names (`all Auras attached to it`).
+    let scalar_binding = match (decisions.as_slice(), &target) {
+        ([decision], Value::Object(object))
+            if object.get("kind").and_then(Value::as_str) == Some("chosenTarget") =>
+        {
+            decision["id"].as_str().map(|id| {
+                (
+                    TargetBinding {
+                        effect_index: 0,
+                        slot_index: 0,
+                    },
+                    id.to_string(),
+                )
+            })
+        }
+        _ => None,
+    };
     let operation = lower_targeted_zone_change_node(&mut cursor, &effect, target)?;
+    let mut operations = vec![operation];
+    super::resolve_relation_target_anchors(
+        &mut cursor,
+        &mut operations,
+        scalar_binding.as_slice(),
+    )?;
+    let [operation] = <[Value; 1]>::try_from(operations)
+        .map_err(|_| cursor.fail("one lowered atomic zone change"))?;
     let trace = cursor
         .transitions()
         .iter()
@@ -191,6 +217,10 @@ pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
             "objects": target,
         }));
     }
+    let target = match &effect.related {
+        None => target,
+        Some(related) => lower_target_with_related_collection(cursor, effect, target, related)?,
+    };
     let mut operation = lower_targeted_zone_change_effect(effect.action, target);
     if let Some(until) = effect.until {
         cursor.enter("lower.zone-change.until");
@@ -211,6 +241,67 @@ pub(in crate::oracle::canonical) fn lower_targeted_zone_change_node(
         operation["cannotRegenerate"] = Value::Bool(true);
     }
     Ok(operation)
+}
+
+/// `return target creature and all Auras attached to it to their owners'
+/// hands`: one object collection, the declared target and every permanent
+/// of the related query, moved by the same instruction (CR 608.2c). The
+/// query's anchor on the declared slot stays the symbolic
+/// `declaredTargetAnchor` until the program lowering that owns the
+/// declaration resolves it; a parent without that step is refused by the
+/// engine rather than reading another object.
+fn lower_target_with_related_collection(
+    cursor: &mut OracleTokenCursor<'_>,
+    effect: &ZoneChangeEffectNode,
+    target: Value,
+    related: &PermanentSelectionOperandNode,
+) -> MachineResult<Value> {
+    cursor.enter("lower.zone-change.related-set");
+    cursor.require(
+        effect.action == ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand)
+            && effect.until.is_none()
+            && related.bounds.is_none(),
+        "a related collection only on a return to its owners' hands",
+    )?;
+    let declared = match target["kind"].as_str() {
+        Some("chosenTarget") => json!({"kind": "chosenTargets", "id": target["id"].clone()}),
+        _ => return Err(cursor.fail("one declared target before the related collection")),
+    };
+    let (predicate, controller_filter) =
+        lower_permanent_query_in_context(&related.query, TargetlessDeclarationSupport::None)
+            .map_err(|error| cursor.fail(error.expectation()))?;
+    let mut objects = json!({"kind": "eachPermanent", "where": predicate});
+    match controller_filter {
+        Some(LoweredQueryController::Player(player))
+        | Some(LoweredQueryController::Population(player)) => objects["player"] = player,
+        None => {}
+    }
+    if related.query.exclude_source {
+        objects["excludeSource"] = json!(true);
+    }
+    Ok(json!({"kind": "union", "sets": [declared, objects]}))
+}
+
+/// The offered positions of a chosen library destination, in written order:
+/// each is the engine's `position` word plus, beneath the top, the cards
+/// that stay above it (CR 401.2).
+pub(in crate::oracle::canonical) fn lower_library_position_choices(
+    choice: LibraryPositionChoice,
+) -> Value {
+    Value::Array(
+        choice
+            .alternatives()
+            .into_iter()
+            .map(|position| {
+                let (word, above) = position.engine_position();
+                let mut entry = json!({"position": word});
+                if let Some(above) = above {
+                    entry["cardsAbove"] = lower_numeric_atom(above);
+                }
+                entry
+            })
+            .collect(),
+    )
 }
 
 pub(in crate::oracle::canonical) fn lower_targeted_zone_change_effect(
