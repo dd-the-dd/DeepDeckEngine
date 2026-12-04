@@ -504,6 +504,140 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-haunt-the-network-the-chosen-player-loses-life",
+      "request": {
+        "cardName": "Haunt the Network",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}{B}",
+        "oracleText": "Choose target opponent. Create two 1/1 colorless Thopter artifact creature tokens with flying. Then the chosen player loses X life and you gain X life, where X is the number of artifacts you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-choose-a-player-the-chosen-player-discards",
+      "request": {
+        "cardName": "Chosen Discard Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose a player. The chosen player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-choose-target-opponent-the-chosen-player-mills",
+      "request": {
+        "cardName": "Chosen Mill Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose target opponent. The chosen player mills three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "mill"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-chosen-player-without-a-choice",
+      "request": {
+        "cardName": "Unchosen Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "The chosen player loses 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
     }
   ]
 }

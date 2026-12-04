@@ -385,17 +385,14 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         // Without a player binding, `that player` is the player the previous
         // action named through its object; it is resolved from that object
         // when the action resolves (last known information, CR 608.2h).
+        // `the chosen player` names a chosen player only, never an object's.
         if context.player_antecedent.is_none()
             && !context.event_player
+            && anaphor != PlayerAnaphor::TheChosenPlayer
             && let Some((relation, object)) = context.object_player_antecedent
         {
             cursor.enter("clause.performer.object-player-anaphor");
-            let written = match anaphor {
-                PlayerAnaphor::ThatPlayer => ["that", "player"],
-                PlayerAnaphor::ThePlayer => ["the", "player"],
-                PlayerAnaphor::ThatOpponent => ["that", "opponent"],
-            };
-            return Some(cursor.consume_phrase(&written).map(|()| {
+            return Some(cursor.consume_phrase(anaphor.words()).map(|()| {
                 (
                     PerformerNode::Player(PlayerEffectSubject::ObjectRelation { relation, object }),
                     VerbAgreement::ThirdPersonSingular,
