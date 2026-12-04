@@ -709,21 +709,26 @@ fn lower_alternative_mana_cost_permission(
     window: PermissionTurnWindowNode,
 ) -> MachineResult<CanonicalRuleDraft> {
     // `you cast from your hand`: the cast origin member is the permission's
-    // zone. The waived base is executed only for casts from a hand.
+    // zone. A hand origin waives the base of a cast the hand already permits;
+    // an exile or graveyard origin is an alternative cost only for casts some
+    // other permission allows from there (CR 118.9, 601.2a-b).
     cursor.enter("permission.alternative-cost.origin");
     let (spells, origin) = split_cast_origin(&spells)
         .ok_or_else(|| cursor.fail("one cast origin among the spell query's conditions"))?;
+    let mut zone = CastOriginZone::Hand;
     if let Some((origin, negated)) = origin {
-        if origin.zone != CastOriginZone::Hand {
+        if origin.zone == CastOriginZone::Library {
             return Err(cursor.engine_gap(
                 crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,
-                "an alternative mana cost for spells cast from outside a hand",
+                "an alternative mana cost for spells cast from a library",
             ));
         }
+        cursor.require(!negated, "a positive cast origin")?;
         cursor.require(
-            !negated && origin.caster_owned,
-            "a cast origin in the caster's own hand",
+            origin.caster_owned == (origin.zone != CastOriginZone::Exile),
+            "a cast origin in the caster's own hand or graveyard, or in exile",
         )?;
+        zone = origin.zone;
     }
     cursor.enter("permission.alternative-cost.scope");
     cursor.require(
@@ -737,11 +742,19 @@ fn lower_alternative_mana_cost_permission(
             caster: None,
         },
     )?;
-    let mut modifier = json!({
-        "kind":"castingPermission", "players":controller(), "sourceZone":"hand",
-        "where":filter, "withoutPayingManaCost":true, "asThoughFlash":false,
-        "alternativeManaCost":cost.as_oracle_cost(),
-    });
+    let mut modifier = if zone == CastOriginZone::Hand {
+        json!({
+            "kind":"castingPermission", "players":controller(), "sourceZone":"hand",
+            "where":filter, "withoutPayingManaCost":true, "asThoughFlash":false,
+            "alternativeManaCost":cost.as_oracle_cost(),
+        })
+    } else {
+        json!({
+            "kind":"alternativeCastingCost", "players":controller(),
+            "sourceZone":zone.ir_name(), "where":filter,
+            "alternativeManaCost":cost.as_oracle_cost(),
+        })
+    };
     if window.controller_turns_only() {
         modifier["duringControllerTurnOnly"] = json!(true);
     }

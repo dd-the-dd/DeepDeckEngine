@@ -136,10 +136,15 @@ fn supports_known_effect(effect: &Value) -> bool {
                     Some("library") => {
                         (player_reference_supported(&effect["to"]["player"])
                             || destination_uses_each_owner(&effect["to"]))
-                            && matches!(
+                            && (matches!(
                                 effect["to"]["position"].as_str(),
                                 Some("top" | "bottom" | "controllerChoiceTopOrBottom")
                             )
+                                // CR 701.24b: cards shuffled into a library
+                                // name no position; they enter in a random
+                                // order before the library is shuffled.
+                                || (effect["to"].get("position").is_none()
+                                    && value_kind(&effect["order"]) == Some("random")))
                             // CR 401.2: `ORDINAL from the top` keeps N cards
                             // above the placed card.
                             && effect["to"].get("cardsAbove").is_none_or(|above| {

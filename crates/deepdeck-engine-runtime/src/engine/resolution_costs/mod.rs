@@ -5,6 +5,7 @@ use super::*;
 mod card_costs;
 mod mana;
 mod nonmana;
+mod zone_card_costs;
 
 pub(in crate::engine) enum PreparedPayment {
     Mana(mana::PreparedManaPayment),
@@ -35,12 +36,18 @@ enum CostResource {
     Life,
     /// Mana and battlefield objects (mana abilities may consume any).
     Battlefield,
+    /// The payer's library (`mill N cards`).
+    Library,
 }
 
 impl CostProgram {
     fn resource(&self) -> CostResource {
         match self {
             Self::NonMana(cost) => match value_kind(cost) {
+                _ if zone_card_costs::zone_card_cost_resource(cost).is_some() => {
+                    zone_card_costs::zone_card_cost_resource(cost)
+                        .unwrap_or(CostResource::Battlefield)
+                }
                 Some("discardCard") => CostResource::Hand,
                 Some("exileCard") if cost["zone"].as_str() == Some("hand") => CostResource::Hand,
                 Some("exileCard") => CostResource::Graveyard,
@@ -63,6 +70,13 @@ impl CostProgram {
                 if value_kind(part) == Some("costSequence") {
                     return Err(EngineError::new(
                         "unsupported resolution cost program: nested cost sequence",
+                    ));
+                }
+                // Forage consumes graveyard cards or a Food, as the payer
+                // chooses: it shares a resource with any other part.
+                if value_kind(part) == Some("forage") {
+                    return Err(EngineError::new(
+                        "unsupported resolution cost program: forage in a cost sequence",
                     ));
                 }
                 Self::decode(part)
@@ -174,6 +188,18 @@ impl CostProgram {
     pub(super) fn decode(cost: &Value) -> Result<Self, EngineError> {
         if value_kind(cost) == Some("costSequence") {
             return Self::decode_sequence(cost);
+        }
+        // Graveyard and library costs (`collect evidence N`, `forage`,
+        // `mill N cards`, `exile the top QUALITY card of your graveyard`,
+        // `put N cards from your graveyard on the bottom of your library`).
+        if let Some(supported) = zone_card_costs::zone_card_cost_supported(cost) {
+            return if supported {
+                Ok(Self::NonMana(cost.clone()))
+            } else {
+                Err(EngineError::new(
+                    "unsupported resolution cost program: invalid graveyard or library cost",
+                ))
+            };
         }
         if value_kind(cost) == Some("exileCard") {
             return if zone_card_exile_cost_supported(cost) {

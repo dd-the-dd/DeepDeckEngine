@@ -8,6 +8,9 @@ pub(in crate::engine) struct PreparedNonManaPayment {
     cost: Value,
     /// The decline option first, then every way to pay.
     options: Vec<LegalAction>,
+    /// The resolution decisions the cost's card predicates were read with,
+    /// reread when a graveyard or library payment is revalidated.
+    decisions: BTreeMap<String, Value>,
 }
 
 impl PreparedNonManaPayment {
@@ -93,6 +96,12 @@ impl GameEngine {
             &player_id,
             stack_object,
             bindings,
+            decisions,
+        )?);
+        options.extend(self.prepare_zone_card_cost_options(
+            cost,
+            &player_id,
+            stack_object,
             decisions,
         )?);
         if value_kind(cost) == Some("payPlayerCounters") {
@@ -368,6 +377,7 @@ impl GameEngine {
             player_index,
             cost: cost.clone(),
             options,
+            decisions: decisions.clone(),
         })
     }
 
@@ -383,6 +393,7 @@ impl GameEngine {
             player_index,
             cost,
             options,
+            decisions: prepared_decisions,
         } = prepared;
         let cost = &cost;
         let available = options
@@ -416,6 +427,9 @@ impl GameEngine {
             });
         }
         if self.commit_card_cost_payment(cost, &payment, stack_object, provider)? {
+            return Ok(PaymentOutcome::Paid);
+        }
+        if self.commit_zone_card_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {
             return Ok(PaymentOutcome::Paid);
         }
         if let Some(counter_payment) = payment.decisions.get("playerCounterPayment") {

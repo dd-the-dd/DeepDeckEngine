@@ -179,6 +179,8 @@ mod coin_flip_streak_b20_runtime;
 mod antecedent_producers_b21_runtime;
 #[path = "tests/engine_gaps_lane_b23_runtime.rs"]
 mod engine_gaps_lane_b23_runtime;
+#[path = "tests/engine_gaps_lane_b24_runtime.rs"]
+mod engine_gaps_lane_b24_runtime;
 
 #[path = "tests/emblems_b17_runtime.rs"]
 mod emblems_b17_runtime;

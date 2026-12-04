@@ -389,6 +389,29 @@ impl GameEngine {
             } else {
                 declarations
             };
+            // CR 118.9: a static alternative cost for casts from this zone
+            // adds optional declarations to the route that permits the cast.
+            // A permission that is itself an alternative cost (plot, foretell,
+            // a waived mana cost) excludes a second one (CR 118.9a).
+            let own_alternative = permission.is_some_and(|permission| {
+                matches!(
+                    value_kind(permission),
+                    Some("plottedCardPermission" | "foretoldCardPermission")
+                ) || permission["withoutPayingManaCost"].as_bool() == Some(true)
+                    || !permission["alternativeManaCost"].is_null()
+            });
+            let alternatives = if own_alternative {
+                Vec::new()
+            } else {
+                self.static_alternative_cost_declarations(
+                    player_id,
+                    card,
+                    source_zone,
+                    &declarations,
+                )?
+            };
+            let mut declarations = declarations;
+            declarations.extend(alternatives);
             return Ok(vec![PreparedCastingRoute {
                 declarations,
                 permission: permission.cloned(),
@@ -764,6 +787,7 @@ impl GameEngine {
         &self,
         action: &LegalAction,
     ) -> Result<(), EngineError> {
+        self.validate_static_alternative_cost(action)?;
         if action
             .decisions
             .get("usesStaticCastingPermissionBaseCost")

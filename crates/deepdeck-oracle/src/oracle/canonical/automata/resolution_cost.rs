@@ -21,8 +21,9 @@ use crate::oracle::counter_name::CounterName;
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    CollectionSelectionMethod, CostListGrammar, CostSequenceNode, CounterHolderNode, ManaCostNode,
-    NumericAtom, NumericExpression, ObjectPredicate, ObjectQueryNode, PaymentActionNode,
+    CollectionSelectionMethod, CostListGrammar, CostSequenceNode, CounterHolderNode,
+    DesignatedPaymentObjects, KeywordActionPaymentNode, ManaCostNode, NumericAtom,
+    NumericExpression, ObjectPredicate, ObjectQueryNode, PaymentActionNode, PaymentLibraryEnd,
     PaymentObjectFilter, PaymentObjectsNode, PaymentOriginZone, PaymentSourceNoun,
     RemoveCountersPaymentNode, ResourcePaymentNode, TapObjectsCostNode, count_multiplier_starts,
     payment_action_starts, recognize_cost_sequence, recognize_count_multiplier,
@@ -69,6 +70,29 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
         zone: PaymentOriginZone,
         exclude_source: bool,
     },
+    /// A keyword action with a literal parameter paid while the ability
+    /// resolves: `waterbend {N}` (CR 701.67a), `collect evidence N` (CR
+    /// 701.59a), `forage` (CR 701.61a). The node is the activation cost's
+    /// own: one payment schema serves activations and resolutions.
+    KeywordAction(KeywordActionPaymentNode),
+    /// `mill N cards` (CR 701.13a): unpayable with fewer than N library
+    /// cards (CR 701.13b, 118.3).
+    Mill {
+        count: i64,
+    },
+    /// `exile the top [QUALITY] card of your graveyard` (CR 404.2): the
+    /// latest card put into the payer's graveyard that matches.
+    ExileGraveyardTop {
+        filter: ObjectPredicate,
+    },
+    /// `put N [QUALITY] cards from your graveyard on top of|on the bottom of
+    /// your library` (CR 401.4): N cards of the payer's choice, ordered by
+    /// the payer.
+    PutGraveyardCardsInLibrary {
+        count: i64,
+        filter: ObjectPredicate,
+        position: PaymentLibraryEnd,
+    },
     /// `A and B`: every part is paid, or none (CR 118.3).
     Sequence(Vec<ResolutionCostNode>),
     /// `{1} for each QUERY` (`per` paid `count` times, CR 107.3) or `{2}
@@ -95,6 +119,8 @@ enum CostResource {
     Battlefield,
     /// The payer's own counters (`{E}`): no other part consumes them.
     PlayerCounters,
+    /// The payer's library (`mill N cards`).
+    Library,
 }
 
 impl ResolutionCostNode {
@@ -114,6 +140,10 @@ impl ResolutionCostNode {
             } => CostResource::Graveyard,
             Self::Payment(ResourcePaymentNode::PlayerCounters(_)) => CostResource::PlayerCounters,
             Self::Payment(ResourcePaymentNode::Life(_)) => CostResource::Life,
+            Self::KeywordAction(KeywordActionPaymentNode::CollectEvidence { .. })
+            | Self::ExileGraveyardTop { .. }
+            | Self::PutGraveyardCardsInLibrary { .. } => CostResource::Graveyard,
+            Self::Mill { .. } => CostResource::Library,
             _ => CostResource::Battlefield,
         }
     }
@@ -209,6 +239,18 @@ pub(in crate::oracle::canonical) fn project_resolution_cost_sequence(
     if parts.len() == 1 {
         return Ok(parts.remove(0));
     }
+    cursor.enter("cost.resolution.sequence.forage");
+    // Forage pays with graveyard cards or a Food, as the payer chooses: it
+    // competes with every other part, so it is paid alone.
+    cursor.require(
+        !parts.iter().any(|part| {
+            matches!(
+                part,
+                ResolutionCostNode::KeywordAction(KeywordActionPaymentNode::Forage)
+            )
+        }),
+        "forage as the whole resolution cost (it shares the graveyard and the battlefield)",
+    )?;
     cursor.enter("cost.resolution.sequence.resources");
     let mut resources = parts
         .iter()
@@ -239,13 +281,20 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         | PaymentActionNode::Discard(PaymentObjectsNode::Designated(_))
         | PaymentActionNode::Tap(PaymentObjectsNode::Designated(_))
         | PaymentActionNode::Exile {
-            objects: PaymentObjectsNode::Designated(_),
+            objects:
+                PaymentObjectsNode::Designated(
+                    DesignatedPaymentObjects::Hand
+                    | DesignatedPaymentObjects::LibraryTop { .. }
+                    | DesignatedPaymentObjects::Attached(_),
+                ),
             ..
         }
         | PaymentActionNode::PutCounters(_)
         | PaymentActionNode::Reveal { .. }
-        | PaymentActionNode::Mill { .. }
-        | PaymentActionNode::PutInLibrary { .. }
+        | PaymentActionNode::PutInLibrary {
+            objects: PaymentObjectsNode::Source(_) | PaymentObjectsNode::Designated(_),
+            ..
+        }
         | PaymentActionNode::Exert(_) => {
             cursor.enter("cost.resolution.unsupported-action");
             Err(cursor.engine_gap(
@@ -280,6 +329,46 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             })
         }
         PaymentActionNode::Blight { amount } => Ok(ResolutionCostNode::Blight { amount }),
+        PaymentActionNode::Mill { count } => {
+            cursor.enter("cost.resolution.mill.quantity");
+            cursor.require(count > 0, "a positive number of milled cards")?;
+            Ok(ResolutionCostNode::Mill { count })
+        }
+        PaymentActionNode::Exile {
+            objects:
+                PaymentObjectsNode::Designated(DesignatedPaymentObjects::GraveyardTop { filter }),
+            ..
+        } => Ok(ResolutionCostNode::ExileGraveyardTop { filter }),
+        PaymentActionNode::PutInLibrary {
+            objects: PaymentObjectsNode::Chosen(chosen),
+            origin,
+            position,
+        } => {
+            cursor.enter("cost.resolution.put-cards.origin");
+            cursor.require(
+                origin == Some(PaymentOriginZone::Graveyard),
+                "cards put into a library `from your graveyard`",
+            )?;
+            cursor.enter("cost.resolution.put-cards.selection");
+            cursor.require(
+                !chosen.exclude_source && chosen.method == CollectionSelectionMethod::Choice,
+                "graveyard cards of the payer's choice, without `another`",
+            )?;
+            cursor.enter("cost.resolution.put-cards.quantity");
+            let count = chosen
+                .count
+                .literal()
+                .filter(|count| (1..=4).contains(count))
+                .ok_or_else(|| cursor.fail("a literal number of cards from one to four"))?;
+            let PaymentObjectFilter::Cards(filter) = chosen.filter else {
+                return Err(cursor.fail("a card operand"));
+            };
+            Ok(ResolutionCostNode::PutGraveyardCardsInLibrary {
+                count,
+                filter,
+                position,
+            })
+        }
         PaymentActionNode::Sacrifice(PaymentObjectsNode::Source(noun)) => {
             cursor.enter("cost.resolution.sacrifice.source");
             cursor.require(
@@ -396,21 +485,33 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             )?;
             Ok(ResolutionCostNode::RemoveSourceCounters { counter, count })
         }
-        // CR 701: a keyword action read as a cost. The resolution cost
-        // program has no projection of these actions yet.
+        // CR 701: a keyword action read as a cost, paid by the activation
+        // cost's own schema. A written X has no producer while the ability
+        // resolves, and behold has no resolution payment: both stop here.
         PaymentActionNode::KeywordAction(action) => {
             cursor.enter("cost.resolution.keyword-action");
-            Err(cursor.engine_gap(
-                crate::oracle::canonical::engine_gap::EngineGap::ResolutionCostAction,
-                match action.canonical_id() {
-                    "waterbend" => "a resolution cost program for waterbend (CR 701.67a)",
-                    "collect-evidence" => {
-                        "a resolution cost program for collect evidence (CR 701.59a)"
-                    }
-                    "forage" => "a resolution cost program for forage (CR 701.61a)",
-                    _ => "a resolution cost program for this keyword action",
-                },
-            ))
+            match &action {
+                KeywordActionPaymentNode::Waterbend {
+                    amount: NumericAtom::Integer(_),
+                    ..
+                }
+                | KeywordActionPaymentNode::CollectEvidence {
+                    amount: NumericAtom::Integer(_),
+                }
+                | KeywordActionPaymentNode::Forage => Ok(ResolutionCostNode::KeywordAction(action)),
+                _ => Err(cursor.engine_gap(
+                    crate::oracle::canonical::engine_gap::EngineGap::ResolutionCostAction,
+                    match action.canonical_id() {
+                        "waterbend" => {
+                            "a resolution cost program for waterbend {X} (CR 701.67a; X has no producer at resolution)"
+                        }
+                        "collect-evidence" => {
+                            "a resolution cost program for collect evidence X (CR 701.59a; X has no producer at resolution)"
+                        }
+                        _ => "a resolution cost program for this keyword action",
+                    },
+                )),
+            }
         }
     }
 }

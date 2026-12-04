@@ -474,6 +474,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 })
         }
 
+        Some("alternativeCastingCost") => casting_cost::static_alternative_cost_supported(modifier),
         Some("combatNonmanaActionsProhibited") => true,
         Some("grantAbility") => {
             value_kind(&modifier["objects"]) == Some("permanents")

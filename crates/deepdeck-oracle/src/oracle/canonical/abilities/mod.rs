@@ -8,7 +8,7 @@ mod blight_native;
 mod conditional_mana_native;
 mod cost_keyword_native;
 mod dungeon_native;
-mod keyword_action_cost_native;
+pub(in crate::oracle::canonical) mod keyword_action_cost_native;
 
 mod enchant_native;
 mod equip_native;

@@ -1116,6 +1116,9 @@ fn lower_performed_action(
     otherwise: Option<LoweredEffectSequence>,
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.reflexive-action.action");
+    if let Some(payment) = unless_payment_result(&action) {
+        return lower_unless_payment_outcome(cursor, action, payment, outcome, body, otherwise);
+    }
     let instruction =
         measured_outcome_instruction(cursor, &action, &body, OutcomeInstructionRole::Mandatory)?;
     if let Some(otherwise) = otherwise.as_ref() {
@@ -1155,6 +1158,96 @@ fn lower_performed_action(
     Ok(LoweredEffectSequence {
         decisions,
         effects: vec![effect],
+    })
+}
+
+/// The payment decision of an `unless` instruction (`counter target spell
+/// unless its controller pays {2}`): the `tryPayCost` the payer was offered,
+/// followed by the one conditional that runs the guarded instruction when
+/// the payment was not made. `None` for any other producing instruction.
+fn unless_payment_result(action: &[Value]) -> Option<String> {
+    let [payment, guarded] = action else {
+        return None;
+    };
+    let id = payment["id"].as_str().filter(|id| !id.is_empty())?;
+    let condition = &guarded["condition"];
+    (payment["kind"] == "tryPayCost"
+        && payment["cost"].is_object()
+        && guarded["kind"] == "conditional"
+        && condition["kind"] == "costWasPaid"
+        && condition["decisionId"].as_str() == Some(id)
+        && condition["value"] == false)
+        .then(|| id.to_string())
+}
+
+/// `If they do` / `If they don't` / `When they do` after an `unless`
+/// payment (CR 608.2c, 603.12): the outcome observes the payment the
+/// instruction offered, which the runtime records as the `costWasPaid`
+/// result of that decision. The instruction runs unchanged; the outcome is
+/// one conditional over the same recorded result.
+fn lower_unless_payment_outcome(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut action: Vec<Value>,
+    payment: String,
+    outcome: PerformanceOutcome,
+    body: LoweredEffectSequence,
+    otherwise: Option<LoweredEffectSequence>,
+) -> MachineResult<LoweredEffectSequence> {
+    cursor.enter("lower.program.unless-outcome.effects");
+    cursor.require(
+        !body.effects.is_empty()
+            && otherwise
+                .as_ref()
+                .is_none_or(|otherwise| !otherwise.effects.is_empty()),
+        "a nonempty outcome of the `unless` payment",
+    )?;
+    let action_names = action
+        .iter()
+        .flat_map(local_result_names)
+        .collect::<std::collections::BTreeSet<_>>();
+    cursor.require(
+        body.effects
+            .iter()
+            .chain(
+                otherwise
+                    .iter()
+                    .flat_map(|otherwise| otherwise.effects.iter()),
+            )
+            .all(|effect| local_result_names(effect).is_disjoint(&action_names)),
+        "distinct local results across the `unless` instruction and its outcome",
+    )?;
+    let mut decisions = Vec::new();
+    let (paid, unpaid) = match outcome {
+        PerformanceOutcome::Performed | PerformanceOutcome::Declined => {
+            decisions.extend(body.decisions);
+            let otherwise = otherwise.map(|otherwise| {
+                decisions.extend(otherwise.decisions);
+                otherwise.effects
+            });
+            complementary_effects(outcome, body.effects, otherwise)
+        }
+        PerformanceOutcome::Reflexive => (vec![reflexive_trigger(&controller(), body)], None),
+    };
+    cursor.enter("lower.program.unless-outcome.declarations");
+    require_distinct_declarations(
+        cursor,
+        &decisions,
+        "distinct declaration ids across the `unless` instruction and its outcome",
+    )?;
+    action.push(json!({
+        "kind": "conditional",
+        "condition": {
+            "kind": "costWasPaid",
+            "decisionId": payment,
+            "value": true,
+            "required": true,
+        },
+        "then": paid,
+        "else": unpaid.unwrap_or_default(),
+    }));
+    Ok(LoweredEffectSequence {
+        decisions,
+        effects: action,
     })
 }
 
@@ -1261,6 +1354,11 @@ fn optional_action_measured(instruction: &Value) -> bool {
         // applied to (CR 611.2c, 400.7).
         Some("addCardType" | "setBasePowerToughness" | "becomeCreature") => {
             instruction["object"].is_object()
+        }
+        // One offered cast: the player cast the spell (or played the land)
+        // the instruction offered (CR 601.2i, 608.2c).
+        Some("castAnyNumber") => {
+            single_player(&instruction["player"]) && instruction["maximum"] == integer(1)
         }
         _ => false,
     }
@@ -1402,6 +1500,7 @@ fn lower_offered_action(
                     | "attachPermanent"
                     | "modifyPowerToughness"
                     | "grantKeyword"
+                    | "castAnyNumber"
             )
         )
     {
@@ -1942,6 +2041,30 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
             }
             value
         }
+        // The activation cost schema of the keyword action (one payment
+        // concept, `abilities/keyword_action_cost_native.rs`).
+        ResolutionCostNode::KeywordAction(action) => {
+            crate::oracle::canonical::abilities::keyword_action_cost_native::lower_keyword_action_activation_cost(action)
+        }
+        ResolutionCostNode::Mill { count } => json!({
+            "kind": "millCards",
+            "count": integer(*count),
+        }),
+        ResolutionCostNode::ExileGraveyardTop { filter } => json!({
+            "kind": "exileTopMatchingGraveyardCard",
+            "where": lower_card_object_predicate(filter),
+        }),
+        ResolutionCostNode::PutGraveyardCardsInLibrary {
+            count,
+            filter,
+            position,
+        } => json!({
+            "kind": "putCardsInLibrary",
+            "zone": "graveyard",
+            "count": integer(*count),
+            "where": lower_card_object_predicate(filter),
+            "position": position.engine_position(),
+        }),
         ResolutionCostNode::Sequence(parts) => json!({
             "kind": "costSequence",
             "costs": parts

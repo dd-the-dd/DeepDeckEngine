@@ -521,7 +521,7 @@ impl GameEngine {
     /// Puts a card from the payer's hand or graveyard on top of or on the
     /// bottom of its owner's library as a cost (CR 401.4, 118.3). A card
     /// that left those zones can no longer pay the cost.
-    fn put_cost_card_in_library(
+    pub(super) fn put_cost_card_in_library(
         &mut self,
         player_id: &str,
         instance_id: &str,
