@@ -22,6 +22,12 @@ pub enum CardStructureKind {
     DoubleFacedToken,
     ArtSeries,
     MeldComponent,
+    /// A reversible card (Scryfall `reversible_card`): two printed sides,
+    /// each a complete printing of the same one card. It is one game object
+    /// with one set of characteristics (CR 108.1, 201.1); the second side is
+    /// a duplicate printing, never a second face to transform into. Only the
+    /// first side is a part, and only when both sides print the same card.
+    Reversible,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -314,6 +320,29 @@ pub fn plan_card_structure(
             require_count(request, count <= 1, "zero or one explicit part")?;
             CardStructureKind::Single
         }
+        Some("reversible_card") => {
+            require_count(request, count == 2, "exactly two printed sides")?;
+            let (front, back) = (&request.faces[0], &request.faces[1]);
+            let same_printing = front.name == back.name
+                && front.type_line == back.type_line
+                && front.mana_cost == back.mana_cost
+                && front.oracle_text == back.oracle_text
+                && front.power == back.power
+                && front.toughness == back.toughness
+                && front.loyalty == back.loyalty;
+            if !same_printing {
+                // Two different sides (a side naming another card, another
+                // type line or other text) are not one card printed twice;
+                // no part of them is chosen or merged.
+                return Err(failure(
+                    request,
+                    false,
+                    "structure.reversible-sides",
+                    "two printed sides with the same name, type line, mana cost, Oracle text and statistics",
+                ));
+            }
+            CardStructureKind::Reversible
+        }
         Some("meld") => {
             // A meld partner/result is a different card. This request only
             // describes the local component; no partner text is invented.
@@ -396,9 +425,16 @@ pub fn plan_card_structure(
         }
     };
 
-    for (index, face) in request.faces.iter().enumerate() {
+    // A reversible card's second side is a duplicate printing with the same
+    // identity, not a part (checked above): only its first side is planned.
+    let planned_faces = if kind == CardStructureKind::Reversible {
+        &request.faces[..1]
+    } else {
+        &request.faces[..]
+    };
+    for (index, face) in planned_faces.iter().enumerate() {
         if face.id.trim().is_empty()
-            || request.faces[..index]
+            || planned_faces[..index]
                 .iter()
                 .any(|previous| previous.id == face.id)
         {
@@ -471,8 +507,7 @@ pub fn plan_card_structure(
             role: CardPartRole::Primary,
         }]
     } else {
-        request
-            .faces
+        planned_faces
             .iter()
             .enumerate()
             .map(|(index, face)| CardStructurePart {

@@ -106,5 +106,8 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
                 })
             })
         });
-    decisions_supported && distinct_relations_supported && additional_costs_supported
+    decisions_supported
+        && distinct_relations_supported
+        && additional_costs_supported
+        && casting_payment_schema::declared_cost_reductions_supported(declaration)
 }

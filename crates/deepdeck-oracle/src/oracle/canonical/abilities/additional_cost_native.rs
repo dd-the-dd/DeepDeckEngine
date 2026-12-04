@@ -77,6 +77,50 @@ fn exactly(count: i64) -> Value {
     json!({ "kind": "exactly", "value": integer(count) })
 }
 
+fn payment_zone(zone: PaymentOriginZone) -> Value {
+    json!({
+        "kind": match zone {
+            PaymentOriginZone::Hand => "hand",
+            PaymentOriginZone::Graveyard => "graveyard",
+        },
+        "player": controller(),
+    })
+}
+
+/// The candidates of a variable chosen-objects cost and the number of them
+/// that can pay it (the bound of an announced number, CR 118.3). A spell
+/// cast from its caster's hand is not one of the cards in that hand that
+/// pay its cost (CR 601.2a: it moved to the stack).
+fn variable_candidates(candidates: &ChosenCostCandidates) -> (Value, Value) {
+    match candidates {
+        ChosenCostCandidates::Permanents(object) => (
+            caster_permanents(object),
+            json!({
+                "kind": "countPermanents",
+                "player": controller(),
+                "where": lower_permanent_object_predicate(&object.predicate),
+            }),
+        ),
+        ChosenCostCandidates::Cards { filter, zone } => {
+            let mut cards = caster_cards(payment_zone(*zone), filter);
+            if *zone == PaymentOriginZone::Hand {
+                cards["excludeSource"] = json!(true);
+            }
+            (
+                cards,
+                json!({
+                    "kind": "countCards",
+                    "zone": payment_zone(*zone),
+                    "where": lower_card_object_predicate(filter),
+                }),
+            )
+        }
+    }
+}
+
+/// The decision counting the objects of a variable chosen-objects cost.
+const ADDITIONAL_COST_CHOSEN_AMOUNT: &str = "additionalCostChosenAmount";
+
 /// The declarations and primitive costs of one action.
 fn lower_action(
     action: &AdditionalCostActionNode,
@@ -258,7 +302,103 @@ fn lower_action(
             "kind": "keywordActionCost",
             "action": "waterbend",
         })),
+        // X objects (the announced X, CR 107.3a) or an announced number of
+        // them (CR 601.2b): one choice of exactly that many objects, paid by
+        // one cost over the whole choice (CR 601.2h).
+        AdditionalCostActionNode::VariableObjects {
+            action,
+            count,
+            candidates,
+        } => {
+            let (candidate_set, payable) = variable_candidates(candidates);
+            let amount = match count {
+                // CR 601.2b, 107.3a: X is announced as the spell is cast;
+                // this cost's declaration announces it, bounded by the
+                // objects that can pay it. The mana cost's {X}, if any,
+                // reads the same announcement; the spell's other rules
+                // read it as the face's explicit X.
+                // The frame admits one variable payment, in a mandatory
+                // cost without alternatives: X is announced once.
+                VariableCostCount::AnnouncedX => {
+                    decisions.push(json!({
+                        "id": "xValue",
+                        "kind": "chooseNumber",
+                        "minimum": integer(0),
+                        "maximum": payable,
+                    }));
+                    decision_result("xValue")
+                }
+                VariableCostCount::CasterChosen { minimum, maximum } => {
+                    let amount_id = ids.next(ADDITIONAL_COST_CHOSEN_AMOUNT);
+                    decisions.push(json!({
+                        "id": amount_id,
+                        "kind": "chooseNumber",
+                        "minimum": integer(*minimum),
+                        "maximum": maximum.map_or(payable, integer),
+                    }));
+                    decision_result(&amount_id)
+                }
+            };
+            let id = ids.next("additionalCostChoiceX");
+            decisions.push(object_choice(
+                &id,
+                candidate_set,
+                json!({ "kind": "exactly", "value": amount }),
+            ));
+            let mut cost = json!({
+                "kind": "chosenObjectsCost",
+                "action": action.engine_action(),
+                "choice": id,
+            });
+            if let ChosenCostCandidates::Cards { zone, .. } = candidates {
+                cost["from"] = payment_zone(*zone);
+            }
+            costs.push(cost);
+        }
+        // CR 701.9b: the cards are selected at random while paying.
+        AdditionalCostActionNode::DiscardAtRandom { count, filter } => costs.push(json!({
+            "kind": "discardCards",
+            "player": controller(),
+            "count": integer(*count),
+            "where": lower_card_object_predicate(filter),
+            "selection": { "kind": "random" },
+        })),
     }
+}
+
+/// The number the frame's one variable payment chose: the decision its
+/// object choice reads (`additionalCostChosenAmount` or the announced X).
+fn variable_payment_count(decisions: &[Value]) -> Option<Value> {
+    decisions
+        .iter()
+        .find(|decision| {
+            decision["kind"] == "chooseObjects"
+                && decision["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("additionalCostChoiceX"))
+        })
+        .map(|decision| decision["quantity"]["value"].clone())
+}
+
+/// `This spell costs {N} less to cast for each OBJECT PAID this way.`
+/// (CR 601.2f): N times the number of objects the variable payment chose,
+/// a reduction of the cast that announced that number.
+fn payment_scaled_reduction(
+    frame: &AdditionalCostFrameNode,
+    decisions: &[Value],
+) -> Option<Option<Value>> {
+    let Some(reduction) = frame.reduction else {
+        return Some(None);
+    };
+    let count = variable_payment_count(decisions)?;
+    Some(Some(json!({
+        "kind": "reduceOwnGenericCastingCost",
+        "amount": {
+            "kind": "multiply",
+            "left": integer(reduction.generic_per_object),
+            "right": count,
+        },
+    })))
 }
 
 /// The options of a behold announcement (CR 701.4a).
@@ -347,7 +487,8 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
     if frame.repeatable {
         return lower_repeatable_additional_cost(&cursor, &frame, &mut ids);
     }
-    let (options, conditioned) = match (frame.optional, frame.branches.as_slice()) {
+    let optional = frame.optional;
+    let (options, conditioned) = match (optional, frame.branches.as_slice()) {
         // A mandatory cost without alternatives: every action is paid.
         (false, [branch]) => {
             for action in &branch.actions {
@@ -356,12 +497,12 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
             (None, false)
         }
         _ => {
-            let options = if frame.optional {
+            let options = if optional {
                 vec!["decline".to_string(), "pay".to_string()]
             } else {
                 branch_modes(&frame)
             };
-            let paying = if frame.optional {
+            let paying = if optional {
                 vec!["pay".to_string()]
             } else {
                 options.clone()
@@ -406,15 +547,23 @@ pub(in crate::oracle::canonical) fn parse_additional_cost_frame(
         .map(|transition| transition.state)
         .collect::<Vec<_>>()
         .join(" -> ");
+    // The frame admits a reduction only after its one variable payment, so
+    // the count it scales by is always declared here.
+    let reduction = payment_scaled_reduction(&frame, &decisions)
+        .ok_or_else(|| cursor.fail("a variable payment declared before the reduction it scales"))?;
+    let mut declaration = json!({
+        "kind": "castingDeclaration",
+        "decisions": decisions,
+        "additionalCosts": costs,
+    });
+    if let Some(reduction) = reduction {
+        declaration["costReductions"] = json!([reduction]);
+    }
     Ok(draft(
         json!({
             "kind": "spellAbility",
             "source": self_ref(),
-            "declaration": {
-                "kind": "castingDeclaration",
-                "decisions": decisions,
-                "additionalCosts": costs,
-            },
+            "declaration": declaration,
             "effects": [],
         }),
         &[

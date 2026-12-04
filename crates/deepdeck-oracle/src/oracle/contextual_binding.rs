@@ -211,6 +211,19 @@ pub(crate) fn validate_native_contextual_bindings(
     crate::oracle::entry_choice_binding::bind_entry_choices(abilities);
     bind_cost_paid_objects(abilities);
     bind_additional_cost_paid_reads(abilities);
+    // CR 601.2b: an X a spell's casting declaration announces (an
+    // additional cost's `exile X cards`) is the X of that whole spell face;
+    // its other spell abilities read the same announcement.
+    let faces_announcing_x = abilities
+        .iter()
+        .filter(|ability| {
+            ability.status == "canonical"
+                && ability.rule.as_ref().is_some_and(|rule| {
+                    rule["kind"].as_str() == Some("spellAbility") && declares_number(rule, X_VALUE)
+                })
+        })
+        .map(|ability| ability.source.face_id.clone())
+        .collect::<Vec<_>>();
     for ability in abilities {
         if ability.status != "canonical" || ability.recognizer != RecognizerProvenance::Native {
             continue;
@@ -420,6 +433,11 @@ pub(crate) fn validate_native_contextual_bindings(
             continue;
         }
         if !references_decision(rule, X_VALUE) || declares_number(rule, X_VALUE) {
+            continue;
+        }
+        if rule["kind"].as_str() == Some("spellAbility")
+            && faces_announcing_x.contains(&ability.source.face_id)
+        {
             continue;
         }
 

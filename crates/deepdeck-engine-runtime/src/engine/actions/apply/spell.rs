@@ -457,6 +457,8 @@ impl GameEngine {
             &action.player_id,
             &action.decisions,
         ));
+        cost_target_ids
+            .extend(self.casting_chosen_objects_cost_target_ids(&spell_definition, action));
         cost_target_ids.extend(
             self.casting_put_counter_costs(&spell_definition, &action.player_id, &action.decisions)
                 .into_iter()
@@ -591,6 +593,8 @@ impl GameEngine {
         self.apply_casting_discard_costs(action, &spell_definition)?;
         self.apply_casting_exile_costs(action, &spell_definition)?;
         self.apply_casting_chosen_object_costs(action, &spell_definition)?;
+        self.apply_casting_chosen_objects_costs(action, &spell_definition)?;
+        self.apply_casting_random_discard_costs(action, &spell_definition, &card_id)?;
         self.apply_casting_put_counter_costs(action, &spell_definition, provider)?;
         self.apply_escalate_costs_with_provider(action, &spell_definition, provider)?;
         self.apply_kicker_keyword_cost(action, &spell_definition, provider)?;

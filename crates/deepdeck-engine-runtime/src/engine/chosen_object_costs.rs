@@ -575,7 +575,7 @@ impl GameEngine {
 
     /// Performs a `chosenObjectsCost` action on every chosen object, after
     /// checking each one is still payable (CR 118.3).
-    fn pay_chosen_objects_cost(
+    pub(super) fn pay_chosen_objects_cost(
         &mut self,
         action: &LegalAction,
         cost: &Value,

@@ -2,14 +2,24 @@
 //!
 //! ```text
 //! AdditionalCost := Header ["you" "may"] Alternatives [Repetition] "."
-//!                   [Reminder]
+//!                   [Reminder] [PaymentReduction]
 //! Header         := "as an additional cost to cast this spell ,"
 //! Repetition     := "any" "number" "of" "times"   (optional mana branch only)
 //! Alternatives   := Branch
 //!                 | Branch "or" Branch ("or" Branch)*
 //!                 | Branch ("," Branch)+ "," "or" Branch
 //! Branch         := PaymentAction ("and" PaymentAction)*
+//! PaymentReduction := "this" "spell" "costs" {N} "less" "to" "cast"
+//!                     "for" "each" NOUN PARTICIPLE "this" "way" "."
 //! ```
+//!
+//! A chosen-objects action names a literal count, the spell's announced X
+//! (`exile X cards from your graveyard`, CR 107.3a) or a number the caster
+//! announces while casting (`you may exile any number of black cards from
+//! your hand`, CR 601.2b); `at random` (`discard a card at random`, CR
+//! 701.9b) selects the cards while the cost is paid. The payment reduction
+//! is the spell's static ability functioning while it is cast (CR 601.2f);
+//! its `this way` names the one variable payment of this same frame.
 //!
 //! The header is the shared `recognize_mandatory_additional_cost_header`;
 //! each payment action is the shared cost reader (`payment_action.rs`), so the
@@ -78,6 +88,97 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     Waterbend {
         action: super::KeywordActionPaymentNode,
     },
+    /// `ACTION X|any number of|one or more|up to N OBJECTS`: a variable
+    /// number of objects chosen while casting, paid by one cost over the
+    /// whole choice.
+    VariableObjects {
+        action: ChosenCostAction,
+        count: VariableCostCount,
+        candidates: ChosenCostCandidates,
+    },
+    /// `discard N CARDS at random` (CR 701.9b): the cards are selected at
+    /// random from the caster's hand while the cost is paid.
+    DiscardAtRandom { count: i64, filter: ObjectPredicate },
+}
+
+/// The action a variable chosen-objects cost performs on each object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ChosenCostAction {
+    Sacrifice,
+    Discard,
+    Exile,
+    Tap,
+    ReturnToHand,
+    Reveal,
+}
+
+impl ChosenCostAction {
+    /// The action of the engine's `chosenObjectsCost`.
+    pub(in crate::oracle::canonical) const fn engine_action(self) -> &'static str {
+        match self {
+            Self::Sacrifice => "sacrifice",
+            Self::Discard => "discard",
+            Self::Exile => "exile",
+            Self::Tap => "tap",
+            Self::ReturnToHand => "returnToOwnersHand",
+            Self::Reveal => "reveal",
+        }
+    }
+
+    /// The past participle `NOUN PARTICIPLE this way` restates.
+    const fn participle(self) -> &'static str {
+        match self {
+            Self::Sacrifice => "sacrificed",
+            Self::Discard => "discarded",
+            Self::Exile => "exiled",
+            Self::Tap => "tapped",
+            Self::ReturnToHand => "returned",
+            Self::Reveal => "revealed",
+        }
+    }
+
+    const fn mode_name(self) -> &'static str {
+        match self {
+            Self::Sacrifice => "sacrifice",
+            Self::Discard => "discard",
+            Self::Exile => "exile",
+            Self::Tap => "tap",
+            Self::ReturnToHand => "return",
+            Self::Reveal => "reveal",
+        }
+    }
+}
+
+/// The number of objects of a variable chosen-objects cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum VariableCostCount {
+    /// `X`: the value announced for the spell's X (CR 107.3a, 601.2b). The
+    /// face's mana-X declaration produces it; card composition rejects a
+    /// face without one.
+    AnnouncedX,
+    /// `any number of`, `one or more`, `up to N`: a number the caster
+    /// announces while casting (CR 601.2b), bounded by the payable objects.
+    CasterChosen { minimum: i64, maximum: Option<i64> },
+}
+
+/// The objects a variable chosen-objects cost chooses among.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ChosenCostCandidates {
+    /// Permanents the caster controls.
+    Permanents(ObjectQueryNode),
+    /// Cards in one of the caster's zones.
+    Cards {
+        filter: ObjectPredicate,
+        zone: PaymentOriginZone,
+    },
+}
+
+/// `This spell costs {N} less to cast for each NOUN PARTICIPLE this way.`
+/// (CR 601.2f): N generic mana less for each object the frame's one
+/// variable payment chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PaymentScaledReductionNode {
+    pub generic_per_object: i64,
 }
 
 impl AdditionalCostActionNode {
@@ -97,6 +198,8 @@ impl AdditionalCostActionNode {
             Self::Blight { .. } => "blight",
             Self::Behold { .. } => "behold",
             Self::Waterbend { .. } => "waterbend",
+            Self::VariableObjects { action, .. } => action.mode_name(),
+            Self::DiscardAtRandom { .. } => "discard",
         }
     }
 }
@@ -118,6 +221,9 @@ pub(in crate::oracle::canonical) struct AdditionalCostFrameNode {
     /// (CR 601.2b) and the spell keeps that count.
     pub repeatable: bool,
     pub branches: Vec<AdditionalCostBranchNode>,
+    /// The spell's reduction scaled by the objects its variable payment
+    /// chose, printed after the cost.
+    pub reduction: Option<PaymentScaledReductionNode>,
 }
 
 /// Structural claim: the line starts with the mandatory additional-cost
@@ -203,13 +309,38 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
     }
     cursor.enter("additional-cost.terminator");
     cursor.consume(".")?;
-    let frame = AdditionalCostFrameNode {
+    let mut frame = AdditionalCostFrameNode {
         optional,
         repeatable,
         branches,
+        reduction: None,
     };
+    fold_optional_announced_number(&mut frame);
+    // An announced number (X or a chosen number of objects) is one decision
+    // of the cast (CR 601.2b); inside an announced alternative or a
+    // declinable payment it would be announced without the choice that
+    // makes it apply, and two variable payments would announce it twice.
+    cursor.enter("additional-cost.variable.announcement");
+    let announced_numbers = frame
+        .branches
+        .iter()
+        .flat_map(|branch| &branch.actions)
+        .filter(|action| matches!(action, AdditionalCostActionNode::VariableObjects { .. }))
+        .count();
+    if announced_numbers > 1
+        || (announced_numbers == 1
+            && (frame.optional || frame.branches.len() > 1 || frame.repeatable))
+    {
+        return Err(cursor.engine_gap(
+            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+            "one announced number of objects, in a mandatory cost without alternatives",
+        ));
+    }
     if word_at(cursor, 0, "(") {
         recognize_reminder(cursor, &frame)?;
+    }
+    if word_at(cursor, 0, "this") && word_at(cursor, 1, "spell") && word_at(cursor, 2, "costs") {
+        frame.reduction = Some(recognize_payment_scaled_reduction(cursor, &frame)?);
     }
     cursor.enter("additional-cost.complete");
     cursor.finish()?;
@@ -240,6 +371,29 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
     Ok(frame)
 }
 
+/// `you may ACTION any number of|one or more OBJECTS` (CR 601.2b): the
+/// caster who declines announces zero objects, so the optional payment and
+/// its announced number are one announcement of at least zero.
+fn fold_optional_announced_number(frame: &mut AdditionalCostFrameNode) {
+    if !frame.optional || frame.repeatable {
+        return;
+    }
+    let [branch] = frame.branches.as_mut_slice() else {
+        return;
+    };
+    if let [
+        AdditionalCostActionNode::VariableObjects {
+            count: VariableCostCount::CasterChosen { minimum, .. },
+            ..
+        },
+    ] = branch.actions.as_mut_slice()
+        && *minimum <= 1
+    {
+        *minimum = 0;
+        frame.optional = false;
+    }
+}
+
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
     cursor
         .peek_ahead(offset)
@@ -262,9 +416,9 @@ fn recognize_branch(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Additio
     }
 }
 
-/// A chosen object count: a literal. The casting declaration chooses an
-/// exact literal number of objects; a chosen-X number of objects has no
-/// casting schema yet and is an explicit engine gap.
+/// A chosen object count: a literal, bounded by the casting declaration.
+/// A counter count (`put X +1/+1 counters`) has no variable casting
+/// schema and stays an explicit engine gap.
 fn literal_count(cursor: &mut OracleTokenCursor<'_>, count: NumericAtom) -> MachineResult<i64> {
     let count = literal_quantity(count).ok_or_else(|| {
         cursor.enter("additional-cost.action.quantity");
@@ -334,12 +488,24 @@ fn caster_cards(
     Ok(filter)
 }
 
+/// How the objects of a chosen-object action are selected and counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChosenSelection {
+    /// A literal number of objects the caster chooses.
+    Literal(i64),
+    /// X or a number the caster announces, objects the caster chooses.
+    Variable(VariableCostCount),
+    /// A literal number of objects selected at random while paying.
+    Random(i64),
+}
+
 /// The objects a chosen-object action names: chosen by the caster while
-/// casting, a literal number of them.
+/// casting (a literal, the announced X or an announced number of them), or
+/// a literal number selected at random.
 fn chosen_objects(
     cursor: &mut OracleTokenCursor<'_>,
     objects: PaymentObjectsNode,
-) -> MachineResult<(i64, PaymentObjectFilter)> {
+) -> MachineResult<(ChosenSelection, PaymentObjectFilter)> {
     match objects {
         PaymentObjectsNode::Chosen(chosen) => {
             cursor.enter("additional-cost.action.selection");
@@ -347,23 +513,50 @@ fn chosen_objects(
                 !chosen.exclude_source,
                 "chosen objects without `another` (a spell's cost has no source permanent to exclude)",
             )?;
-            if chosen.method != CollectionSelectionMethod::Choice {
-                return Err(cursor.engine_gap(
-                    crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
-                    "objects chosen by the caster (a random casting payment has no casting schema)",
-                ));
-            }
-            // A number the caster chooses while casting (`exile any number
-            // of black cards from your hand`) has no casting declaration.
-            let Some(count) = chosen.count.exact() else {
-                cursor.enter("additional-cost.action.chosen-quantity");
-                return Err(cursor.engine_gap(
-                    crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
-                    "a stated number of objects chosen while casting (a number the caster chooses has no casting declaration)",
-                ));
+            let selection = match (chosen.method, chosen.count) {
+                (CollectionSelectionMethod::Choice, super::CostQuantity::Exactly(count)) => {
+                    match literal_quantity(count) {
+                        Some(_) => ChosenSelection::Literal(literal_count(cursor, count)?),
+                        None => ChosenSelection::Variable(VariableCostCount::AnnouncedX),
+                    }
+                }
+                (CollectionSelectionMethod::Choice, super::CostQuantity::Chosen(bounds)) => {
+                    // `all` fixes the number at payment, not an announcement.
+                    cursor.enter("additional-cost.action.chosen-quantity");
+                    if bounds.exhaustive {
+                        return Err(cursor.engine_gap(
+                            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+                            "a number of objects the caster announces while casting (`all` has no casting declaration)",
+                        ));
+                    }
+                    cursor.require(
+                        bounds.minimum >= 0
+                            && bounds.maximum.is_none_or(|maximum| {
+                                maximum >= bounds.minimum && maximum <= MAX_CHOSEN_COST_OBJECTS
+                            }),
+                        "announced bounds within the bounded casting declaration (64)",
+                    )?;
+                    ChosenSelection::Variable(VariableCostCount::CasterChosen {
+                        minimum: bounds.minimum,
+                        maximum: bounds.maximum,
+                    })
+                }
+                (CollectionSelectionMethod::Random, super::CostQuantity::Exactly(count))
+                    if literal_quantity(count).is_some() =>
+                {
+                    ChosenSelection::Random(literal_count(cursor, count)?)
+                }
+                (CollectionSelectionMethod::Random, _) => {
+                    // A random selection of a number nothing announces has
+                    // no producer of its count.
+                    cursor.enter("additional-cost.action.random-quantity");
+                    return Err(cursor.engine_gap(
+                        crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+                        "a literal number of cards selected at random (a variable random payment has no count producer)",
+                    ));
+                }
             };
-            let count = literal_count(cursor, count)?;
-            Ok((count, chosen.filter))
+            Ok((selection, chosen.filter))
         }
         PaymentObjectsNode::Source(_) => {
             cursor.enter("additional-cost.action.source");
@@ -406,29 +599,56 @@ fn project_payment_action(
             Ok(AdditionalCostActionNode::PayLife(amount))
         }
         PaymentActionNode::Sacrifice(objects) => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let object = caster_permanents(cursor, filter)?;
-            Ok(AdditionalCostActionNode::Sacrifice { count, object })
+            match chosen_count(cursor, selection, ChosenCostAction::Sacrifice)? {
+                Ok(count) => Ok(AdditionalCostActionNode::Sacrifice { count, object }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::Sacrifice,
+                    count,
+                    ChosenCostCandidates::Permanents(object),
+                )),
+            }
         }
         PaymentActionNode::Discard(objects) => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let filter = caster_cards(cursor, filter)?;
-            Ok(AdditionalCostActionNode::Discard { count, filter })
+            if let ChosenSelection::Random(count) = selection {
+                return Ok(AdditionalCostActionNode::DiscardAtRandom { count, filter });
+            }
+            match chosen_count(cursor, selection, ChosenCostAction::Discard)? {
+                Ok(count) => Ok(AdditionalCostActionNode::Discard { count, filter }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::Discard,
+                    count,
+                    ChosenCostCandidates::Cards {
+                        filter,
+                        zone: PaymentOriginZone::Hand,
+                    },
+                )),
+            }
         }
         PaymentActionNode::Exile {
             objects,
             origin: Some(zone),
         } => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let filter = caster_cards(cursor, filter)?;
-            Ok(AdditionalCostActionNode::ExileCards {
-                count,
-                filter,
-                zone,
-            })
+            match chosen_count(cursor, selection, ChosenCostAction::Exile)? {
+                Ok(count) => Ok(AdditionalCostActionNode::ExileCards {
+                    count,
+                    filter,
+                    zone,
+                }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::Exile,
+                    count,
+                    ChosenCostCandidates::Cards { filter, zone },
+                )),
+            }
         }
         PaymentActionNode::Tap(objects) => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let mut object = caster_permanents(cursor, filter)?;
             // Only an untapped permanent can be tapped (CR 701.26a): the
             // shared reader treats the written status as redundant, so the
@@ -437,20 +657,44 @@ fn project_payment_action(
                 object.predicate,
                 ObjectPredicate::Status(super::ObjectStatus::Untapped),
             ]);
-            Ok(AdditionalCostActionNode::Tap { count, object })
+            match chosen_count(cursor, selection, ChosenCostAction::Tap)? {
+                Ok(count) => Ok(AdditionalCostActionNode::Tap { count, object }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::Tap,
+                    count,
+                    ChosenCostCandidates::Permanents(object),
+                )),
+            }
         }
         PaymentActionNode::ReturnToHand(objects) => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let object = caster_permanents(cursor, filter)?;
-            Ok(AdditionalCostActionNode::ReturnToHand { count, object })
+            match chosen_count(cursor, selection, ChosenCostAction::ReturnToHand)? {
+                Ok(count) => Ok(AdditionalCostActionNode::ReturnToHand { count, object }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::ReturnToHand,
+                    count,
+                    ChosenCostCandidates::Permanents(object),
+                )),
+            }
         }
         PaymentActionNode::Reveal {
             objects,
             origin: Some(PaymentOriginZone::Hand),
         } => {
-            let (count, filter) = chosen_objects(cursor, objects)?;
+            let (selection, filter) = chosen_objects(cursor, objects)?;
             let filter = caster_cards(cursor, filter)?;
-            Ok(AdditionalCostActionNode::Reveal { count, filter })
+            match chosen_count(cursor, selection, ChosenCostAction::Reveal)? {
+                Ok(count) => Ok(AdditionalCostActionNode::Reveal { count, filter }),
+                Err(count) => Ok(variable_objects(
+                    ChosenCostAction::Reveal,
+                    count,
+                    ChosenCostCandidates::Cards {
+                        filter,
+                        zone: PaymentOriginZone::Hand,
+                    },
+                )),
+            }
         }
         PaymentActionNode::PutCounters(placement) => {
             cursor.enter("additional-cost.action.put-counters");
@@ -482,6 +726,125 @@ fn project_payment_action(
                 "an additional cost the casting schema can pay (mana, life, sacrifice, discard, exile from a card zone, tap, return, reveal from hand, counters on a permanent, blight)",
             ))
         }
+    }
+}
+
+/// A literal count (`Ok`) or a variable one (`Err`) of a chosen-objects
+/// action. A random selection belongs to discard alone (CR 701.9b).
+fn chosen_count(
+    cursor: &mut OracleTokenCursor<'_>,
+    selection: ChosenSelection,
+    action: ChosenCostAction,
+) -> MachineResult<Result<i64, VariableCostCount>> {
+    match selection {
+        ChosenSelection::Literal(count) => Ok(Ok(count)),
+        ChosenSelection::Variable(count) => Ok(Err(count)),
+        ChosenSelection::Random(_) => {
+            cursor.enter("additional-cost.action.random");
+            Err(cursor.engine_gap(
+                crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+                match action {
+                    ChosenCostAction::Discard => "a random discard",
+                    _ => "objects the caster chooses (only a discard selects cards at random while paying)",
+                },
+            ))
+        }
+    }
+}
+
+fn variable_objects(
+    action: ChosenCostAction,
+    count: VariableCostCount,
+    candidates: ChosenCostCandidates,
+) -> AdditionalCostActionNode {
+    AdditionalCostActionNode::VariableObjects {
+        action,
+        count,
+        candidates,
+    }
+}
+
+/// `This spell costs {N} less to cast for each NOUN PARTICIPLE this way.`
+/// (CR 601.2f). `this way` names the frame's own payment: exactly one
+/// variable chosen-objects action, whose past participle the sentence
+/// restates and whose objects the noun names (`card` for cards, `permanent`
+/// or the one card type of the chosen permanents). Nothing else follows.
+fn recognize_payment_scaled_reduction(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: &AdditionalCostFrameNode,
+) -> MachineResult<PaymentScaledReductionNode> {
+    cursor.enter("additional-cost.reduction.subject");
+    cursor.consume_phrase(&["this", "spell", "costs"])?;
+    cursor.enter("additional-cost.reduction.amount");
+    let cost = super::recognize_mana_cost(cursor)?;
+    let generic_per_object = match cost.generic_payment_expression() {
+        Some(super::NumericExpression::Atom(NumericAtom::Integer(amount))) if amount > 0 => amount,
+        _ => return Err(cursor.fail("a positive generic reduction per paid object")),
+    };
+    cursor.enter("additional-cost.reduction.direction");
+    cursor.consume_phrase(&["less", "to", "cast", "for", "each"])?;
+    cursor.enter("additional-cost.reduction.antecedent");
+    let variable = frame
+        .branches
+        .iter()
+        .flat_map(|branch| &branch.actions)
+        .filter_map(|action| match action {
+            AdditionalCostActionNode::VariableObjects {
+                action, candidates, ..
+            } => Some((*action, candidates)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let [(action, candidates)] = variable.as_slice() else {
+        return Err(cursor.fail(
+            "exactly one variable chosen-objects payment of this cost as the antecedent of `this way`",
+        ));
+    };
+    cursor.require(
+        frame.branches.len() == 1 && !frame.repeatable,
+        "one payment branch whose objects `this way` counts",
+    )?;
+    cursor.enter("additional-cost.reduction.noun");
+    let noun = cursor
+        .peek()
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| cursor.fail("the noun of the paid objects"))?;
+    let names_paid_objects = match candidates {
+        ChosenCostCandidates::Cards { .. } => noun == "card",
+        ChosenCostCandidates::Permanents(object) => {
+            noun == "permanent"
+                || single_card_type(&object.predicate)
+                    .is_some_and(|card_type| card_type.oracle_singular() == noun)
+        }
+    };
+    cursor.require(
+        names_paid_objects,
+        "a noun naming every object the payment chose",
+    )?;
+    cursor.consume(&noun)?;
+    cursor.enter("additional-cost.reduction.participle");
+    cursor.consume(action.participle())?;
+    cursor.enter("additional-cost.reduction.anaphor");
+    cursor.consume_phrase(&["this", "way", "."])?;
+    Ok(PaymentScaledReductionNode { generic_per_object })
+}
+
+/// The one card type a permanent predicate requires of every member
+/// (`creatures`, `untapped creatures`); a union or none has no single type.
+fn single_card_type(predicate: &ObjectPredicate) -> Option<super::ObjectCardType> {
+    match predicate {
+        ObjectPredicate::CardType(card_type) => Some(*card_type),
+        ObjectPredicate::Intersection(operands) => {
+            let types = operands
+                .iter()
+                .filter_map(single_card_type)
+                .collect::<Vec<_>>();
+            match types.as_slice() {
+                [card_type] => Some(*card_type),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 
