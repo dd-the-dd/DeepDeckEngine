@@ -324,7 +324,7 @@
           {
             "abilityIndex": 2,
             "code": "oracle_machine_failure",
-            "traceContainsState": "event.player.proliferate"
+            "state": "lower.card-action.permit.window"
           }
         ]
       }
@@ -645,27 +645,6 @@
                 "equals": "addMana"
               }
             ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "known-gap-exact-ray-of-command-control-loss",
-      "request": {
-        "cardName": "Ray of Command",
-        "typeLine": "Instant",
-        "manaCost": "{3}{U}",
-        "oracleText": "Untap target creature an opponent controls and gain control of it until end of turn. That creature gains haste until end of turn. When you lose control of the creature, tap it.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
           }
         ]
       }

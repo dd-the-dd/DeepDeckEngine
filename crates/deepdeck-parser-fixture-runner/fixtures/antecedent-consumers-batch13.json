@@ -752,27 +752,6 @@
           }
         ]
       }
-    },
-    {
-      "id": "final-punishment-pinned-player-damage-history",
-      "request": {
-        "cardName": "Final Punishment",
-        "typeLine": "Sorcery",
-        "manaCost": "{3}{B}{B}",
-        "oracleText": "Target player loses life equal to the damage already dealt to that player this turn.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "numeric.expression.object-reference"
-          }
-        ]
-      }
     }
   ]
 }

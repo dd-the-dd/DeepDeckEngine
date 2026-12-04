@@ -431,17 +431,20 @@ fn real_contraption_cards_compile_to_executable_crank_and_assemble_rules() {
         assert!(!rules.is_empty(), "{name}");
     }
 
-    let gift_horse_rules = compile(
-        "Gift Horse",
+    // Gift Horse's `the difference between those results` is still a
+    // numeric known gap (`contraptions-batch25.json`); a compiled real crank
+    // card proves the turn-based crank instead.
+    let widget_rules = compile(
+        "Widget Contraption",
         "Artifact \u{2014} Contraption",
-        "Whenever you crank this Contraption, roll two six-sided dice. Create a number of 1/1 red Goblin creature tokens equal to the difference between those results.",
+        "Whenever you crank this Contraption, it assembles a Contraption. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
     );
-    let mut card = definition("gift-horse", "Artifact \u{2014} Contraption");
-    card.rules = gift_horse_rules;
+    let mut card = definition("widget", "Artifact \u{2014} Contraption");
+    card.rules = widget_rules;
     let mut engine = engine_with_contraptions(Vec::new());
     engine.state.active_player = 0;
-    let gift_horse = instance("gift-horse", card, "player-0");
-    engine.state.players[0].battlefield = vec![gift_horse.clone()];
+    let widget = instance("widget", card, "player-0");
+    engine.state.players[0].battlefield = vec![widget.clone()];
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
@@ -449,10 +452,10 @@ fn real_contraption_cards_compile_to_executable_crank_and_assemble_rules() {
         .state
         .command_zone_variants
         .contraption_sprockets
-        .insert("gift-horse".to_string(), 1);
+        .insert("widget".to_string(), 1);
     engine.state.stack.clear();
     engine
         .crank_turn_based_action(&mut OptionAt(0))
         .expect("the turn-based crank resolves");
-    assert_eq!(stacked_sources(&engine), vec!["gift-horse".to_string()]);
+    assert_eq!(stacked_sources(&engine), vec!["widget".to_string()]);
 }

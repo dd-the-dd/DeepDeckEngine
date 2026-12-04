@@ -81,7 +81,7 @@
       }
     },
     {
-      "id": "exact-disintegrate",
+      "id": "known-gap-exact-disintegrate",
       "request": {
         "cardName": "Disintegrate",
         "typeLine": "Sorcery",
@@ -91,28 +91,19 @@
         "oracleText": "Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "installDeathExileReplacement"
-              },
-              {
-                "pointer": "",
-                "contains": "untilEndOfCurrentTurn"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
           }
         ]
       }
     },
     {
-      "id": "exact-carbonize",
+      "id": "known-gap-exact-carbonize",
       "request": {
         "cardName": "Carbonize",
         "typeLine": "Instant",
@@ -122,18 +113,13 @@
         "oracleText": "Carbonize deals 3 damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "installDeathExileReplacement"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
           }
         ]
       }

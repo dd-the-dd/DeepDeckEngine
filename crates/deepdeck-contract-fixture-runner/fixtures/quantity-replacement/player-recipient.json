@@ -1,8 +1,8 @@
 {
   "schemaVersion": "deepdeck-contract-fixture/v1",
   "id": "quantity-replacement/player-recipient",
-  "cardName": "Synthetic unsupported domain",
-  "expectedExecutable": false,
+  "cardName": "Synthetic player-recipient counter doubling",
+  "expectedExecutable": true,
   "rule": {
     "kind": "staticAbility",
     "source": {

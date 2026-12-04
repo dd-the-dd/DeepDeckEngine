@@ -79,19 +79,24 @@ fn parsed_rules(type_line: &str, mana_cost: &str, text: &str) -> Vec<Value> {
     parsed
         .abilities
         .iter()
-        .map(|ability| {
-            let rule = ability.rule.clone().expect("canonical rule");
-            assert!(rule_is_executable(&rule), "{rule:#}");
-            rule
-        })
+        .map(|ability| ability.rule.clone().expect("canonical rule"))
+        // A template keyword is one `keywordExpansion`; the engine plays
+        // the rules of its definition.
+        .flat_map(|rule| crate::oracle::keyword_expansion_rules(&rule))
+        .inspect(|rule| assert!(rule_is_executable(rule), "{rule:#}"))
         .collect()
 }
 
 fn flag(engine: &GameEngine, instance_id: &str, name: &str) -> bool {
-    let (player, index) = engine
-        .permanent_position(instance_id)
-        .expect("permanent stays on the battlefield while phased out");
-    engine.state.players[player].battlefield[index]
+    // A phased-out permanent stays on the battlefield; ordinary readers
+    // (`permanent_position`) treat it as nonexistent (CR 702.26b).
+    engine
+        .state
+        .players
+        .iter()
+        .flat_map(|player| player.battlefield.iter())
+        .find(|card| card.instance_id == instance_id)
+        .expect("permanent stays on the battlefield while phased out")
         .flags
         .get(name)
         .copied()
@@ -267,6 +272,9 @@ fn morph_dash_discard_cost_is_paid_from_the_controllers_hand() {
             .face_up_cost_program_payable(&permanent, &cost)
             .expect("decoded")
     );
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects admitted");
     engine
         .pay_face_up_cost_program(&permanent, &cost, &mut Pay)
         .expect("paid");

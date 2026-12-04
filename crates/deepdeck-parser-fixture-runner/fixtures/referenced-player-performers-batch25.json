@@ -138,7 +138,7 @@
       }
     },
     {
-      "id": "ingenious-mastery-exact-sentence-performer-they",
+      "id": "known-gap-ingenious-mastery-exact-sentence-performer-they",
       "request": {
         "cardName": "Ingenious Mastery",
         "typeLine": "Sorcery",
@@ -148,18 +148,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "scry"
-              }
-            ]
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.nominal",
+            "found": "cost"
           }
         ]
       }

@@ -60,7 +60,7 @@
       }
     },
     {
-      "id": "known-gap-exact-bucolic-ranch-revealed-option-declined-branch",
+      "id": "exact-bucolic-ranch-revealed-option-declined-branch",
       "request": {
         "cardName": "Bucolic Ranch",
         "typeLine": "Land — Desert",
@@ -70,13 +70,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.bindings"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"position\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
           }
         ]
       }

@@ -413,7 +413,7 @@
       }
     },
     {
-      "id": "near-miss-bare-you-dont-after-guarded-option",
+      "id": "sibling-bare-you-dont-after-guarded-option-reads-the-optional-action",
       "request": {
         "cardName": "Fixture Bare Decline",
         "typeLine": "Sorcery",
@@ -423,13 +423,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.bindings"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"position\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              }
+            ]
           }
         ]
       }

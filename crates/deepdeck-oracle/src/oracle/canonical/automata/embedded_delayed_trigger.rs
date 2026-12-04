@@ -400,7 +400,7 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
         // `When it connives this way,`: `this way` restates an instruction
         // of the program (CR 603.12, 608.2c), whose reflexive ability the
         // program owns; it never opens a created rule.
-        if reflexive_clause_closes(cursor) {
+        if reflexive_clause_closes(cursor) || pro_verb_clause_closes(cursor) {
             return false;
         }
         // Inside a resolving program a `when` sentence the ordinary readers
@@ -443,6 +443,24 @@ pub(in crate::oracle::canonical) fn effect_created_rule_starts(
                     || (word_at(cursor, offset + 1, "leave")
                         && word_at(cursor, offset + 2, "the")
                         && word_at(cursor, offset + 3, "battlefield")))
+        })
+}
+
+/// True when the `when` clause at the cursor closes with the pro-verb
+/// `do`/`does` before its comma (`When you do,`, `When an opponent does,`):
+/// a reflexive outcome of the instruction before it (CR 603.12), which the
+/// program parent owns or refuses with its own diagnostic; it never states
+/// the event of a created rule.
+fn pro_verb_clause_closes(cursor: &OracleTokenCursor<'_>) -> bool {
+    (1..24)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw != "." && raw != ",")
+        })
+        .any(|offset| {
+            (word_at(cursor, offset, "do") || word_at(cursor, offset, "does"))
+                && cursor.peek_ahead(offset + 1) == Some(",")
         })
 }
 

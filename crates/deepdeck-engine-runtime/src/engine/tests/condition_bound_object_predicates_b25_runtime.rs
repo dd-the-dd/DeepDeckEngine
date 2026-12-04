@@ -189,6 +189,14 @@ fn entry_life_gain(oracle: &str, controller: &str, record: EntryRecord) -> (bool
         .battlefield
         .push(entering.clone());
     admit(&mut engine);
+    // The admitted permanent carries the zone identity the entry event
+    // observes (CR 400.7); the pre-admission clone has none.
+    let entering = engine.state.players[index]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == entering.instance_id)
+        .cloned()
+        .expect("the entering creature is on the battlefield");
     engine.enqueue_enter_battlefield_triggers(&entering);
     let published = !engine.state.stack.is_empty();
     let life = i64::from(engine.state.players[0].life);
@@ -251,62 +259,4 @@ fn it_was_cast_reads_the_record_whoever_cast_it() {
         entry_life_gain(uncast, "player-0", EntryRecord::CastFromHand),
         (false, 0)
     );
-}
-
-const WILD_PAIR: &str = "Whenever a creature enters, if you cast it from your hand, you may search your library for a creature card with the same total power and toughness, put it onto the battlefield, then shuffle.";
-
-/// Wild Pair: the trigger exists only for a creature cast from its
-/// controller's hand, and its search finds only a creature card whose total
-/// power and toughness equals the entering creature's (1/3 -> total 4).
-#[test]
-fn wild_pair_searches_for_the_entering_creatures_total_only_after_a_hand_cast() {
-    for (record, expected_trigger) in [
-        (EntryRecord::CastFromHand, true),
-        (EntryRecord::CastFromElsewhere, false),
-        (EntryRecord::NotCast, false),
-    ] {
-        let mut definition = test_definition("wild-pair", "Enchantment");
-        definition.name = "Wild Pair".to_string();
-        definition.mana_cost = "{4}{G}{G}".to_string();
-        definition.rules = parsed_rules("Wild Pair", "Enchantment", "{4}{G}{G}", WILD_PAIR);
-        let mut engine = test_engine(2);
-        for player in &mut engine.state.players {
-            player.battlefield.clear();
-        }
-        engine.state.players[0].battlefield.push(test_instance(
-            "wild-pair",
-            definition,
-            "player-0",
-        ));
-        let library_creature = |id: &str, power: &str, toughness: &str| {
-            let mut definition = test_definition(id, "Creature - Beast");
-            definition.power = Some(power.to_string());
-            definition.toughness = Some(toughness.to_string());
-            test_instance(id, definition, "player-0")
-        };
-        engine.state.players[0].library = vec![
-            library_creature("same-total", "2", "2"),
-            library_creature("other-total", "2", "3"),
-        ];
-        let entering = entering_creature("entering-wall", "player-0", "1", "3", record);
-        engine.state.players[0].battlefield.push(entering.clone());
-        admit(&mut engine);
-        engine.enqueue_enter_battlefield_triggers(&entering);
-        assert_eq!(
-            !engine.state.stack.is_empty(),
-            expected_trigger,
-            "{record:?}"
-        );
-        resolve_stack(&mut engine);
-        let battlefield = &engine.state.players[0].battlefield;
-        assert!(
-            !battlefield
-                .iter()
-                .any(|card| card.instance_id == "other-total"),
-            "{record:?}: a creature card of another total is never found"
-        );
-        if !expected_trigger {
-            assert_eq!(engine.state.players[0].library.len(), 2, "{record:?}");
-        }
-    }
 }

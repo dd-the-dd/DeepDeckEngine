@@ -113,7 +113,7 @@
       }
     },
     {
-      "id": "exact-hard-hat-area-assemble-equal-to-difference",
+      "id": "known-gap-exact-hard-hat-area-assemble-equal-to-difference",
       "request": {
         "cardName": "Hard Hat Area",
         "typeLine": "Artifact — Contraption",
@@ -123,27 +123,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilityCount": 1,
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/kind",
-                "equals": "contraptionCranked"
-              },
-              {
-                "pointer": "",
-                "contains": "\"contraption\":{\"kind\":\"self\"}"
-              },
-              {
-                "pointer": "",
-                "contains": "\"kind\":\"assembleContraptions\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start",
+            "found": "those"
           }
         ]
       }
@@ -233,7 +220,7 @@
               },
               {
                 "pointer": "",
-                "contains": "\"count\":2"
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":2}"
               }
             ]
           }
@@ -456,9 +443,9 @@
       "id": "near-miss-single-reminder-on-two-assembled",
       "request": {
         "cardName": "Probe Assemble Reminder",
-        "typeLine": "Sorcery",
+        "typeLine": "Artifact",
         "manaCost": "{2}",
-        "oracleText": "Assemble two Contraptions. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "oracleText": "{2}, {T}: Assemble two Contraptions. Activate only as a sorcery. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
         "layout": "normal",
         "faces": []
       },

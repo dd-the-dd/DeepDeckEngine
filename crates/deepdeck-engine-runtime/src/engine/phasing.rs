@@ -111,6 +111,25 @@ impl GameEngine {
         }
     }
 
+    /// The battlefield position of a phased-out permanent, which every
+    /// ordinary reader treats as nonexistent (CR 702.26b).
+    pub(in crate::engine) fn phased_out_position(
+        &self,
+        instance_id: &str,
+    ) -> Option<(usize, usize)> {
+        self.state
+            .players
+            .iter()
+            .enumerate()
+            .find_map(|(player_index, player)| {
+                player
+                    .battlefield
+                    .iter()
+                    .position(|card| card.instance_id == instance_id && phased_out(card))
+                    .map(|card_index| (player_index, card_index))
+            })
+    }
+
     /// CR 702.26g: the permanents that phased out indirectly with
     /// `host_id` phase in along with it, whoever controls them, and so do
     /// the ones that phased out indirectly with them.
@@ -134,7 +153,9 @@ impl GameEngine {
             .map(|permanent| permanent.instance_id.clone())
             .collect::<Vec<_>>();
         for instance_id in attached {
-            let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
+            // A phased-out permanent is treated as though it doesn't exist
+            // (CR 702.26b), so `permanent_position` never finds it.
+            let Some((player_index, card_index)) = self.phased_out_position(&instance_id) else {
                 continue;
             };
             let permanent = &mut self.state.players[player_index].battlefield[card_index];

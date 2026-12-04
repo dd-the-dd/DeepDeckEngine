@@ -151,6 +151,11 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         || super::history_life_amount_starts(cursor)
         || super::event_damage_amount_starts(cursor)
         || super::damage_history_amount_starts(cursor)
+        // `the damage already dealt to that player this turn` and `the power
+        // of target creature`: one recipient's damage history and an object
+        // target the operand itself declares.
+        || super::damage_received_amount_starts(cursor)
+        || super::declared_target_property_starts(cursor)
         || super::excess_damage_result_starts(cursor)
         || super::damage_dealt_result_starts(cursor)
         || super::random_result_starts(cursor)

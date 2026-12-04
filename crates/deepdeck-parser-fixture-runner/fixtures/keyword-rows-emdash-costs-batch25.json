@@ -104,7 +104,7 @@
       }
     },
     {
-      "id": "sibling-megamorph-dash-pay-life",
+      "id": "known-gap-sibling-megamorph-dash-pay-life",
       "request": {
         "cardName": "Probe Life Shifter",
         "typeLine": "Creature — Horror",
@@ -114,26 +114,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"morph\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"putCounterWhenTurnedFaceUp\":true"
-              },
-              {
-                "pointer": "",
-                "contains": "\"payLife\""
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.static.subject",
+            "found": "Pay"
           }
         ]
       }

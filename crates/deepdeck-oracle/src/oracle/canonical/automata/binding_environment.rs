@@ -1145,6 +1145,16 @@ fn branch_proven_focus_predicate(
         {
             Some(node.predicate.clone())
         }
+        // `If it isn't a creature card, ... Otherwise, ...`: the negation is
+        // the atom's own predicate; the else-branch proves its operand.
+        super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node))
+            if !proven && node.object == super::ConditionObjectReference::CardFocus =>
+        {
+            match &node.predicate {
+                ObjectPredicate::Not(inner) => Some(inner.as_ref().clone()),
+                _ => None,
+            }
+        }
         super::BooleanConditionNode::Not(inner) => branch_proven_focus_predicate(inner, !proven),
         _ => None,
     }
@@ -1683,6 +1693,15 @@ pub(in crate::oracle::canonical) fn inherit_installed_action_result(
     let installed = installed_binding_environment(cursor);
     if environment.result_object.is_none() {
         environment.result_object = installed.result_object;
+    }
+    // The program parent's lexical publications that no context field
+    // carries: the permanent a closed conditional branch put onto the
+    // battlefield and the zone the program just moved its source to.
+    if environment.branch_moved_object.is_none() {
+        environment.branch_moved_object = installed.branch_moved_object.clone();
+    }
+    if environment.source_relocation.is_none() {
+        environment.source_relocation = installed.source_relocation;
     }
     // The spell a cast fact names answers only a bare pronoun; the context's
     // own object stays the antecedent of a nominal anaphor.

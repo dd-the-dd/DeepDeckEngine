@@ -3,29 +3,6 @@
   "id": "player-performer-verbs-batch15",
   "cases": [
     {
-      "id": "known-gap-chain-of-vapor-outcome-performer-pronoun",
-      "request": {
-        "cardName": "Chain of Vapor",
-        "typeLine": "Instant",
-        "manaCost": "{U}",
-        "oracleText": "Return target nonland permanent to its owner's hand. Then that permanent's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "they"
-          }
-        ]
-      }
-    },
-    {
       "id": "exact-chain-of-acid-object-controller-copies",
       "request": {
         "cardName": "Chain of Acid",

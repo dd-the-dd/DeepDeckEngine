@@ -25,6 +25,10 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// antecedent: a shuffle of a library keeps an observation moved out of
     /// it (`search ..., exile it, then shuffle`).
     view_relocated: Option<CardZoneName>,
+    /// The chosen cards a shuffle of their library kept as the view (`search
+    /// ... and reveal it. Shuffle and put that card on top.`): still in that
+    /// library, so a later move back to it is proven (CR 400.7, 701.24a).
+    shuffled_choice: Option<Value>,
     /// The cards the most recent reveal of this scope revealed (`the
     /// revealed cards`).
     last_revealed: Option<(Value, Option<i64>)>,
@@ -3384,6 +3388,7 @@ impl CardCollectionMemory {
                 // collection stays an antecedent.
                 let chosen = self.view.as_ref().is_some_and(is_choice_result);
                 if chosen && !moved_out {
+                    self.shuffled_choice = self.view.clone();
                     self.complement_basis = None;
                     self.complement_exclusions.clear();
                     self.removed_up_to_size = 0;
@@ -3684,8 +3689,19 @@ impl CardCollectionMemory {
                     // cards this program observed in a library return to it
                     // (CR 400.3: their owner's library).
                     cursor.enter("lower.card-action.move.origin-library");
+                    // A card a resolution choice found in a library and that
+                    // library's shuffle kept (`search ... and reveal it.
+                    // Shuffle and put that card on top.`) is still in that
+                    // library (CR 400.7, 701.24a). Before the shuffle, the
+                    // search proves no library position to return to.
+                    let chosen_in_library = self.view.is_some()
+                        && self.shuffled_choice == self.view
+                        && self
+                            .view_relocated
+                            .or(self.view_zone)
+                            .is_none_or(|zone| zone == CardZoneName::Library);
                     cursor.require(
-                        self.view_from_library_top
+                        (self.view_from_library_top || chosen_in_library)
                             && matches!(
                                 operand,
                                 CardOperandNode::Reference(_)

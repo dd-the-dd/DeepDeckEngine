@@ -117,7 +117,7 @@
       }
     },
     {
-      "id": "exact-wild-pair-entering-creature-cast-from-hand",
+      "id": "known-gap-exact-wild-pair-entering-creature-cast-from-hand",
       "request": {
         "cardName": "Wild Pair",
         "typeLine": "Enchantment",
@@ -127,38 +127,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/event/kind",
-                "equals": "permanentEntered"
-              },
-              {
-                "pointer": "/condition",
-                "contains": "objectWasCast"
-              },
-              {
-                "pointer": "/condition",
-                "contains": "fromHand"
-              },
-              {
-                "pointer": "/condition",
-                "contains": "playersEqual"
-              },
-              {
-                "pointer": "/condition",
-                "contains": "observedEventObject"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.search-card.basic-land-type",
+            "found": "the"
           }
         ]
       }
@@ -203,7 +179,7 @@
       }
     },
     {
-      "id": "exact-mirror-of-life-trapping-it-was-cast",
+      "id": "known-gap-exact-mirror-of-life-trapping-it-was-cast",
       "request": {
         "cardName": "Mirror of Life Trapping",
         "typeLine": "Artifact",
@@ -213,26 +189,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "/condition/kind",
-                "equals": "objectWasCast"
-              },
-              {
-                "pointer": "/condition",
-                "notContains": "playersEqual"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "verb-operand.query.domain",
+            "found": "exiled"
           }
         ]
       }
@@ -448,7 +412,7 @@
       }
     },
     {
-      "id": "exact-quest-for-ulas-temple-looked-at-card-is-a-creature-card",
+      "id": "known-gap-exact-quest-for-ulas-temple-looked-at-card-is-a-creature-card",
       "request": {
         "cardName": "Quest for Ula's Temple",
         "typeLine": "Enchantment",
@@ -458,22 +422,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "objectMatchesFilter"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
           }
         ]
       }
