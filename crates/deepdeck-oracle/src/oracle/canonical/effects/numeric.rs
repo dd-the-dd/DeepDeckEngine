@@ -51,6 +51,11 @@ pub(in crate::oracle::canonical) const ACTION_RESULT_OBJECTS: &str = "pendingAct
 pub(in crate::oracle::canonical) fn lower_action_result_objects(
     reference: &ActionResultReferenceNode,
 ) -> Result<Value, &'static str> {
+    // An origin, a performer, a past controller or a death are slots of the
+    // producer's record (`action_result_lowering.rs`).
+    if !reference.adjuncts.is_empty() || reference.verb == ActionResultVerb::Died {
+        return lower_restated_result_objects(reference);
+    }
     let generic = matches!(
         reference.predicate,
         ObjectPredicate::ObjectKind(ObjectKind::Card | ObjectKind::Permanent)
@@ -216,7 +221,7 @@ fn bind_pending_action_result_objects(
                     .get(index + 1)
                     .map_or(effects.len(), |(to, _)| *to);
                 let producers = (from..to)
-                    .filter(|position| verb.records_result(&effects[*position]))
+                    .filter(|position| records_restated_result(verb, &effects[*position]))
                     .collect::<Vec<_>>();
                 (!producers.is_empty()).then_some((index, producers))
             });
@@ -234,7 +239,8 @@ fn bind_pending_action_result_objects(
                     "one preceding top-level runtime action recording the restated objects",
                 );
             };
-            let bound = action_result_objects(&mut effects[*position], previous)?;
+            let bound = restated_producer_objects(&mut effects[*position], previous, verb)?;
+            let bound = bind_restated_slots(map, bound, effects, *position)?;
             let filter = map.get("where").cloned().unwrap_or(Value::Null);
             // `the greatest mana value among cards discarded this way`: the
             // shared aggregate over the bound objects (`object_predicate.rs`).
@@ -652,23 +658,7 @@ fn lower_numeric_expression_in_context(
         NumericExpression::ActionResultCount {
             effect_index,
             filter,
-        } => {
-            let bound = json!({
-                "kind": "boundObjects",
-                "binding": action_result_binding(*effect_index),
-            });
-            Some(json!({
-                "kind": "countObjects",
-                "objects": match filter {
-                    ActionResultFilter::All => bound,
-                    ActionResultFilter::Cards(predicate) => json!({
-                        "kind": "filterObjects",
-                        "objects": bound,
-                        "where": lower_card_object_predicate(predicate),
-                    }),
-                },
-            }))
-        }
+        } => filter.lower_count(&action_result_binding(*effect_index)),
         NumericExpression::PlayerFact {
             player: LocalPlayerReference::Controller,
             fact,

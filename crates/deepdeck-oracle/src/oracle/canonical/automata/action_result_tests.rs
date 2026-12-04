@@ -106,11 +106,19 @@ fn restated_destinations_are_part_of_the_participle() {
 }
 
 #[test]
-fn a_filtering_origin_or_hand_is_not_a_restated_destination() {
-    // `exiled from their hand` filters the exiled cards by origin, and `to
-    // your hand` filters returned cards by owner: neither is read.
+fn an_exile_origin_is_an_adjunct_but_a_returned_owner_is_not_read() {
+    // `exiled from their hand` is the typed origin adjunct of an exile; `to
+    // your hand` (an owner filter of returned cards) is still not read.
+    let node = read("card exiled from their hand this way").expect("origin adjunct");
+    assert_eq!(node.verb, ActionResultVerb::Exiled);
+    assert_eq!(node.adjuncts.origin, Some(ResultOriginZone::Hand));
+    assert!(!node.adjuncts.origin_is_controllers);
+    let node = read("cards exiled from your graveyard this way").expect("your origin");
+    assert_eq!(node.adjuncts.origin, Some(ResultOriginZone::Graveyard));
+    assert!(node.adjuncts.origin_is_controllers);
+    // An origin belongs only to an exile.
     assert!(!action_result_reference_starts_text(
-        "card exiled from their hand this way"
+        "card discarded from their hand this way"
     ));
     assert!(!action_result_reference_starts_text(
         "card returned to your hand this way"
@@ -141,4 +149,57 @@ fn a_relative_characteristic_restricts_the_restated_noun() {
     assert!(matches!(node.predicate, ObjectPredicate::Intersection(_)));
     // The relative names no controller of its own.
     assert!(read("card exiled this way that's a creature you control").is_err());
+}
+
+#[test]
+fn past_controller_performer_and_death_tails_are_typed_adjuncts() {
+    let node =
+        read("creatures you controlled that were destroyed this way").expect("past controller");
+    assert_eq!(node.verb, ActionResultVerb::Destroyed);
+    assert_eq!(
+        node.adjuncts.last_controller,
+        Some(ResultPlayer::Controller)
+    );
+    let node = read("creatures you controlled that died this way").expect("death");
+    assert_eq!(node.verb, ActionResultVerb::Died);
+    let node = read("cards they exiled this way").expect("performer");
+    assert_eq!(node.adjuncts.performer, Some(ResultPlayer::ActingPlayer));
+    let node = read("cards you drew this way").expect("drew");
+    assert_eq!(node.verb, ActionResultVerb::Drawn);
+    assert_eq!(node.adjuncts.performer, Some(ResultPlayer::Controller));
+    let node = read("creature that was sacrificed this way").expect("passive relative");
+    assert_eq!(node.verb, ActionResultVerb::Sacrificed);
+    assert!(node.adjuncts.is_empty());
+}
+
+#[test]
+fn incomplete_tails_are_refused() {
+    // A past controller needs its relative clause; `this way` must close.
+    assert!(read("creatures you controlled destroyed this way").is_err());
+    assert!(!action_result_reference_starts_text(
+        "creatures you controlled that were destroyed"
+    ));
+    assert!(!action_result_reference_starts_text("creature that died"));
+}
+
+#[test]
+fn a_bare_result_consumer_refuses_every_adjunct() {
+    for text in [
+        "card exiled from their hand this way",
+        "creatures you controlled that were destroyed this way",
+        "creature that died this way",
+        "cards they exiled this way",
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("action-result-test", &tokens);
+        let node = recognize_action_result_reference(&mut cursor).expect(text);
+        assert!(
+            require_no_result_adjuncts(&mut cursor, &node).is_err(),
+            "{text}"
+        );
+    }
+    let tokens = recognize_entities("creature destroyed this way");
+    let mut cursor = OracleTokenCursor::new("action-result-test", &tokens);
+    let node = recognize_action_result_reference(&mut cursor).expect("bare");
+    assert!(require_no_result_adjuncts(&mut cursor, &node).is_ok());
 }

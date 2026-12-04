@@ -1338,6 +1338,7 @@ fn recognize_aggregate_action_result(
     } else {
         recognize_participle_collection(cursor)?
     };
+    super::require_no_result_adjuncts(cursor, &reference)?;
     cursor.enter("numeric.aggregate.reader");
     let reader = cursor
         .binding_environment()
@@ -1585,10 +1586,7 @@ fn recognize_participle_collection(
         !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
         "a nominal object phrase without a controller relation",
     )?;
-    Ok(ActionResultReferenceNode {
-        predicate: query.predicate,
-        verb,
-    })
+    Ok(ActionResultReferenceNode::new(query.predicate, verb))
 }
 
 /// `the total PROPERTY of COLLECTION` (CR 107.1): one numeric
@@ -1627,6 +1625,7 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
         } else {
             recognize_participle_collection(cursor)?
         };
+        super::require_no_result_adjuncts(cursor, &reference)?;
         cursor.enter("numeric.property-total.reader");
         let reader = cursor
             .binding_environment()

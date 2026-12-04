@@ -1145,10 +1145,10 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
     let (operator, value) = threshold_comparison(threshold);
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode {
-            predicate: query.predicate,
+        left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode::new(
+            query.predicate,
             verb,
-        }),
+        )),
         operator,
         right: ConditionNumber::Integer(value),
     }))
