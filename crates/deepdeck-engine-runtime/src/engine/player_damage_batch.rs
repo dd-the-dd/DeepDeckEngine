@@ -176,10 +176,8 @@ impl GameEngine {
                     let life_after = if infect || life_locked {
                         player.life
                     } else {
-                        player
-                            .life
-                            .checked_sub(frame.amount)
-                            .ok_or_else(|| EngineError::new("damage life overflow"))?
+                        // CR 614.1a: an active life-total floor bounds the loss.
+                        self.life_after_damage(&player_id, player.life, frame.amount)?
                     };
                     let poison_after = if infect {
                         poison_before

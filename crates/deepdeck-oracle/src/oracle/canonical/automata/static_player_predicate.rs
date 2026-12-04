@@ -97,6 +97,8 @@ pub(in crate::oracle::canonical) enum ProhibitedPlayerActionNode {
     DrawCards,
     /// CR 305.1.
     PlayLands,
+    /// CR 701.23: `search libraries` (any library).
+    SearchLibraries,
     /// `cast SPELLS [during …]`; a bare `spells` has no qualifier.
     CastSpells {
         spells: SpellCastQueryNode,
@@ -153,6 +155,10 @@ pub(in crate::oracle::canonical) enum StaticPlayerPredicateNode {
     SkipDrawStep,
     /// `skip your untap step` (CR 500.11, 502).
     SkipUntapStep,
+    /// CR 503: the affected players' upkeep steps don't happen (CR 500.11).
+    SkipUpkeepStep,
+    /// CR 704.5a: the affected players don't lose for 0 or less life.
+    NoLifeTotalLoss,
     /// `can cast spells only TIMING`: every spell the affected players cast
     /// keeps to one timing window (CR 101.2: a restriction on casting).
     CastOnly(CastTimingNode),
@@ -278,7 +284,11 @@ pub(in crate::oracle::canonical) fn static_player_predicate_starts(
             && word_is(cursor, 3, "additional")
             && word_is(cursor, 4, "land"))
         || ((word_is(cursor, 0, "skip") || word_is(cursor, 0, "skips"))
-            && (word_is(cursor, 2, "draw") || word_is(cursor, 2, "untap")))
+            && (word_is(cursor, 2, "draw")
+                || word_is(cursor, 2, "untap")
+                || word_is(cursor, 2, "upkeep")))
+        || ((word_is(cursor, 0, "don't") || word_is(cursor, 0, "doesn't"))
+            && word_is(cursor, 1, "lose"))
         || word_is(cursor, 0, "maximum")
 }
 
@@ -467,21 +477,37 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
         cursor.enter("static.player.skip-step");
         consume_agreeing_verb(cursor, number, "skip", "skips")?;
         consume_possessive(cursor, subject)?;
-        let untap = word_is(cursor, 0, "untap");
-        cursor.consume(if untap { "untap" } else { "draw" })?;
+        let skipped = if word_is(cursor, 0, "untap") {
+            StaticPlayerPredicateNode::SkipUntapStep
+        } else if word_is(cursor, 0, "upkeep") {
+            StaticPlayerPredicateNode::SkipUpkeepStep
+        } else {
+            cursor.require(word_is(cursor, 0, "draw"), "a draw, untap or upkeep step")?;
+            StaticPlayerPredicateNode::SkipDrawStep
+        };
+        consume_current(cursor)?;
         cursor.require(
             word_is(cursor, 0, "step") || word_is(cursor, 0, "steps"),
             "`step` or `steps`",
         )?;
         consume_current(cursor)?;
-        return Ok(if untap {
-            StaticPlayerPredicateNode::SkipUntapStep
-        } else {
-            StaticPlayerPredicateNode::SkipDrawStep
-        });
+        return Ok(skipped);
+    }
+    if word_is(cursor, 0, "don't") || word_is(cursor, 0, "doesn't") {
+        // CR 704.5a: one loss condition is waived; every other one applies.
+        cursor.enter("static.player.waived-loss");
+        consume_agreeing_verb(cursor, number, "don't", "doesn't")?;
+        cursor.consume_phrase(&["lose", "the", "game", "for", "having"])?;
+        cursor.enter("static.player.waived-loss.condition");
+        cursor.require(
+            matches!(recognize_numeric_atom(cursor)?, NumericAtom::Integer(0)),
+            "the life-total loss condition `0 or less life`",
+        )?;
+        cursor.consume_phrase(&["or", "less", "life"])?;
+        return Ok(StaticPlayerPredicateNode::NoLifeTotalLoss);
     }
     Err(cursor.fail(
-        "a player predicate: `have` a keyword, `can't` an action, `play with hands` or `the top card` `revealed`, an additional land play, or a skipped draw or untap step",
+        "a player predicate: `have` a keyword, `can't` an action, `play with hands` or `the top card` `revealed`, an additional land play, a skipped draw, untap or upkeep step, or `don't lose the game for having 0 or less life`",
     ))
 }
 
@@ -576,6 +602,17 @@ fn recognize_prohibited_player_action(
         cursor.consume_phrase(&["draw", "cards"])?;
         return Ok(ProhibitedPlayerActionNode::DrawCards);
     }
+    if word_is(cursor, 0, "search") {
+        // The searched zone is stated: a bare `search` has no object.
+        cursor.enter("static.player.prohibition.search");
+        cursor.consume("search")?;
+        cursor.require(
+            word_is(cursor, 0, "libraries"),
+            "the searched zone of a search prohibition (`libraries`)",
+        )?;
+        consume_current(cursor)?;
+        return Ok(ProhibitedPlayerActionNode::SearchLibraries);
+    }
     if word_is(cursor, 0, "play") && word_is(cursor, 1, "lands") {
         cursor.consume_phrase(&["play", "lands"])?;
         return Ok(ProhibitedPlayerActionNode::PlayLands);
@@ -661,7 +698,7 @@ fn recognize_prohibited_player_action(
         return Ok(ProhibitedPlayerActionNode::CombatWith { block, objects });
     }
     Err(cursor.fail(
-        "a prohibited player action: gain life, lose or win the game, play lands, draw cards, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
+        "a prohibited player action: gain life, lose or win the game, play lands, search libraries, draw cards, cast spells, activate abilities, draw or untap more than N, attack or block with OBJECTS",
     ))
 }
 

@@ -19,13 +19,53 @@
 //! and a new recipient `to`: the source (`self`) or the permanent it is
 //! attached to. Damage to a recipient in scope is dealt to that permanent
 //! instead, unless it is already the recipient or has left the battlefield.
+//!
+//! Damage is also the subject of three other static rules:
+//!
+//! - `unpreventableDamage` (CR 615.12): damage of the stated kind from a
+//!   source matching `sources` (absent, any source) can't be prevented;
+//! - `damageLifeTotalFloor` (CR 614.1a): damage that would reduce the life
+//!   total of a player of `player` below `floor` reduces it to `floor`
+//!   instead. The damage itself is unchanged (lifelink and "damage dealt"
+//!   triggers see the full amount); only the resulting life loss is
+//!   bounded, and a life total already below the floor is not raised;
+//! - `retainDamageDuringCleanup` (CR 514.2): damage marked on a permanent
+//!   matching `objects` isn't removed when damage wears off.
 use super::*;
+
+pub(super) const UNPREVENTABLE_DAMAGE: &str = "unpreventableDamage";
+pub(super) const DAMAGE_LIFE_TOTAL_FLOOR: &str = "damageLifeTotalFloor";
+pub(super) const RETAIN_DAMAGE_DURING_CLEANUP: &str = "retainDamageDuringCleanup";
 
 /// Validation of the modifier this module owns. `None` leaves any other
 /// modifier to the battlefield modifier validator.
 pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
     if value_kind(modifier) == Some("redirectScopedDamage") {
         return Some(redirection_supported(modifier));
+    }
+    if value_kind(modifier) == Some(UNPREVENTABLE_DAMAGE) {
+        return Some(
+            matches!(
+                modifier["damage"].as_str(),
+                Some("any" | "combat" | "noncombat")
+            ) && modifier
+                .get("sources")
+                .is_none_or(static_object_selector_supported),
+        );
+    }
+    if value_kind(modifier) == Some(DAMAGE_LIFE_TOTAL_FLOOR) {
+        return Some(
+            modifier.get("player").is_some_and(|player| {
+                super::player_static_modifiers::static_player_population_supported(player)
+            }) && integer_value(&modifier["floor"]).is_some_and(|floor| floor >= 1),
+        );
+    }
+    if value_kind(modifier) == Some(RETAIN_DAMAGE_DURING_CLEANUP) {
+        return Some(
+            modifier
+                .get("objects")
+                .is_some_and(static_object_selector_supported),
+        );
     }
     if value_kind(modifier) != Some("preventScopedDamage") {
         return None;
@@ -165,6 +205,84 @@ impl GameEngine {
                 };
                 (redirected != *target).then_some(to)
             })
+    }
+}
+
+impl GameEngine {
+    /// Whether an active `unpreventableDamage` filter makes this damage
+    /// unpreventable (CR 615.12). `combat` is `None` where the caller has no
+    /// damage kind; only a filter over every kind then applies. A filter
+    /// with a source slot never matches an unknown source.
+    pub(super) fn scoped_damage_cannot_be_prevented(
+        &self,
+        source_card: Option<&CardInstance>,
+        combat: Option<bool>,
+    ) -> bool {
+        self.battlefield_static_modifiers()
+            .iter()
+            .any(|(owner, modifier)| {
+                value_kind(modifier) == Some(UNPREVENTABLE_DAMAGE)
+                    && match combat {
+                        Some(combat) => damage_kind_matches(modifier, combat),
+                        None => modifier["damage"].as_str() == Some("any"),
+                    }
+                    && modifier.get("sources").is_none_or(|sources| {
+                        source_card
+                            .is_some_and(|card| Self::static_selector_matches(owner, sources, card))
+                    })
+            })
+    }
+
+    /// The life total of a player after `amount` damage results in life
+    /// loss (CR 120.3a), bounded by the highest active `damageLifeTotalFloor`
+    /// for that player (CR 614.1a). A total already below the floor is only
+    /// kept, never raised.
+    pub(super) fn life_after_damage(
+        &self,
+        player_id: &str,
+        life_before: i32,
+        amount: i32,
+    ) -> Result<i32, EngineError> {
+        let after = life_before
+            .checked_sub(amount)
+            .ok_or_else(|| EngineError::new("damage life overflow"))?;
+        let floor = self
+            .battlefield_static_modifiers()
+            .iter()
+            .filter(|(owner, modifier)| {
+                value_kind(modifier) == Some(DAMAGE_LIFE_TOTAL_FLOOR)
+                    && self.static_population_includes(owner, &modifier["player"], player_id)
+            })
+            .filter_map(|(_, modifier)| integer_value(&modifier["floor"]))
+            .max();
+        Ok(match floor {
+            Some(floor) if amount > 0 => after.max(floor.min(life_before)),
+            _ => after,
+        })
+    }
+
+    /// The battlefield permanents whose marked damage stays when damage
+    /// wears off (CR 514.2).
+    pub(super) fn damage_retaining_permanents(&self) -> BTreeSet<String> {
+        let modifiers = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(_, modifier)| value_kind(modifier) == Some(RETAIN_DAMAGE_DURING_CLEANUP))
+            .collect::<Vec<_>>();
+        if modifiers.is_empty() {
+            return BTreeSet::new();
+        }
+        self.state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|permanent| {
+                modifiers.iter().any(|(owner, modifier)| {
+                    Self::static_selector_matches(owner, &modifier["objects"], permanent)
+                })
+            })
+            .map(|permanent| permanent.instance_id.clone())
+            .collect()
     }
 }
 

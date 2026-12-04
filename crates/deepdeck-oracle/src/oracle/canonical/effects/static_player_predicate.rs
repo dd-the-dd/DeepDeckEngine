@@ -77,6 +77,14 @@ pub(in crate::oracle::canonical) fn lower_static_player_predicate(
         StaticPlayerPredicateNode::SkipDrawStep => {
             vec![json!({ "kind": "skipDrawStep", "player": players.clone() })]
         }
+        // CR 500.11: the affected players' upkeep steps don't happen.
+        StaticPlayerPredicateNode::SkipUpkeepStep => {
+            vec![json!({ "kind": "skipUpkeepStep", "player": players.clone() })]
+        }
+        // CR 704.5a: only the life-total loss condition is waived.
+        StaticPlayerPredicateNode::NoLifeTotalLoss => {
+            vec![json!({ "kind": "noLifeTotalLoss", "player": players.clone() })]
+        }
         // CR 500.11: the affected players' untap steps don't happen.
         StaticPlayerPredicateNode::SkipUntapStep => {
             vec![json!({ "kind": "skipUntapStep", "player": players.clone() })]
@@ -100,6 +108,11 @@ fn lower_prohibited_player_action(
     Ok(match action {
         ProhibitedPlayerActionNode::GainLife => json!({
             "kind": "prohibitPlayerAction", "players": players.clone(), "action": "gainLife",
+        }),
+        // CR 701.23: no runtime search primitive consults this prohibition
+        // yet; the engine reports the unsupported action explicitly.
+        ProhibitedPlayerActionNode::SearchLibraries => json!({
+            "kind": "prohibitPlayerAction", "players": players.clone(), "action": "searchLibraries",
         }),
         ProhibitedPlayerActionNode::PlayLands => json!({
             "kind": "prohibitPlayerAction", "players": players.clone(), "action": "playLand",

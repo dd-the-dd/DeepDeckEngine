@@ -134,6 +134,20 @@ pub(in crate::oracle::canonical) fn try_recognize_damage_replacement(
     context: &DamageReplacementContext<'_>,
 ) -> DamageReplacementRecognition {
     let checkpoint = cursor.checkpoint();
+    if damage_scaling_starts(cursor) {
+        // `Double all damage that SOURCES would deal`: the same event
+        // pattern and amount modification, stated as an imperative over the
+        // relative clause of the damage (CR 614.1a).
+        let mut committed = false;
+        return match recognize_damage_scaling(cursor, context, &mut committed) {
+            Ok(node) => DamageReplacementRecognition::Parsed(node),
+            Err(failure) if committed => DamageReplacementRecognition::Failed(failure),
+            Err(_) => {
+                cursor.rollback(checkpoint);
+                DamageReplacementRecognition::NotClaimed
+            }
+        };
+    }
     cursor.enter("replacement.damage-event.envelope");
     if cursor.consume("if").is_err() {
         cursor.rollback(checkpoint);
@@ -148,6 +162,130 @@ pub(in crate::oracle::canonical) fn try_recognize_damage_replacement(
             DamageReplacementRecognition::NotClaimed
         }
     }
+}
+
+/// `double|triple all [KIND] damage that`. Lexical lookahead only.
+fn damage_scaling_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    (peek_is(cursor, "double") || peek_is(cursor, "triple"))
+        && ahead_is(cursor, 1, "all")
+        && (0..2)
+            .any(|kind| ahead_is(cursor, 2 + kind, "damage") && ahead_is(cursor, 3 + kind, "that"))
+}
+
+/// `(double | triple) all [KIND] damage that SOURCES would deal [to
+/// RECIPIENTS].` (CR 614.1a): the damage event of every source of the plural
+/// source collection, replaced by the scaled event quantity. The source and
+/// recipients are the shared children of the conditional frame; the scale
+/// is the shared event-quantity arithmetic.
+fn recognize_damage_scaling(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &DamageReplacementContext<'_>,
+    committed: &mut bool,
+) -> MachineResult<DamageReplacementNode> {
+    cursor.enter("replacement.damage-scaling.verb");
+    let factor: i64 = if peek_is(cursor, "double") {
+        cursor.consume("double")?;
+        2
+    } else {
+        cursor.consume("triple")?;
+        3
+    };
+    cursor.consume("all")?;
+    cursor.enter("replacement.damage-scaling.kind");
+    let kind = if peek_is(cursor, "combat") {
+        cursor.consume("combat")?;
+        DamageKind::Combat
+    } else if peek_is(cursor, "noncombat") {
+        cursor.consume("noncombat")?;
+        DamageKind::Noncombat
+    } else {
+        DamageKind::Any
+    };
+    cursor.consume_phrase(&["damage", "that"])?;
+    *committed = true;
+    let source = recognize_plural_damage_source(cursor, context)?;
+    cursor.enter("replacement.damage-scaling.event");
+    cursor.consume_phrase(&["would", "deal"])?;
+    let recipients = if peek_is(cursor, "to") {
+        cursor.consume("to")?;
+        recognize_damage_replacement_recipients(cursor, context)?
+    } else {
+        Vec::new()
+    };
+    cursor.enter("replacement.damage-scaling.terminator");
+    cursor.consume(".")?;
+    cursor.enter("replacement.damage-scaling.complete");
+    cursor.finish()?;
+    Ok(DamageReplacementNode {
+        event: DamageEventNode {
+            source: Some(source),
+            kind,
+            minimum: None,
+            maximum: None,
+            recipients,
+        },
+        modification: DamageModificationNode::Amount(NumericExpression::multiply(
+            NumericExpression::from(factor),
+            NumericExpression::EventValue(EventNumericBinding::ReplacementQuantity),
+        )),
+    })
+}
+
+/// A bare plural source collection (`sources you control`, `creature
+/// sources you control`, `creatures you control with counters on them`,
+/// CR 120.1): the shared object query, or the event-supplied plural noun
+/// `sources` after shared characteristics. The source itself, `this
+/// creature`, is the singular reference.
+pub(in crate::oracle::canonical) fn recognize_plural_damage_source(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &DamageReplacementContext<'_>,
+) -> MachineResult<DamageSourceNode> {
+    cursor.enter("replacement.damage-source.plural");
+    if source_reference_starts_at(
+        cursor.position(),
+        cursor.peek(),
+        context.name_links,
+        context.name_failure,
+    ) {
+        recognize_source_reference(cursor, context.name_links, context.name_failure)?;
+        return Ok(DamageSourceNode::SourceSelf);
+    }
+    if peek_is(cursor, "sources") {
+        cursor.consume("sources")?;
+        let controller = recognize_optional_controller_relation(cursor)?;
+        return Ok(DamageSourceNode::Objects {
+            predicate: None,
+            controller,
+            exclude_source: false,
+            source_noun: true,
+        });
+    }
+    let query = recognize_object_query(cursor)?;
+    cursor.enter("replacement.damage-source.plural.source-noun");
+    if peek_is(cursor, "sources") {
+        cursor.consume("sources")?;
+        cursor.require(
+            query.controller.is_none(),
+            "a controller relation after the `sources` noun",
+        )?;
+        let controller = recognize_optional_controller_relation(cursor)?;
+        return Ok(DamageSourceNode::Objects {
+            predicate: Some(query.predicate),
+            controller,
+            exclude_source: query.exclude_source,
+            source_noun: true,
+        });
+    }
+    cursor.require(
+        query.predicate.has_nominal_head(),
+        "a damage source noun (an object type or `sources`)",
+    )?;
+    Ok(DamageSourceNode::Objects {
+        predicate: Some(query.predicate),
+        controller: query.controller,
+        exclude_source: query.exclude_source,
+        source_noun: false,
+    })
 }
 
 fn recognize_damage_replacement_inner(
