@@ -225,6 +225,103 @@ impl CardCollectionMemory {
         self.restore_restated(before);
     }
 
+    /// A conditional instruction of one branch whose branch made a new card
+    /// observation (`Then if this is the second time this ability has
+    /// resolved this turn, reveal cards ... until you reveal an Elf card.
+    /// Put that card into your hand ...`, `If you control an outlaw, exile
+    /// the top card of your library. Until the end of your next turn, you
+    /// may play that card.`): a later sentence reading that observation
+    /// reads no card on the path where the condition was false, and does
+    /// nothing there (CR 608.2c). The observation stays the antecedent when
+    /// every runtime name it reads is a binding the branch allocated: each
+    /// is bound to the typed empty card collection before the conditional,
+    /// and the branch's own producer binds it again. Returns those
+    /// initializers. `None` (the caller ends the antecedent) when nothing
+    /// new was observed, or when the observation reads a resolution
+    /// decision or card copies of the branch, which no empty binding
+    /// stands for on the other path.
+    pub(in crate::oracle::canonical) fn conditional_observation_initializers(
+        &self,
+        before: &Self,
+    ) -> Option<Vec<Value>> {
+        let view = self.view.as_ref()?;
+        if before.view.as_ref() == Some(view) || self.last_copies != before.last_copies {
+            return None;
+        }
+        fn walk(
+            value: &Value,
+            outer: &std::collections::BTreeSet<String>,
+            bindings: &mut std::collections::BTreeSet<String>,
+            foreign_decision: &mut bool,
+        ) {
+            match value {
+                Value::Object(map) => {
+                    match map.get("kind").and_then(Value::as_str) {
+                        Some("boundObjects") => {
+                            if let Some(binding) = map.get("binding").and_then(Value::as_str)
+                                && !outer.contains(binding)
+                            {
+                                bindings.insert(binding.to_owned());
+                            }
+                        }
+                        Some("decisionResult") => {
+                            if map
+                                .get("decisionId")
+                                .and_then(Value::as_str)
+                                .is_none_or(|decision| !outer.contains(decision))
+                            {
+                                *foreign_decision = true;
+                            }
+                        }
+                        _ => {}
+                    }
+                    map.values()
+                        .for_each(|child| walk(child, outer, bindings, foreign_decision));
+                }
+                Value::Array(items) => items
+                    .iter()
+                    .for_each(|child| walk(child, outer, bindings, foreign_decision)),
+                _ => {}
+            }
+        }
+        let outer = before.allocated_binding_ids();
+        let mut bindings = std::collections::BTreeSet::new();
+        let mut foreign_decision = false;
+        let observed = std::iter::once(view)
+            .chain(self.selected.iter())
+            .chain(self.complement_exclusions.iter())
+            .chain(
+                [
+                    &self.complement_basis,
+                    &self.singular_focus,
+                    &self.plural_focus,
+                    &self.last_revealed,
+                    &self.last_exiled,
+                ]
+                .into_iter()
+                .flatten()
+                .map(|(value, _)| value),
+            )
+            .chain(self.last_cast.iter());
+        for value in observed {
+            walk(value, &outer, &mut bindings, &mut foreign_decision);
+        }
+        if foreign_decision {
+            return None;
+        }
+        // The typed empty card collection: a zone's cards minus themselves.
+        let zone = json!({"kind":"cardsInZone", "zone":{"kind":"exile", "player":controller()}});
+        Some(
+            bindings
+                .into_iter()
+                .map(|id| {
+                    json!({"kind":"bind", "id":id,
+                        "value":difference(zone.clone(), zone.clone())})
+                })
+                .collect(),
+        )
+    }
+
     /// Publishes the verbs a later step of the program restates.
     pub(in crate::oracle::canonical) fn set_later_restated(
         &mut self,
@@ -840,6 +937,26 @@ impl CardCollectionMemory {
         // The grammatical number of the selection decides whether `it` or
         // `them` names the found cards: one found card is never `them`.
         self.mention((found, maximum));
+    }
+
+    /// The cards a search found and moved itself to a hidden or public
+    /// card zone (`search ..., exile that card, then shuffle`, `search ...
+    /// and exile it. Then that player shuffles.`): its choice fixed their
+    /// identities (CR 608.2c), and they are the observed collection of the
+    /// following sentences, now in `zone` as the objects they became (CR
+    /// 400.7). The same facts a bound search followed by its own move
+    /// proves: the location and, for an exile, `the exiled card(s)`.
+    pub(in crate::oracle::canonical) fn observe_relocated_searched_cards(
+        &mut self,
+        found: Value,
+        maximum: Option<i64>,
+        zone: CardZoneName,
+    ) {
+        self.observe_searched_cards(found.clone(), maximum);
+        self.view_relocated = Some(zone);
+        if zone == CardZoneName::Exile {
+            self.last_exiled = Some((found, maximum));
+        }
     }
 
     /// The permanent a scalar exile instruction just moved is the observed
