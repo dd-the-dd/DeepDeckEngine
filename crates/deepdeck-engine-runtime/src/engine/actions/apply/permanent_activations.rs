@@ -145,7 +145,26 @@ impl GameEngine {
         {
             return Err(EngineError::new("illegal turn-face-up action"));
         }
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        // CR 702.37e: a nonmana morph cost is paid instead of mana.
+        let face_up_cost = self.state.players[controller_index].battlefield[card_index]
+            .printed_definition
+            .as_ref()
+            .and_then(Self::face_up_cost_program);
+        let tapped_sources = match face_up_cost {
+            Some(cost) => {
+                let permanent =
+                    self.state.players[controller_index].battlefield[card_index].clone();
+                self.pay_face_up_cost_program(&permanent, &cost, provider)?;
+                Vec::new()
+            }
+            None => self.apply_payment(player_index, action)?,
+        };
+        // Paying the cost may have moved other permanents.
+        let Some((controller_index, card_index)) = self.permanent_position(instance_id) else {
+            return Err(EngineError::new(
+                "face-down creature left the battlefield while its cost was paid",
+            ));
+        };
         let turned_face_up = {
             let permanent = &mut self.state.players[controller_index].battlefield[card_index];
             let printed = permanent

@@ -92,6 +92,8 @@ impl GameEngine {
             Some(instance_id.to_string()),
             json!({}),
         );
+        // CR 702.26g: its attached permanents phase out with it.
+        self.phase_out_attachments_indirectly(instance_id);
     }
 
     pub(in crate::engine) fn remove_prepared_spell_copy(&mut self, source_id: &str) {

@@ -731,6 +731,7 @@ fn read_reminder(
             .map(ManaCostNode::as_oracle_cost),
         subtypes: Vec::new(),
         threshold: None,
+        phyrexian: None,
     };
     let matches = definition.reminders.iter().any(|reminder| {
         instantiate(reminder, &arguments)
