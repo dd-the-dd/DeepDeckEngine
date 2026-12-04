@@ -1,0 +1,268 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/selector-player-anaphors-batch26",
+  "cases": [
+    {
+      "id": "exact-pact-of-the-serpent-they-control-declared-player",
+      "request": {
+        "cardName": "Pact of the Serpent",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Choose a creature type. Target player draws X cards and loses X life, where X is the number of creatures they control of the chosen type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-they-control-declared-player-other-verb-and-noun",
+      "request": {
+        "cardName": "Test Windfall",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target player gains X life, where X is the number of lands they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-their-zone-holder-declared-player",
+      "request": {
+        "cardName": "Test Tithe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player draws X cards and loses X life, where X is the number of cards in their graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-opponent-controls-in-for-each-opponent-tap",
+      "request": {
+        "cardName": "Test Omega",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{U}",
+        "oracleText": "When this creature enters, for each opponent, tap up to one target nonland permanent that opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-opponent-controls-in-for-each-opponent-different-verb",
+      "request": {
+        "cardName": "Test Warden Of Chains",
+        "typeLine": "Creature — Warrior",
+        "manaCost": "{3}{R}",
+        "oracleText": "When this creature enters, for each opponent, destroy up to one target artifact that opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-that-opponent-controls-count-for-each-opponent-damage",
+      "request": {
+        "cardName": "Test Hammer",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Whenever equipped creature attacks, this artifact deals damage to each opponent equal to the number of tapped creatures that opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-superlative-population-keeps-candidate-controller-after-declared-player",
+      "request": {
+        "cardName": "Test Sacrificer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player sacrifices a creature with the greatest power among creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-they-control-ambiguous-declared-and-event-player",
+      "request": {
+        "cardName": "Test Rivalry",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever an opponent casts a spell, target player gains X life, where X is the number of creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "traceContainsState": "selector.controller-qualifier.anaphor.antecedent",
+            "messageContains": "one unambiguous player antecedent",
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-their-zone-holder-ambiguous-declared-and-event-player",
+      "request": {
+        "cardName": "Test Rivalry Two",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever an opponent casts a spell, target player draws X cards, where X is the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "messageContains": "one unambiguous player antecedent",
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-they-control-without-player-antecedent",
+      "request": {
+        "cardName": "Test Unanchored",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "You gain X life, where X is the number of creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
