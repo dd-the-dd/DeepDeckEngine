@@ -47,8 +47,11 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
                 StaticContinuousParseAttempt::Parsed(_) => {
                     return StaticCollectionKeywordParseAttempt::NotClaimed;
                 }
+                // At the same token the shared frame's diagnostic wins: it
+                // read the quote or parameterized item as a granted ability
+                // (`have "Whenever ..."`), which this keyword list cannot.
                 StaticContinuousParseAttempt::Rejected(deeper)
-                    if deeper.token_index > failure.token_index =>
+                    if deeper.token_index >= failure.token_index =>
                 {
                     return StaticCollectionKeywordParseAttempt::Failed(deeper);
                 }
@@ -109,6 +112,11 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_collection_keyword
             KeywordAtomNode::Protection { qualities } => Ok(json!({
                 "kind":"grantProtection","objects":objects.clone(),
                 "from":lower_protection_qualities(&qualities),
+            })),
+            // CR 702.14c: the granted object gains the typed landwalk rule.
+            KeywordAtomNode::Landwalk(node) => Ok(json!({
+                "kind":"grantKeywordAbility","objects":objects.clone(),
+                "ability":{"kind":"keywordAbility","source":self_ref(),"ability":node.ability()},
             })),
             KeywordAtomNode::Quoted(_) => {
                 unreachable!("this parent never enables quoted keyword atoms")

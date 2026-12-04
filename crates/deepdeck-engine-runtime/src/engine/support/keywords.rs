@@ -1,7 +1,9 @@
 use super::super::*;
 
 pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
-    if value_kind(value).is_some_and(landwalk::is_landwalk_keyword) {
+    if value_kind(value).is_some_and(landwalk::is_landwalk_keyword)
+        || landwalk::qualified_landwalk_supported(value)
+    {
         return true;
     }
     matches!(

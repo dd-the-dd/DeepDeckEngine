@@ -72,6 +72,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_simple_keyword(
                     "from": lower_protection_qualities(&qualities),
                 }),
                 KeywordAtomNode::ManaCost(node) => lower_mana_cost_keyword(&node),
+                // CR 702.14c: landwalk over a typed land predicate.
+                KeywordAtomNode::Landwalk(node) => node.ability(),
                 KeywordAtomNode::Quoted(_) => {
                     unreachable!("this parent never enables quoted keyword atoms")
                 }
