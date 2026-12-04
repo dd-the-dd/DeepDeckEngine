@@ -122,7 +122,7 @@ impl GameEngine {
         if self.event_condition_suppresses(&rule, source, &decisions) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
-        if self.first_occurrence_suppresses(&rule, source) {
+        if self.first_occurrence_suppresses(&rule, source, &decisions) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
         let trigger_limit_id = rule["triggerLimit"]["id"].as_str();
@@ -387,7 +387,35 @@ impl GameEngine {
             .and_then(Value::as_i64)
             .and_then(|value| i32::try_from(value).ok())
             .unwrap_or(0);
-        let triggers = self
+        let observes = |source: &CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    player_event_matchers::activation_player_observed(
+                        event,
+                        source,
+                        activating_player_id,
+                    ) && event["loyaltyOnly"]
+                        .as_bool()
+                        .is_none_or(|required| !required || triggering_is_loyalty)
+                        && event["abilityClass"]
+                            .as_str()
+                            .is_none_or(|class| triggering_class.as_deref() == Some(class))
+                        && integer_value(&event["minimumLoyaltyRemoved"])
+                            .is_none_or(|minimum| triggering_loyalty_change <= -minimum)
+                        && match value_kind(event) {
+                            Some("nonManaAbilityActivated") => true,
+                            Some("nonManaAbilityActivatedWithX") => triggering_has_x,
+                            Some("abilityActivated") => {
+                                triggering_definition.as_ref().is_some_and(|definition| {
+                                    matches_card_filter(definition, &event["where"])
+                                })
+                            }
+                            _ => false,
+                        }
+                })
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -396,44 +424,15 @@ impl GameEngine {
             .flat_map(|source| {
                 self.effective_rules(&source)
                     .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    player_event_matchers::activation_player_observed(
-                                        event,
-                                        source,
-                                        activating_player_id,
-                                    ) && event["loyaltyOnly"]
-                                        .as_bool()
-                                        .is_none_or(|required| !required || triggering_is_loyalty)
-                                        && event["abilityClass"].as_str().is_none_or(|class| {
-                                            triggering_class.as_deref() == Some(class)
-                                        })
-                                        && integer_value(&event["minimumLoyaltyRemoved"])
-                                            .is_none_or(|minimum| {
-                                                triggering_loyalty_change <= -minimum
-                                            })
-                                        && match value_kind(event) {
-                                            Some("nonManaAbilityActivated") => true,
-                                            Some("nonManaAbilityActivatedWithX") => {
-                                                triggering_has_x
-                                            }
-                                            Some("abilityActivated") => triggering_definition
-                                                .as_ref()
-                                                .is_some_and(|definition| {
-                                                    matches_card_filter(definition, &event["where"])
-                                                }),
-                                            _ => false,
-                                        }
-                                })
-                    })
+                    .filter(|rule| triggered_rule_supported(rule) && observes(source, *rule))
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // `Whenever you activate an exhaust ability, return this card from
+        // your graveyard` (CR 113.6): the same activation record.
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         for (source, rule) in triggers {
             self.put_triggered_ability_on_stack_with_decisions(
                 &source,
@@ -810,35 +809,49 @@ impl GameEngine {
             );
             return;
         }
-        let trigger_sources = self
+        // Entry observers with their observing rules: permanents, and the
+        // cards in a graveyard or the command zone whose rules function
+        // there (CR 113.6). A card-zone source reads only its rules of that
+        // zone, never a battlefield rule it would have as a permanent.
+        let observes_entry = |rule: &Value| {
+            zone_change_events::rule_observes_zone_change(
+                rule,
+                zone_change_events::ZoneChangeGroup::Entry,
+            )
+        };
+        let mut trigger_sources = self
             .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
-            .flat_map(|player| {
-                player
-                    .battlefield
+            .flat_map(|player| player.battlefield.iter())
+            .map(|trigger_source| {
+                let rules = self
+                    .effective_rules(trigger_source)
                     .iter()
-                    .map(|source| (source, "battlefield"))
-                    .chain(player.graveyard.iter().map(|source| (source, "graveyard")))
+                    .filter(|rule| {
+                        triggered_rule_supported(rule)
+                            && self.rule_active_for_source(trigger_source, rule)
+                            && observes_entry(*rule)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (trigger_source.clone(), rules)
             })
-            .filter(|(trigger_source, source_zone)| {
-                self.effective_rules(&trigger_source).iter().any(|rule| {
-                    triggered_rule_supported(rule)
-                        && rule["triggerZone"].as_str().unwrap_or("battlefield") == *source_zone
-                        && if *source_zone == "battlefield" {
-                            self.rule_active_for_source(trigger_source, rule)
-                        } else {
-                            Self::rule_metadata_active_for_source(trigger_source, rule)
-                        }
-                        && zone_change_events::rule_observes_zone_change(
-                            rule,
-                            zone_change_events::ZoneChangeGroup::Entry,
-                        )
-                })
-            })
-            .map(|(source, _)| source.clone())
+            .filter(|(_, rules)| !rules.is_empty())
             .collect::<Vec<_>>();
+        trigger_sources.extend(
+            self.card_zone_observer_rules()
+                .into_iter()
+                .map(|(trigger_source, rules)| {
+                    let rules = rules
+                        .into_iter()
+                        .filter(|rule| observes_entry(rule))
+                        .collect::<Vec<_>>();
+                    (trigger_source, rules)
+                })
+                .filter(|(_, rules)| !rules.is_empty()),
+        );
         let mut triggers = Vec::new();
         for (rule_index, rule) in self.effective_rules(&source).printed().filter(|(_, rule)| {
             value_kind(rule) == Some("keywordAbility")
@@ -881,10 +894,8 @@ impl GameEngine {
                 }),
             ));
         }
-        for trigger_source in trigger_sources {
-            for rule in self.effective_rules(&trigger_source).iter().filter(|rule| {
-                triggered_rule_supported(rule) && self.rule_active_for_source(&trigger_source, rule)
-            }) {
+        for (trigger_source, rules) in trigger_sources {
+            for rule in &rules {
                 // One move record, read on the entering object (CR 603.6a).
                 let matches_event = self.rule_matches_zone_change(
                     rule,

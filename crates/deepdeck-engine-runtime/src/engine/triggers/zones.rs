@@ -488,28 +488,35 @@ impl GameEngine {
         player_id: &str,
         dungeon_id: &str,
     ) {
-        let triggers = self
+        let observes = |source: &CardInstance, rule: &Value| {
+            source.controller == player_id
+                && triggered_event_variants(&rule["event"])
+                    .iter()
+                    .any(|event| value_kind(event) == Some("dungeonCompleted"))
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
             .filter(|player| !player.has_lost)
             .flat_map(|player| player.battlefield.iter().cloned())
-            .filter(|source| source.controller == player_id)
             .flat_map(|source| {
                 self.effective_rules(&source)
                     .iter()
                     .filter(|rule| {
                         triggered_rule_supported(rule)
                             && self.rule_active_for_source(&source, rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| value_kind(event) == Some("dungeonCompleted"))
+                            && observes(&source, *rule)
                     })
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // `Whenever you complete a dungeon, ... return this card from your
+        // graveyard` (CR 113.6): the owner of a card-zone source is its
+        // controller.
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         for (source, rule) in triggers {
             self.put_triggered_ability_on_stack_with_decisions(
                 &source,
@@ -691,6 +698,17 @@ impl GameEngine {
                 if self.check_quantity_failure().is_err() {
                     return;
                 }
+            }
+        }
+        // The same record observed from a graveyard or the command zone
+        // (CR 113.6), by the observers present before the departure.
+        for (source, rule) in self.card_zone_departure_triggers(&departure_record, &decisions) {
+            if self.aggregated_trigger_already_claimed(&source.instance_id, &rule) {
+                continue;
+            }
+            self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions.clone());
+            if self.check_quantity_failure().is_err() {
+                return;
             }
         }
         self.publish_created_departure_triggers(&departure_record, &decisions);

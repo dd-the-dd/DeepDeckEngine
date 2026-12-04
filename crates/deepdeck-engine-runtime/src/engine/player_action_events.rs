@@ -142,7 +142,19 @@ impl GameEngine {
         if !fully_unlocked {
             return;
         }
-        let triggers = self
+        let observes = |source: &CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    value_kind(event) == Some("roomFullyUnlocked")
+                        && self.event_player_reference_matches(
+                            &event["player"],
+                            source,
+                            &room.controller,
+                        )
+                })
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -154,22 +166,15 @@ impl GameEngine {
                     .filter(|rule| {
                         triggered_rule_supported(rule)
                             && self.rule_active_for_source(source, rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    value_kind(event) == Some("roomFullyUnlocked")
-                                        && self.event_player_reference_matches(
-                                            &event["player"],
-                                            source,
-                                            &room.controller,
-                                        )
-                                })
+                            && observes(source, *rule)
                     })
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // Observed from a graveyard or the command zone too (CR 113.6).
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         let decisions = BTreeMap::from([
             (
                 "triggeringPlayerId".to_string(),
@@ -310,7 +315,15 @@ impl GameEngine {
         let card = self
             .card_after_player_action(&cycled.instance_id)
             .unwrap_or_else(|| cycled.clone());
-        let triggers = self
+        let observes = |source: &CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    value_kind(event) == Some("cardCycled")
+                        && self.player_card_action_matches(event, source, player_id, Some(&card))
+                })
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -322,23 +335,17 @@ impl GameEngine {
                     .filter(|rule| {
                         triggered_rule_supported(rule)
                             && self.rule_active_for_source(source, rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    value_kind(event) == Some("cardCycled")
-                                        && self.player_card_action_matches(
-                                            event,
-                                            source,
-                                            player_id,
-                                            Some(&card),
-                                        )
-                                })
+                            && observes(source, *rule)
                     })
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // The same cycling observed from a graveyard or the command zone
+        // (`Whenever you cycle another card, ... return this card from your
+        // graveyard`, CR 113.6). The cycled card itself is not another card.
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         let decisions = BTreeMap::from([(
             "triggeringPlayerId".to_string(),
             Value::String(player_id.to_string()),

@@ -7,8 +7,8 @@
 //! a graveyard (`zone_of_function::graveyard_trigger_sources`), with its
 //! controller the planar controller (CR 311.5, 901.6) or its owner (CR
 //! 314.5), so the families whose publication reads those sources (steps,
-//! spells cast, draws, life gains, attack batches, player outcomes) observe
-//! it. The variant events themselves (`chaosEnsued`, `planarDieRolled`,
+//! spells cast, draws, life gains, attacks, entries, deaths, departures,
+//! damage, mana abilities, keyword actions and player outcomes) observe it. The variant events themselves (`chaosEnsued`, `planarDieRolled`,
 //! `planeswalked`, `phenomenonEncountered`, `schemeSetInMotion`) are
 //! published here with their own matcher.
 
@@ -136,13 +136,13 @@ pub(in crate::engine) fn command_zone_event_supported(event: &Value) -> Option<b
 }
 
 /// Whether a face-up command-zone card observes one event alternative: a
-/// variant event, or an event a graveyard card observes other than a zone
-/// change (entries, deaths and graveyard arrivals read only graveyard
-/// observers present in their frame).
+/// variant event, or an event every card-zone observer reads through the
+/// shared publication sites (`zone_of_function::card_zone_event_observed`):
+/// zone changes included, since a command-zone card never moves in the
+/// simultaneous event it observes (CR 113.6, 603.10a).
 pub(in crate::engine) fn command_zone_event_observed(event: &Value) -> bool {
     value_kind(event).is_some_and(|kind| COMMAND_ZONE_EVENT_KINDS.contains(&kind))
-        || (zone_change_events::zone_change_pattern(event).is_none()
-            && zone_of_function::graveyard_event_observed(event))
+        || zone_of_function::card_zone_event_observed(event)
 }
 
 /// The variant effect primitives (`planeswalk`, `abandonScheme`,

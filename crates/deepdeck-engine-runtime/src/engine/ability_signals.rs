@@ -80,7 +80,17 @@ impl GameEngine {
     /// The acting player is an event attribute: each observer's `player`
     /// reference decides whether it observes that player (CR 603.2).
     fn enqueue_ability_signal_triggers(&mut self, player_id: &str, ability_id: &str) {
-        let triggers = self
+        let observes = |source: &super::CardInstance, rule: &Value| {
+            triggered_event_variants(&rule["event"])
+                .iter()
+                .any(|event| {
+                    value_kind(event) == Some("abilityPerformed")
+                        && !super::observed_state_events::names_observed_permanent(event)
+                        && event["abilityId"].as_str() == Some(ability_id)
+                        && self.event_player_reference_matches(&event["player"], source, player_id)
+                })
+        };
+        let mut triggers = self
             .state
             .players
             .iter()
@@ -89,28 +99,16 @@ impl GameEngine {
             .flat_map(|source| {
                 self.effective_rules(&source)
                     .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    value_kind(event) == Some("abilityPerformed")
-                                        && !super::observed_state_events::names_observed_permanent(
-                                            event,
-                                        )
-                                        && event["abilityId"].as_str() == Some(ability_id)
-                                        && self.event_player_reference_matches(
-                                            &event["player"],
-                                            source,
-                                            player_id,
-                                        )
-                                })
-                    })
+                    .filter(|rule| triggered_rule_supported(rule) && observes(source, *rule))
                     .cloned()
                     .map(|rule| (source.clone(), rule))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // The same completed action observed from a graveyard or the
+        // command zone (`Whenever you surveil, if this card is in your
+        // graveyard`, CR 113.6).
+        triggers.extend(self.card_zone_triggered_rules(&observes));
         let decisions = BTreeMap::from([(
             "triggeringPlayerId".to_string(),
             Value::String(player_id.to_string()),

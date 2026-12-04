@@ -486,6 +486,12 @@ impl GameEngine {
                     Value::String(player_id.to_string()),
                 ),
                 ("eventObjectCount".to_string(), Value::from(count as u64)),
+                // The occurrence's objects, read by the first-occurrence
+                // history (`for the first time each turn`).
+                (
+                    previous_turn_events::DISCARDED_CARD_IDS.to_string(),
+                    Value::Array(card_ids.iter().cloned().map(Value::String).collect()),
+                ),
             ]);
             self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
             if self.check_quantity_failure().is_err() {

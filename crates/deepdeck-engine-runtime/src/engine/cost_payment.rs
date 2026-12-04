@@ -796,6 +796,24 @@ impl GameEngine {
         events: Vec<CostDomainEvent>,
         finalize_life: bool,
     ) {
+        // The permanents one payment sacrifices leave the battlefield in one
+        // event (CR 603.2c): a `one or more` observer triggers once for it.
+        let sacrifices = events
+            .iter()
+            .filter(|event| matches!(event, CostDomainEvent::PermanentSacrificed { .. }))
+            .count();
+        let scope = (sacrifices > 1).then(|| self.begin_event_batch());
+        self.publish_cost_domain_event_list(events, finalize_life);
+        if let Some(scope) = scope {
+            self.end_event_batch(scope);
+        }
+    }
+
+    fn publish_cost_domain_event_list(
+        &mut self,
+        events: Vec<CostDomainEvent>,
+        finalize_life: bool,
+    ) {
         for event in events {
             match event {
                 CostDomainEvent::LifeLost {
@@ -899,6 +917,11 @@ impl GameEngine {
             }
         }
         for (source, rule, multiplicity) in triggers {
+            // `Whenever you sacrifice one or more ...`: once per source and
+            // sacrifice event (CR 603.2c).
+            if self.aggregated_trigger_already_claimed(&source.instance_id, &rule) {
+                continue;
+            }
             self.put_triggered_ability_on_stack_with_multiplicity(
                 &source,
                 rule,

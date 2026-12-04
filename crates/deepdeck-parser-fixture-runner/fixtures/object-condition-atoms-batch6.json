@@ -455,7 +455,7 @@
       }
     },
     {
-      "id": "near-miss-blood-operative-graveyard-surveil-observer",
+      "id": "exact-blood-operative-graveyard-surveil-observer",
       "request": {
         "cardName": "Blood Operative",
         "typeLine": "Creature — Vampire Assassin",
@@ -465,14 +465,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "engine.gap.event-matcher"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
           }
         ]
       }

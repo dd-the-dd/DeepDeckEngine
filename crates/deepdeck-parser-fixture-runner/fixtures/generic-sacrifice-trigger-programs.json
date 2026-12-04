@@ -247,7 +247,7 @@
       }
     },
     {
-      "id": "synthetic-near-one-or-more",
+      "id": "synthetic-one-or-more-sacrifice-batch",
       "request": {
         "cardName": "Synthetic sacrifice near miss",
         "typeLine": "Enchantment",
@@ -257,14 +257,23 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "engine.gap.event-matcher"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentSacrificed"
+              },
+              {
+                "pointer": "/event/aggregation",
+                "equals": "oneOrMore"
+              }
+            ]
           }
         ]
       }
@@ -586,6 +595,29 @@
                 }
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "id": "synthetic-near-source-or-one-or-more-sacrifice-batch",
+      "request": {
+        "cardName": "Synthetic sacrifice near miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{R}",
+        "oracleText": "Whenever you sacrifice this enchantment or one or more other permanents, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
           }
         ]
       }
