@@ -1,0 +1,471 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch22/review-followups",
+  "cases": [
+    {
+      "id": "exact-aven-warhawk-amplify-restriction-excludes-entering-cards",
+      "request": {
+        "cardName": "Aven Warhawk",
+        "typeLine": "Creature — Bird Soldier",
+        "manaCost": "{4}{W}",
+        "oracleText": "Amplify 1 (As this creature enters, put a +1/+1 counter on it for each Bird and/or Soldier card you reveal in your hand.)\nFlying",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/rules/0/decisions/0/excludesSimultaneouslyEntering",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/decisions/0/zone",
+                "equals": "hand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-printed-counted-reveal-restriction",
+      "request": {
+        "cardName": "Restricted Reveal Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, reveal any number of cards from your hand that share a creature type with it. This creature enters with a +1/+1 counter on it for each card revealed this way. You can't reveal this card or any other cards that are entering the battlefield at the same time as this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/excludesSimultaneouslyEntering",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "revealEntryChoices"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-optional-elf-reveal-restriction-two-counters",
+      "request": {
+        "cardName": "Restricted Reveal Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, you may reveal any number of Elf cards from your hand. This creature enters with two +1/+1 counters on it for each card revealed this way. You can't reveal this card or any other cards that are entering the battlefield at the same time as this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/excludesSimultaneouslyEntering",
+                "equals": true
+              },
+              {
+                "pointer": "/decisions/0/where",
+                "equals": {
+                  "kind": "subtypeContains",
+                  "value": "Elf"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restriction-anchored-on-a-query",
+      "request": {
+        "cardName": "Restricted Reveal Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, reveal any number of cards from your hand that share a creature type with it. This creature enters with a +1/+1 counter on it for each card revealed this way. You can't reveal this card or any other cards that are entering the battlefield at the same time as a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.relative-clause.status"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restriction-with-another-relation",
+      "request": {
+        "cardName": "Restricted Reveal Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, reveal any number of cards from your hand that share a creature type with it. This creature enters with a +1/+1 counter on it for each card revealed this way. You can't reveal this card or any other cards that are attached to this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.entry-action.restriction.relation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restriction-of-another-verb",
+      "request": {
+        "cardName": "Restricted Reveal Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, reveal any number of cards from your hand that share a creature type with it. This creature enters with a +1/+1 counter on it for each card revealed this way. You can't sacrifice this card or any other cards that are entering the battlefield at the same time as this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.entry-action.restriction.verb"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entering-relation-is-no-collection-predicate",
+      "request": {
+        "cardName": "Collection Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy all creatures that are entering the battlefield at the same time as this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "destroy.collection.permanent-domain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-subjects-share-a-fixed-color",
+      "request": {
+        "cardName": "Choice Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{U}",
+        "oracleText": "{T}: This creature and target creature you control each become blue until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/colors",
+                "equals": [
+                  "U"
+                ]
+              },
+              {
+                "pointer": "/effects/1/colors",
+                "equals": [
+                  "U"
+                ]
+              },
+              {
+                "pointer": "/effects/1/object",
+                "equals": {
+                  "id": "targetPermanent",
+                  "kind": "chosenTarget"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-subject-color-of-your-choice",
+      "request": {
+        "cardName": "Choice Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{U}",
+        "oracleText": "{T}: Target creature you control becomes the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseColors"
+              },
+              {
+                "pointer": "/effects/1/colors/decisionId",
+                "equals": "characteristicObjects0:chosenColors"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-subjects-color-of-your-choice-declared-once",
+      "request": {
+        "cardName": "Choice Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{U}",
+        "oracleText": "{T}: This creature and target creature you control each become the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "object-rule.coordinated-subjects.shared-choice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-coordinated-subjects-creature-type-of-your-choice-declared-once",
+      "request": {
+        "cardName": "Choice Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{U}",
+        "oracleText": "{T}: This creature and target creature you control each become the creature type of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "object-rule.coordinated-subjects.shared-choice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-liberty-prime-energy-reminder-restates-the-payment",
+      "request": {
+        "cardName": "Liberty Prime, Recharged",
+        "typeLine": "Legendary Artifact Creature — Robot",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "Vigilance, trample, haste\nWhenever Liberty Prime attacks or blocks, sacrifice it unless you pay {E}{E} (two energy counters).\n{2}, {T}, Sacrifice an artifact: You get {E}{E} and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/cost",
+                "equals": {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "energy",
+                  "kind": "payPlayerCounters"
+                }
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "sacrificePermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-three-energy-reminder",
+      "request": {
+        "cardName": "Energy Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {E}{E}{E} (three energy counters).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/cost/count",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-one-energy-reminder-singular-noun",
+      "request": {
+        "cardName": "Energy Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {E} (one energy counter).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/cost/count",
+                "equals": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reminder-count-differs-from-the-payment",
+      "request": {
+        "cardName": "Energy Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {E}{E}{E} (two energy counters).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.reminder-text.count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reminder-after-a-mana-payment",
+      "request": {
+        "cardName": "Energy Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {1} (one generic mana).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.reminder-text"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reminder-noun-number-disagrees",
+      "request": {
+        "cardName": "Energy Probe",
+        "typeLine": "Creature — Robot",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you pay {E} (one energy counters).",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "counter-name.player-type-word"
+          }
+        ]
+      }
+    }
+  ]
+}

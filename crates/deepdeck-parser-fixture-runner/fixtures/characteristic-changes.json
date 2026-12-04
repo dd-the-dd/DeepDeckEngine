@@ -806,6 +806,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "near-miss-copy-exception-adding-a-card-type-without-in-addition",
+      "request": {
+        "cardName": "Exception Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Create a token that's a copy of target creature, except it's a Bird artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "token.copy.except.replacing-types"
+          }
+        ]
+      }
     }
   ]
 }

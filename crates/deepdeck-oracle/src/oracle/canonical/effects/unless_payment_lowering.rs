@@ -99,3 +99,7 @@ pub(super) fn lower_unless_costs(
         .map(|cost| lower_unless_cost(cursor, cost))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "unless_payment_lowering_tests.rs"]
+mod tests;

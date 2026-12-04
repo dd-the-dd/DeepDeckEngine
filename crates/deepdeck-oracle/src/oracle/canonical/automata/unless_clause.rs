@@ -657,6 +657,57 @@ fn payer_relative(payment: &PaymentActionNode) -> bool {
     }
 }
 
+/// `(two energy counters)` after `unless they pay {E}{E}` (CR 207.2,
+/// 107.14): reminder text that restates the clause's one player-counter
+/// payment, its count and its counter name. The parent claims the
+/// parenthetical only before the sentence end; any other parenthetical (a
+/// mana payment, an alternative payment, another count or counter) is not
+/// a restatement of this payment and fails here.
+pub(in crate::oracle::canonical) fn recognize_unless_payment_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    clause: &UnlessClauseNode,
+) -> MachineResult<()> {
+    cursor.enter("sequence.unless.reminder-text");
+    let payment = match clause {
+        UnlessClauseNode::Payment {
+            cost: ResolutionCostNode::Payment(super::ResourcePaymentNode::PlayerCounters(payment)),
+            alternatives,
+            ..
+        } if alternatives.is_empty() => Some(payment),
+        _ => None,
+    };
+    let payment = cursor.require_value(
+        payment,
+        "a single player-counter payment the reminder restates",
+    )?;
+    cursor.consume("(")?;
+    cursor.enter("sequence.unless.reminder-text.count");
+    let count = cursor.peek().and_then(|raw| {
+        raw.parse::<i64>()
+            .ok()
+            .or_else(|| super::super::parse_number_word(raw))
+    });
+    cursor.require(
+        count == Some(payment.count),
+        "the count of the counters the payment removes",
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&raw)?;
+    cursor.enter("sequence.unless.reminder-text.counter");
+    let counter = super::recognize_player_counter_name(cursor)?;
+    cursor.require(
+        counter == payment.counter,
+        "the counter name of the payment",
+    )?;
+    cursor.consume(if payment.count == 1 {
+        "counter"
+    } else {
+        "counters"
+    })?;
+    cursor.consume(")")?;
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "unless_clause_tests.rs"]
 mod tests;

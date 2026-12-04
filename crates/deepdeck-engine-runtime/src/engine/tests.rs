@@ -20820,6 +20820,8 @@ mod condition_atoms_batch19_runtime;
 mod condition_referenced_object_predicates_runtime;
 #[path = "tests/event_slot_tails_b22_runtime.rs"]
 mod event_slot_tails_b22_runtime;
+#[path = "tests/review_followups_b22_runtime.rs"]
+mod review_followups_b22_runtime;
 #[path = "tests/numeric_genitive_that_many_b20_runtime.rs"]
 mod numeric_genitive_that_many_b20_runtime;
 #[path = "tests/postnominal_operand_continuation_b21_runtime.rs"]

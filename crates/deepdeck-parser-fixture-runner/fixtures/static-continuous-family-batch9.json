@@ -1106,7 +1106,44 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantTriggeredAbility"
+              },
+              {
+                "pointer": "/modifiers/0/ability/event/kind",
+                "equals": "becameTarget"
+              },
+              {
+                "pointer": "/modifiers/0/ability/event/object",
+                "equals": {
+                  "kind": "self"
+                }
+              },
+              {
+                "pointer": "/modifiers/0/ability/event/turnOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/modifiers/0/ability/effects",
+                "equals": [
+                  {
+                    "kind": "counterStackObject",
+                    "object": {
+                      "kind": "triggeringStackObject"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {

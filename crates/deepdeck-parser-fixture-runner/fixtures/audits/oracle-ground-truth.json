@@ -7943,7 +7943,66 @@
             "index": 0,
             "recognizer": "native",
             "abilityType": "triggeredAbility",
-            "status": "canonical"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event",
+                "equals": {
+                  "kind": "stepBegan",
+                  "player": {
+                    "kind": "eachPlayer"
+                  },
+                  "step": "upkeep"
+                }
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalAction"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/bind",
+                "equals": "createdTokens"
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/token/except",
+                "equals": [
+                  {
+                    "kind": "addSubtypes",
+                    "subtypes": [
+                      "Spirit"
+                    ]
+                  }
+                ]
+              },
+              {
+                "pointer": "/effects/0/onPerformed/0/token/object",
+                "equals": {
+                  "binding": "outcomeProducerResult:0",
+                  "kind": "singleBoundObject"
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/effects/1/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/effects/1/captureBindings",
+                "equals": [
+                  "createdTokens"
+                ]
+              },
+              {
+                "pointer": "/effects/1/effects/0/permanent",
+                "equals": {
+                  "binding": "createdTokens",
+                  "kind": "singleBoundObject"
+                }
+              }
+            ]
           }
         ]
       }
@@ -16579,7 +16638,41 @@
             "index": 0,
             "recognizer": "native",
             "abilityType": "spellAbility",
-            "status": "canonical"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": {
+                  "kind": "integer",
+                  "value": 2
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/1/candidates/sets/2",
+                "equals": {
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "isActivatedAbility"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/2/candidates/singleTarget",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/0/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "changeTargets"
+              }
+            ]
           }
         ]
       }
