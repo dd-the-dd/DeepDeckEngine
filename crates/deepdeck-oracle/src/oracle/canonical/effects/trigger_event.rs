@@ -2184,11 +2184,17 @@ fn lower_attack_declaration(
         return Err(cursor.fail("`N or more` attackers of one declaration"));
     };
     let predicate = &node.attackers.query.predicate;
+    // `SOURCE and at least N other PREDICATE attack` (CR 702.149a): the
+    // companions are counted apart from the source, so their predicate may
+    // compare with the source's own characteristics (`with power greater
+    // than this creature's power`), read when the attack is declared.
+    let filtered_companions =
+        node.source.is_some() && *predicate != ObjectPredicate::CardType(ObjectCardType::Creature);
     cursor.enter("trigger.attack-declaration.attackers-support");
     cursor.require(
         node.attackers.query.controller.is_none()
             && predicate.supports_domain(ObjectKind::Permanent)
-            && !predicate.contains_numeric_comparison()
+            && (filtered_companions || !predicate.contains_numeric_comparison())
             && domain_filter_is_representable(predicate),
         "a representable attacker predicate without numeric characteristics",
     )?;
@@ -2211,17 +2217,20 @@ fn lower_attack_declaration(
                 source == LocalObjectReference::SourceSelf,
                 "the current source among the attackers",
             )?;
-            // The matcher filters every counted attacker, the source
-            // included: only the unfiltered creature set counts the source
-            // and its companions alike.
-            if *predicate != ObjectPredicate::CardType(ObjectCardType::Creature) {
-                return Err(engine_gap(
-                    cursor,
-                    "an attack-declaration matcher that filters the source's companions apart from the source",
-                ));
-            }
             lowered["sourceMustAttack"] = json!(true);
-            lowered["minimum"] = json!(minimum + 1);
+            if filtered_companions {
+                // The companions are the other attackers that satisfy the
+                // predicate; the source itself is never one of them.
+                let companions = lowered
+                    .as_object_mut()
+                    .and_then(|fields| fields.remove("where"))
+                    .unwrap_or(Value::Null);
+                lowered["companions"] = json!({ "where": companions, "minimum": minimum });
+            } else {
+                // The unfiltered creature set counts the source and its
+                // companions alike.
+                lowered["minimum"] = json!(minimum + 1);
+            }
         }
     }
     Ok(lowered)

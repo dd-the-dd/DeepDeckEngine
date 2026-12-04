@@ -129,6 +129,19 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                     .get("totalPowerAtLeast")
                     .is_none_or(|value| integer_value(value).is_some_and(|value| value > 0))
                 && event.get("where").is_none_or(card_filter_supported)
+                // CR 702.149a: the source's companions, counted apart from
+                // it; a source operand is a well-formed integer once bound.
+                && event.get("companions").is_none_or(|companions| {
+                    event["sourceMustAttack"].as_bool() == Some(true)
+                        && integer_value(&companions["minimum"])
+                            .is_some_and(|minimum| minimum >= 1)
+                        && (companions["where"].is_null()
+                            || card_filter_supported(
+                                &source_bound_operands::with_placeholder_bindings(
+                                    &json!({ "where": companions["where"].clone() }),
+                                )["where"],
+                            ))
+                })
                 && event
                     .get("drawOrdinal")
                     .is_none_or(|ordinal| integer_value(ordinal).is_some_and(|ordinal| ordinal > 0))

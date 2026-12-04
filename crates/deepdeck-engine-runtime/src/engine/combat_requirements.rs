@@ -78,6 +78,18 @@ pub(super) fn combat_requirement_effect_supported(effect: &Value) -> bool {
     creatures && direction && window_supported(&effect["window"])
 }
 
+/// `createTokens.combatRequirement`: the attack requirement each created
+/// token has for this turn (`a token ... that attacks that opponent this
+/// turn if able`, CR 508.1d), toward one player or any defender.
+pub(super) fn created_token_requirement_supported(requirement: &Value) -> bool {
+    requirement["requirement"].as_str() == Some("attack")
+        && requirement.get("attacker").is_none()
+        && requirement
+            .get("defender")
+            .is_none_or(player_reference_supported)
+        && value_kind(&requirement["window"]) == Some("untilEndOfCurrentTurn")
+}
+
 /// True for a requirement installed for the current combat only: the
 /// combat cleanup removes it with the combat state.
 pub(super) fn ends_with_combat(modifier: &Value) -> bool {
@@ -584,6 +596,46 @@ impl GameEngine {
             if let Some(attacker) = &attacker {
                 modifier["attackerId"] = json!(attacker);
             }
+            if let Some(defender) = &defender {
+                modifier["defenderPlayerId"] = json!(defender);
+            }
+            self.state.rule_modifiers.push(modifier);
+        }
+        Ok(())
+    }
+
+    /// Installs a created token's attack requirement on every token the
+    /// creation made (CR 508.1d), the defender resolved once in the
+    /// creating effect's environment (the member of an enclosing player
+    /// iteration). An unresolvable defender installs nothing.
+    pub(super) fn install_created_token_requirement(
+        &mut self,
+        requirement: &Value,
+        created_ids: &[String],
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Result<(), EngineError> {
+        let defender = match requirement.get("defender") {
+            None => None,
+            Some(reference) => match self.resolve_player(reference, stack_object, bindings) {
+                Some(player_id) => Some(player_id),
+                None => return Ok(()),
+            },
+        };
+        for creature_id in created_ids {
+            let Some((player_index, card_index)) = self.permanent_position(creature_id) else {
+                continue;
+            };
+            let creature = &self.state.players[player_index].battlefield[card_index];
+            let mut modifier = json!({
+                "kind": REQUIREMENT_KIND,
+                "requirement": "attack",
+                "creatureId": creature_id,
+                "zoneIdentity": Self::incarnation_binding(creature),
+                "expiresAfterTurn": self.state.turn_number,
+                "untilEndOfCombat": false,
+                "sourceCardInstanceId": stack_object.card.instance_id,
+            });
             if let Some(defender) = &defender {
                 modifier["defenderPlayerId"] = json!(defender);
             }

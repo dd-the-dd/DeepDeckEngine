@@ -157,6 +157,27 @@ fn lower_entry_state(effect: &mut Value, node: &TokenCreationBodyNode) {
     }
 }
 
+/// `that attacks [DEFENDER] this turn if able` (CR 508.1d): the attack
+/// requirement installed on each created token for this turn, directed at
+/// the one player the shared attacking-entry policy lowers, else at any
+/// defender. A planeswalker alternative or an unlowerable player fails.
+fn lower_token_attack_requirement(
+    requirement: &TokenAttackRequirementNode,
+) -> Result<Value, &'static str> {
+    let policy = super::lower_entering_attack_policy(&requirement.defender)
+        .ok_or("an attacked player the program binds")?;
+    let mut lowered = json!({
+        "requirement": "attack",
+        "window": { "kind": "untilEndOfCurrentTurn" },
+    });
+    match policy["kind"].as_str() {
+        Some("anyDefender") => {}
+        Some("player") => lowered["defender"] = policy["player"].clone(),
+        _ => return Err("one attacked player or any defender of the token's requirement"),
+    }
+    Ok(lowered)
+}
+
 /// Whether the tokens' stated defender has a lowering (a player the event
 /// records); otherwise the creation fails explicitly.
 fn attack_defender_lowered(node: &TokenCreationBodyNode) -> bool {
@@ -195,5 +216,8 @@ pub(in crate::oracle::canonical) fn lower_token_copy_creation(
         "token": { "kind": "copyOf", "object": object, "except": except },
     });
     lower_entry_state(&mut effect, node);
+    if let Some(requirement) = &copy.attack_requirement {
+        effect["combatRequirement"] = lower_token_attack_requirement(requirement)?;
+    }
     Ok(effect)
 }

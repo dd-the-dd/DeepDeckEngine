@@ -222,6 +222,17 @@ impl GameEngine {
                             &mut decisions,
                         )?;
                     }
+                    // CR 614.12: any number of objects a counted entry
+                    // action (devour, amplify) sacrifices or reveals.
+                    Some("chooseEntryObjects") => {
+                        self.choose_entry_objects_decision(
+                            card,
+                            provider,
+                            decision,
+                            decision_id,
+                            &mut decisions,
+                        )?;
+                    }
                     Some("chooseUntappedLands") => {
                         self.choose_untapped_lands_entry_decision(
                             card,
