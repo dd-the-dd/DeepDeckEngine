@@ -499,10 +499,8 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
         consume_agreeing_verb(cursor, number, "don't", "doesn't")?;
         cursor.consume_phrase(&["lose", "the", "game", "for", "having"])?;
         cursor.enter("static.player.waived-loss.condition");
-        cursor.require(
-            matches!(recognize_numeric_atom(cursor)?, NumericAtom::Integer(0)),
-            "the life-total loss condition `0 or less life`",
-        )?;
+        let is_zero = matches!(recognize_numeric_atom(cursor)?, NumericAtom::Integer(0));
+        cursor.require(is_zero, "the life-total loss condition `0 or less life`")?;
         cursor.consume_phrase(&["or", "less", "life"])?;
         return Ok(StaticPlayerPredicateNode::NoLifeTotalLoss);
     }
