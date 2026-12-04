@@ -1,0 +1,459 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition-atoms/batch19",
+  "cases": [
+    {
+      "id": "exact-gloomlance-departed-color",
+      "request": {
+        "cardName": "Gloomlance",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Destroy target creature. If that creature was green or white, its controller discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Green\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"White\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gloomwidows-feast-departed-color",
+      "request": {
+        "cardName": "Gloomwidow's Feast",
+        "typeLine": "Instant",
+        "manaCost": "{3}{G}",
+        "oracleText": "Destroy target creature with flying. If that creature was blue or black, create a 1/2 green Spider creature token with reach. (It can block creatures with flying.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Blue\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Black\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-consign-to-dream-departed-color-present-tense",
+      "request": {
+        "cardName": "Consign to Dream",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return target permanent to its owner's hand. If that permanent is red or green, put it on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Red\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-filigree-fracture-departed-color",
+      "request": {
+        "cardName": "Filigree Fracture",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target artifact or enchantment. If that permanent was blue or black, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-departed-color-and-damage-history",
+      "request": {
+        "cardName": "Scorched Recall",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Return target creature to its owner's hand. If it was red and it was dealt damage this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"colorContains\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"wasDealtDamageThisTurn\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-departed-damage-dealer",
+      "request": {
+        "cardName": "Spent Duelist",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If it dealt damage this turn, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"departedObjectMatches\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"dealtDamageThisTurn\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-departed-enchanted-status-is-not-recorded",
+      "request": {
+        "cardName": "Lost Aura Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If it was enchanted, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.last-known-information"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Orphan Omen",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. If it's a creature card, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-patient-turtle-didnt-go-first",
+      "request": {
+        "cardName": "Patient Turtle",
+        "typeLine": "Creature — Turtle",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Patient Turtle enters with two +1/+1 counters on it if you didn't go first this game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerWasStartingPlayer\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-went-first-trigger-guard",
+      "request": {
+        "cardName": "Opening Herald",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "At the beginning of your upkeep, if you went first, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"playerWasStartingPlayer\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-went-first-this-turn",
+      "request": {
+        "cardName": "Confused Herald",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "At the beginning of your upkeep, if you went first this turn, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sokenzan-any-main-phase",
+      "request": {
+        "cardName": "Sokenzan",
+        "typeLine": "Plane — Kamigawa",
+        "manaCost": "",
+        "oracleText": "All creatures get +1/+1 and have haste.\nWhenever chaos ensues, untap all creatures that attacked this turn. If it's a main phase, there is an additional combat phase after this phase, followed by an additional main phase.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringSteps\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"precombatMain\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"postcombatMain\""
+          },
+          {
+            "pointer": "",
+            "notContains": "duringControllerMainPhase"
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-combat-phase-negated",
+      "request": {
+        "cardName": "Quiet Interlude",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Draw a card. If it isn't a combat phase, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"duringSteps\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"beginningOfCombat\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-necropotence-avatar-first-turn",
+      "request": {
+        "cardName": "Necropotence Avatar",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Skip your draw step.\nAt the beginning of your end step, if it's not the first turn of the game, put a death counter on Necropotence Avatar. You draw X cards and you lose X life, where X is the number of death counters on Necropotence Avatar.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isFirstTurnOfGame\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"not\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-first-turn-of-the-game-static",
+      "request": {
+        "cardName": "Early Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "As long as it's the first turn of the game, creatures you control get +0/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isFirstTurnOfGame\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-first-turn-of-the-match",
+      "request": {
+        "cardName": "Match Herald",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "As long as it's the first turn of the match, creatures you control get +0/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

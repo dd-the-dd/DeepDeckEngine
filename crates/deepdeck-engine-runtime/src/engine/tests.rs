@@ -20770,3 +20770,6 @@ mod observed_collections_b18_runtime;
 
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
+
+#[path = "tests/condition_atoms_batch19_runtime.rs"]
+mod condition_atoms_batch19_runtime;

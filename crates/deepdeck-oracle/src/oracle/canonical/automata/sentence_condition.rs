@@ -548,6 +548,10 @@ fn read_condition_atom(
     if let Some(atom) = try_recognize_player_copula_atom(cursor)? {
         return Ok(atom);
     }
+    // PlayerDesignation in its verb form: `you didn't go first this game`.
+    if let Some(atom) = try_recognize_went_first_atom(cursor)? {
+        return Ok(atom);
+    }
     // EventHistory read by the shared past life clause.
     if let Some(atom) = super::try_recognize_life_history_atom(cursor)? {
         return Ok(atom);
@@ -2611,23 +2615,7 @@ fn player_copula_parts(cursor: &OracleTokenCursor<'_>) -> Option<PlayerCopulaPar
             past: false,
         });
     }
-    let (subject, subject_width) = if word_is(cursor, 0, "you") {
-        (Some(ConditionPlayerSubject::Controller), 1)
-    } else if let Some((quantifier, population)) = super::quantified_player_head(cursor) {
-        (
-            Some(ConditionPlayerSubject::Quantified {
-                quantifier,
-                population,
-            }),
-            2,
-        )
-    } else if (word_is(cursor, 0, "that") || word_is(cursor, 0, "defending"))
-        && word_is(cursor, 1, "player")
-    {
-        (None, 2)
-    } else {
-        return None;
-    };
+    let (subject, subject_width) = player_predicate_subject_at(cursor)?;
     let (copula_width, negated, past) = player_copula_at(cursor, subject_width)?;
     Some(PlayerCopulaParts {
         subject,
@@ -2636,6 +2624,87 @@ fn player_copula_parts(cursor: &OracleTokenCursor<'_>) -> Option<PlayerCopulaPar
         negated,
         past,
     })
+}
+
+/// The player subject of a player predicate at the cursor and its width:
+/// `you`, a quantified player (`an opponent`), or a bound player (`that
+/// player`, `defending player`, `None`) the binding environment resolves.
+fn player_predicate_subject_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(Option<ConditionPlayerSubject>, usize)> {
+    if word_is(cursor, 0, "you") {
+        Some((Some(ConditionPlayerSubject::Controller), 1))
+    } else if let Some((quantifier, population)) = super::quantified_player_head(cursor) {
+        Some((
+            Some(ConditionPlayerSubject::Quantified {
+                quantifier,
+                population,
+            }),
+            2,
+        ))
+    } else if (word_is(cursor, 0, "that") || word_is(cursor, 0, "defending"))
+        && word_is(cursor, 1, "player")
+    {
+        Some((None, 2))
+    } else {
+        None
+    }
+}
+
+/// `went first`, `didn't go first`, `did not go first` at `offset`, with an
+/// optional `this game`: the verb form of the starting player (CR 103.1,
+/// 103.8). Its width and whether it is negated.
+fn went_first_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize, bool)> {
+    let (verb, negated) = if word_is(cursor, offset, "went") && word_is(cursor, offset + 1, "first")
+    {
+        (2, false)
+    } else if contraction_is(cursor, offset, "didn", "t")
+        && word_is(cursor, offset + 1, "go")
+        && word_is(cursor, offset + 2, "first")
+    {
+        (3, true)
+    } else if word_is(cursor, offset, "did")
+        && word_is(cursor, offset + 1, "not")
+        && word_is(cursor, offset + 2, "go")
+        && word_is(cursor, offset + 3, "first")
+    {
+        (4, true)
+    } else {
+        return None;
+    };
+    let game =
+        if word_is(cursor, offset + verb, "this") && word_is(cursor, offset + verb + 1, "game") {
+            2
+        } else {
+            0
+        };
+    Some((verb + game, negated))
+}
+
+/// `you went first`, `you didn't go first this game`, `an opponent went
+/// first`: whether the player took the game's first turn (CR 103.1), the
+/// starting-player designation of the player copula in its verb form.
+/// `None` (nothing consumed) when no such verb follows a player subject.
+fn try_recognize_went_first_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ConditionAtom>> {
+    let Some((Some(subject), subject_width)) = player_predicate_subject_at(cursor) else {
+        return Ok(None);
+    };
+    let Some((verb_width, negated)) = went_first_at(cursor, subject_width) else {
+        return Ok(None);
+    };
+    cursor.enter("condition.player-went-first");
+    for _ in 0..subject_width + verb_width {
+        consume_current(cursor)?;
+    }
+    Ok(Some(ConditionAtom::PlayerDesignation(
+        PlayerDesignationNode {
+            designation: PlayerDesignation::StartingPlayer,
+            held: !negated,
+            subject,
+        },
+    )))
 }
 
 /// `you're the monarch`, `an opponent is the monarch`, `defending player is
@@ -3571,7 +3640,7 @@ fn finish_referenced_object(
             // instead of being read on the new object.
             cursor.require(
                 last_known_information_answers(&predicate),
-                "a mana value, power, toughness, type-line, counter, tapped, combat or token characteristic of a moved permanent (its other last-known information is not captured)",
+                "a mana value, power, toughness, type-line, counter, tapped, combat, token, color or this-turn damage characteristic of a moved permanent (its other last-known information is not captured)",
             )?;
             ConditionObjectReference::DepartedTarget(binding)
         }
@@ -3609,8 +3678,9 @@ fn condition_object_domain(object: ConditionObjectReference) -> ObjectKind {
 /// Whether a departed permanent's recorded last known information answers
 /// the predicate: one numeric property comparison (the captured mana value,
 /// power or toughness), or a predicate over what its departure record keeps:
-/// the type line, the counters, the tapped and combat status and the token
-/// status (CR 608.2h). Colors and other characteristics are not recorded.
+/// the type line, the counters, the tapped and combat status, the token
+/// status, its effective colors and the damage it was dealt or dealt this
+/// turn (CR 608.2h). Other characteristics are not recorded.
 fn last_known_information_answers(predicate: &ObjectPredicate) -> bool {
     fn recorded(predicate: &ObjectPredicate) -> bool {
         match predicate {
@@ -3619,12 +3689,17 @@ fn last_known_information_answers(predicate: &ObjectPredicate) -> bool {
             | ObjectPredicate::Supertype(_)
             | ObjectPredicate::HasCounter(_)
             | ObjectPredicate::IsToken
+            | ObjectPredicate::Color(_)
+            // A batch word is a union of type-line members (CR 207.2c).
+            | ObjectPredicate::CharacteristicBatch(_)
             | ObjectPredicate::ObjectKind(ObjectKind::Permanent)
             | ObjectPredicate::Status(
                 ObjectStatus::Tapped
                 | ObjectStatus::Untapped
                 | ObjectStatus::Attacking
-                | ObjectStatus::Blocking,
+                | ObjectStatus::Blocking
+                | ObjectStatus::WasDealtDamageThisTurn
+                | ObjectStatus::DealtDamageThisTurn,
             ) => true,
             ObjectPredicate::Not(operand) => recorded(operand),
             ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {

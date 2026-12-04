@@ -36,6 +36,20 @@ pub(in crate::oracle::canonical) fn lower_game_state_condition(
             };
             if *held { fact } else { not(fact) }
         }
+        // Any player's phase: the steps of that phase (CR 505.1, 506.1).
+        GameStateConditionNode::Phase { phase, held } => {
+            let fact = match phase {
+                TurnPhase::Main => {
+                    json!({ "kind": "duringSteps", "steps": ["precombatMain", "postcombatMain"] })
+                }
+                TurnPhase::Combat => json!({ "kind": "duringSteps", "steps": COMBAT_STEPS }),
+            };
+            if *held { fact } else { not(fact) }
+        }
+        GameStateConditionNode::FirstTurnOfGame { held } => {
+            let fact = json!({ "kind": "isFirstTurnOfGame" });
+            if *held { fact } else { not(fact) }
+        }
         GameStateConditionNode::RingBearerChosen { excludes_source } => {
             let mut atom = json!({ "kind": "ringBearerChosen", "player": controller() });
             if *excludes_source {
