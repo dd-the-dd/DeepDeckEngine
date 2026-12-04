@@ -1,0 +1,561 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "conditions/zone-of-function-this-way-batch18",
+  "cases": [
+    {
+      "id": "exact-oloro-command-zone-upkeep-guard",
+      "request": {
+        "cardName": "Oloro, Ageless Ascetic",
+        "typeLine": "Legendary Creature — Giant Soldier",
+        "manaCost": "{3}{W}{U}{B}",
+        "oracleText": "At the beginning of your upkeep, you gain 2 life.\nWhenever you gain life, you may pay {1}. If you do, draw a card and each opponent loses 1 life.\nAt the beginning of your upkeep, if Oloro is in the command zone, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "commandZoneOrBattlefield"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "stepBegan"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "objectInZone"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "commandZone"
+                ]
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arahbo-eminence-combat-guard",
+      "request": {
+        "cardName": "Arahbo, Roar of the World",
+        "typeLine": "Legendary Creature — Cat Avatar",
+        "manaCost": "{3}{G}{W}",
+        "oracleText": "Eminence — At the beginning of combat on your turn, if Arahbo is in the command zone or on the battlefield, another target Cat you control gets +3/+3 until end of turn.\nWhenever another Cat you control attacks, you may pay {1}{G}{W}. If you do, it gains trample and gets +X/+X until end of turn, where X is its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "commandZoneOrBattlefield"
+              },
+              {
+                "pointer": "/event/step",
+                "equals": "beginCombat"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "commandZone",
+                  "battlefield"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-end-step-eminence-guard-life-gain",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Legendary Creature — Elf Druid",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your end step, if this creature is on the battlefield or in the command zone, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "commandZoneOrBattlefield"
+              },
+              {
+                "pointer": "/event/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "battlefield",
+                  "commandZone"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-command-zone-guard-over-a-cast-has-no-command-observer",
+      "request": {
+        "cardName": "Probe Archmage",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "Eminence — Whenever you cast an instant spell, if this creature is in the command zone or on the battlefield, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyard-or-battlefield-guard-declares-no-zone",
+      "request": {
+        "cardName": "Probe Phoenix",
+        "typeLine": "Creature — Phoenix",
+        "manaCost": "{3}{R}",
+        "oracleText": "At the beginning of your upkeep, if this creature is in your graveyard or on the battlefield, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.zone-of-function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-boneyard-scourge-dies-while-in-graveyard",
+      "request": {
+        "cardName": "Boneyard Scourge",
+        "typeLine": "Creature — Zombie Dragon",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Flying\nWhenever a Dragon you control dies while this card is in your graveyard, you may pay {1}{B}. If you do, return this card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-furious-forebear-dies-while-in-graveyard",
+      "request": {
+        "cardName": "Furious Forebear",
+        "typeLine": "Creature — Spirit Warrior",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature you control dies while this card is in your graveyard, you may pay {1}{W}. If you do, return this card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-creature-dies-while-in-graveyard-life-gain",
+      "request": {
+        "cardName": "Probe Mourner",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever a creature an opponent controls dies while this card is in your graveyard, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dies-while-in-exile-has-no-observer",
+      "request": {
+        "cardName": "Probe Exile Watcher",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever a creature you control dies while this card is in exile, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-ur-dragon-eminence-cost-reduction",
+      "request": {
+        "cardName": "The Ur-Dragon",
+        "typeLine": "Legendary Creature — Dragon Avatar",
+        "manaCost": "{4}{W}{U}{B}{R}{G}",
+        "oracleText": "Eminence — As long as The Ur-Dragon is in the command zone or on the battlefield, other Dragon spells you cast cost {1} less to cast.\nFlying\nWhenever one or more Dragons you control attack, draw that many cards, then you may put a permanent card from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "commandZoneOrBattlefield"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceCastingCost"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-reversed-eminence-zone-order-cost-reduction",
+      "request": {
+        "cardName": "Probe Elf Lord",
+        "typeLine": "Legendary Creature — Elf",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "As long as this creature is on the battlefield or in the command zone, other Elf spells you cast cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activeWhile/zone/kind",
+                "equals": "commandZoneOrBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-command-zone-only-static-is-no-declaration",
+      "request": {
+        "cardName": "Probe Elf Lord",
+        "typeLine": "Legendary Creature — Elf",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "As long as this creature is in the command zone, other Elf spells you cast cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.zone-of-function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-glory-graveyard-activation",
+      "request": {
+        "cardName": "Glory",
+        "typeLine": "Creature — Incarnation",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Flying\n{2}{W}: Choose a color. Creatures you control gain protection from the chosen color until end of turn. Activate only if this card is in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "",
+                "contains": "\"objectInZone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-graveyard-activation-life-gain",
+      "request": {
+        "cardName": "Probe Ember",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "{2}: You gain 2 life. Activate only if this card is in your graveyard and only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/activationLimit/kind",
+                "equals": "oncePerTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-battlefield-or-graveyard-activation-declares-no-zone",
+      "request": {
+        "cardName": "Probe Ember",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "{2}: You gain 2 life. Activate only if this card is on the battlefield or in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.zone-of-function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-old-rutstein-noncreature-nonland-milled",
+      "request": {
+        "cardName": "Old Rutstein",
+        "typeLine": "Legendary Creature — Human Peasant",
+        "manaCost": "{1}{B}{G}",
+        "oracleText": "When Old Rutstein enters and at the beginning of your upkeep, mill a card. If a land card is milled this way, create a Treasure token. If a creature card is milled this way, create a 1/1 green Insect creature token. If a noncreature, nonland card is milled this way, create a Blood token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mill\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-noncreature-nonland-milled-life-gain",
+      "request": {
+        "cardName": "Probe Sifting",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Mill two cards. If a noncreature, nonland card was milled this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mill\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-creature-card-mana-value-milled",
+      "request": {
+        "cardName": "Probe Sifter",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, mill three cards. If a creature card with mana value 3 or less was milled this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"mill\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-comma-after-a-milled-result-closes-the-condition",
+      "request": {
+        "cardName": "Probe Sifting",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Mill two cards. If a creature, land card was milled this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    }
+  ]
+}

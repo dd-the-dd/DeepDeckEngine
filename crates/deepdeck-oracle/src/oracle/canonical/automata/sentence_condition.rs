@@ -2261,7 +2261,7 @@ fn object_copula_width(cursor: &OracleTokenCursor<'_>, copula_read: bool) -> Opt
 /// The zones of `[still] ZONE [or ZONE]...` at `offset`, with the phrase
 /// width. `still` restates that the object has not left the zone; it adds no
 /// condition (CR 400.7: a new object would not be this one).
-fn object_zones_at(
+pub(in crate::oracle::canonical) fn object_zones_at(
     cursor: &OracleTokenCursor<'_>,
     offset: usize,
 ) -> Option<(Vec<ConditionZone>, usize)> {
@@ -2416,16 +2416,15 @@ fn finish_object_verb_phrase(
                 context.scope,
                 ConditionScope::Static | ConditionScope::TriggerGuard | ConditionScope::Unless
             );
-            // The intervening `if` of a triggered ability states the card
-            // zone it functions from (`if this card is in your graveyard`):
-            // the triggered parent lifts it into the ability's zone of
-            // function and keeps it as the condition rechecked on resolution.
+            // The intervening `if` of a triggered ability states the zone
+            // it functions from (`if this card is in your graveyard`, `if
+            // NAME is in the command zone [or on the battlefield]`): the
+            // triggered parent lifts it into the ability's zone of function
+            // (`SourceZoneOfFunction`) and keeps it as the condition
+            // rechecked on resolution.
             let declared_by_trigger = context.scope == ConditionScope::TriggerGuard
                 && !negated
-                && matches!(
-                    zones.as_slice(),
-                    [ConditionZone::Graveyard | ConditionZone::Exile | ConditionZone::Hand]
-                );
+                && super::SourceZoneOfFunction::from_zones(&zones).is_some();
             cursor.require(
                 !(continuous
                     && object == ConditionObjectReference::SOURCE

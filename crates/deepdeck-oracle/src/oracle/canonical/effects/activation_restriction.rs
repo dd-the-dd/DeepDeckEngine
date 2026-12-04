@@ -50,6 +50,13 @@ pub(in crate::oracle::canonical) fn lower_restriction_condition(
             RestrictionCondition::AbilityPlayerAttacked => {
                 json!({ "kind": "controllerIsBeingAttacked" })
             }
+            // Also the ability's `activationZone` (below); as a legality
+            // condition it states the same zone of the source.
+            RestrictionCondition::SourceZone(zone) => json!({
+                "kind": "objectInZone",
+                "object": self_ref(),
+                "zones": zone.activation_zone().into_iter().collect::<Vec<_>>(),
+            }),
         });
     }
     match operands.len() {
@@ -73,6 +80,23 @@ pub(in crate::oracle::canonical) fn lower_activation_restrictions(
             Some(existing) if !existing.is_null() => and(vec![existing, condition]),
             _ => condition,
         };
+    }
+    if let Some(RestrictionCondition::SourceZone(zone)) = &restrictions.condition {
+        // CR 113.6, 602.5b: the restriction states where the ability
+        // functions; the ability is offered only from that zone.
+        cursor.enter("activation.restriction.zone-of-function");
+        let zone = cursor.require_value(
+            zone.activation_zone(),
+            "an activation zone the runtime offers (a graveyard)",
+        )?;
+        cursor.require(
+            activated
+                && rule
+                    .get("activationZone")
+                    .is_none_or(|existing| existing.is_null() || existing.as_str() == Some(zone)),
+            "a non-mana activated ability whose costs require no other zone",
+        )?;
+        rule["activationZone"] = json!(zone);
     }
     let id = restrictions
         .keyword

@@ -63,6 +63,8 @@ mod antecedent_continuation_runtime;
 mod binding_environment_runtime;
 #[path = "tests/condition_guards_runtime.rs"]
 mod condition_guards_runtime;
+#[path = "tests/condition_zone_of_function_runtime.rs"]
+mod condition_zone_of_function_runtime;
 #[path = "tests/measured_instruction_runtime.rs"]
 mod measured_instruction_runtime;
 #[path = "tests/zone_of_function_trigger_runtime.rs"]
