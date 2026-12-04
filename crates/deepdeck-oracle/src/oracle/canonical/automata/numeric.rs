@@ -521,6 +521,10 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// `times that spell was kicked` (CR 702.33e): the kick record of the
     /// spell a cast event observed, as it was cast.
     EventSpellKickCount,
+    /// `COUNTER counters your opponents have` (CR 122.1): the counters of
+    /// one kind the controller's opponents have, summed over the opponents
+    /// still in the game.
+    OpponentCounters(crate::oracle::counter_name::CounterName),
 }
 
 /// The period an attack count reads.
@@ -836,6 +840,7 @@ impl NumericQuantity {
             | Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::OpponentCounters(_)
             | Self::Counters {
                 holder: CounterHolder::Source | CounterHolder::Object(_),
                 ..
@@ -867,7 +872,8 @@ impl NumericQuantity {
             ),
             Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
-            | Self::EventSpellKickCount => false,
+            | Self::EventSpellKickCount
+            | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -907,6 +913,7 @@ impl NumericQuantity {
             | Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
+            | Self::OpponentCounters(_)
             | Self::DistinctCardValues { .. }
             | Self::ManaSymbolsAmongCards { .. }
             | Self::ActingPlayerCards { .. }
@@ -1414,20 +1421,46 @@ pub(in crate::oracle::canonical) fn recognize_mana_symbols_among_cards(
     )))
 }
 
-/// `you've|you [have]|your opponents [have]` before `lost|gained this
-/// turn` at `offset`: the offset of the verb and the player relation.
+/// The player whose life history a `the life PLAYER lost this turn` amount
+/// reads: a relation to the ability controller, or a player the binding
+/// environment resolves (`they`, `that player`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LifeHistoryActor {
+    Relation(super::HistoryPlayer),
+    /// `they [have]`, `that player [has]`: `recognize_numeric_bound_player`.
+    Bound,
+}
+
+/// `you've|you [have]|your opponents [have]|they [have]|that player [has]`
+/// before `lost|gained this turn` at `offset`: the offset of the verb and
+/// the player.
 fn history_life_actor(
     cursor: &OracleTokenCursor<'_>,
     offset: usize,
-) -> Option<(usize, super::HistoryPlayer)> {
+) -> Option<(usize, LifeHistoryActor)> {
     let (verb, player) = if word_is(cursor, offset, "you've") {
-        (offset + 1, super::HistoryPlayer::Controller)
+        (
+            offset + 1,
+            LifeHistoryActor::Relation(super::HistoryPlayer::Controller),
+        )
     } else if word_is(cursor, offset, "you") {
         let have = usize::from(word_is(cursor, offset + 1, "have"));
-        (offset + 1 + have, super::HistoryPlayer::Controller)
+        (
+            offset + 1 + have,
+            LifeHistoryActor::Relation(super::HistoryPlayer::Controller),
+        )
     } else if word_is(cursor, offset, "your") && word_is(cursor, offset + 1, "opponents") {
         let have = usize::from(word_is(cursor, offset + 2, "have"));
-        (offset + 2 + have, super::HistoryPlayer::Opponent)
+        (
+            offset + 2 + have,
+            LifeHistoryActor::Relation(super::HistoryPlayer::Opponent),
+        )
+    } else if word_is(cursor, offset, "they") {
+        let have = usize::from(word_is(cursor, offset + 1, "have"));
+        (offset + 1 + have, LifeHistoryActor::Bound)
+    } else if word_is(cursor, offset, "that") && word_is(cursor, offset + 1, "player") {
+        let has = usize::from(word_is(cursor, offset + 2, "has"));
+        (offset + 2 + has, LifeHistoryActor::Bound)
     } else {
         return None;
     };
@@ -1438,8 +1471,9 @@ fn history_life_actor(
 }
 
 /// Lexical lookahead for a player's life history amount: `the [total]
-/// [amount of] life PLAYER [have] lost|gained this turn`.
-fn history_life_offset(cursor: &OracleTokenCursor<'_>) -> Option<(usize, super::HistoryPlayer)> {
+/// [amount of] life PLAYER [have] lost|gained this turn`. Returns the
+/// offset of the actor with the actor lookahead.
+fn history_life_offset(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize, LifeHistoryActor)> {
     let mut offset = 1;
     if word_is(cursor, offset, "total") {
         offset += 1;
@@ -1450,7 +1484,7 @@ fn history_life_offset(cursor: &OracleTokenCursor<'_>) -> Option<(usize, super::
     if !(word_is(cursor, 0, "the") && word_is(cursor, offset, "life")) {
         return None;
     }
-    history_life_actor(cursor, offset + 1)
+    history_life_actor(cursor, offset + 1).map(|(verb, actor)| (offset + 1, verb, actor))
 }
 
 pub(in crate::oracle::canonical) fn history_life_amount_starts(
@@ -1459,22 +1493,68 @@ pub(in crate::oracle::canonical) fn history_life_amount_starts(
     history_life_offset(cursor).is_some()
 }
 
+/// A player a numeric operand names through the binding environment:
+/// `they` is the player of the action whose operand is read (each member of
+/// its population in turn), else the player of the triggering event when the
+/// program names no other player; `that player`, `its controller` and
+/// `defending player` are the shared resolver's. Without an antecedent it
+/// fails; a pronoun never mints a player.
+pub(in crate::oracle::canonical) fn recognize_numeric_bound_player(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::BoundPlayerReference> {
+    let environment = super::installed_binding_environment(cursor);
+    if word_is(cursor, 0, "they") {
+        cursor.enter("numeric.bound-player.they");
+        cursor.consume("they")?;
+        if environment.acting_player {
+            return Ok(super::BoundPlayerReference::ActingPlayer);
+        }
+        if environment.player.is_none()
+            && environment.player_target.is_none()
+            && environment.frame.event_player
+        {
+            return Ok(super::BoundPlayerReference::EventPlayer);
+        }
+        return Err(cursor.fail("an acting or event player for `they`"));
+    }
+    cursor.enter("numeric.bound-player.reference");
+    cursor.require(
+        super::bound_player_reference_starts(cursor),
+        "`they`, `that player` or an object's controller",
+    )?;
+    super::recognize_bound_player_reference(cursor, &environment)
+}
+
+/// Lexical lookahead for `recognize_numeric_bound_player`.
+pub(in crate::oracle::canonical) fn numeric_bound_player_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_is(cursor, 0, "they") || super::bound_player_reference_starts(cursor)
+}
+
+/// Resolves the bound actor of a life history amount at the cursor and
+/// consumes it with its auxiliary (`they have`, `that player has`).
+fn recognize_life_history_bound_actor(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::BoundPlayerReference> {
+    cursor.enter("numeric.life-history.actor");
+    let player = recognize_numeric_bound_player(cursor)?;
+    cursor.enter("numeric.life-history.auxiliary");
+    if word_is(cursor, 0, "have") {
+        cursor.consume("have")?;
+    } else if word_is(cursor, 0, "has") {
+        cursor.consume("has")?;
+    }
+    Ok(player)
+}
+
 /// Reads the life history verb and scope at the cursor (`lost this turn`)
 /// as the life amount the recorded events of `player` total (CR 119.3).
 fn recognize_life_history_tail(
     cursor: &mut OracleTokenCursor<'_>,
     player: super::HistoryPlayer,
 ) -> MachineResult<NumericExpression> {
-    cursor.enter("numeric.life-history.verb");
-    let event = if word_is(cursor, 0, "lost") {
-        cursor.consume("lost")?;
-        super::HistoryEvent::LifeLost
-    } else {
-        cursor.consume("gained")?;
-        super::HistoryEvent::LifeGained
-    };
-    cursor.enter("numeric.life-history.scope");
-    cursor.consume_phrase(&["this", "turn"])?;
+    let event = recognize_life_history_verb(cursor)?;
     Ok(NumericExpression::EventHistoryCount(Box::new(
         super::EventHistoryCountNode {
             pattern: super::EventHistoryPattern {
@@ -1490,21 +1570,60 @@ fn recognize_life_history_tail(
     )))
 }
 
-/// `the [total] [amount of] life you've|your opponents have lost|gained
-/// this turn` (CR 119.3): the life amount the turn's records total for that
-/// player relation. A player the relation does not name (`they`, `that
-/// player`) is not read here.
+fn recognize_life_history_verb(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::HistoryEvent> {
+    cursor.enter("numeric.life-history.verb");
+    let event = if word_is(cursor, 0, "lost") {
+        cursor.consume("lost")?;
+        super::HistoryEvent::LifeLost
+    } else {
+        cursor.consume("gained")?;
+        super::HistoryEvent::LifeGained
+    };
+    cursor.enter("numeric.life-history.scope");
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(event)
+}
+
+/// Reads the actor at the cursor and the tail: a controller relation is a
+/// turn-history total, a bound player is that player's own life fact.
+fn recognize_life_history_actor_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    verb: usize,
+    actor: LifeHistoryActor,
+) -> MachineResult<NumericExpression> {
+    if let LifeHistoryActor::Relation(player) = actor {
+        let verb = cursor.position() + verb;
+        cursor.advance_to(verb)?;
+        return recognize_life_history_tail(cursor, player);
+    }
+    let player = recognize_life_history_bound_actor(cursor)?;
+    let fact = match recognize_life_history_verb(cursor)? {
+        super::HistoryEvent::LifeLost => super::PlayerNumericFact::LifeLostThisTurn,
+        super::HistoryEvent::LifeGained => super::PlayerNumericFact::LifeGainedThisTurn,
+        _ => return Err(cursor.fail("a life history verb")),
+    };
+    Ok(NumericExpression::PlayerFact {
+        player: super::LocalPlayerReference::Bound(player),
+        fact,
+    })
+}
+
+/// `the [total] [amount of] life you've|your opponents have|they|that
+/// player lost|gained this turn` (CR 119.3): the life amount the turn's
+/// records total for that player.
 pub(in crate::oracle::canonical) fn recognize_history_life_amount(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
     cursor.enter("numeric.life-history.amount");
-    let (verb, player) = cursor.require_value(
+    let (actor_offset, verb, actor) = cursor.require_value(
         history_life_offset(cursor),
         "`the life you've lost this turn`",
     )?;
-    let verb = cursor.position() + verb;
-    cursor.advance_to(verb)?;
-    recognize_life_history_tail(cursor, player)
+    let actor_position = cursor.position() + actor_offset;
+    cursor.advance_to(actor_position)?;
+    recognize_life_history_actor_tail(cursor, verb - actor_offset, actor)
 }
 
 /// `1 life PLAYER [have] lost|gained this turn` after `for each` (CR 119.3):
@@ -1519,13 +1638,13 @@ pub(in crate::oracle::canonical) fn recognize_life_point_history(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
     cursor.enter("numeric.life-history.point");
-    let (verb, player) = cursor.require_value(
+    let (verb, actor) = cursor.require_value(
         history_life_actor(cursor, 2),
         "`1 life you've lost this turn`",
     )?;
-    let verb = cursor.position() + verb;
-    cursor.advance_to(verb)?;
-    recognize_life_history_tail(cursor, player)
+    let actor_position = cursor.position() + 2;
+    cursor.advance_to(actor_position)?;
+    recognize_life_history_actor_tail(cursor, verb - 2, actor)
 }
 
 /// The life verb of `1 life PLAYER lost|gained` without a turn scope at
