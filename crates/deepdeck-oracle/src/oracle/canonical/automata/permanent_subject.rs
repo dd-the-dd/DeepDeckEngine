@@ -414,6 +414,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
                 PermanentOperandNode::Reference(_),
                 DamageRecipientNode::Player(_)
                 | DamageRecipientNode::PlayerSet(_)
+                | DamageRecipientNode::Population(_)
                 | DamageRecipientNode::BoundPlayer(_),
             ) => match previous {
                 Local(Some(reference)) => Local(Some(reference)),

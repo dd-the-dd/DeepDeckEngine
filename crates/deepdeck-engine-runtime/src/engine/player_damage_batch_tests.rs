@@ -984,3 +984,75 @@ fn negative_counter_bonus_and_zero_negative_fractional_factors_are_not_commutati
     assert!(error.to_string().contains("negative counter quantity"));
     assert_eq!(serde_json::to_value(&e.state).unwrap(), before);
 }
+
+/// `each other player` (CR 102.3): every living player but the ability's
+/// controller is one recipient of the shared player-set batch, and the
+/// action records the damage it dealt for `the damage dealt this way`.
+#[test]
+fn each_other_player_recipient_is_one_batch_without_the_controller() {
+    let (mut e, _) = game();
+    let stack = stack_for(&e);
+    let mut effect = effect();
+    effect["recipient"] =
+        json!({"kind":"playersExcept","player":{"kind":"controllerOf","object":{"kind":"self"}}});
+    effect["amount"] = json!({"kind":"integer","value":2});
+    let before = e.state.events.len();
+    assert!(
+        e.execute_player_set_damage(&effect, &stack, &BTreeMap::new(), &BTreeMap::new())
+            .unwrap()
+    );
+    assert_eq!(
+        e.state.players.iter().map(|p| p.life).collect::<Vec<_>>(),
+        [20, 18, 18, 18]
+    );
+    assert_eq!(
+        e.state.events[before..]
+            .iter()
+            .filter(|x| x.kind == "damageDealtTogether")
+            .count(),
+        1
+    );
+}
+
+/// `each opponent who attacked this turn` (CR 508.1): the member history
+/// reads this turn's attack declarations whose player is the member; an
+/// attack of an earlier turn and a player who declared none are excluded.
+#[test]
+fn filtered_population_reads_each_members_attack_history_of_this_turn() {
+    let (mut e, _) = game();
+    let stack = stack_for(&e);
+    let turn = e.state.turn_number;
+    e.state.turn_number = turn + 1;
+    e.record_event(
+        "attackerDeclared",
+        Some("player-3".to_string()),
+        Some("old-attacker".to_string()),
+        json!({ "defendingPlayerId": "player-0" }),
+    );
+    e.state.turn_number = turn + 2;
+    e.record_event(
+        "attackerDeclared",
+        Some("player-2".to_string()),
+        Some("attacker".to_string()),
+        json!({ "defendingPlayerId": "player-0" }),
+    );
+    let mut effect = effect();
+    effect["recipient"] = json!({
+        "kind": "filterPlayers",
+        "players": {"kind":"opponentsOf","player":{"kind":"controllerOf","object":{"kind":"self"}}},
+        "where": {
+            "kind": "compare",
+            "operator": ">=",
+            "left": {"kind":"countEventsThisTurn","event":"attackerDeclared","player":{"kind":"quantifiedPlayer"}},
+            "right": {"kind":"integer","value":1}
+        }
+    });
+    assert!(
+        e.execute_player_set_damage(&effect, &stack, &BTreeMap::new(), &BTreeMap::new())
+            .unwrap()
+    );
+    assert_eq!(
+        e.state.players.iter().map(|p| p.life).collect::<Vec<_>>(),
+        [20, 20, 19, 20]
+    );
+}

@@ -537,6 +537,88 @@ fn attacking_pronoun_antecedent(
         .ok_or_else(|| cursor.fail("an attacking creature `it` names"))
 }
 
+/// `each other player`, `each player|opponent RELATIVE` at the cursor: a
+/// restricted player population as a damage recipient (CR 102.1-102.3,
+/// 120.2). Lexical lookahead; an unrestricted `each player|opponent` is the
+/// plain player-set recipient.
+pub(in crate::oracle::canonical) fn damage_player_population_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(0, "each") {
+        return false;
+    }
+    if word(1, "other") && word(2, "player") {
+        return true;
+    }
+    if !(word(1, "player") || word(1, "opponent")) {
+        return false;
+    }
+    let mut after_noun = cursor.clone();
+    after_noun.advance_to(cursor.position() + 2).is_ok()
+        && super::player_relative_clause_starts(&after_noun)
+}
+
+/// Reads the restricted population [`damage_player_population_starts`]
+/// admits through the shared player-population restriction grammar
+/// (`player_set.rs`): `each other player` is every player but the ability
+/// controller, and a relative predicate (`who attacked this turn`, `who
+/// controls an Elf`) restricts the members. Every member is dealt the full
+/// amount (CR 120.2). A second exclusion (`other than PLAYER`) names a
+/// player this recipient does not lower and fails at its own state.
+pub(in crate::oracle::canonical) fn recognize_damage_player_population(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::PlayerPopulationQueryNode> {
+    cursor.enter("effect.damage.population");
+    let excluding_controller = cursor
+        .peek_ahead(1)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("other"));
+    let players = if excluding_controller {
+        cursor.consume_phrase(&["each", "other", "player"])?;
+        super::PlayerSetReferenceNode::EachPlayer
+    } else if cursor
+        .peek_ahead(1)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("opponent"))
+    {
+        cursor.consume_phrase(&["each", "opponent"])?;
+        super::PlayerSetReferenceNode::OpponentsOfAbilityController
+    } else {
+        cursor.consume_phrase(&["each", "player"])?;
+        super::PlayerSetReferenceNode::EachPlayer
+    };
+    if excluding_controller && !super::player_relative_clause_starts(cursor) {
+        return Ok(super::PlayerPopulationQueryNode {
+            players,
+            excluding_controller,
+            except: None,
+            predicate: None,
+            unique: false,
+        });
+    }
+    let context = super::PlayerRelativeContext {
+        event_player: super::installed_binding_environment(cursor)
+            .frame
+            .event_player,
+        ..super::PlayerRelativeContext::default()
+    };
+    let query = super::recognize_player_population_restriction(
+        cursor,
+        players,
+        excluding_controller,
+        &context,
+    )?;
+    cursor.enter("effect.damage.population.exclusion");
+    cursor.require(
+        query.except.is_none(),
+        "a damaged population without a named excluded player",
+    )?;
+    Ok(query)
+}
+
 /// True when a damage recipient group names players only (`each player`,
 /// `target opponent`, `that player`), so the player dealt the damage is the
 /// acting player a distributive `they` / `that player` in the amount names

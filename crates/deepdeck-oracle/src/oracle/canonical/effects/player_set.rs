@@ -48,7 +48,7 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
             );
             fields.insert("where".to_string(), if *negated { not(fact) } else { fact });
         }
-        // CR 119.3, 120.3: an event of this turn whose player is the member.
+        // CR 119.3, 120.3, 508.1: an event of this turn whose player is the member.
         PlayerRelativePredicate::History(history) => {
             let events = match history {
                 MemberHistory::LostLife => {
@@ -65,6 +65,13 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
                     }
                     events
                 }
+                // CR 508.1: the active player declares each attacker; the
+                // record's player is the attacking player.
+                MemberHistory::Attacked => json!({
+                    "kind": "countEventsThisTurn",
+                    "event": "attackerDeclared",
+                    "player": population_member(),
+                }),
             };
             fields.insert("where".to_string(), compare(">=", events, integer(1)));
         }

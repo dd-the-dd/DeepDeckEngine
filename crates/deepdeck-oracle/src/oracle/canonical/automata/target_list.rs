@@ -295,6 +295,18 @@ pub(in crate::oracle::canonical) fn recognize_target_list_with_player_restrictio
     )
 }
 
+/// The target list of a parent that admits each slot's chooser and lowers
+/// a player slot's relative restriction through
+/// `lower_target_slot_candidates` (`target player who attacked this turn`,
+/// a damage recipient).
+pub(in crate::oracle::canonical) fn recognize_target_list_with_choosers_and_player_restrictions(
+    cursor: &mut OracleTokenCursor<'_>,
+    counts: TargetCountSupport,
+    choosers: TargetChooserSupport,
+) -> MachineResult<TargetListNode> {
+    read_target_list(cursor, counts, choosers, PlayerRestrictionSupport::Lowered)
+}
+
 fn read_target_list(
     cursor: &mut OracleTokenCursor<'_>,
     counts: TargetCountSupport,
