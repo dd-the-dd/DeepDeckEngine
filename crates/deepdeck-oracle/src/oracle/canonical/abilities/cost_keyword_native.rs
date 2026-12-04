@@ -1,25 +1,49 @@
 use super::super::*;
 use crate::oracle::syntax::AbilityInput;
 
+/// The most chosen objects one keyword payment names (`Sacrifice three
+/// creatures`): each becomes one declared part of a `compositeCost`.
+const MAX_KEYWORD_PAYMENT_OBJECTS: i64 = 8;
+
 /// One payment of a keyword cost parameter (`Keyword—COSTS`, CR 702.1)
 /// lowered to the keyword-cost schema the casting and activation runtime
-/// pays (`payMana`, `payLife`, and one chosen permanent or card by filter).
-/// A payment that schema cannot carry fails explicitly; it is never dropped.
+/// pays (`payMana`, `payLife`, and chosen permanents or cards by filter).
+/// `N` chosen objects are `N` independent parts of one all-or-nothing cost,
+/// each chosen while paying (CR 601.2h, 118.3). A payment that schema cannot
+/// carry fails explicitly; it is never dropped.
 pub(in crate::oracle::canonical) fn lower_keyword_cost_payment(
     cursor: &OracleTokenCursor<'_>,
     cost: &LocalActivationCostNode,
 ) -> MachineResult<Value> {
-    let single = |count: i64, exclude_source: bool| {
+    let mut parts = lower_keyword_cost_parts(cursor, cost)?;
+    Ok(match parts.len() {
+        1 => parts.remove(0),
+        _ => json!({ "kind": "compositeCost", "costs": parts }),
+    })
+}
+
+/// The ordered parts of one keyword payment: one part, or one per chosen
+/// object of a counted payment.
+pub(in crate::oracle::canonical) fn lower_keyword_cost_parts(
+    cursor: &OracleTokenCursor<'_>,
+    cost: &LocalActivationCostNode,
+) -> MachineResult<Vec<Value>> {
+    let repeated = |part: Value, count: i64, exclude_source: bool| -> MachineResult<Vec<Value>> {
         cursor.require(
-            count == 1 && !exclude_source,
-            "one chosen object per keyword payment (several or `another` have no keyword-cost runtime)",
-        )
+            !exclude_source,
+            "chosen objects without `another` (a keyword payment has no source-exclusion runtime)",
+        )?;
+        cursor.require(
+            (1..=MAX_KEYWORD_PAYMENT_OBJECTS).contains(&count),
+            "a literal number of chosen objects from one to eight per keyword payment",
+        )?;
+        Ok(vec![part; usize::try_from(count).unwrap_or(1)])
     };
     Ok(match cost {
         LocalActivationCostNode::PayMana(mana) => {
             mana.fixed_runtime_mana_value()
                 .map_err(|error| cursor.fail(error.expected()))?;
-            lower_resource_mana_payment(mana)
+            vec![lower_resource_mana_payment(mana)]
         }
         LocalActivationCostNode::PayLife(life) if life.fixed_amount().is_none() => {
             return Err(cursor.fail(
@@ -27,51 +51,57 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_payment(
             ));
         }
         LocalActivationCostNode::PayLife(life) => {
-            lower_resource_life_payment(life, ResourcePaymentPayer::ActivationController)
-                .ok_or_else(|| cursor.fail("a keyword life payment its payer can make"))?
+            vec![
+                lower_resource_life_payment(life, ResourcePaymentPayer::ActivationController)
+                    .ok_or_else(|| cursor.fail("a keyword life payment its payer can make"))?,
+            ]
         }
-        LocalActivationCostNode::SacrificeObject(sacrifice) => {
-            single(sacrifice.count, sacrifice.exclude_source)?;
+        LocalActivationCostNode::SacrificeObject(sacrifice) => repeated(
             json!({
                 "kind": "sacrificePermanent",
                 "where": lower_permanent_object_predicate(&sacrifice.object.predicate),
-            })
-        }
+            }),
+            sacrifice.count,
+            sacrifice.exclude_source,
+        )?,
         LocalActivationCostNode::DiscardCard(discard)
             if discard.method == CollectionSelectionMethod::Choice =>
         {
-            single(discard.count, false)?;
-            json!({
-                "kind": "discardCard",
-                "where": lower_card_object_predicate(&discard.filter),
-            })
+            repeated(
+                json!({
+                    "kind": "discardCard",
+                    "where": lower_card_object_predicate(&discard.filter),
+                }),
+                discard.count,
+                false,
+            )?
         }
-        LocalActivationCostNode::TapObjects(tap) => {
-            single(tap.tap.count, tap.tap.exclude_source)?;
+        LocalActivationCostNode::TapObjects(tap) => repeated(
             json!({
                 "kind": "tap",
                 "where": lower_permanent_object_predicate(&tap.tap.object.predicate),
-            })
-        }
+            }),
+            tap.tap.count,
+            tap.tap.exclude_source,
+        )?,
         _ => {
             return Err(cursor.fail(
-                "a keyword payment the runtime pays: mana, life, or one chosen permanent to sacrifice or tap or card to discard",
+                "a keyword payment the runtime pays: mana, life, or chosen permanents to sacrifice or tap or cards to discard",
             ));
         }
     })
 }
 
 /// A keyword cost parameter as one payment, or a `compositeCost` paid in
-/// printed order (CR 601.2h).
+/// printed order (CR 601.2h). The parts of counted payments join the list.
 pub(in crate::oracle::canonical) fn lower_keyword_cost_sequence(
     cursor: &OracleTokenCursor<'_>,
     costs: &ActivationCostSequenceNode,
 ) -> MachineResult<Value> {
-    let mut lowered = costs
-        .costs
-        .iter()
-        .map(|cost| lower_keyword_cost_payment(cursor, cost))
-        .collect::<MachineResult<Vec<_>>>()?;
+    let mut lowered = Vec::new();
+    for cost in &costs.costs {
+        lowered.extend(lower_keyword_cost_parts(cursor, cost)?);
+    }
     Ok(match lowered.len() {
         0 => return Err(cursor.fail("a keyword cost with at least one payment")),
         1 => lowered.remove(0),

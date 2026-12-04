@@ -261,6 +261,25 @@ impl GameEngine {
             }
             self.move_permanent_to_graveyard(sacrifice_id, "sacrificed")?;
         }
+        // The keyword-cost payments after the mana cost: life, and chosen
+        // permanents or cards declared with the activation (CR 601.2h). A
+        // lone sacrifice was paid by its dedicated decision above.
+        let equip_costs = ability["costs"].as_array().cloned().unwrap_or_default();
+        let legacy_sacrifice =
+            equip_costs.len() == 1 && value_kind(&equip_costs[0]) == Some("sacrificePermanent");
+        let keyword_parts = if legacy_sacrifice {
+            Vec::new()
+        } else {
+            equip_costs
+                .iter()
+                .filter(|cost| value_kind(cost) != Some("payMana"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        if !keyword_parts.is_empty() {
+            let keyword_cost = json!({ "kind": "compositeCost", "costs": keyword_parts });
+            self.apply_keyword_cost(action, &keyword_cost, "equipCost", provider)?;
+        }
         self.stack_sequence += 1;
         let stack_id = format!("stack:{}", self.stack_sequence);
         let equip_rule = json!({
@@ -282,7 +301,13 @@ impl GameEngine {
             ability_kind: Some("activatedAbility".to_string()),
             ability_rule: Some(equip_rule),
             decisions: action.decisions.clone(),
-            targets: action.targets.clone(),
+            // The chosen cost objects were paid and are not targets.
+            targets: action
+                .targets
+                .iter()
+                .filter(|(id, _)| id.as_str() == "equipTarget")
+                .map(|(id, target)| (id.clone(), target.clone()))
+                .collect(),
         });
         for source in tapped_sources {
             self.enqueue_permanent_tapped_triggers(&source);
@@ -402,6 +427,28 @@ impl GameEngine {
         {
             if let Some(source) = self.tap_permanent(instance_id)? {
                 tapped_sources.push(source);
+            }
+        }
+        // CR 107.6: pay `{Q}` by untapping the source. A stun counter
+        // replaces the untap (CR 122.1d), so then the cost is not paid.
+        if rule["costs"].as_array().into_iter().flatten().any(|cost| {
+            value_kind(cost) == Some("untap")
+                && matches!(value_kind(&cost["object"]), Some("self" | "abilitySource"))
+        }) {
+            let payable = self
+                .permanent_position(instance_id)
+                .map(|(player, index)| {
+                    let permanent = &self.state.players[player].battlefield[index];
+                    !self.permanent_cannot_pay_untap_symbol(permanent)
+                })
+                .unwrap_or(false);
+            if !payable
+                || self.attempt_untap_permanent(instance_id)
+                    != untap_attempt::UntapAttemptOutcome::Untapped
+            {
+                return Err(EngineError::new(
+                    "activated ability untap cost cannot be paid",
+                ));
             }
         }
         let loyalty_change = action

@@ -90,6 +90,8 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                 || target_reference_supported(&cost["object"])
                 || cost.get("where").is_some_and(permanent_filter_supported)
         }
+        // CR 107.6: `{Q}` untaps the ability's tapped source as a cost.
+        Some("untap") => matches!(value_kind(&cost["object"]), Some("self" | "abilitySource")),
         Some("tapPermanents") => {
             card_filter_supported(&cost["where"])
                 && integer_value(&cost["count"]).is_some_and(|count| count > 0)

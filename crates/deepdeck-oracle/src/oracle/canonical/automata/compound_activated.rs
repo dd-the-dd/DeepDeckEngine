@@ -63,6 +63,8 @@ pub(in crate::oracle::canonical) enum LocalActivationCostNode {
     /// `exert this PERMANENT` (CR 701.43a): it won't untap during its
     /// controller's next untap step.
     ExertSelf,
+    /// `{Q}` (CR 107.6): untap the tapped source.
+    UntapSelf,
     /// `sacrifice|tap|return|discard|exile|reveal X OBJECTS`: exactly the
     /// activation's announced X objects, chosen while paying.
     ChosenX(ChosenXCostNode),
@@ -408,6 +410,7 @@ impl ActivationCostSequenceNode {
                 },
                 LocalActivationCostNode::PutSourceInLibrary(_) => requirements.graveyard = true,
                 LocalActivationCostNode::TapSelf(_)
+                | LocalActivationCostNode::UntapSelf
                 | LocalActivationCostNode::ExertSelf
                 | LocalActivationCostNode::SacrificeSelf(_)
                 | LocalActivationCostNode::ReturnSelf
@@ -543,6 +546,23 @@ pub(in crate::oracle::canonical) fn recognize_activation_cost_sequence(
             "at most one distributed counter-removal cost per activation",
         )?;
     }
+    // CR 107.6: the engine pays `{Q}` against a tapped source, which `{T}`
+    // needs untapped; an ordered tap/untap sequence has no payment program.
+    cursor.enter("activation.untap-self.single");
+    let untap_symbols = costs
+        .costs
+        .iter()
+        .filter(|cost| matches!(cost, LocalActivationCostNode::UntapSelf))
+        .count();
+    cursor.require(
+        untap_symbols == 0
+            || (untap_symbols == 1
+                && !costs
+                    .costs
+                    .iter()
+                    .any(|cost| matches!(cost, LocalActivationCostNode::TapSelf(_)))),
+        "one untap symbol and no tap symbol in an activation cost (an ordered tap and untap sequence has no payment program)",
+    )?;
     if costs
         .costs
         .iter()
@@ -1051,6 +1071,10 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
             Ok(LocalActivationCostNode::ExertSelf)
         }
         PaymentActionNode::KeywordAction(action) => activation_keyword_action(cursor, action),
+        // CR 107.6: the untap symbol is the one untap payment the engine pays.
+        PaymentActionNode::Untap(PaymentObjectsNode::Source(PaymentSourceNoun::UntapSymbol)) => {
+            Ok(LocalActivationCostNode::UntapSelf)
+        }
         // The engine has no activation-cost program for these actions; the
         // cost fails here, explicitly, instead of being approximated.
         PaymentActionNode::Untap(_) | PaymentActionNode::Exert(_) => {

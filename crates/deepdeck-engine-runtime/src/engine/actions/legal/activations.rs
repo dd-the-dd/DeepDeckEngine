@@ -415,9 +415,65 @@ impl GameEngine {
                         })
                         .map(|candidate| candidate.instance_id.clone())
                         .collect::<Vec<_>>();
-                    let cost = &ability["costs"][0];
+                    // One mana payment, then the keyword-cost payments (life,
+                    // chosen permanents or cards) of the shared cost lowering.
+                    // A lone sacrifice keeps its dedicated decision.
+                    let equip_costs = ability["costs"].as_array().cloned().unwrap_or_default();
+                    let legacy_sacrifice = equip_costs.len() == 1
+                        && value_kind(&equip_costs[0]) == Some("sacrificePermanent");
+                    let Some(cost) = equip_costs
+                        .iter()
+                        .find(|cost| value_kind(cost) == Some("payMana"))
+                        .or_else(|| equip_costs.first())
+                    else {
+                        continue;
+                    };
+                    let keyword_parts = if legacy_sacrifice {
+                        Vec::new()
+                    } else {
+                        equip_costs
+                            .iter()
+                            .filter(|cost| value_kind(cost) != Some("payMana"))
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    };
+                    let keyword_cost = (!keyword_parts.is_empty())
+                        .then(|| json!({ "kind": "compositeCost", "costs": keyword_parts }));
                     for target_id in &equip_targets {
-                        let sacrifice_options = if value_kind(cost) == Some("sacrificePermanent") {
+                        // CR 601.2h: every chosen object of the keyword cost is
+                        // declared before the payment; the equipped creature
+                        // itself is never one of them.
+                        let empty_assignment = CastingDeclaration {
+                            decisions: BTreeMap::new(),
+                            targets: BTreeMap::new(),
+                            target_order: Vec::new(),
+                        };
+                        let keyword_assignments = match &keyword_cost {
+                            Some(keyword_cost) => {
+                                let Some(assignments) = self.declarations_for_keyword_cost(
+                                    vec![empty_assignment],
+                                    keyword_cost,
+                                    &player.id,
+                                    "equipCost",
+                                ) else {
+                                    continue;
+                                };
+                                assignments
+                                    .into_iter()
+                                    .filter(|assignment| {
+                                        !assignment.targets.values().any(|chosen| {
+                                            matches!(
+                                                chosen,
+                                                TargetRef::Permanent { instance_id }
+                                                    if instance_id == target_id
+                                            )
+                                        })
+                                    })
+                                    .collect::<Vec<_>>()
+                            }
+                            None => vec![empty_assignment],
+                        };
+                        let sacrifice_options = if legacy_sacrifice {
                             player
                                 .battlefield
                                 .iter()
@@ -482,10 +538,32 @@ impl GameEngine {
                             .unwrap_or_default();
                         let cost_options = sacrifice_options
                             .into_iter()
-                            .map(|sacrifice_id| (sacrifice_id, base_mana_costs.clone()))
+                            .flat_map(|sacrifice_id| {
+                                keyword_assignments
+                                    .iter()
+                                    .map(|assignment| {
+                                        (
+                                            sacrifice_id.clone(),
+                                            base_mana_costs.clone(),
+                                            assignment.clone(),
+                                        )
+                                    })
+                                    .collect::<Vec<_>>()
+                            })
                             .collect::<Vec<_>>();
-                        for (sacrifice_id, mana_costs) in cost_options {
-                            let excluded = sacrifice_id.iter().cloned().collect::<BTreeSet<_>>();
+                        for (sacrifice_id, mana_costs, keyword_assignment) in cost_options {
+                            let mut excluded =
+                                sacrifice_id.iter().cloned().collect::<BTreeSet<_>>();
+                            // A permanent sacrificed or tapped as a cost cannot
+                            // also be tapped for mana.
+                            excluded.extend(keyword_assignment.targets.values().filter_map(
+                                |chosen| match chosen {
+                                    TargetRef::Permanent { instance_id } => {
+                                        Some(instance_id.clone())
+                                    }
+                                    _ => None,
+                                },
+                            ));
                             let Some(payment) = session.payment_for_mana_costs(
                                 player_index,
                                 &mana_costs,
@@ -519,6 +597,7 @@ impl GameEngine {
                                 decisions
                                     .insert("grantedEquipRule".to_string(), granted_rule.clone());
                             }
+                            decisions.extend(keyword_assignment.decisions.clone());
                             // The legal action commits a target designation before
                             // any payment. Equip's public stack producer preserves
                             // these decisions; resolution must never mint identity.
@@ -529,14 +608,40 @@ impl GameEngine {
                                     instance_id: target_id.clone(),
                                 },
                             )?;
+                            let mut action_targets = BTreeMap::from([(
+                                "equipTarget".to_string(),
+                                TargetRef::Permanent {
+                                    instance_id: target_id.clone(),
+                                },
+                            )]);
+                            action_targets.extend(keyword_assignment.targets.clone());
+                            let mut action_target_order = vec!["equipTarget".to_string()];
+                            action_target_order.extend(keyword_assignment.target_order.clone());
+                            // Distinct chosen cost objects are distinct actions.
+                            let cost_choice = keyword_assignment
+                                .target_order
+                                .iter()
+                                .filter_map(|id| keyword_assignment.targets.get(id))
+                                .filter_map(|chosen| match chosen {
+                                    TargetRef::Permanent { instance_id }
+                                    | TargetRef::Card { instance_id } => Some(instance_id.as_str()),
+                                    _ => None,
+                                })
+                                .collect::<Vec<_>>()
+                                .join(",");
                             actions.push(LegalAction {
                                 id: format!(
-                                    "equip:{}:{}{rule_index}:{target_id}",
+                                    "equip:{}:{}{rule_index}:{target_id}{}",
                                     permanent.instance_id,
                                     if granted_rule.is_some() {
                                         "granted"
                                     } else {
                                         ""
+                                    },
+                                    if cost_choice.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(":{cost_choice}")
                                     },
                                 ),
                                 kind: ActionKind::ActivateAbility,
@@ -553,13 +658,8 @@ impl GameEngine {
                                     .map(|activation| activation.source_id.clone())
                                     .collect(),
                                 decisions,
-                                targets: BTreeMap::from([(
-                                    "equipTarget".to_string(),
-                                    TargetRef::Permanent {
-                                        instance_id: target_id.clone(),
-                                    },
-                                )]),
-                                target_order: vec!["equipTarget".to_string()],
+                                targets: action_targets,
+                                target_order: action_target_order,
                                 attacker_id: None,
                                 blocker_id: None,
                             });

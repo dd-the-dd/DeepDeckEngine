@@ -50,12 +50,13 @@ pub(in crate::oracle::canonical) fn recognize_flashback_keyword(
             FlashbackState::CostSupport => {
                 cursor.enter("keyword.flashback.cost-support");
                 let costs = cursor.require_value(costs.take(), "a shared typed payment cost")?;
-                // Without the em dash only one mana payment follows the
-                // keyword; a nonmana or composite cost is written after it.
+                // Without the em dash a mana payment follows the keyword, then
+                // any further payments after commas (`Flashback {3}{B}, Pay 3
+                // life.`); a nonmana first payment is written after the dash.
                 if !dashed {
-                    let [LocalActivationCostNode::PayMana(_)] = costs.costs.as_slice() else {
+                    let [LocalActivationCostNode::PayMana(_), ..] = costs.costs.as_slice() else {
                         return Err(cursor.fail(
-                            "one mana payment, or a nonmana or composite cost after the Flashback em dash",
+                            "a mana payment first, or a nonmana or composite cost after the Flashback em dash",
                         ));
                     };
                 }
