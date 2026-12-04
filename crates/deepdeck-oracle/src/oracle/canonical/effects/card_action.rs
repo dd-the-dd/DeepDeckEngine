@@ -1682,6 +1682,29 @@ impl CardCollectionMemory {
             };
             return Ok((json!({"kind":"chosenTargets","id":id}), maximum));
         }
+        // `up to one target creature card and up to one target land card
+        // from your graveyard`: every slot is its own declaration with its
+        // own count (CR 601.2c); the action affects the declared cards of
+        // every slot together, a member that became illegal sparing the
+        // others (CR 608.2b).
+        if let CardOperandNode::TargetList(slots) = operand {
+            cursor.require(slots.len() > 1, "several coordinated card target slots")?;
+            let mut sets = Vec::with_capacity(slots.len());
+            let mut total = Some(0_i64);
+            for slot in slots {
+                let (set, maximum) = self.operand(
+                    cursor,
+                    &CardOperandNode::Targets(slot.clone()),
+                    declarations,
+                    effects,
+                    target_decisions,
+                )?;
+                sets.push(set);
+                total = total.zip(maximum).map(|(total, maximum)| total + maximum);
+            }
+            self.clear_antecedent();
+            return Ok((json!({"kind":"union","sets":sets}), total));
+        }
         if let CardOperandNode::LibraryTop(top) = operand {
             // `the top card of each player's library`: every library of the
             // population, read on resolution; the number of libraries is
@@ -3591,8 +3614,10 @@ impl CardCollectionMemory {
                         || destination.shuffle,
                     "a library placement on the top or bottom (no runtime places a card at an unstated library position)",
                 )?;
-                if matches!(operand, CardOperandNode::Targets(_))
-                    && destination.zone == CardZoneName::Library
+                if matches!(
+                    operand,
+                    CardOperandNode::Targets(_) | CardOperandNode::TargetList(_)
+                ) && destination.zone == CardZoneName::Library
                     && destination.position == Some(LibraryPosition::Top)
                     && destination.order == Some(CollectionOrder::Random)
                     && !maximum.is_some_and(|maximum| maximum <= 1)
@@ -3649,6 +3674,7 @@ impl CardCollectionMemory {
                     let proved_operand = match operand {
                         CardOperandNode::Selection(_)
                         | CardOperandNode::Targets(_)
+                        | CardOperandNode::TargetList(_)
                         | CardOperandNode::ZoneCollection(_) => true,
                         // The card a zone change put into a public zone, or
                         // the cards an earlier sentence declared as targets
@@ -3884,7 +3910,9 @@ impl CardCollectionMemory {
                     && value_kind_name(&cards) == Some("triggeringCard");
                 if (matches!(
                     operand,
-                    CardOperandNode::Targets(_) | CardOperandNode::ObjectAntecedent { .. }
+                    CardOperandNode::Targets(_)
+                        | CardOperandNode::TargetList(_)
+                        | CardOperandNode::ObjectAntecedent { .. }
                 ) || event_card)
                     && destination.zone == CardZoneName::Exile
                 {
@@ -4084,6 +4112,9 @@ fn moved_cards_owned_by_controller(operand: &CardOperandNode) -> bool {
                     CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
                 )
         }
+        CardOperandNode::TargetList(slots) => slots
+            .iter()
+            .all(|slot| moved_cards_owned_by_controller(&CardOperandNode::Targets(slot.clone()))),
         CardOperandNode::PermanentTargets(_) => false,
         // A card is only ever in its owner's graveyard (CR 400.3).
         CardOperandNode::GraveyardPosition(position) => {
