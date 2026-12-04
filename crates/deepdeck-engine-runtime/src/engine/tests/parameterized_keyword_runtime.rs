@@ -682,3 +682,76 @@ fn evoke_engine(spell: CardDefinition, other: CardDefinition, other_id: &str) ->
         .expect("fixture objects are admitted");
     engine
 }
+
+/// Reaping the Rewards: `Buyback—Sacrifice a land.` A nonmana buyback cost
+/// is the shared sacrifice payment, paid only when the buyback mode is
+/// chosen (CR 702.27a, 601.2f-h); the paid cost returns the spell to its
+/// owner's hand as it resolves, and a declined one sacrifices nothing.
+#[test]
+fn a_sacrifice_buyback_is_paid_only_when_chosen_and_returns_the_spell() {
+    let reaping = || {
+        card(
+            "reaping",
+            "Instant",
+            "{W}",
+            parsed_rules(
+                "Reaping the Rewards",
+                "Instant",
+                "{W}",
+                "Buyback\u{2014}Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nYou gain 2 life.",
+            ),
+        )
+    };
+    let plains = || {
+        (0..2)
+            .map(|index| {
+                mana_source(
+                    &format!("plains-{index}"),
+                    "Basic Land - Plains",
+                    "{W}",
+                    None,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let lands = |engine: &GameEngine| {
+        engine.state.players[0]
+            .battlefield
+            .iter()
+            .filter(|card| card.definition.type_line.contains("Land"))
+            .count()
+    };
+    let spell_in =
+        |cards: &[CardInstance]| cards.iter().any(|card| card.instance_id == "keyword-spell");
+
+    let mut engine = casting_engine(reaping(), plains());
+    let cast = cast_actions(&engine)
+        .into_iter()
+        .find(buyback_chosen)
+        .expect("a land can be sacrificed for buyback");
+    engine
+        .apply_priority_action(&cast, &mut Payer(true))
+        .expect("the buyback cast sacrifices a land");
+    assert_eq!(lands(&engine), 1, "one land sacrificed as the cost");
+    assert_eq!(engine.state.players[0].graveyard.len(), 1);
+    engine
+        .resolve_top_stack(&mut Payer(true))
+        .expect("Reaping the Rewards resolves");
+    assert_eq!(engine.state.players[0].life, 22);
+    assert!(spell_in(&engine.state.players[0].hand), "buyback paid");
+
+    let mut declined = casting_engine(reaping(), plains());
+    let cast = cast_actions(&declined)
+        .into_iter()
+        .find(|action| !buyback_chosen(action))
+        .expect("the buyback cost may be declined");
+    declined
+        .apply_priority_action(&cast, &mut Payer(true))
+        .expect("the plain cast pays one mana");
+    assert_eq!(lands(&declined), 2, "no land sacrificed");
+    declined
+        .resolve_top_stack(&mut Payer(true))
+        .expect("Reaping the Rewards resolves");
+    assert_eq!(declined.state.players[0].life, 22);
+    assert!(spell_in(&declined.state.players[0].graveyard));
+}

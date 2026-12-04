@@ -476,6 +476,10 @@ fn a_gain_or_lose_life_union_observes_each_kind_for_its_player_only() {
     assert_eq!(triggered(&engine).len(), 1);
     engine.enqueue_life_lost_triggers("player-0", 1);
     assert_eq!(triggered(&engine).len(), 2);
+    // Each half binds the player whose life changed (`that player`).
+    for trigger in triggered(&engine) {
+        assert_eq!(trigger.decisions["triggeringPlayerId"], "player-0");
+    }
     engine.enqueue_life_gained_triggers("player-1", 2);
     engine.enqueue_life_lost_triggers("player-1", 2);
     assert_eq!(

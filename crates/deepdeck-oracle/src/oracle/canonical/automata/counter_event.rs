@@ -323,8 +323,17 @@ pub(in crate::oracle::canonical) fn recognize_counter_removal_event(
     };
     cursor.enter("event.counter-removal.passive");
     cursor.consume(auxiliary)?;
+    // The participle is checked where the counter phrase actually ended,
+    // not only inside the start predicate's lookahead window.
     let participle = cursor
         .peek()
+        .filter(|raw| {
+            super::is_verb_form(
+                raw,
+                super::VerbLemma::Remove,
+                super::VerbForm::PastParticiple,
+            )
+        })
         .map(str::to_string)
         .ok_or_else(|| cursor.fail("the passive participle of `remove`"))?;
     cursor.consume(&participle)?;

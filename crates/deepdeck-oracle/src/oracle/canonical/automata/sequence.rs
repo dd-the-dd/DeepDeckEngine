@@ -3889,7 +3889,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             player,
                             quantified_subject,
                             performed_subject,
-                            acting_player: single.is_some_and(super::names_one_acting_player),
+                            acting_player: single.is_some_and(|effect| {
+                                super::names_one_acting_player(effect, &memory.effects)
+                            }),
                             event_player: context.frame.event_player || memory.event_player_named,
                             event_object,
                             // The singular target of a guarded counter is

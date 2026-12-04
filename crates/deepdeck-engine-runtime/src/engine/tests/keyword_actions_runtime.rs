@@ -470,3 +470,110 @@ fn suspect_it_designates_the_source_once() {
         rules_after_first
     );
 }
+
+/// The discover program a rule lowers for `discover X, where X is ...`: the
+/// instruction list holding the `bind` of the discover quantity.
+fn bound_discover_program(value: &Value) -> Option<Vec<Value>> {
+    match value {
+        Value::Array(items) => {
+            let binds_quantity = items.iter().any(|item| {
+                value_kind(item) == Some("bind")
+                    && item["id"]
+                        .as_str()
+                        .is_some_and(|id| id.ends_with(":discoverQuantity"))
+            });
+            if binds_quantity {
+                return Some(items.clone());
+            }
+            items.iter().find_map(bound_discover_program)
+        }
+        Value::Object(map) => map.values().find_map(bound_discover_program),
+        _ => None,
+    }
+}
+
+fn discover_library(engine: &mut GameEngine) {
+    let card = |id: &str, type_line: &str, mana_cost: &str| {
+        let mut definition = test_definition(id, type_line);
+        definition.mana_cost = mana_cost.to_string();
+        test_instance(id, definition, "player-0")
+    };
+    // Top of library is the last element: the three-drop is exiled first.
+    let library = &mut engine.state.players[0].library;
+    library.push(card("two-drop", "Sorcery", "{1}{R}"));
+    library.push(card("three-drop", "Sorcery", "{2}{R}"));
+}
+
+/// Dinosaur Egg: `discover X, where X is its toughness.` The program binds
+/// X once and the stop query and the cast limit compare with that bound
+/// number (CR 701.57a, 608.2h): with X = 2 the three-drop is passed over
+/// and the two-drop is discovered.
+#[test]
+fn discover_x_compares_with_the_number_bound_before_it() {
+    let rules = parsed_rules(
+        "Creature - Dinosaur Egg",
+        "When this creature dies, you may discover X, where X is its toughness.",
+    );
+    let mut program = rules
+        .iter()
+        .find_map(bound_discover_program)
+        .expect("the discover program binds its quantity");
+    let bind = program
+        .iter_mut()
+        .find(|effect| value_kind(effect) == Some("bind"))
+        .expect("the quantity bind");
+    bind["value"] = json!({ "kind": "integer", "value": 2 });
+    let rule = json!({ "kind": "triggeredAbility", "effects": program });
+    let mut engine = test_engine(2);
+    discover_library(&mut engine);
+    let source = creature("egg", "player-0");
+    resolve(&mut engine, &rule, &stack_object(&source, BTreeMap::new()));
+    let player = &engine.state.players[0];
+    assert!(player.exile.is_empty());
+    assert!(
+        player
+            .hand
+            .iter()
+            .any(|card| card.instance_id == "two-drop")
+    );
+    assert_eq!(
+        player.library.first().map(|card| card.instance_id.as_str()),
+        Some("three-drop"),
+        "the passed-over card goes to the bottom"
+    );
+}
+
+/// Near miss: the same program without the instruction that binds X has no
+/// number to compare with; it fails explicitly instead of reading X as 0.
+#[test]
+fn discover_x_without_its_producer_is_an_explicit_error() {
+    let rules = parsed_rules(
+        "Creature - Dinosaur Egg",
+        "When this creature dies, you may discover X, where X is its toughness.",
+    );
+    let program = rules
+        .iter()
+        .find_map(bound_discover_program)
+        .expect("the discover program binds its quantity")
+        .into_iter()
+        .filter(|effect| value_kind(effect) != Some("bind"))
+        .collect::<Vec<_>>();
+    let mut engine = test_engine(2);
+    discover_library(&mut engine);
+    let library_before = engine.state.players[0].library.len();
+    let source = creature("egg", "player-0");
+    let error = execute_effects_at_resolution_start(
+        &mut engine,
+        &Value::Array(program),
+        &stack_object(&source, BTreeMap::new()),
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut EmeritusDecisionProvider,
+    )
+    .expect_err("an unbound discover threshold is refused");
+    assert!(
+        error.to_string().contains("before its producer ran"),
+        "{error}"
+    );
+    assert_eq!(engine.state.players[0].library.len(), library_before);
+}

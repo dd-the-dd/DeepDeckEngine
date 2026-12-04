@@ -240,8 +240,10 @@ fn a_draw_path_without_a_chooser_rejects_a_replacement_program() {
     assert_eq!(hand_sizes(&engine), (0, 0));
 }
 
+/// CR 614.5: two Notion Thieves feed each other's draws. Each replaces one
+/// draw of the chain once; the last modified draw is replaced by neither.
 #[test]
-fn replacements_feeding_each_others_draws_stop_explicitly() {
+fn replacements_feeding_each_others_draws_apply_once_each() {
     let mut engine = engine();
     install(&mut engine, "thief", notion_thief());
     let mut opposing = card_instance("player-1", &definition("thief-2", "Creature"), 91);
@@ -254,10 +256,50 @@ fn replacements_feeding_each_others_draws_stop_explicitly() {
     })];
     engine.state.players[1].battlefield.push(opposing);
     engine.state.step = GameStep::PrecombatMain;
-    let error = engine
+    engine
         .draw_cards_with_replacements("player-1", 1, &mut RefuseChoices)
-        .unwrap_err();
-    assert!(error.to_string().contains("keep replacing"));
+        .unwrap();
+    assert_eq!(
+        hand_sizes(&engine),
+        (0, 1),
+        "player-0's thief, then player-1's thief, then the draw happens"
+    );
+    let replaced = engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "cardDrawReplaced")
+        .count();
+    assert_eq!(replaced, 2);
+}
+
+/// `If you would draw a card, draw a card instead.`: the program's own draw
+/// is the modified event, which the same replacement does not replace again
+/// (CR 614.5); the player draws exactly one card.
+#[test]
+fn a_replacement_does_not_replace_the_draw_its_own_program_performs() {
+    let mut engine = engine();
+    install(
+        &mut engine,
+        "mirror",
+        replace_draw(controller(), false, vec![draw_one(controller())]),
+    );
+    engine.state.step = GameStep::PrecombatMain;
+    engine
+        .draw_cards_with_replacements("player-0", 2, &mut RefuseChoices)
+        .unwrap();
+    assert_eq!(
+        hand_sizes(&engine),
+        (2, 0),
+        "one card for each replaced draw"
+    );
+    let replaced = engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "cardDrawReplaced")
+        .count();
+    assert_eq!(replaced, 2, "each original draw is replaced once");
 }
 
 #[test]

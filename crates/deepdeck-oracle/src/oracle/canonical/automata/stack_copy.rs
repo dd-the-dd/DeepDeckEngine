@@ -511,6 +511,22 @@ pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment
         return recognize_copy_new_targets_amendment(cursor, None);
     };
     let singular = last.count == 1 && last.variable_count.is_none();
+    // The copies noun ends the permission sentence (`... for the copies`);
+    // only a written plural over single copies names siblings.
+    let plural_written = (0..8)
+        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(|raw| raw != "."))
+        .any(|offset| words_at(cursor, offset, &["copies"]));
+    // `the copies` over single copies and an earlier multi-copy of the same
+    // copier would silently leave that one out: refuse the mixed reading.
+    let mixed_counts = copies.iter().any(|(copy, written)| {
+        *written == copier
+            && !copy.may_choose_new_targets
+            && (copy.count != 1 || copy.variable_count.is_some())
+    });
+    if singular && plural_written && mixed_counts {
+        cursor.enter("effect.copy-stack-object.new-targets.copies");
+        return Err(cursor.fail("`the copies` over copies of one count"));
+    }
     let mut siblings = copies
         .into_iter()
         .filter(|(copy, written)| {
@@ -521,11 +537,6 @@ pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment
         })
         .map(|(copy, _)| copy)
         .collect::<Vec<_>>();
-    // The copies noun ends the permission sentence (`... for the copies`);
-    // only a written plural over single copies names siblings.
-    let plural_written = (0..8)
-        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(|raw| raw != "."))
-        .any(|offset| words_at(cursor, offset, &["copies"]));
     if !(singular && plural_written && !siblings.is_empty()) {
         return recognize_copy_new_targets_amendment(cursor, Some((last, copier)));
     }

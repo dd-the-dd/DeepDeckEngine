@@ -1,5 +1,6 @@
 //! Lower program operators after their ordinary child actions and targets.
 use super::super::*;
+use super::card_action::LaterLibraryShuffles;
 
 #[cfg(test)]
 #[path = "optional_cost_steps_tests.rs"]
@@ -68,11 +69,7 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
     let mut lowered = Vec::with_capacity(steps.len());
     for (index, step) in steps.iter().enumerate() {
         scope.begin_program_step();
-        scope.set_later_step_shuffles_library(
-            steps[index + 1..]
-                .iter()
-                .any(program_step_shuffles_a_library),
-        );
+        scope.set_later_step_shuffles_library(later_program_shuffles(&steps[index + 1..]));
         // A producer whose collection this step or a later one restates
         // (`the milled cards`, `cards revealed this way`) records its
         // observation even when another action intervenes (CR 608.2c).
@@ -94,12 +91,12 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
 /// instruction of its sentences, of an optional block of them, or of the
 /// action an outcome observes (CR 701.23a). An outcome body runs only on
 /// one path and is not counted.
-fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
+fn program_step_shuffles_a_library(step: &EffectProgramNode) -> LaterLibraryShuffles {
     match step {
         EffectProgramNode::Sequence(sequence)
         | EffectProgramNode::TurnOrder {
             sentence: sequence, ..
-        } => sequence.effects.iter().any(effect_shuffles_a_library),
+        } => LaterLibraryShuffles::of_effects(&sequence.effects),
         EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
             program_step_shuffles_a_library(body)
         }
@@ -107,7 +104,7 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
             producer: OutcomeProducer::Action(action),
             ..
         } => program_step_shuffles_a_library(action),
-        EffectProgramNode::Steps(steps) => steps.iter().any(program_step_shuffles_a_library),
+        EffectProgramNode::Steps(steps) => later_program_shuffles(steps),
         EffectProgramNode::Outcome {
             producer: OutcomeProducer::Cost(_),
             ..
@@ -115,8 +112,16 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> bool {
         | EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
         | EffectProgramNode::CreatedReplacement { .. }
-        | EffectProgramNode::Modal { .. } => false,
+        | EffectProgramNode::Modal { .. } => LaterLibraryShuffles::default(),
     }
+}
+
+/// The libraries the given later program steps shuffle.
+fn later_program_shuffles(steps: &[EffectProgramNode]) -> LaterLibraryShuffles {
+    steps
+        .iter()
+        .map(program_step_shuffles_a_library)
+        .fold(LaterLibraryShuffles::default(), LaterLibraryShuffles::or)
 }
 
 /// Whether the first card action a program step lowers reads the observed
@@ -178,10 +183,7 @@ fn lower_program_step<E>(
                 scope.begin_program_step();
             }
             scope.set_later_step_shuffles_library(
-                outer_later_shuffles
-                    || inner_steps[index + 1..]
-                        .iter()
-                        .any(program_step_shuffles_a_library),
+                outer_later_shuffles.or(later_program_shuffles(&inner_steps[index + 1..])),
             );
             let reads = inner_steps
                 .get(index + 1)

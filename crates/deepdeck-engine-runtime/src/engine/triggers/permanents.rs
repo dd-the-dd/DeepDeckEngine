@@ -525,7 +525,13 @@ impl GameEngine {
                 self.put_triggered_ability_on_stack_with_decisions(
                     &source,
                     rule.clone(),
-                    BTreeMap::from([("lifeGainedAmount".to_string(), Value::from(amount))]),
+                    BTreeMap::from([
+                        (
+                            "triggeringPlayerId".to_string(),
+                            Value::String(player_id.to_string()),
+                        ),
+                        ("lifeGainedAmount".to_string(), Value::from(amount)),
+                    ]),
                 );
                 if self.check_quantity_failure().is_err() {
                     return;

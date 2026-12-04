@@ -790,7 +790,70 @@
         "abilities": [
           {
             "index": 0,
-            "status": "canonical"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/1/then/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copies-retarget-amends-each-conditional-copy",
+      "request": {
+        "cardName": "Twin Echo Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "When you cast this spell, copy it if you control an artifact, then copy it if you control a creature. You may choose new targets for the copies.\nTarget creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/1/then/0/mayChooseNewTargets",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copies-retarget-after-a-sentence-that-ends-without-a-copy",
+      "request": {
+        "cardName": "Echo Draw Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "When you cast this spell, copy it if you control an artifact, then copy it if you control a creature. Draw a card. You may choose new targets for the copies.\nTarget creature gets +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.copy-stack-object.new-targets"
           }
         ]
       }

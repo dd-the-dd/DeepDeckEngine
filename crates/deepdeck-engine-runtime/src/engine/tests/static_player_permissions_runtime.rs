@@ -143,6 +143,84 @@ fn once_each_turn_graveyard_window_is_usable_once_during_your_turn() {
     );
 }
 
+/// "During your turn" names the source's controller's turns even when the
+/// permission and the alternative cost are offered to every player: an
+/// opponent may use them during the controller's turn, never during their own.
+#[test]
+fn an_each_player_window_opens_on_the_source_controllers_turns() {
+    let mut engine = test_engine(2);
+    let permission = static_rule(
+        "battlefield",
+        json!({
+            "kind": "castingPermission", "players": { "kind": "eachPlayer" },
+            "sourceZone": "graveyard", "where": Value::Null,
+            "withoutPayingManaCost": false, "asThoughFlash": false,
+            "duringControllerTurnOnly": true,
+        }),
+    );
+    let alternative = static_rule(
+        "battlefield",
+        json!({
+            "kind": "alternativeCastingCost", "players": { "kind": "eachPlayer" },
+            "sourceZone": "exile", "where": Value::Null, "alternativeManaCost": "{0}",
+            "duringControllerTurnOnly": true,
+        }),
+    );
+    assert!(rule_is_executable(&permission));
+    assert!(rule_is_executable(&alternative));
+    engine.state.players[0].battlefield = vec![creature(
+        "window",
+        "2",
+        vec![permission, alternative],
+        "player-0",
+    )];
+    let buried = test_instance("buried", test_definition("buried", "Sorcery"), "player-1");
+    let mut exiled = test_definition("exiled", "Sorcery");
+    exiled.mana_cost = "{3}{R}".to_string();
+    let exiled = test_instance("exiled", exiled, "player-1");
+    engine.state.players[1].graveyard = vec![buried.clone()];
+    engine.state.players[1].exile = vec![exiled.clone()];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let opponent = engine.state.players[1].clone();
+    let uses_alternative = |engine: &GameEngine| {
+        let ordinary = CastingDeclaration {
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+            target_order: Vec::new(),
+        };
+        engine
+            .prepare_casting_routes(&exiled, "player-1", "exile", vec![ordinary], None, true)
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|route| route.declarations)
+            .any(|declaration| {
+                declaration
+                    .decisions
+                    .contains_key(super::super::casting_cost::STATIC_ALTERNATIVE_COST)
+            })
+    };
+
+    engine.state.active_player = 1;
+    assert!(
+        engine
+            .casting_route(&opponent, &buried, "graveyard", false)
+            .is_none(),
+        "the opponent's own turn is not the source controller's turn"
+    );
+    assert!(!uses_alternative(&engine));
+
+    engine.state.active_player = 0;
+    assert!(
+        engine
+            .casting_route(&opponent, &buried, "graveyard", false)
+            .is_some(),
+        "the window is open during the source controller's turn"
+    );
+    assert!(uses_alternative(&engine));
+}
+
 #[test]
 fn timing_permission_with_a_cost_increase_is_paid_only_through_the_permission() {
     let engine = test_engine(2);
