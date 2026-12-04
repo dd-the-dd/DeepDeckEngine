@@ -165,6 +165,9 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     Win,
     /// `incubate N` (CR 701.53a): an Incubator token with N +1/+1 counters.
     Incubate,
+    /// `vote for OPTION or OPTION` (CR 701.38a): each voter chooses one of
+    /// the named options; the choice procedure tallies the votes.
+    Vote,
     /// `fateseal N` (CR 701.29a): look at the top N cards of an opponent's
     /// library and put any number on the bottom, the rest on top.
     Fateseal,
@@ -337,6 +340,9 @@ pub(in crate::oracle::canonical) enum ArgumentFrame {
     /// `at CARDS` after `look`: the hidden cards the acting player sees
     /// (`at the top three cards of your library`, `at that card`).
     LookedAtCards,
+    /// `for OPTION, OPTION or OPTION` after `vote` (CR 701.38a): the named
+    /// options of the vote (`choice_procedure.rs`).
+    VoteChoices,
 }
 
 impl ArgumentFrame {
@@ -379,7 +385,8 @@ impl ArgumentFrame {
             | Self::PowerToughnessSwitch
             | Self::FaceStatus
             | Self::RoomDoor
-            | Self::LookedAtCards => None,
+            | Self::LookedAtCards
+            | Self::VoteChoices => None,
         }
     }
 }
@@ -1083,6 +1090,20 @@ const VERB_LEXICON: &[VerbEntry] = &[
 /// a performed row: the engine runs the ordinary primitive as the
 /// performer's instruction (CR 608.2c).
 const NON_PERFORMED_LEXICON: &[VerbEntry] = &[
+    // `each player votes for death or taxes` (CR 701.38a): a choice
+    // procedure of a player population, never one performer's primitive.
+    VerbEntry {
+        lemma: VerbLemma::Vote,
+        forms: VerbForms {
+            base: "vote",
+            third_person_singular: "votes",
+            past: "voted",
+            past_participle: "voted",
+            present_participle: "voting",
+        },
+        frames: &[ArgumentFrame::VoteChoices],
+        voices: &[Voice::Active],
+    },
     // `you win the game` (CR 104.2b): the player status cell; `win a coin
     // flip` / `win the clash` are read by their keyword actions.
     VerbEntry {

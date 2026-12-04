@@ -1,0 +1,658 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "choice-procedures-vote-batch23",
+  "cases": [
+    {
+      "id": "exact-tyrants-choice-will-of-the-council",
+      "request": {
+        "cardName": "Tyrant's Choice",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Will of the council — Starting with you, each player votes for death or torture. If death gets more votes, each opponent sacrifices a creature of their choice. If torture gets more votes or the vote is tied, each opponent loses 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"death\",\"torture\"]"
+              },
+              {
+                "pointer": "",
+                "contains": "\"greatestOtherVoteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"leadingVoteOptionCount\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plea-for-power-extra-turn-or-draw",
+      "request": {
+        "cardName": "Plea for Power",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Will of the council — Starting with you, each player votes for time or knowledge. If time gets more votes, take an extra turn after this one. If knowledge gets more votes or the vote is tied, draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"time\",\"knowledge\"]"
+              },
+              {
+                "pointer": "",
+                "contains": "\"greatestOtherVoteTally\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bite-of-the-black-rose",
+      "request": {
+        "cardName": "Bite of the Black Rose",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Will of the council — Starting with you, each player votes for sickness or psychosis. If sickness gets more votes, creatures your opponents control get -2/-2 until end of turn. If psychosis gets more votes or the vote is tied, each opponent discards two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"sickness\",\"psychosis\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-capital-punishment-councils-dilemma-tallies",
+      "request": {
+        "cardName": "Capital Punishment",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "Council's dilemma — Starting with you, each player votes for death or taxes. Each opponent sacrifices a creature of their choice for each death vote and discards a card for each taxes vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"death\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"taxes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-coercive-portal-upkeep-trigger-vote",
+      "request": {
+        "cardName": "Coercive Portal",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "Will of the council — At the beginning of your upkeep, starting with you, each player votes for carnage or homage. If carnage gets more votes, sacrifice this artifact and destroy all nonland permanents. If homage gets more votes or the vote is tied, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"carnage\",\"homage\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-magister-of-worth-enters-trigger-vote",
+      "request": {
+        "cardName": "Magister of Worth",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{4}{W}{B}",
+        "oracleText": "Flying\nWill of the council — When this creature enters, starting with you, each player votes for grace or condemnation. If grace gets more votes, each player returns each creature card from their graveyard to the battlefield. If condemnation gets more votes or the vote is tied, destroy all creatures other than this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"grace\",\"condemnation\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lieutenants-of-the-guard",
+      "request": {
+        "cardName": "Lieutenants of the Guard",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{4}{W}",
+        "oracleText": "Council's dilemma — When this creature enters, starting with you, each player votes for strength or numbers. Put a +1/+1 counter on this creature for each strength vote and create a 1/1 white Soldier creature token for each numbers vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"strength\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"numbers\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-orchard-elemental",
+      "request": {
+        "cardName": "Orchard Elemental",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{5}{G}",
+        "oracleText": "Council's dilemma — When this creature enters, starting with you, each player votes for sprout or harvest. Put two +1/+1 counters on this creature for each sprout vote. You gain 3 life for each harvest vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"sprout\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"harvest\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-emissary-green-number-of-votes",
+      "request": {
+        "cardName": "Emissary Green",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{4}{G}",
+        "oracleText": "Whenever Emissary Green attacks, starting with you, each player votes for profit or security. You create a number of Treasure tokens equal to twice the number of profit votes. Put a number of +1/+1 counters on each creature you control equal to the number of security votes.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"profit\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"security\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-messenger-jays",
+      "request": {
+        "cardName": "Messenger Jays",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nCouncil's dilemma — When this creature enters, starting with you, each player votes for feather or quill. Put a +1/+1 counter on this creature for each feather vote and draw a card for each quill vote. For each card drawn this way, discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"turnOrder\":{\"startingWith\":{\"kind\":\"controllerOf\",\"object\":{\"kind\":\"self\"}}}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"feather\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"quill\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-truth-or-consequences-secret-council",
+      "request": {
+        "cardName": "Truth or Consequences",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "Secret council — Each player secretly votes for truth or consequences, then those votes are revealed. You draw cards equal to the number of truth votes. Then choose an opponent at random. Truth or Consequences deals 3 damage to that player for each consequences vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"secret\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"truth\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"consequences\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-three-option-opponent-vote-without-turn-order",
+      "request": {
+        "cardName": "Ballot of Embers",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Each opponent votes for fire, ice, or stone. You gain 2 life for each ice vote. If stone gets the most votes or is tied for the most votes, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"options\":[\"fire\",\"ice\",\"stone\"]"
+              },
+              {
+                "pointer": "",
+                "contains": "\"voters\":{\"kind\":\"opponentsOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"voteTally\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"option\":\"ice\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"greatestOtherVoteTally\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-secret-vote-tied-condition",
+      "request": {
+        "cardName": "Hushed Tribunal",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Each player secretly votes for mercy or justice, then those votes are revealed. If the vote is tied, each player gains 3 life. If justice gets more votes, each opponent loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"vote\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"secret\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"leadingVoteOptionCount\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-councils-judgment-vote-for-objects",
+      "request": {
+        "cardName": "Council's Judgment",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Will of the council — Starting with you, each player votes for a nonland permanent you don't control. Exile each permanent with the most votes or tied for most votes.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "vote option"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-vote-with-one-option",
+      "request": {
+        "cardName": "Lonely Ballot",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Starting with you, each player votes for death. Each opponent loses 1 life for each death vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "two named vote options"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tally-without-a-vote",
+      "request": {
+        "cardName": "Phantom Count",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Each opponent loses 1 life for each death vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "state": "composition.vote.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tally-of-an-unoffered-option",
+      "request": {
+        "cardName": "Misread Ballot",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Starting with you, each player votes for death or taxes. Each opponent loses 1 life for each torture vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "state": "composition.vote.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-starting-with-the-next-opponent",
+      "request": {
+        "cardName": "Turned Ballot",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Starting with the next opponent in turn order, each player votes for death or taxes. Each opponent loses 1 life for each death vote.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "program.turn-order.player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ante-stays-unsupported",
+      "request": {
+        "cardName": "Contract from Below",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Remove this card from your deck before playing if you're not playing for ante.\nDiscard your hand, ante the top card of your library, then draw seven cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

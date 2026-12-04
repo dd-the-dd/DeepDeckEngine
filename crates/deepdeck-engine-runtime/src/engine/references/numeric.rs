@@ -29,6 +29,9 @@ impl GameEngine {
         if let Some(value) = random_outcome::random_outcome_value(expression, bindings) {
             return Some(value);
         }
+        if let Some(value) = choice_procedures::vote_reader_value(expression, bindings) {
+            return value;
+        }
         if let Some(value) = self.member_record_numeric(expression, stack_object, bindings) {
             return value;
         }

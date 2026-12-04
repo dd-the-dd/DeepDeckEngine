@@ -327,6 +327,11 @@ fn recognize_counted_collection(
     if super::random_outcome_unit_starts(cursor) {
         return super::recognize_random_outcome_count(cursor);
     }
+    // `death vote`, `profit votes`: one option's votes in the program's
+    // vote (CR 701.38a).
+    if super::vote_tally_unit_starts(cursor) {
+        return super::recognize_vote_tally_count(cursor);
+    }
     // `time this creature has attacked this game` (CR 508.1a).
     if super::source_attack_count_starts(cursor) {
         return super::recognize_source_attack_count(cursor);

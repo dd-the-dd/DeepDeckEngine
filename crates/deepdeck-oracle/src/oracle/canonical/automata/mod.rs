@@ -49,6 +49,7 @@ mod casting_permission;
 mod casting_reduction;
 mod causative;
 mod characteristic;
+mod choice_procedure;
 mod choose_instruction;
 mod chosen_card_name;
 mod chosen_creature_type;
@@ -347,6 +348,7 @@ pub(in crate::oracle::canonical) use causative::{
     consume_causative_introducer,
 };
 pub(super) use characteristic::*;
+pub(super) use choice_procedure::*;
 pub(super) use choose_instruction::*;
 pub(super) use chosen_card_name::*;
 pub(super) use chosen_creature_type::*;

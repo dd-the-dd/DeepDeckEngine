@@ -20869,3 +20869,5 @@ mod numeric_genitive_that_many_b20_runtime;
 mod postnominal_operand_continuation_b21_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
+#[path = "tests/choice_procedures_vote_b23_runtime.rs"]
+mod choice_procedures_vote_b23_runtime;

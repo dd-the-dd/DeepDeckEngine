@@ -53,6 +53,7 @@ mod casting_cost;
 mod casting_payment_schema;
 mod casting_permission_modes;
 mod characteristic_observation;
+mod choice_procedures;
 mod chosen_object_costs;
 mod city_blessing;
 mod combat_history;

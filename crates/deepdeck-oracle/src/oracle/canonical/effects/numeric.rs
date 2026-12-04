@@ -1014,6 +1014,8 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // declaration binder of the defining program lowers its inner
         // expression (`announced_value`).
         NumericQuantity::Announced(_) => None,
+        // CR 701.38a: a reader of the program's vote tally.
+        NumericQuantity::Vote(quantity) => Some(super::lower_vote_quantity(quantity)),
     }
 }
 
