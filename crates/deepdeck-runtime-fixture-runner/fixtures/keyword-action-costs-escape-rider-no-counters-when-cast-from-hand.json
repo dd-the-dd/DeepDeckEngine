@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/escape-rider-adds-no-counters-without-escape",
+  "seed": 1910,
+  "rule": {
+    "kind": "replacementEffect",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "wouldEnterBattlefield",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "replacement": [
+      {
+        "kind": "putEnteringCounters",
+        "counter": "+1/+1",
+        "count": {
+          "kind": "integer",
+          "value": 2
+        }
+      }
+    ],
+    "condition": {
+      "kind": "castChoiceMade",
+      "spell": {
+        "kind": "self"
+      },
+      "choice": "escape"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "strider",
+            "name": "strider",
+            "typeLine": "Creature — Horror",
+            "manaCost": "{B}",
+            "power": "1",
+            "toughness": "1",
+            "rules": [
+              {
+                "kind": "keywordAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "ability": {
+                  "kind": "escape",
+                  "costs": [
+                    {
+                      "kind": "payMana",
+                      "manaCost": "{B}"
+                    },
+                    {
+                      "kind": "exileGraveyardCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      },
+                      "excludeSource": true,
+                      "quantity": {
+                        "kind": "exactly",
+                        "count": {
+                          "kind": "integer",
+                          "value": 1
+                        }
+                      },
+                      "decisionId": "escapeExileCards"
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "replacementEffect",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "wouldEnterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "replacement": [
+                  {
+                    "kind": "putEnteringCounters",
+                    "counter": "+1/+1",
+                    "count": {
+                      "kind": "integer",
+                      "value": 2
+                    }
+                  }
+                ],
+                "condition": {
+                  "kind": "castChoiceMade",
+                  "spell": {
+                    "kind": "self"
+                  },
+                  "choice": "escape"
+                }
+              }
+            ]
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "escape-fuel",
+            "name": "escape-fuel",
+            "typeLine": "Land",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "strider"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "strider",
+      "counter": "+1/+1",
+      "equals": 0
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "escape-fuel",
+      "equals": true
+    }
+  ]
+}
