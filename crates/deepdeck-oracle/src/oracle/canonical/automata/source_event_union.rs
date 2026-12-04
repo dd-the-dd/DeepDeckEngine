@@ -780,3 +780,52 @@ mod tests;
 #[cfg(test)]
 #[path = "event_clause_tests.rs"]
 mod event_clause_tests;
+
+/// The source as one member of a trigger condition list whose other members
+/// are the same per-object event written for `another NOUN` (`Whenever this
+/// creature or another creature you control is turned face up, that creature
+/// ...`, CR 603.2, 708.8): the occurrence names the permanent that performed
+/// the event either way, and the source member's nominal is the one its
+/// contrasted siblings presuppose. Only the turned-face-up verb is admitted,
+/// whose observers bind the triggering permanent for the source as for
+/// another permanent; any modifier, another verb, or a sibling that is not
+/// an `another` branch of that verb binds nothing.
+pub(in crate::oracle::canonical) fn source_member_event_slot(
+    member: &super::GenericTriggerEventNode,
+    members: &[super::GenericTriggerEventNode],
+) -> Option<super::EventObjectSlot> {
+    let super::GenericTriggerEventNode::SourceEvent(node) = member else {
+        return None;
+    };
+    if node.verbs != [SourceEventVerb::TurnedFaceUp] || !node.modifiers.is_empty() {
+        return None;
+    }
+    let mut nominals = members
+        .iter()
+        .filter(|other| !std::ptr::eq(*other, member))
+        .map(|other| match other {
+            super::GenericTriggerEventNode::Object(super::ObjectEventNode {
+                subject,
+                verb: super::ObjectEventVerb::TurnedFaceUp,
+                ..
+            }) if subject.exclude_source
+                && subject.multiplicity == super::EventMultiplicity::PerObject =>
+            {
+                super::nominal_presupposed_by_another(&subject.query.predicate)
+            }
+            _ => None,
+        });
+    let first = nominals.next()??;
+    if !nominals.all(|nominal| nominal == Some(first)) {
+        return None;
+    }
+    Some(super::EventObjectSlot {
+        reference: super::PermanentEffectReference::Observed(
+            super::TypedObservedEventObject::EventPermanent,
+        ),
+        predicate: first.as_predicate(),
+        subject: true,
+        departed: false,
+        controller: None,
+    })
+}

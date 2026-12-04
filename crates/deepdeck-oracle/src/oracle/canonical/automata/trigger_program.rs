@@ -775,7 +775,9 @@ fn union_predicate(mut predicates: Vec<ObjectPredicate>) -> Option<ObjectPredica
 fn shared_member_slot(members: &[GenericTriggerEventNode]) -> Option<EventObjectSlot> {
     let slots = members
         .iter()
-        .map(event_object_slot)
+        .map(|member| {
+            event_object_slot(member).or_else(|| source_member_event_slot(member, members))
+        })
         .collect::<Option<Vec<_>>>()?;
     let first = slots.first()?;
     if !slots.iter().all(|slot| {
