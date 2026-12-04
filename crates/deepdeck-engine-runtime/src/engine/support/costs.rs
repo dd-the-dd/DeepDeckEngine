@@ -167,11 +167,16 @@ pub(in crate::engine) fn additional_cost_supported(cost: &Value) -> bool {
 }
 
 pub(in crate::engine) fn activated_cost_supported(cost: &Value) -> bool {
-    cost_supported(cost)
+    // Keyword-action costs (collect evidence, forage) are paid only by the
+    // battlefield activation path; `cost_supported` keeps them out of
+    // additional and resolution costs, where they would be free.
+    crate::engine::keyword_actions::keyword_action_activation_cost_supported(cost)
+        .unwrap_or_else(|| cost_supported(cost))
 }
 
 /// Hand and graveyard activations pay their costs through a path without
-/// counter removal, so such a cost there would be silently free.
+/// counter removal or keyword-action costs, so such a cost there would be
+/// silently free.
 pub(in crate::engine) fn off_battlefield_activation_costs_supported(rule: &Value) -> bool {
     rule.get("activationZone")
         .and_then(Value::as_str)
@@ -179,7 +184,12 @@ pub(in crate::engine) fn off_battlefield_activation_costs_supported(rule: &Value
         || !rule["costs"].as_array().into_iter().flatten().any(|cost| {
             matches!(
                 value_kind(cost),
-                Some("removeCounters" | "removeCountersFromControlledPermanents")
+                Some(
+                    "removeCounters"
+                        | "removeCountersFromControlledPermanents"
+                        | "exileCardsWithTotalManaValue"
+                        | "forage"
+                )
             )
         })
 }

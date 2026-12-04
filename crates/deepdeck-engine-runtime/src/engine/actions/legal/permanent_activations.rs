@@ -237,6 +237,14 @@ impl GameEngine {
                         continue;
                     }
                 }
+                // CR 701.59a, 701.61a: collect evidence and forage costs.
+                if !self.expand_keyword_action_activation_costs(
+                    player_index,
+                    &rule,
+                    &mut declarations,
+                ) {
+                    continue;
+                }
                 if let Some(cost) = rule["costs"]
                     .as_array()
                     .into_iter()
