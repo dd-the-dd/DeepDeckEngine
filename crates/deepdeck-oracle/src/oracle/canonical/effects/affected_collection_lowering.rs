@@ -78,6 +78,18 @@ fn excludes_an_anchor(value: &Value) -> bool {
     }
 }
 
+/// The subject slots of an object action.
+const SUBJECT_SLOTS: &[&str] = &["permanent", "object", "objects", "cards"];
+
+/// Whether a lowered primitive of a producing action acts on a subject other
+/// than the recorded `collection`.
+fn acts_on_other_subject(effect: &Value, collection: &Value) -> bool {
+    SUBJECT_SLOTS
+        .iter()
+        .filter_map(|slot| effect.get(*slot))
+        .any(|subject| subject != collection)
+}
+
 /// Records, before each producing action, the collection it acts on when a
 /// later primitive reads the producer's set. `action_starts` holds the
 /// top-level start of every action (and one past the last); positions after
@@ -85,6 +97,7 @@ fn excludes_an_anchor(value: &Value) -> bool {
 /// whose producer lowered no single collection is refused explicitly.
 pub(super) fn record_affected_collections_when_read(
     cursor: &mut OracleTokenCursor<'_>,
+    connectors: &[EffectConnector],
     action_count: usize,
     action_starts: &mut [(usize, usize)],
     effects: &mut Vec<Value>,
@@ -109,6 +122,33 @@ pub(super) fn record_affected_collections_when_read(
                     cursor.fail("one battlefield collection the producing action acts on"),
                 )
             })?;
+        // `Tap Rohgahh and all creatures named Kobolds of Kher Keep, then an
+        // opponent gains control of them`: the reader names every object the
+        // producer acted on. A primitive of the producer acting on another
+        // subject, or the same verb on a coordinated object read as the
+        // `and`-joined action before it, is outside the recorded collection.
+        // Refused rather than narrowed to the collection.
+        cursor.enter("lower.affected-collection.other-subject");
+        let coordinated = producer
+            .checked_sub(1)
+            .filter(|previous| connectors.get(*previous) == Some(&EffectConnector::And))
+            .and_then(|previous| action_starts.get(previous))
+            .is_some_and(|&(previous_from, _)| {
+                effects[previous_from..from].iter().any(|effect| {
+                    effects[from..to]
+                        .iter()
+                        .any(|own| own["kind"] == effect["kind"])
+                })
+            });
+        if coordinated
+            || effects[from..to]
+                .iter()
+                .any(|effect| acts_on_other_subject(effect, &collection))
+        {
+            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                cursor.fail("a producing action that acts only on the recorded collection"),
+            ));
+        }
         // `Untap target creature and each other creature that shares a color
         // with it. Those creatures get +2/+0`: the excluded anchor may be a
         // coordinated member of the set the reader names, which the recorded

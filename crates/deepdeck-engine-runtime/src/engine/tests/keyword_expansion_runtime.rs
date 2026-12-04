@@ -288,3 +288,52 @@ fn compiled_proliferate_adds_one_counter_of_each_kind_to_chosen_objects() {
     assert!(engine.state.players[0].battlefield[1].counters.is_empty());
     assert_eq!(engine.state.players[1].counters.get("poison"), Some(&4));
 }
+
+/// A player's speed shares the player's counter record but is not a counter
+/// (CR 702.179a): proliferate neither chooses a player whose only record is
+/// speed nor raises the speed of a player it gives another poison counter.
+#[test]
+fn proliferate_skips_a_players_speed() {
+    let mut spell = test_definition("proliferate-spell", "Sorcery");
+    spell.rules = compiled_rules(
+        "Proliferate Probe",
+        "Sorcery",
+        "Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+    );
+    let mut engine = test_engine(2);
+    engine.state.players[0]
+        .counters
+        .insert("speed".to_string(), 2);
+    engine.state.players[1]
+        .counters
+        .insert("speed".to_string(), 3);
+    engine.state.players[1]
+        .counters
+        .insert("poison".to_string(), 1);
+    let stack_object = StackObject {
+        id: "stack:proliferate".to_string(),
+        controller: "player-0".to_string(),
+        card: test_instance("proliferate-spell", spell.clone(), "player-0"),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+        .execute_effects(
+            &spell.rules[0]["effects"],
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut ChooseEverything,
+        )
+        .expect("proliferate resolves");
+    assert_eq!(engine.state.players[0].counters.get("speed"), Some(&2));
+    assert_eq!(engine.state.players[1].counters.get("speed"), Some(&3));
+    assert_eq!(engine.state.players[1].counters.get("poison"), Some(&2));
+}

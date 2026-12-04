@@ -585,6 +585,17 @@ pub(in crate::oracle::canonical) fn activation_cost_from_payment(
             Ok(LocalActivationCostNode::PayMana(mana))
         }
         PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
+            // The one constructor of an activation life cost: its amount is
+            // one the activating controller pays as written.
+            cursor.enter("activation.compound.cost.life");
+            cursor.require(
+                super::super::lower_resource_life_payment(
+                    &life,
+                    super::super::ResourcePaymentPayer::ActivationController,
+                )
+                .is_some(),
+                "a life amount the activating controller pays as written",
+            )?;
             Ok(LocalActivationCostNode::PayLife(life))
         }
         PaymentActionNode::Pay(ResourcePaymentNode::PlayerCounters(counters)) => {

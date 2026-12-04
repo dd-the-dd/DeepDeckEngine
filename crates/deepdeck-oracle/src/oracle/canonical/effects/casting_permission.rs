@@ -538,8 +538,11 @@ fn lower_permission_additional_cost(
     cursor.enter("permission.additional-cost-capability");
     match cost {
         PaymentActionNode::Pay(ResourcePaymentNode::Life(life)) => {
-            cursor.require(life.amount > 0, "a positive life payment")?;
-            Ok(json!({"kind":"payLife", "amount":{"kind":"integer","value":life.amount}}))
+            let amount = life
+                .fixed_amount()
+                .filter(|amount| *amount > 0)
+                .ok_or_else(|| cursor.fail("a positive fixed life payment"))?;
+            Ok(json!({"kind":"payLife", "amount":{"kind":"integer","value":amount}}))
         }
         PaymentActionNode::Sacrifice(PaymentObjectsNode::Chosen(chosen)) => {
             let PaymentObjectFilter::Permanents(query) = &chosen.filter else {

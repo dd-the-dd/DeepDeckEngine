@@ -66,6 +66,58 @@ fn distributes_performers(effect: &Value) -> bool {
         .is_some_and(|body| body.iter().any(|inner| inner.get("performer").is_some()))
 }
 
+/// Whether some reader of `values` names the binding `binding` (an object
+/// collection `binding` slot or a `boundValue` id).
+fn reads_binding(values: &[Value], binding: &str) -> bool {
+    fn walk(value: &Value, binding: &str) -> bool {
+        match value {
+            Value::Array(values) => values.iter().any(|value| walk(value, binding)),
+            Value::Object(object) => {
+                object.get("binding").and_then(Value::as_str) == Some(binding)
+                    || (object.get("kind").and_then(Value::as_str) == Some("boundValue")
+                        && object.get("id").and_then(Value::as_str) == Some(binding))
+                    || object.values().any(|value| walk(value, binding))
+            }
+            _ => false,
+        }
+    }
+    values.iter().any(|value| walk(value, binding))
+}
+
+/// `Destroy all green creatures or all white creatures. ... You lose 2 life
+/// for each creature that died this way.` (CR 608.2c, 608.2d): an
+/// instruction after the choice reads the result of whichever alternative
+/// was chosen. The result binding the sequence installed on one
+/// alternative's producer is given to the producer at the same position of
+/// every other alternative when it is the same primitive; an alternative
+/// without such a producer leaves the read without a result, so the frame is
+/// refused (`false`) rather than read as nothing.
+fn share_results_read_outside(options: &mut [Vec<Value>], outside: &[Value]) -> bool {
+    let mut shared = Vec::new();
+    for option in options.iter() {
+        for (position, effect) in option.iter().enumerate() {
+            if let Some(binding) = effect.get("bind").and_then(Value::as_str)
+                && reads_binding(outside, binding)
+            {
+                shared.push((position, effect["kind"].clone(), binding.to_owned()));
+            }
+        }
+    }
+    for (position, kind, binding) in shared {
+        for option in options.iter_mut() {
+            let Some(effect) = option.get_mut(position) else {
+                return false;
+            };
+            match effect.get("bind").and_then(Value::as_str) {
+                Some(existing) if existing == binding => {}
+                None if effect["kind"] == kind => effect["bind"] = json!(binding),
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
 /// Replaces each run of `or`-joined actions by one resolution choice and
 /// keeps `action_starts` aligned for the frames lowered after it.
 pub(super) fn apply_alternative_frames(
@@ -101,6 +153,17 @@ pub(super) fn apply_alternative_frames(
                 cursor.fail("one player performing every alternative, who chooses among them"),
             )
         })?;
+        cursor.enter("lower.alternatives.shared-result");
+        let outside = effects[..from]
+            .iter()
+            .chain(&effects[to..])
+            .cloned()
+            .collect::<Vec<_>>();
+        if !share_results_read_outside(&mut options, &outside) {
+            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                "a result a later instruction reads that every alternative produces in the same role",
+            )));
+        }
         let options = options
             .into_iter()
             .enumerate()

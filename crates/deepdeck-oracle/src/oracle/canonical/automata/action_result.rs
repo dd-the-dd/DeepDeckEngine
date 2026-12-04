@@ -1407,7 +1407,8 @@ fn antecedent_noun(
 /// Whether `performer` is the player who performed `effect`: the
 /// controller performs an imperative action and a player action whose
 /// subject is `you`; `they` restates a single performer's action. A
-/// population's member result has no per-member record here: `None`.
+/// population's member result has no per-member record here (`each player
+/// discards a card. If you discarded a card this way`): `false`.
 fn performed_by(effect: &LocalEffectNode, performer: ResultPlayer) -> bool {
     match (effect, performer) {
         (LocalEffectNode::Performed(node), ResultPlayer::ActingPlayer) => {
@@ -1420,19 +1421,13 @@ fn performed_by(effect: &LocalEffectNode, performer: ResultPlayer) -> bool {
         (LocalEffectNode::DiscardCards(node), ResultPlayer::Controller) => {
             matches!(node.player, super::PlayerEffectSubject::Controller)
         }
-        (
-            LocalEffectNode::CardAction(_)
-            // The controller searches (`player` names the searched zones'
-            // owner), then moves the found cards.
-            | LocalEffectNode::ControllerLibrarySearch(_)
-            | LocalEffectNode::OptionalLibrarySearch(_)
-            | LocalEffectNode::TargetCardZoneChange(_)
-            | LocalEffectNode::DestroyCollection(_)
-            | LocalEffectNode::ZoneChange(_)
-            | LocalEffectNode::SelectedPermanents(_)
-            | LocalEffectNode::Sacrifice(_),
-            ResultPlayer::Controller,
-        ) => true,
+        (LocalEffectNode::DrawCards(node), ResultPlayer::Controller) => {
+            node.player == super::LocalPlayerReference::Controller
+        }
+        // Every other action is an imperative of the controller's (CR
+        // 608.2c): the controller searches (`player` names the searched
+        // zones' owner), exiles, destroys, sacrifices or reveals.
+        (_, ResultPlayer::Controller) => true,
         _ => false,
     }
 }
@@ -1560,12 +1555,13 @@ pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_ato
     )?;
     cursor.consume_phrase(&["this", "way"])?;
     let (operator, value) = threshold_comparison(threshold);
+    // `you` restates the producer's performer: a population loop's union of
+    // every member's result is not the controller's own (`performed_by`).
+    let mut reference = ActionResultReferenceNode::new(query.predicate, verb);
+    reference.adjuncts.performer = Some(ResultPlayer::Controller);
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
-        left: ConditionNumber::ActionResultObjects(ActionResultReferenceNode::new(
-            query.predicate,
-            verb,
-        )),
+        left: ConditionNumber::ActionResultObjects(reference),
         operator,
         right: ConditionNumber::Integer(value),
     }))

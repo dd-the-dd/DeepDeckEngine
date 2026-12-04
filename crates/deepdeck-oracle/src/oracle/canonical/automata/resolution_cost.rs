@@ -255,11 +255,8 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         }
         PaymentActionNode::Pay(payment) => {
             cursor.require(
-                !matches!(
-                    payment,
-                    ResourcePaymentNode::Life(super::PayLifeCostNode { share: Some(_), .. })
-                ),
-                "a fixed life payment (a share of life has no resolution-cost route)",
+                !matches!(&payment, ResourcePaymentNode::Life(life) if life.fixed_amount().is_none()),
+                "a fixed life payment (an evaluated life amount has no resolution-cost route)",
             )?;
             Ok(ResolutionCostNode::Payment(payment))
         }

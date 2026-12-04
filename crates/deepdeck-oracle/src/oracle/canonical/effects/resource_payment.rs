@@ -38,34 +38,27 @@ pub(in crate::oracle::canonical) fn lower_scaled_mana_payment(
     }))
 }
 
+/// A life payment (CR 119.4). An evaluated amount (`pay half your life,
+/// rounded up`, CR 107.1a) is the shared numeric lowering of its
+/// expression, whose `your` is the activating controller; Ward's targeting
+/// player pays only a fixed amount. `None` when the payer cannot pay the
+/// amount as written, which the parent refuses.
 pub(in crate::oracle::canonical) fn lower_resource_life_payment(
     cost: &PayLifeCostNode,
     payer: ResourcePaymentPayer,
-) -> Value {
-    // `pay half your life, rounded up` (CR 107.1a, 119.4): the activating
-    // controller's life total as the cost is paid, halved with the stated
-    // rounding by the shared numeric lowering. Another payer has no share
-    // route: its amount stays unlowered and the runtime refuses it.
-    let amount = match (cost.share, payer) {
-        (None, _) => integer(cost.amount),
-        (Some(rounding), ResourcePaymentPayer::ActivationController) => {
-            lower_numeric_expression(&NumericExpression::Divide {
-                left: Box::new(NumericExpression::PlayerFact {
-                    player: LocalPlayerReference::Controller,
-                    fact: PlayerNumericFact::LifeTotal,
-                }),
-                right: Box::new(NumericExpression::from(2)),
-                rounding,
-            })
-            .unwrap_or(Value::Null)
+) -> Option<Value> {
+    let amount = match (cost.fixed_amount(), payer) {
+        (Some(amount), _) => integer(amount),
+        (None, ResourcePaymentPayer::ActivationController) => {
+            lower_numeric_expression(&cost.amount)?
         }
-        (Some(_), ResourcePaymentPayer::WardTargetingPlayer) => Value::Null,
+        (None, ResourcePaymentPayer::WardTargetingPlayer) => return None,
     };
     let mut value = json!({"kind":"payLife","amount":amount});
     if matches!(payer, ResourcePaymentPayer::ActivationController) {
         value["player"] = controller();
     }
-    value
+    Some(value)
 }
 
 /// `payPlayerCounters`: the payer removes N counters of one kind from
@@ -86,17 +79,30 @@ pub(in crate::oracle::canonical) fn lower_resource_player_counter_payment(
     value
 }
 
+/// One resource payment for `payer`; `None` when that payer cannot pay the
+/// amount as written (`lower_resource_life_payment`).
 pub(in crate::oracle::canonical) fn lower_resource_payment(
     cost: &ResourcePaymentNode,
     payer: ResourcePaymentPayer,
-) -> Value {
-    match cost {
+) -> Option<Value> {
+    Some(match cost {
         ResourcePaymentNode::Mana(cost) => lower_resource_mana_payment(cost),
-        ResourcePaymentNode::Life(cost) => lower_resource_life_payment(cost, payer),
+        ResourcePaymentNode::Life(cost) => lower_resource_life_payment(cost, payer)?,
         ResourcePaymentNode::PlayerCounters(cost) => {
             lower_resource_player_counter_payment(cost, Some(payer))
         }
-    }
+    })
+}
+
+/// `lower_resource_payment` in a parent that refuses a payment its payer
+/// cannot make.
+pub(in crate::oracle::canonical) fn lower_payable_resource_payment(
+    cursor: &OracleTokenCursor<'_>,
+    cost: &ResourcePaymentNode,
+    payer: ResourcePaymentPayer,
+) -> MachineResult<Value> {
+    lower_resource_payment(cost, payer)
+        .ok_or_else(|| cursor.fail("a resource payment its payer can make as written"))
 }
 
 #[cfg(test)]

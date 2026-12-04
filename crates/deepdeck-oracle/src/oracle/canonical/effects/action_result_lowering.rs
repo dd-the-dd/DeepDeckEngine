@@ -324,10 +324,9 @@ fn bound_result_count(pending: &Value, bound: Value) -> Result<Value, &'static s
     if pending.get(ACTION_RESULT_AGGREGATE_FIELD).is_some() || pending.get(TOTAL_FIELD).is_some() {
         return Err("a restated count, not an aggregate, of the optional instruction's result");
     }
-    if pending.get("origin").is_some() || pending.get("performer").is_some() {
-        return Err(
-            "a restated result without an origin or performer slot over an optional instruction",
-        );
+    // The caller proved a performer slot against the optional instruction.
+    if pending.get("origin").is_some() {
+        return Err("a restated result without an origin slot over an optional instruction");
     }
     let filter = pending.get("where").cloned().unwrap_or(Value::Null);
     if pending.get(LAST_KNOWN_FIELD).and_then(Value::as_bool) == Some(true) {
@@ -396,6 +395,13 @@ fn absorb_into_previous_optional(
             .as_str()
             .and_then(ActionResultVerb::from_ir_name)
             .ok_or("a known restated verb")?;
+        // `you` restates the optional instruction's own performer.
+        if result
+            .get("performer")
+            .is_some_and(|performer| !restated_performer_matches(&effects[previous], performer))
+        {
+            return Err("an optional instruction performed by the restated performer");
+        }
         let members = effects[previous]["effects"]
             .as_array_mut()
             .ok_or(NO_OPTIONAL)?;
@@ -414,6 +420,12 @@ fn absorb_into_previous_optional(
         };
         let last = *position + 1 == members.len();
         let member = &mut members[*position];
+        if result
+            .get("performer")
+            .is_some_and(|performer| !restated_performer_matches(member, performer))
+        {
+            return Err("an optional action performed by the restated performer");
+        }
         let existing = member
             .get("bind")
             .and_then(Value::as_str)
@@ -925,12 +937,17 @@ fn prove_restated_origin(
 
 /// Whether the performer slot `performer` of a pending reader restates the
 /// producer: the controller performs an action without another performer
-/// or player.
+/// or player. A population loop (`each player discards a card. If you
+/// discarded a card this way, ...`) collects every member's result, not the
+/// controller's own: it never restates `you` (CR 608.2c).
 fn restated_performer_matches(producer: &Value, performer: &Value) -> bool {
     match performer.as_str() {
         None => true,
         Some("controller") => {
-            producer.get("performer").is_none()
+            !matches!(
+                producer.get("kind").and_then(Value::as_str),
+                Some("forEachPlayer" | "forEachObject")
+            ) && producer.get("performer").is_none()
                 && producer
                     .get("player")
                     .is_none_or(|player| *player == controller())

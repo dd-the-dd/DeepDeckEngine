@@ -21,13 +21,14 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_payment(
                 .map_err(|error| cursor.fail(error.expected()))?;
             lower_resource_mana_payment(mana)
         }
-        LocalActivationCostNode::PayLife(life) if life.share.is_some() => {
+        LocalActivationCostNode::PayLife(life) if life.fixed_amount().is_none() => {
             return Err(cursor.fail(
-                "a fixed keyword life payment (a share of life has no keyword-cost runtime)",
+                "a fixed keyword life payment (an evaluated life amount has no keyword-cost runtime)",
             ));
         }
         LocalActivationCostNode::PayLife(life) => {
             lower_resource_life_payment(life, ResourcePaymentPayer::ActivationController)
+                .ok_or_else(|| cursor.fail("a keyword life payment its payer can make"))?
         }
         LocalActivationCostNode::SacrificeObject(sacrifice) => {
             single(sacrifice.count, sacrifice.exclude_source)?;

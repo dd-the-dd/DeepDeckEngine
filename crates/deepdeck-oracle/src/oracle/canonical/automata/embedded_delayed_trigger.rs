@@ -720,6 +720,16 @@ fn recognize_followed_object_trigger(
     let object = recognize_bound_object(&mut view, "delayed-trigger.followed-object.object")?;
     view.enter("delayed-trigger.followed-object.event");
     let event = recognize_followed_event_predicate(&mut view)?;
+    // `When that creature attacks or this creature blocks`: an alternative
+    // naming its own subject is another object, which the created trigger's
+    // single followed observer would silently replace. Only alternatives
+    // whose subject is elided (`attacks or blocks`, `enters or deals combat
+    // damage`) share the followed object.
+    view.enter("delayed-trigger.followed-object.union-subject");
+    view.require(
+        union_members_elide_subject(&view),
+        "union alternatives that share the followed object as their elided subject",
+    )?;
     let event = super::close_event_occurrence(&mut view, event, ",", name_links, name_failure)?;
     view.enter("delayed-trigger.followed-object.subject");
     view.require(
@@ -829,25 +839,57 @@ fn followed_verb_supported(verb: super::SourceEventVerb) -> bool {
     )
 }
 
+/// Whether each `or` after the followed object's first verb frame, up to
+/// the event's comma, opens another verb frame of the same subject rather
+/// than a subject of its own (a lexical probe; nothing is consumed). A noun
+/// coordinated inside a frame (`a player or planeswalker`) was consumed by
+/// that frame's reader.
+fn union_members_elide_subject(cursor: &OracleTokenCursor<'_>) -> bool {
+    (0..)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw != "," && raw != ".")
+        })
+        .filter(|offset| word_at(cursor, *offset, "or"))
+        .all(|offset| {
+            let mut probe = cursor.clone();
+            probe.advance_to(cursor.position() + offset + 1).is_ok()
+                && !super::bound_object_reference_starts(&probe)
+                && ![
+                    "this",
+                    "that",
+                    "equipped",
+                    "enchanted",
+                    "another",
+                    "each",
+                    "target",
+                ]
+                .iter()
+                .any(|word| word_at(&probe, 0, word))
+        })
+}
+
 /// Whether every alternative of a followed event has the followed object
 /// (the source role) as its subject, with a verb it performs on the
 /// battlefield.
 fn followed_subject_only(event: &GenericTriggerEventNode) -> bool {
+    use super::LocalObjectReference::SourceSelf;
     use super::LocalTriggerEventNode as Local;
     match event {
         GenericTriggerEventNode::SourceEvent(node) => {
-            node.source == super::LocalObjectReference::SourceSelf
+            node.source == SourceSelf
                 && node.verbs.iter().all(|verb| followed_verb_supported(*verb))
         }
         GenericTriggerEventNode::Local(
-            Local::SourceAttacked { .. }
-            | Local::CombatDamageToPlayer { .. }
-            | Local::SourceDealtDamage { .. }
+            Local::SourceAttacked { source }
+            | Local::CombatDamageToPlayer { source, .. }
+            | Local::SourceDealtDamage { source, .. }
             | Local::DamageDealt {
-                subject: super::DamageDealer::Source(_),
+                subject: super::DamageDealer::Source(source),
                 ..
             },
-        ) => true,
+        ) => *source == SourceSelf,
         GenericTriggerEventNode::Compound(members) => {
             !members.is_empty() && members.iter().all(followed_subject_only)
         }

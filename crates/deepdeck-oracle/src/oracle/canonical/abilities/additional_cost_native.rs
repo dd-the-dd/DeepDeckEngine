@@ -86,10 +86,10 @@ fn lower_action(
 ) {
     match action {
         AdditionalCostActionNode::PayMana(mana) => costs.push(lower_resource_mana_payment(mana)),
-        AdditionalCostActionNode::PayLife(life) => costs.push(json!({
+        AdditionalCostActionNode::PayLife(amount) => costs.push(json!({
             "kind": "payLife",
             "player": controller(),
-            "amount": integer(life.amount),
+            "amount": integer(*amount),
         })),
         AdditionalCostActionNode::Sacrifice { count, object } => {
             let id = ids.next("additionalCostPermanent");

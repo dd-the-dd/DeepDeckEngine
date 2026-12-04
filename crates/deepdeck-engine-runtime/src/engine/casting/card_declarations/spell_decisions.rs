@@ -20,9 +20,17 @@ impl GameEngine {
         let minimum = integer_value(&decision["minimum"])
             .or_else(|| self.numeric_expression(&decision["minimum"], controller_id))
             .ok_or(Failure::GrammarRejected)?;
-        let explicit_maximum = decision.get("maximum").and_then(|maximum| {
-            integer_value(maximum).or_else(|| self.numeric_expression(maximum, controller_id))
-        });
+        // A written maximum that cannot be evaluated as X is announced is
+        // refused, never read as no maximum (CR 107.3, 601.2b).
+        let explicit_maximum = decision
+            .get("maximum")
+            .filter(|maximum| !maximum.is_null())
+            .map(|maximum| {
+                integer_value(maximum)
+                    .or_else(|| self.numeric_expression(maximum, controller_id))
+                    .ok_or(Failure::GrammarRejected)
+            })
+            .transpose()?;
         let maximum = match explicit_maximum {
             // `X can't be greater than N` (CR 107.3) bounds the announced
             // X; when X is paid as {X} of the mana cost (CR 601.2f), the

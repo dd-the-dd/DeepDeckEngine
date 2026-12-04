@@ -462,28 +462,20 @@ fn recognize_listed_payment_action(
                 // over the payer's own life total.
                 cursor.enter("cost.payment.pay.life-share");
                 let amount = super::recognize_numeric_expression(cursor, None)?;
-                let NumericExpression::Divide {
-                    left,
-                    right,
-                    rounding,
-                } = amount
-                else {
+                let NumericExpression::Divide { left, right, .. } = &amount else {
                     return Err(cursor.fail("half the payer's life, with its stated rounding"));
                 };
                 cursor.require(
-                    *left
+                    **left
                         == NumericExpression::PlayerFact {
                             player: super::LocalPlayerReference::Controller,
                             fact: super::PlayerNumericFact::LifeTotal,
                         }
-                        && *right == NumericExpression::from(2),
+                        && **right == NumericExpression::from(2),
                     "half the payer's own life total",
                 )?;
                 Ok(PaymentActionNode::Pay(ResourcePaymentNode::Life(
-                    super::PayLifeCostNode {
-                        amount: 0,
-                        share: Some(rounding),
-                    },
+                    super::PayLifeCostNode { amount },
                 )))
             } else {
                 // The life child reads its own verb in the payer's agreement.

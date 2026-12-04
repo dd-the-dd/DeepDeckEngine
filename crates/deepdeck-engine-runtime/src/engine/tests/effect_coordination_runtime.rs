@@ -298,3 +298,60 @@ fn a_card_moved_to_exile_receives_the_destination_counters() {
         .expect("the card is exiled");
     assert_eq!(exiled.counters.get("time"), Some(&2));
 }
+
+/// `Destroy all green creatures or all white creatures. They can't be
+/// regenerated. You lose 2 life for each creature that died this way.`
+/// (Reign of Terror, CR 608.2c, 608.2d): the life loss reads the creatures
+/// of whichever alternative was chosen; each alternative binds the same
+/// result, so neither choice reads an unbound or empty set.
+#[test]
+fn reign_of_terror_loses_life_for_the_chosen_alternatives_deaths() {
+    let rules = parse(
+        "Reign of Terror",
+        "Sorcery",
+        "{3}{B}{B}",
+        "Destroy all green creatures or all white creatures. They can't be regenerated. You lose 2 life for each creature that died this way.",
+    );
+    let options = rules[0]["effects"][0]["options"]
+        .as_array()
+        .expect("a resolution choice");
+    let binds = options
+        .iter()
+        .map(|option| option["effects"][0]["bind"].clone())
+        .collect::<Vec<_>>();
+    assert!(
+        binds[0].is_string() && binds.iter().all(|bind| *bind == binds[0]),
+        "{rules:#?}"
+    );
+    for (choice, lost, survivors) in [(0, 4, ["white"]), (1, 2, ["green-a"])] {
+        let mut engine = test_engine(2);
+        for (id, cost) in [("green-a", "{G}"), ("green-b", "{1}{G}"), ("white", "{W}")] {
+            engine.state.players[1]
+                .battlefield
+                .push(creature(id, cost, "player-1"));
+        }
+        if choice == 1 {
+            engine.state.players[1]
+                .battlefield
+                .retain(|card| card.instance_id != "green-b");
+        }
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let life = engine.state.players[0].life;
+        let spell = test_instance("reign", test_definition("reign", "Sorcery"), "player-0");
+        resolve(
+            &mut engine,
+            &rules[0]["effects"],
+            &spell_of(spell),
+            &mut ChooseOption(choice),
+        );
+        assert_eq!(engine.state.players[0].life, life - lost, "choice {choice}");
+        let ids = engine.state.players[1]
+            .battlefield
+            .iter()
+            .map(|card| card.instance_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, survivors, "choice {choice}");
+    }
+}

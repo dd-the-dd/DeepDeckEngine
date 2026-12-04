@@ -698,6 +698,21 @@ fn lower_delayed_trigger(
     } else {
         BTreeSet::new()
     };
+    // A relation anchored on a declared target (`for each creature blocking
+    // it`) names its slot symbolically until the program resolves it. The
+    // created rule reads that object when it fires, so it must capture it
+    // like any other read (CR 603.7c): the range's anchors are resolved
+    // against the declarations before the capture.
+    super::resolve_relation_target_anchors(cursor, delayed, target_bindings)
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    if let Some(condition) = intervening.as_mut() {
+        super::resolve_relation_target_anchors(
+            cursor,
+            std::slice::from_mut(condition),
+            target_bindings,
+        )
+        .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+    }
     cursor.enter("lower.delayed.object-references");
     let mut captures = Captures::new(frame.first_effect);
     delayed.iter_mut().for_each(|effect| {

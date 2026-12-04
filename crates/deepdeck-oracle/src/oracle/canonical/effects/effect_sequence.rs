@@ -3929,6 +3929,7 @@ fn lower_local_effect_sequence_with_collections(
     // those creatures.` (CR 608.2c): the members a collection action found.
     affected_collection_lowering::record_affected_collections_when_read(
         cursor,
+        &sequence.connectors,
         sequence.effects.len(),
         &mut action_starts,
         &mut effects,

@@ -54,24 +54,30 @@ pub(in crate::oracle::canonical) fn parse_promoted_simple_keyword(
     let keywords = recognize_standalone_keyword_ability(&mut cursor)?.keywords;
     let abilities = keywords
         .into_iter()
-        .map(|keyword| match keyword {
-            KeywordAtomNode::Parameterless(keyword) => {
-                json!({ "kind": keyword.canonical_name() })
-            }
-            KeywordAtomNode::Ward { cost } => json!({
-                "kind": "ward",
-                "cost": lower_resource_payment(&cost, ResourcePaymentPayer::WardTargetingPlayer),
-            }),
-            KeywordAtomNode::Protection { qualities } => json!({
-                "kind": "protection",
-                "from": lower_protection_qualities(&qualities),
-            }),
-            KeywordAtomNode::ManaCost(node) => lower_mana_cost_keyword(&node),
-            KeywordAtomNode::Quoted(_) => {
-                unreachable!("this parent never enables quoted keyword atoms")
-            }
+        .map(|keyword| {
+            Ok(match keyword {
+                KeywordAtomNode::Parameterless(keyword) => {
+                    json!({ "kind": keyword.canonical_name() })
+                }
+                KeywordAtomNode::Ward { cost } => json!({
+                    "kind": "ward",
+                    "cost": lower_payable_resource_payment(
+                        &cursor,
+                        &cost,
+                        ResourcePaymentPayer::WardTargetingPlayer,
+                    )?,
+                }),
+                KeywordAtomNode::Protection { qualities } => json!({
+                    "kind": "protection",
+                    "from": lower_protection_qualities(&qualities),
+                }),
+                KeywordAtomNode::ManaCost(node) => lower_mana_cost_keyword(&node),
+                KeywordAtomNode::Quoted(_) => {
+                    unreachable!("this parent never enables quoted keyword atoms")
+                }
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<MachineResult<Vec<_>>>()?;
     let transition_trace = cursor
         .transitions()
         .iter()

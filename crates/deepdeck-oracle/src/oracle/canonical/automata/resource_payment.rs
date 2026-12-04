@@ -310,10 +310,7 @@ pub(in crate::oracle::canonical) fn recognize_payment_instruction_fragment(
     }
     Ok(match expression {
         NumericExpression::Atom(NumericAtom::Integer(amount)) if amount > 0 => {
-            PaymentInstructionNode::Fixed(ResourcePaymentNode::Life(PayLifeCostNode {
-                amount,
-                share: None,
-            }))
+            PaymentInstructionNode::Fixed(ResourcePaymentNode::Life(PayLifeCostNode::fixed(amount)))
         }
         expression => PaymentInstructionNode::Amount {
             resource: PaidResource::Life,
