@@ -4988,7 +4988,7 @@ fn recognize_declared_stack_object_predicate(
     }
     cursor.enter("effect.subject.declared-stack-object.predicate");
     if super::counter_prohibition_starts(cursor) {
-        return super::recognize_counter_prohibition(cursor, operand, context)
+        return super::recognize_counter_prohibition_predicate(cursor, operand, context)
             .map(|node| Some(LocalEffectNode::RuleChange(node)));
     }
     let plural = super::permanent_operand_is_plural(&operand);

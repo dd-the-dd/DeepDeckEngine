@@ -111,7 +111,7 @@ pub(in crate::oracle::canonical) fn counter_prohibition_starts(
 /// duration is the ordinary `this turn` / `until end of turn`; none means
 /// the rule lasts while the object stays on the stack. The parent owns the
 /// subject's domain: this child never decides that a permanent is a spell.
-pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
+pub(in crate::oracle::canonical) fn recognize_counter_prohibition_predicate(
     cursor: &mut OracleTokenCursor<'_>,
     objects: PermanentOperandNode,
     context: &EffectRecognitionContext,
@@ -440,7 +440,8 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
         && counter_prohibition_starts(cursor)
     {
         return claimed(cursor, |cursor| {
-            recognize_counter_prohibition(cursor, subject, context).map(LocalEffectNode::RuleChange)
+            recognize_counter_prohibition_predicate(cursor, subject, context)
+                .map(LocalEffectNode::RuleChange)
         });
     }
     // `... gets +2/+0 and assigns combat damage equal to its toughness ...`:
