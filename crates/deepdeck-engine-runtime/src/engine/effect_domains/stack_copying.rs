@@ -27,6 +27,19 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
         Some("copyStackItem") => {
             target_reference_supported(&effect["object"])
+                // CR 707.10c: one copy for each other object the original's
+                // one target could be, each targeting a different one; its
+                // targets are fixed, so no new-targets choice follows.
+                && effect.get("forEachOtherTarget").is_none_or(|objects| {
+                    effect.get("times").is_none()
+                        && effect["mayChooseNewTargets"].as_bool() != Some(true)
+                        && objects["anyOf"].as_array().is_some_and(|alternatives| {
+                            !alternatives.is_empty()
+                                && alternatives
+                                    .iter()
+                                    .all(super::super::cast_events::cast_target_alternative_supported)
+                        })
+                })
                 && player_reference_supported(&effect["controller"])
                 && effect
                     .get("mayChooseNewTargets")
@@ -97,6 +110,227 @@ impl GameEngine {
             .find(|object| object.id == copy_id)
         {
             copy.card.definition = definition;
+        }
+        Ok(())
+    }
+
+    /// The modifications a copy instruction applies to the copy it created
+    /// (CR 707.10): granted keywords, its controller, a lost supertype, the
+    /// copiable-value exceptions and the new-targets permission.
+    fn finish_stack_item_copy(
+        &mut self,
+        copy_id: &str,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let granted_keywords = effect["grantKeywords"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let grant_keywords = !granted_keywords.is_empty()
+            && (effect["grantKeywordsIfPermanentSpell"].as_bool() != Some(true)
+                || self
+                    .state
+                    .stack
+                    .iter()
+                    .find(|object| object.id == copy_id)
+                    .is_some_and(|copy| is_permanent(&copy.card.definition)));
+        if grant_keywords
+            && let Some(copy) = self
+                .state
+                .stack
+                .iter_mut()
+                .find(|object| object.id == copy_id)
+        {
+            for keyword in &granted_keywords {
+                copy.card.definition.printed_rules_mut().push(json!({
+                    "kind": "keywordAbility",
+                    "source": { "kind": "self" },
+                    "ability": { "kind": keyword },
+                }));
+            }
+        }
+        if let Some(controller_id) =
+            self.resolve_player(&effect["controller"], stack_object, bindings)
+            && let Some(copy) = self
+                .state
+                .stack
+                .iter_mut()
+                .find(|object| object.id == copy_id)
+        {
+            copy.controller = controller_id.clone();
+            copy.card.controller = controller_id;
+        }
+        if effect["removeLegendary"].as_bool() == Some(true)
+            && let Some(copy) = self
+                .state
+                .stack
+                .iter_mut()
+                .find(|object| object.id == copy_id)
+        {
+            copy.card.definition.type_line = copy
+                .card
+                .definition
+                .type_line
+                .strip_prefix("Legendary ")
+                .unwrap_or(&copy.card.definition.type_line)
+                .to_string();
+        }
+        if let Some(exceptions) = effect["except"].as_array() {
+            self.apply_stack_copy_exceptions(
+                copy_id,
+                exceptions,
+                stack_object,
+                bindings,
+                decisions,
+            )?;
+        }
+        if effect["mayChooseNewTargets"].as_bool() == Some(true) {
+            let chooser = self
+                .resolve_player(&effect["controller"], stack_object, bindings)
+                .unwrap_or_else(|| stack_object.controller.clone());
+            self.choose_new_targets_for_copy(copy_id, &chooser, provider)?;
+        }
+        Ok(())
+    }
+
+    /// CR 707.10c (`copy that spell for each other creature it could
+    /// target. Each copy targets a different one of those creatures.`): one
+    /// copy for each other object the original's one target object could be
+    /// changed to (a legal target of every target word naming it, leaving
+    /// the original's other targets legal) that is one of the effect's
+    /// `forEachOtherTarget` alternatives. Each copy's targets naming that
+    /// object name a different one of those objects instead. An original
+    /// without a target is not copied; one with several target objects has
+    /// no single target to change and is refused.
+    fn copy_stack_item_for_each_other_target(
+        &mut self,
+        original_stack_id: &str,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let Some(original) = self
+            .state
+            .stack
+            .iter()
+            .find(|object| object.id == original_stack_id)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let mut distinct = Vec::<TargetRef>::new();
+        for target in original.targets.values() {
+            if !distinct.contains(target) {
+                distinct.push(target.clone());
+            }
+        }
+        let current = match distinct.as_slice() {
+            [] => return Ok(()),
+            [one] => one.clone(),
+            _ => {
+                return Err(EngineError::new(
+                    "a copy for each other legal target requires an original with exactly one target object",
+                ));
+            }
+        };
+        let slot_ids = original
+            .targets
+            .iter()
+            .filter(|(_, target)| **target == current)
+            .map(|(slot_id, _)| slot_id.clone())
+            .collect::<Vec<_>>();
+        let mut legal: Option<Vec<TargetRef>> = None;
+        for slot_id in &slot_ids {
+            let candidates = self.stack_target_candidates(&original, slot_id);
+            legal = Some(match legal {
+                None => candidates,
+                Some(previous) => previous
+                    .into_iter()
+                    .filter(|candidate| candidates.contains(candidate))
+                    .collect(),
+            });
+        }
+        let alternatives = effect["forEachOtherTarget"]["anyOf"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let others = legal
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|candidate| {
+                *candidate != current
+                    && self.cast_target_matches(&alternatives, candidate, &stack_object.card)
+            })
+            .collect::<Vec<_>>();
+        for other in others {
+            let Some(copy_id) =
+                self.copy_stack_item_from_effect(original_stack_id, effect, stack_object)
+            else {
+                return Ok(());
+            };
+            self.check_quantity_failure()?;
+            self.retarget_stack_copy(&copy_id, &slot_ids, &other)?;
+            self.finish_stack_item_copy(
+                &copy_id,
+                effect,
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            )?;
+            if self.state.outcome.is_some() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Changes every target word `slot_ids` of the copy `copy_id` to
+    /// `target` (CR 707.10c), recording the new target's incarnation, and
+    /// publishes the targeting of the newly targeted object (CR 115.1).
+    fn retarget_stack_copy(
+        &mut self,
+        copy_id: &str,
+        slot_ids: &[String],
+        target: &TargetRef,
+    ) -> Result<(), EngineError> {
+        let Some(copy) = self
+            .state
+            .stack
+            .iter()
+            .find(|object| object.id == copy_id)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let mut copy_decisions = copy.decisions.clone();
+        let mut targets = copy.targets.clone();
+        for slot_id in slot_ids {
+            self.capture_target_incarnation(&mut copy_decisions, slot_id, target)?;
+            targets.insert(slot_id.clone(), target.clone());
+        }
+        let newly_targeted =
+            super::super::targeting_triggers::newly_targeted_identities(&copy.targets, &targets);
+        if let Some(object) = self
+            .state
+            .stack
+            .iter_mut()
+            .find(|object| object.id == copy_id)
+        {
+            object.decisions = copy_decisions;
+            object.targets = targets;
+        }
+        if !newly_targeted.is_empty() {
+            self.enqueue_targeting_triggers(copy_id, &newly_targeted)?;
         }
         Ok(())
     }
@@ -208,82 +442,27 @@ impl GameEngine {
                 if let Some(TargetRef::StackObject { stack_id }) =
                     self.resolve_target(&effect["object"], stack_object, bindings)
                 {
-                    let granted_keywords = effect["grantKeywords"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect::<Vec<_>>();
-                    let Some(copy_id) =
-                        self.copy_stack_item_from_effect(&stack_id, effect, stack_object)
-                    else {
-                        return Ok(());
-                    };
-                    self.check_quantity_failure()?;
-                    let grant_keywords = !granted_keywords.is_empty()
-                        && (effect["grantKeywordsIfPermanentSpell"].as_bool() != Some(true)
-                            || self
-                                .state
-                                .stack
-                                .iter()
-                                .find(|object| object.id == copy_id)
-                                .is_some_and(|copy| is_permanent(&copy.card.definition)));
-                    if grant_keywords
-                        && let Some(copy) = self
-                            .state
-                            .stack
-                            .iter_mut()
-                            .find(|object| object.id == copy_id)
-                    {
-                        for keyword in &granted_keywords {
-                            copy.card.definition.printed_rules_mut().push(json!({
-                                "kind": "keywordAbility",
-                                "source": { "kind": "self" },
-                                "ability": { "kind": keyword },
-                            }));
-                        }
-                    }
-                    if let Some(controller_id) =
-                        self.resolve_player(&effect["controller"], stack_object, bindings)
-                        && let Some(copy) = self
-                            .state
-                            .stack
-                            .iter_mut()
-                            .find(|object| object.id == copy_id)
-                    {
-                        copy.controller = controller_id.clone();
-                        copy.card.controller = controller_id;
-                    }
-                    if effect["removeLegendary"].as_bool() == Some(true)
-                        && let Some(copy) = self
-                            .state
-                            .stack
-                            .iter_mut()
-                            .find(|object| object.id == copy_id)
-                    {
-                        copy.card.definition.type_line = copy
-                            .card
-                            .definition
-                            .type_line
-                            .strip_prefix("Legendary ")
-                            .unwrap_or(&copy.card.definition.type_line)
-                            .to_string();
-                    }
-                    if let Some(exceptions) = effect["except"].as_array() {
-                        self.apply_stack_copy_exceptions(
-                            &copy_id,
-                            exceptions,
+                    if effect.get("forEachOtherTarget").is_some() {
+                        self.copy_stack_item_for_each_other_target(
+                            &stack_id,
+                            effect,
                             stack_object,
                             bindings,
                             decisions,
+                            provider,
                         )?;
-                    }
-                    if effect["mayChooseNewTargets"].as_bool() == Some(true) {
-                        let chooser = self
-                            .resolve_player(&effect["controller"], stack_object, bindings)
-                            .unwrap_or_else(|| stack_object.controller.clone());
-                        self.choose_new_targets_for_copy(&copy_id, &chooser, provider)?;
+                    } else if let Some(copy_id) =
+                        self.copy_stack_item_from_effect(&stack_id, effect, stack_object)
+                    {
+                        self.check_quantity_failure()?;
+                        self.finish_stack_item_copy(
+                            &copy_id,
+                            effect,
+                            stack_object,
+                            bindings,
+                            decisions,
+                            provider,
+                        )?;
                     }
                 }
             }

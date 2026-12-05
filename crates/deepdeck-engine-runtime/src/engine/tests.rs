@@ -489,6 +489,8 @@ mod casualty_runtime;
 
 #[path = "tests/stack_copy_casting_keywords_runtime.rs"]
 mod stack_copy_casting_keywords_runtime;
+#[path = "tests/stack_copy_per_target_b27_runtime.rs"]
+mod stack_copy_per_target_b27_runtime;
 
 #[path = "tests/reconfigure_runtime.rs"]
 mod reconfigure_runtime;
