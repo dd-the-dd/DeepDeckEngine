@@ -1,0 +1,502 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/operand-postnominal-object-relatives-batch27",
+  "cases": [
+    {
+      "id": "exact-cactuar-did-not-enter-the-battlefield",
+      "request": {
+        "cardName": "Cactuar",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{G}",
+        "oracleText": "Trample\nAt the beginning of your end step, if this creature didn't enter the battlefield this turn, return it to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ride-down-blocked-by-that-creature-this-combat",
+      "request": {
+        "cardName": "Ride Down",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Destroy target blocking creature. Creatures that were blocked by that creature this combat gain trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sisters-avatar-copular-blocking-query-anchor",
+      "request": {
+        "cardName": "Sisters of Stone Death Avatar",
+        "typeLine": "Vanguard",
+        "manaCost": "",
+        "oracleText": "Each creature you control must be blocked if able.\n{4}: Exile target creature that's blocking a creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-premature-burial-entered-since-your-last-turn-ended",
+      "request": {
+        "cardName": "Premature Burial",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target nonblack creature that entered since your last turn ended.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shape-of-the-wiitigo-attacked-or-blocked-since-your-last-upkeep",
+      "request": {
+        "cardName": "Shape of the Wiitigo",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{3}{G}{G}{G}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, put six +1/+1 counters on enchanted creature.\nAt the beginning of your upkeep, put a +1/+1 counter on enchanted creature if it attacked or blocked since your last upkeep. Otherwise, remove a +1/+1 counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tangle-kelp-attacked-during-its-controllers-last-turn",
+      "request": {
+        "cardName": "Tangle Kelp",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step if it attacked during its controller's last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-giant-turtle-attacked-during-your-last-turn",
+      "request": {
+        "cardName": "Giant Turtle",
+        "typeLine": "Creature — Turtle",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "This creature can't attack if it attacked during your last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-rock-sled-attacked-during-your-last-turn",
+      "request": {
+        "cardName": "Goblin Rock Sled",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "Trample\nThis creature doesn't untap during your untap step if it attacked during your last turn.\nThis creature can't attack unless defending player controls a Mountain.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-faces-of-the-past-share-with-dies-event-subject",
+      "request": {
+        "cardName": "Faces of the Past",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever a creature dies, tap all untapped creatures that share a creature type with it or untap all tapped creatures that share a creature type with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-blocked-since-its-controllers-last-upkeep",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that blocked since its controller's last upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-entered-since-your-last-upkeep",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target creature that entered since your last upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-negated-entry-during-your-last-turn",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target creature that didn't enter the battlefield during your last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-is-blocking-an-indefinite-query-anchor",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature that is blocking a creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-share-color-with-dies-event-subject",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever a creature dies, tap all creatures that share a color with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-blocked-by-that-creature-this-combat-first-strike",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Destroy target blocking creature. Creatures that were blocked by that creature this combat gain first strike until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-controller-period-extremum",
+      "request": {
+        "cardName": "Period Relative Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature an opponent controls that attacked during your last turn with the greatest power among creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-period-of-an-opponent",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that attacked during an opponent's last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-period-of-an-unsupported-fact",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that was dealt damage during your last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-since-last-turn-without-ended",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that attacked since your last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-share-with-it-without-antecedent",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that shares a color with it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-extra-controller-after-thats-red",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature that's red that an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-qualifier-not-hoisted-across-controller-branch",
+      "request": {
+        "cardName": "Period Relative Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target creature an opponent controls or creature you control that attacked during your last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

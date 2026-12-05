@@ -568,6 +568,14 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
         player: DamagedPlayer,
         planeswalkers: bool,
     },
+    /// `attacked during your last turn`, `entered since your last turn
+    /// ended`, `blocked since its controller's last upkeep`: an attack,
+    /// block or entry fact of this incarnation of the permanent within a
+    /// window bounded by one player's turns (CR 500.1, 503.1, 400.7).
+    HistoryInPeriod {
+        fact: ObjectStatus,
+        period: super::HistoryPeriod,
+    },
     /// `with toughness greater than its power`: one property of the
     /// candidate compared with another property of the same candidate (CR
     /// 208.1). It depends on nothing but the candidate.
@@ -596,7 +604,8 @@ impl ObjectQualifier {
             | Self::DistinctControllers
             | Self::SameController
             | Self::EnteredUnderControlThisTurn(_)
-            | Self::AttackingPlayer { .. } => domain == ObjectKind::Permanent,
+            | Self::AttackingPlayer { .. }
+            | Self::HistoryInPeriod { .. } => domain == ObjectKind::Permanent,
         }
     }
 
