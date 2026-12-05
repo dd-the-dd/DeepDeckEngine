@@ -28,7 +28,7 @@
       "request": {
         "cardName": "Eternal Flame",
         "typeLine": "Sorcery",
-        "manaCost": "{X}{R}",
+        "manaCost": "{2}{R}{R}",
         "oracleText": "Eternal Flame deals X damage to target opponent or planeswalker and half X damage, rounded up, to you, where X is the number of Mountains you control.",
         "layout": "normal",
         "faces": []

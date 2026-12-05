@@ -200,8 +200,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "random"
+            "state": "card-action.permit.origin.zone",
+            "found": "among"
           }
         ]
       }

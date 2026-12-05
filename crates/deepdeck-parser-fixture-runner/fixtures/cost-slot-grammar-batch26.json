@@ -22,7 +22,7 @@
             "status": "canonical",
             "ruleAssertions": [
               { "pointer": "/kind", "equals": "keywordAbility" },
-              { "pointer": "/costs/0/kind", "equals": "payLife" }
+              { "pointer": "/ability/costs/0/kind", "equals": "payLife" }
             ]
           }
         ]
@@ -47,7 +47,7 @@
             "index": 1,
             "status": "canonical",
             "ruleAssertions": [
-              { "pointer": "/costs/0/kind", "equals": "sacrificePermanent" }
+              { "pointer": "/ability/costs/0/kind", "equals": "sacrificePermanent" }
             ]
           }
         ]

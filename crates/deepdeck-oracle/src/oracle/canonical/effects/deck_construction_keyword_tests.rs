@@ -74,7 +74,7 @@ fn partner_with_a_name_and_a_wrong_reminder_fail_explicitly() {
     for (text, state) in [
         (
             "Partner with Trynn, Champion of Freedom (When this creature enters, target player may put Trynn into their graveyard from their library, then shuffle.)",
-            "keyword.partner-with.reminder",
+            "keyword.partner-with.reminder.zones",
         ),
         (
             "Partner (You can have two commanders if both have this ability.)",

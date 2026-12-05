@@ -54,11 +54,11 @@ fn storm_with_either_printed_reminder_lowers_to_the_runtime_keyword() {
 
 #[test]
 fn storm_reminder_with_an_unregistered_clause_is_an_explicit_failure() {
-    // Tempest Technique's `Copies become tokens.` is not this reminder grammar.
+    // The reminder counts spells cast before this one, never other things.
     let parsed = parse(
         "Probe",
         "Sorcery",
-        "Storm (When you cast this spell, copy it for each spell cast before it this turn. Copies become tokens.)",
+        "Storm (When you cast this spell, copy it for each land you control.)",
     );
     assert_ne!(parsed.status, "canonical");
 }

@@ -186,7 +186,7 @@
    "id": "exact-prowl-creature",
    "request": {
     "cardName": "Generic Prowl Creature",
-    "typeLine": "Creature \u2014 Rogue",
+    "typeLine": "Creature — Goblin Rogue",
     "manaCost": "{2}{B}",
     "oracleText": "Prowl {1}{B} (You may cast this for its prowl cost if you dealt combat damage to a player this turn with a Goblin or Rogue.)\nFlying",
     "layout": "normal",
@@ -219,7 +219,7 @@
    "id": "sibling-prowl-instant",
    "request": {
     "cardName": "Generic Prowl Instant",
-    "typeLine": "Instant",
+    "typeLine": "Kindred Instant — Rogue",
     "manaCost": "{2}{B}",
     "oracleText": "Prowl {B} (You may cast this for its prowl cost if you dealt combat damage to a player this turn with a Rogue.)\nDraw a card.",
     "layout": "normal",
@@ -265,7 +265,7 @@
     "diagnostics": [
      {
       "code": "oracle_machine_failure",
-      "state": "keyword.casting.reminder.body"
+      "state": "keyword.casting.reminder.prowl"
      }
     ]
    }

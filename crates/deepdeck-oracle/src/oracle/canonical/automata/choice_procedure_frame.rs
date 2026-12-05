@@ -36,7 +36,8 @@ use super::{
     person_shifted_tokens, recognize_card_action_destination,
     recognize_effect_sequence_with_context, recognize_player_set_reference, recognize_target_list,
 };
-use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
+use crate::oracle::model::RecognizedEntity;
+use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink, recognize_entities};
 
 /// Who performs one step of a pile procedure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +133,17 @@ impl ChoiceProcedureNode {
                 .sum(),
         }
     }
+}
+
+/// A bounded sentence part ends at its own terminator: the token at `at`
+/// (the `,` before `or`, `and` before `separate`) is read as the period
+/// that closes the sentence the shared sequence reads.
+fn close_sentence_at(tokens: &mut [RecognizedEntity], at: usize) {
+    if let Some(class) = recognize_entities(".").into_iter().next() {
+        tokens[at].category = class.category;
+        tokens[at].token_type = class.token_type;
+    }
+    tokens[at].raw = ".".to_string();
 }
 
 fn is(raw: Option<&str>, expected: &str) -> bool {
@@ -341,6 +353,7 @@ fn recognize_villainous_facing(
 fn recognize_villainous_option(
     cursor: &mut OracleTokenCursor<'_>,
     end: usize,
+    closes_at_boundary: bool,
     name_links: &[ResolvedNameLink],
     name_failure: Option<&NameResolutionFailure>,
     context: &EffectRecognitionContext,
@@ -360,9 +373,20 @@ fn recognize_villainous_option(
         (VillainousPerformer::Controller, 0, VerbAgreement::Base)
     };
     if performer == VillainousPerformer::Controller {
-        let body = cursor.bounded(end, |body| {
+        if !closes_at_boundary {
+            let body = cursor.bounded(end, |body| {
+                recognize_effect_sequence_with_context(body, name_links, name_failure, context)
+            })?;
+            return Ok(VillainousOptionNode { performer, body });
+        }
+        let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+        close_sentence_at(&mut tokens, end);
+        let mut view = cursor.with_tokens(&tokens);
+        view.enter("program.villainous.option.instruction");
+        let body = view.bounded(end + 1, |body| {
             recognize_effect_sequence_with_context(body, name_links, name_failure, context)
         })?;
+        cursor.advance_to(end)?;
         return Ok(VillainousOptionNode { performer, body });
     }
     cursor.enter("program.villainous.option.facing");
@@ -376,10 +400,13 @@ fn recognize_villainous_option(
                 .fail("a facing player's own program that names no reference to the controller"));
         }
     }
-    let tokens = person_shifted_tokens(cursor, agreement, "the player facing the choice")?;
+    let mut tokens = person_shifted_tokens(cursor, agreement, "the player facing the choice")?;
+    if closes_at_boundary {
+        close_sentence_at(&mut tokens, end);
+    }
     let mut shifted = cursor.with_tokens(&tokens);
     shifted.enter("program.villainous.option.instruction");
-    let body = shifted.bounded(end, |body| {
+    let body = shifted.bounded(end + usize::from(closes_at_boundary), |body| {
         recognize_effect_sequence_with_context(body, name_links, name_failure, context)
     })?;
     cursor.advance_to(end)?;
@@ -405,10 +432,12 @@ fn recognize_villainous_choice(
     cursor.enter("program.villainous.options");
     let boundary = option_boundary(cursor, cursor.position(), end)
         .ok_or_else(|| cursor.fail("two options separated by `, or` after a villainous choice"))?;
-    let first = recognize_villainous_option(cursor, boundary, name_links, name_failure, context)?;
+    let first =
+        recognize_villainous_option(cursor, boundary, true, name_links, name_failure, context)?;
     cursor.enter("program.villainous.separator");
     cursor.consume_phrase(&[",", "or"])?;
-    let second = recognize_villainous_option(cursor, end, name_links, name_failure, context)?;
+    let second =
+        recognize_villainous_option(cursor, end, false, name_links, name_failure, context)?;
     cursor.enter("program.villainous.complete");
     Ok(VillainousChoiceNode {
         facing,
@@ -532,9 +561,13 @@ fn recognize_pile_procedure(
             } else {
                 verb - 1
             };
-            producer = cursor.bounded(producer_end, |body| {
+            let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+            close_sentence_at(&mut tokens, producer_end);
+            let mut view = cursor.with_tokens(&tokens);
+            producer = view.bounded(producer_end + 1, |body| {
                 recognize_effect_sequence_with_context(body, name_links, name_failure, context)
             })?;
+            cursor.advance_to(producer_end)?;
             if is(cursor.peek(), ",") {
                 cursor.consume(",")?;
             }
@@ -569,7 +602,14 @@ fn recognize_pile_procedure(
     cursor.enter("program.piles.chooser");
     let explicit_chooser = if is(cursor.peek(), "an") {
         let actor = recognize_pile_actor(cursor)?;
-        cursor.consume_phrase(&["chooses", "one", "of", "those", "piles", "."])?;
+        cursor.consume_phrase(&["chooses", "one", "of"])?;
+        // `one of those piles` / `one of the piles`: the two piles just made.
+        if is(cursor.peek(), "the") {
+            cursor.consume("the")?;
+        } else {
+            cursor.consume("those")?;
+        }
+        cursor.consume_phrase(&["piles", "."])?;
         Some(actor)
     } else {
         None

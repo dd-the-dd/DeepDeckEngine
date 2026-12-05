@@ -339,38 +339,12 @@
         "oracleText": "Destroy up to one target artifact. That player may search their library for an Equipment card, put it onto the battlefield, then shuffle."
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "lower.optional-library-search.player",
-            "expected": "a searching player this program binds: the controller, a declared target's controller, or a bound player",
-            "tokenIndex": 27
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "lower.optional-library-search.player",
-            "expected": "a searching player this program binds: the controller, a declared target's controller, or a bound player",
-            "tokenIndex": 27
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "status": "canonical"
           }
         ]
       }

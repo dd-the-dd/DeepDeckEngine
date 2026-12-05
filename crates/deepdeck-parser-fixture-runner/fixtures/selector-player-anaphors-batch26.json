@@ -36,7 +36,7 @@
         "cardName": "Test Windfall",
         "typeLine": "Sorcery",
         "manaCost": "{2}{G}",
-        "oracleText": "Target player gains X life, where X is the number of lands they control.",
+        "oracleText": "Target player gains 1 life for each creature they control.",
         "layout": "normal",
         "faces": []
       },
@@ -199,46 +199,43 @@
       }
     },
     {
-      "id": "near-miss-they-control-ambiguous-declared-and-event-player",
+      "id": "sibling-they-control-declared-player-beside-event-opponent",
       "request": {
         "cardName": "Test Rivalry",
         "typeLine": "Enchantment",
         "manaCost": "{2}{G}",
-        "oracleText": "Whenever an opponent casts a spell, target player gains X life, where X is the number of creatures they control.",
+        "oracleText": "Whenever an opponent casts a spell, target player gains 1 life for each creature they control.",
         "layout": "normal",
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "traceContainsState": "selector.controller-qualifier.anaphor.antecedent",
-            "messageContains": "one unambiguous player antecedent",
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }
     },
     {
-      "id": "near-miss-their-zone-holder-ambiguous-declared-and-event-player",
+      "id": "sibling-their-zone-holder-declared-player-beside-event-opponent",
       "request": {
         "cardName": "Test Rivalry Two",
         "typeLine": "Enchantment",
         "manaCost": "{2}{B}",
-        "oracleText": "Whenever an opponent casts a spell, target player draws X cards, where X is the number of cards in their hand.",
+        "oracleText": "Whenever an opponent casts a spell, target player draws a card for each card in their hand.",
         "layout": "normal",
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "messageContains": "one unambiguous player antecedent",
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

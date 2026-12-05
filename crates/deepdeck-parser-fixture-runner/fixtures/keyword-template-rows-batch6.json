@@ -1008,7 +1008,7 @@
       }
     },
     {
-      "id": "near-miss-karais-technique-sneak-sorcery",
+      "id": "sibling-karais-technique-sneak-sorcery",
       "request": {
         "cardName": "Karai's Technique",
         "typeLine": "Sorcery",
@@ -1018,12 +1018,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "keyword.casting.lowering"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

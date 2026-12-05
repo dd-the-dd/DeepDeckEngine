@@ -210,7 +210,7 @@
       }
     },
     {
-      "id": "known-gap-exact-cavalier-of-dawn-up-to-one-target-controller",
+      "id": "exact-cavalier-of-dawn-up-to-one-target-controller",
       "request": {
         "cardName": "Cavalier of Dawn",
         "typeLine": "Creature — Elemental Knight",
@@ -220,13 +220,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "lower.create-tokens.target-controller"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

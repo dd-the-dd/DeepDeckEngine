@@ -3357,6 +3357,13 @@ fn lexical_antecedent_implies(
     nominal: TargetNominal,
 ) -> bool {
     antecedent_names(antecedent, &[nominal])
+        // The other combatant of a block is a creature whatever selector the
+        // clause that bound it wrote (`deals 3 damage to that creature and 3
+        // damage to that creature's controller`).
+        || (antecedent.selector.is_none()
+            && antecedent.reference
+                == PermanentEffectReference::Observed(TypedObservedEventObject::CombatCounterpart)
+            && nominal == TargetNominal::CardType(ObjectCardType::Creature))
 }
 
 /// The failure states of a reference read without any antecedent in its

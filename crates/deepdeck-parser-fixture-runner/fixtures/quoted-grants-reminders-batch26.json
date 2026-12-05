@@ -108,7 +108,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "keyword.partner-with.reminder"
+            "state": "keyword.partner-with.reminder.zones"
           }
         ]
       }

@@ -280,7 +280,7 @@
       }
     },
     {
-      "id": "reality-claim-8",
+      "id": "reality-claim-8-repeated-keyword-instances",
       "request": {
         "cardName": "Ruric Thar, Biomagus",
         "typeLine": "Legendary Creature — Ogre Crab Wizard",
@@ -290,19 +290,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 1,
-            "status": "unsupported",
-            "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              }
+            ]
           }
         ]
       }
@@ -336,7 +335,7 @@
       }
     },
     {
-      "id": "generic-repeated-reminder",
+      "id": "generic-repeated-keyword-instances",
       "request": {
         "cardName": "Generic Keyword Creature",
         "typeLine": "Creature — Shapeshifter",
@@ -346,19 +345,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              }
+            ]
           }
         ]
       }

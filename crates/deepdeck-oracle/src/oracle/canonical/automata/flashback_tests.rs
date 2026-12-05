@@ -22,10 +22,23 @@ fn fixed_flashback_cost_borrows_shared_mana_symbols_and_optional_reminder() {
     }
 }
 #[test]
+fn a_nonmana_payment_after_the_first_mana_payment_is_part_of_the_cost() {
+    let node = parse("Flashback {1}, Pay 3 life.").unwrap();
+    let [
+        LocalActivationCostNode::PayMana(_),
+        LocalActivationCostNode::PayLife(_),
+    ] = node.costs.costs.as_slice()
+    else {
+        panic!("a mana payment, then a life payment");
+    };
+    // A second mana payment is neither summed nor ignored.
+    assert!(parse("Flashback {1}, {R}.").is_err());
+}
+
+#[test]
 fn unsupported_costs_and_hostile_reminders_never_become_prefix_coverage() {
     for text in [
         "Flashback {X}{R}",
-        "Flashback {1}, Pay 3 life.",
         "Flashback Pay 3 life.",
         "Flashback Sacrifice a creature.",
         "Flashback {2}{R} (You may cast this card from your hand for its flashback cost. Then exile it.)",

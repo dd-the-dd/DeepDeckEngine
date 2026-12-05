@@ -60,6 +60,17 @@ pub(in crate::oracle::canonical) fn recognize_flashback_keyword(
                         ));
                     };
                 }
+                // One mana payment at most: a second one is neither summed nor
+                // ignored (`Flashback {1}, {R}`).
+                let mana_parts = costs
+                    .costs
+                    .iter()
+                    .filter(|cost| matches!(cost, LocalActivationCostNode::PayMana(_)))
+                    .count();
+                cursor.require(
+                    mana_parts <= 1,
+                    "one mana payment in a Flashback cost, not several",
+                )?;
                 for cost in &costs.costs {
                     if let LocalActivationCostNode::PayMana(mana) = cost {
                         mana.fixed_runtime_mana_value()

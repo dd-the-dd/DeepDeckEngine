@@ -5841,7 +5841,16 @@ fn sequence_numeric_target_slots(
                 .count
                 .as_ref()
                 .map_or(slot.cardinality.maximum > 1, TargetCount::is_plural);
-            if !plural && (slot.cardinality.minimum != 1 || slot.cardinality.maximum != 1) {
+            // `up to one target creature`: the slot is still one declared
+            // object whenever a target is chosen (CR 601.2c); a later read of
+            // it applies to that object only, as the slot's own action does.
+            let optional_singular = slot.count.is_none()
+                && slot.cardinality.minimum == 0
+                && slot.cardinality.maximum == 1;
+            if !plural
+                && !optional_singular
+                && (slot.cardinality.minimum != 1 || slot.cardinality.maximum != 1)
+            {
                 return None;
             }
             Some(NumericTargetSlot {

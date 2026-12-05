@@ -9336,8 +9336,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.close",
-            "found": "Copies"
+            "state": "keyword.storm.reminder.tokens",
+            "found": "of"
           }
         ]
       }

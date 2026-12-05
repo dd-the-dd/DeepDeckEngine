@@ -1140,7 +1140,7 @@
       }
     },
     {
-      "id": "near-miss-equip-life-payment",
+      "id": "sibling-equip-life-payment",
       "request": {
         "cardName": "Generic Casting Keyword Source",
         "typeLine": "Artifact — Equipment",
@@ -1150,13 +1150,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.equip.cost-support"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/0/kind",
+                "equals": "payLife"
+              }
+            ]
           }
         ]
       }
@@ -1186,7 +1191,7 @@
       }
     },
     {
-      "id": "near-miss-flashback-several-sacrifices",
+      "id": "sibling-flashback-several-sacrifices",
       "request": {
         "cardName": "Generic Casting Keyword Source",
         "typeLine": "Sorcery",
@@ -1196,13 +1201,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.flashback.cost-support"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/cost/kind",
+                "equals": "compositeCost"
+              }
+            ]
           }
         ]
       }

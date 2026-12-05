@@ -2066,6 +2066,8 @@ pub(in crate::oracle::canonical) fn effect_program_operator_follows(
         || created_replacement_sentence_start(cursor).is_some()
         // `Starting with you, ...` (CR 701.38a): a turn-order frame.
         || super::turn_order_frame_starts(cursor)
+        // A pile separation or villainous choice owns sentences of its own.
+        || super::choice_procedure_frame_start(cursor).is_some()
 }
 
 fn optional_program_starts(cursor: &OracleTokenCursor<'_>) -> bool {

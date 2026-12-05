@@ -481,7 +481,7 @@
       }
     },
     {
-      "id": "supported-ward-reminders-and-unsupported-repetition-keep-native-boundaries-3",
+      "id": "supported-ward-reminders-and-repeated-keyword-instances-3",
       "request": {
         "cardName": "Ruric Thar, Biomagus",
         "typeLine": "Legendary Creature — Ogre Crab Wizard",
@@ -490,111 +490,12 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 3,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility",
-            "ruleFrom": {
-              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
-              "pointer": "/abilities/0/expectedRule"
-            },
-            "noUnknownTokens": true
-          },
-          {
-            "index": 1,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "keywordAbility",
-            "noUnknownTokens": true
-          },
-          {
-            "index": 2,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "triggeredAbility",
-            "rule": {
-              "effects": [
-                {
-                  "count": {
-                    "kind": "integer",
-                    "value": 1
-                  },
-                  "kind": "drawCards",
-                  "player": {
-                    "kind": "controllerOf",
-                    "object": {
-                      "kind": "self"
-                    }
-                  }
-                }
-              ],
-              "event": {
-                "kind": "becameTarget",
-                "object": {
-                  "kind": "self"
-                },
-                "targetingStackObject": {
-                  "controller": {
-                    "kind": "opponentsOf",
-                    "player": {
-                      "kind": "controllerOf",
-                      "object": {
-                        "kind": "self"
-                      }
-                    }
-                  },
-                  "kind": "stackItems",
-                  "where": {
-                    "kind": "or",
-                    "operands": [
-                      {
-                        "kind": "isSpell"
-                      },
-                      {
-                        "kind": "isActivatedAbility"
-                      },
-                      {
-                        "kind": "isTriggeredAbility"
-                      }
-                    ]
-                  }
-                }
-              },
-              "kind": "triggeredAbility",
-              "source": {
-                "kind": "self"
-              }
-            }
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "expected": ".",
-            "found": "twice",
-            "tokenIndex": 19
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "expected": ".",
-            "found": "twice",
-            "tokenIndex": 19
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/1/rule",
-            "absent": true
+            "status": "canonical"
           }
         ]
       }
@@ -637,7 +538,7 @@
       }
     },
     {
-      "id": "ward-reminder-is-native-while-repeated-keyword-scope-is-explicitly-unsupported-2",
+      "id": "ward-reminder-is-native-and-repeated-keyword-instances-are-read-2",
       "request": {
         "cardName": "Generic Keyword Creature",
         "typeLine": "Creature — Shapeshifter",
@@ -646,41 +547,12 @@
         "layout": "normal"
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "keywordAbility",
-            "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "expected": ".",
-            "found": "twice",
-            "tokenIndex": 19
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "expected": ".",
-            "found": "twice",
-            "tokenIndex": 19
-          }
-        ],
-        "resultAssertions": [
-          {
-            "pointer": "/abilities/0/rule",
-            "absent": true
+            "status": "canonical"
           }
         ]
       }

@@ -773,6 +773,10 @@ fn mechanic_names_chapters_costs_and_trigger_heads_are_not_flavor_labels() {
         "Equip \u{2014} Pay 3 life.",
         "Kicker \u{2014} Sacrifice a creature.",
         "II, III \u{2014} Whenever you cast a spell this turn, draw a card.",
+        // A choice procedure's introducer is no label: its words name the
+        // facing player.
+        "Each opponent faces a villainous choice \u{2014} They discard a card, or you draw a card.",
+        "Target opponent faces a villainous choice \u{2014} They lose 3 life, or you draw a card.",
         "When this creature enters, choose one \u{2014}\n\u{2022} Draw a card.\n\u{2022} You gain 3 life.",
     ] {
         let label = label_token_types(text);
