@@ -916,6 +916,10 @@ pub(in crate::oracle::canonical) fn prior_object_set_from(
         {
             match &node.recipient {
                 DamageRecipientNode::Targets(targets) => Some(targets),
+                // `X damage divided as you choose among any number of target
+                // creatures. Each of those creatures deals ...` (CR 601.2d):
+                // the divided slot is the set of its chosen targets.
+                DamageRecipientNode::Divided(divided) => Some(&divided.targets),
                 _ => None,
             }
         }

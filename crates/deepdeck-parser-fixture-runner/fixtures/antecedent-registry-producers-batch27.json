@@ -1,0 +1,261 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-registry-producers-batch27",
+  "cases": [
+    {
+      "id": "exact-polukranos-each-of-those-creatures-deals-damage-back",
+      "request": {
+        "cardName": "Polukranos, World Eater",
+        "typeLine": "Legendary Creature — Hydra",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "{X}{X}{G}: Monstrosity X. (If this creature isn't monstrous, put X +1/+1 counters on it and it becomes monstrous.)\nWhen Polukranos becomes monstrous, it deals X damage divided as you choose among any number of target creatures your opponents control. Each of those creatures deals damage equal to its power to Polukranos.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-ravenous-gigantotherium-then-each-of-those-creatures-deals-damage",
+      "request": {
+        "cardName": "Ravenous Gigantotherium",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Devour 3 (As this creature enters, you may sacrifice any number of creatures. It enters with three times that many +1/+1 counters on it.)\nWhen this creature enters, it deals X damage divided as you choose among up to X target creatures, where X is its power. Each of those creatures deals damage equal to its power to this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-divided-spell-each-of-those-creatures-deals-damage-to-a-target",
+      "request": {
+        "cardName": "Divided Retort",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "oracleText": "This spell deals 4 damage divided as you choose among any number of target creatures. Each of those creatures deals damage equal to its power to target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-floated-each-those-creatures-each-deal",
+      "request": {
+        "cardName": "Floated Each",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Tap up to two target creatures. Those creatures each deal 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-each-of-them-deals",
+      "request": {
+        "cardName": "Partitive Pronoun",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Tap up to two target creatures. Each of them deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-untap-set-each-member-deals-power-to-each-opponent",
+      "request": {
+        "cardName": "Untapped Volley",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Untap up to three target creatures you control. Each of those creatures deals damage equal to its power to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-partitive-nominal-not-implied-by-the-declared-selector",
+      "request": {
+        "cardName": "Artifact Mismatch",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Tap up to two target creatures. Each of those artifacts deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.for-each-member.nominal-agreement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-partitive-over-two-singular-slots-has-no-plural-set",
+      "request": {
+        "cardName": "Two Slots",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target creature you control and target creature an opponent controls. Each of those creatures deals damage equal to its power to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-partitive-over-one-singular-target",
+      "request": {
+        "cardName": "One Slot",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Tap target creature. Each of those creatures deals 1 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-blocks-a-goblin-tap-that-goblin",
+      "request": {
+        "cardName": "Goblin Watcher",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature blocks a Goblin, tap that Goblin.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-blocked-by-a-wall-that-wall-gets-minus-one",
+      "request": {
+        "cardName": "Wall Breaker",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature becomes blocked by a Wall, that Wall gets -1/-0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-counterpart-nominal-names-another-subtype",
+      "request": {
+        "cardName": "Elf Confusion",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature blocks a Goblin, destroy that Elf at end of combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-outcome-returns-target-card-then-that-creature-gains-haste",
+      "request": {
+        "cardName": "Paid Return",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may pay {1}. If you do, return target creature card from your graveyard to the battlefield. That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-outcome-returns-random-card-then-it-gains-haste",
+      "request": {
+        "cardName": "Paid Random Return",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may pay {1}. If you do, return a creature card at random from your graveyard to the battlefield. It gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-outcome-move-to-hand-binds-no-permanent",
+      "request": {
+        "cardName": "Paid Hand Return",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, you may pay {1}. If you do, return target creature card from your graveyard to your hand. It gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    }
+  ]
+}
