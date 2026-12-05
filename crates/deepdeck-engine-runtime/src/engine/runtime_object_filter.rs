@@ -156,49 +156,17 @@ impl GameEngine {
                                     "unsupported permanent query characteristic reference",
                                 ));
                             }
-                            // The current global P/T service is infallible. Only a
-                            // closed vanilla world is proved here; no printed-stat
-                            // substitution is used in the presence of modifiers.
-                            if !engine.state.rule_modifiers.is_empty()
-                                || engine
-                                    .state
-                                    .players
-                                    .iter()
-                                    .flat_map(|p| &p.battlefield)
-                                    .any(|c| {
-                                        c.definition
-                                            .printed_rules()
-                                            .iter()
-                                            .any(|rule| rule.get("modifiers").is_some())
-                                            || !c.counters.is_empty()
-                                            || c.power_modifier != 0
-                                            || c.toughness_modifier != 0
-                                    })
-                            {
-                                return Err(EngineError::new(
-                                    "unsupported checked permanent query P/T modifiers",
-                                ));
-                            }
+                            // A permanent's power and toughness are read
+                            // after every layer (CR 613.4: characteristic-
+                            // defining abilities, setting and modifying
+                            // effects, counters, switching), never from the
+                            // printed card.
                             if let Some(card) = permanent {
                                 // CR208.3: a noncreature permanent has no P/T,
                                 // including a Vehicle with printed characteristics.
                                 // It cannot match this characteristic predicate.
                                 if !engine.permanent_is_creature(card) {
                                     return Ok(json!({"kind":"not","operand":null}));
-                                }
-                                let stat = if value_kind(&filter["left"]) == Some("powerOf") {
-                                    &card.definition.power
-                                } else {
-                                    &card.definition.toughness
-                                };
-                                if stat
-                                    .as_deref()
-                                    .and_then(|s| s.parse::<i32>().ok())
-                                    .is_none()
-                                {
-                                    return Err(EngineError::new(
-                                        "unsupported checked permanent query noninteger P/T",
-                                    ));
                                 }
                                 let left = if value_kind(&filter["left"]) == Some("powerOf") {
                                     engine.current_power(card)
@@ -333,6 +301,17 @@ impl GameEngine {
                             filter,
                             &stack_object.controller,
                         ),
+                    // A permanent's power and toughness after every layer
+                    // (CR 613.4), never its printed ones; a noncreature
+                    // permanent has neither (CR 208.3).
+                    Some("compare")
+                        if matches!(
+                            value_kind(&filter["left"]),
+                            Some("powerOf" | "toughnessOf")
+                        ) && value_kind(&filter["left"]["object"]) == Some("candidate") =>
+                    {
+                        self.permanent_characteristic_comparison(permanent, filter)
+                    }
                     // A color count reads the effective color characteristic.
                     Some("compare") if value_kind(&filter["left"]) == Some("colorCountOf") => {
                         self.permanent_matches_effective_filter(permanent, filter)
@@ -347,6 +326,39 @@ impl GameEngine {
             },
         }
     }
+    /// `powerOf|toughnessOf candidate` compared with a bound integer, or
+    /// with the candidate's other property: the permanent's values after
+    /// every layer (CR 613.4). A noncreature permanent has no power or
+    /// toughness and matches no such comparison (CR 208.3); an operand that
+    /// is still unbound matches nothing.
+    fn permanent_characteristic_comparison(
+        &self,
+        permanent: &CardInstance,
+        filter: &Value,
+    ) -> bool {
+        if !self.permanent_is_creature(permanent) {
+            return false;
+        }
+        let property = |operand: &Value| match value_kind(operand) {
+            Some("powerOf") => Some(self.current_power(permanent)),
+            Some("toughnessOf") => Some(self.current_toughness(permanent)),
+            _ => None,
+        };
+        let Some(left) = property(&filter["left"]) else {
+            return false;
+        };
+        let right = match integer_value(&filter["right"]) {
+            Some(value) => Some(value),
+            None if value_kind(&filter["right"]["object"]) == Some("candidate") => {
+                property(&filter["right"])
+            }
+            None => None,
+        };
+        right.is_some_and(|right| {
+            object_predicate::compare_integers(left, filter["operator"].as_str(), right)
+        })
+    }
+
     pub(super) fn runtime_collection_object_matches(
         &self,
         instance_id: &str,

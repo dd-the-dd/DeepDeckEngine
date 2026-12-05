@@ -318,6 +318,16 @@ impl GameEngine {
                     );
                     ability = self.materialize_runtime_object_bindings(&ability, bindings);
                     ability = self.materialize_runtime_target_bindings(&ability, bindings);
+                    // The parent's event values its target domains compare
+                    // with, read as the reflexive targets are chosen.
+                    ability = self
+                        .bind_trigger_declaration_amounts(
+                            &ability,
+                            stack_object,
+                            bindings,
+                            decisions,
+                        )
+                        .into_owned();
                     let inherited_targets = bindings
                         .iter()
                         .filter_map(|(id, binding)| match binding {
