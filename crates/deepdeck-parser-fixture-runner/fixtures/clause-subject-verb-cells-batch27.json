@@ -1,0 +1,458 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-verb-cells-batch27/player-prohibitions-and-reciprocal-exchange",
+  "cases": [
+    {
+      "id": "exact-turf-wound-play-lands-prohibition",
+      "request": {
+        "cardName": "Turf Wound",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target player can't play lands this turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/0/actions",
+                "equals": [
+                  "playLand"
+                ]
+              },
+              {
+                "pointer": "/effects/0/castSpells",
+                "equals": false
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pardic-miner-activated-play-lands-prohibition",
+      "request": {
+        "cardName": "Pardic Miner",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{1}{R}",
+        "oracleText": "Sacrifice this creature: Target player can't play lands this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/0/actions",
+                "equals": [
+                  "playLand"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cease-fire-qualified-cast-prohibition",
+      "request": {
+        "cardName": "Cease-Fire",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Target player can't cast creature spells this turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/0/castSpells",
+                "equals": false
+              },
+              {
+                "pointer": "/effects/0/castSpellsWhere",
+                "equals": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-stigma-lasher-event-player-rest-of-game",
+      "request": {
+        "cardName": "Stigma Lasher",
+        "typeLine": "Creature — Elemental Shaman",
+        "manaCost": "{R}{R}",
+        "oracleText": "Wither (This deals damage to creatures in the form of -1/-1 counters.)\nWhenever this creature deals damage to a player, that player can't gain life for the rest of the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/0/actions",
+                "equals": [
+                  "gainLife"
+                ]
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "restOfGame"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-preposed-lifetime-qualified-disjunction",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Until end of turn, target player can't cast instant or sorcery spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/0/castSpells",
+                "equals": false
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/castSpellsWhere",
+                "equals": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Instant"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Sorcery"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-actions-rest-of-game",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Target opponent can't play lands or gain life for the rest of the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/actions",
+                "equals": [
+                  "playLand",
+                  "gainLife"
+                ]
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "restOfGame"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-object-related-player-gain-life",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Destroy target creature. Its controller can't gain life this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "restrictPlayerActions"
+              },
+              {
+                "pointer": "/effects/1/actions",
+                "equals": [
+                  "gainLife"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-prohibition-without-lifetime",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Target player can't play lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "player-action.prohibition.duration"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-prohibition-second-lifetime",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Until end of turn, target player can't play lands this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-prohibition-unrun-action",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Target player can't activate abilities this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-soul-conduit-declared-pair-exchange",
+      "request": {
+        "cardName": "Soul Conduit",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "{6}, {T}: Two target players exchange life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exchangeLifeTotals"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/partner/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-axis-of-mortality-causative-pair-exchange",
+      "request": {
+        "cardName": "Axis of Mortality",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "At the beginning of your upkeep, you may have two target players exchange life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-pair-exchange-with-partner",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Two target players exchange life totals with target opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-three-players-exchange",
+      "request": {
+        "cardName": "Clause Verb Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{0}",
+        "oracleText": "Three target players exchange life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

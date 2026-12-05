@@ -368,12 +368,12 @@
       }
     },
     {
-      "id": "near-miss-two-target-players-exchange-life-totals",
+      "id": "near-miss-three-target-players-exchange-life-totals",
       "request": {
         "cardName": "Exchange Probe",
         "typeLine": "Sorcery",
         "manaCost": "{2}{U}",
-        "oracleText": "Two target players exchange life totals.",
+        "oracleText": "Three target players exchange life totals.",
         "layout": "normal",
         "faces": []
       },

@@ -833,12 +833,12 @@
       }
     },
     {
-      "id": "near-miss-two-target-players-exchange",
+      "id": "near-miss-three-target-players-exchange",
       "request": {
         "cardName": "Axis Probe",
         "typeLine": "Sorcery",
         "manaCost": "{1}",
-        "oracleText": "Two target players exchange life totals.",
+        "oracleText": "Three target players exchange life totals.",
         "layout": "normal",
         "faces": []
       },

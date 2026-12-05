@@ -7,6 +7,11 @@ pub(super) fn supports_effect(effect: &Value) -> Option<bool> {
     Some(supports_known_effect(effect))
 }
 
+/// The player actions a resolved player restriction names: the shared
+/// vocabulary of `prohibitPlayerAction` that `player_action_prohibited`
+/// reads (CR 119.8 gain life, CR 305.1 play a land).
+pub(in crate::engine) const RESTRICTED_PLAYER_ACTIONS: &[&str] = &["gainLife", "playLand"];
+
 fn supports_known_effect(effect: &Value) -> bool {
     match value_kind(effect) {
         Some("grantExtraTurn") => player_reference_supported(&effect["player"]),
@@ -30,11 +35,29 @@ fn supports_known_effect(effect: &Value) -> bool {
                     _ => false,
                 }
         }
+        // CR 101.2, 611.2a: a resolved player's prohibition. `actions` names
+        // the shared prohibited-action vocabulary (`gainLife`, `playLand`);
+        // `castSpellsWhere` prohibits only the spells matching a card filter.
         Some("restrictPlayerActions") => {
             player_reference_supported(&effect["player"])
                 && effect["castSpells"].is_boolean()
                 && effect["activateAbilities"].is_boolean()
-                && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+                && effect.get("actions").is_none_or(|actions| {
+                    actions.as_array().is_some_and(|actions| {
+                        actions.iter().all(|action| {
+                            action
+                                .as_str()
+                                .is_some_and(|action| RESTRICTED_PLAYER_ACTIONS.contains(&action))
+                        })
+                    })
+                })
+                && effect
+                    .get("castSpellsWhere")
+                    .is_none_or(card_filter_supported)
+                && matches!(
+                    value_kind(&effect["duration"]),
+                    Some("untilEndOfCurrentTurn" | "restOfGame")
+                )
         }
         _ => false,
     }
@@ -232,14 +255,23 @@ impl GameEngine {
                         .collect()
                 };
                 for player_id in player_ids {
-                    self.state.rule_modifiers.push(json!({
+                    let mut restriction = json!({
                         "kind": "playerActionRestriction",
                         "playerId": player_id,
                         "castSpells": effect["castSpells"],
                         "activateAbilities": effect["activateAbilities"],
-                        "expiresAfterTurn": self.state.turn_number,
                         "sourceCardInstanceId": stack_object.card.instance_id,
-                    }));
+                    });
+                    for field in ["actions", "castSpellsWhere"] {
+                        if let Some(value) = effect.get(field) {
+                            restriction[field] = value.clone();
+                        }
+                    }
+                    // `for the rest of the game` has no end (CR 611.2a).
+                    if value_kind(&effect["duration"]) != Some("restOfGame") {
+                        restriction["expiresAfterTurn"] = Value::from(self.state.turn_number);
+                    }
+                    self.state.rule_modifiers.push(restriction);
                 }
             }
             _ => {
