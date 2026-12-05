@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch27/keyword-template-rows-craft-champion",
+  "cases": [
+    {
+      "id": "pawprint-exact-season-of-loss",
+      "request": {
+        "cardName": "Season of Loss",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Each player sacrifices a creature of their choice.\n{P}{P} — Draw a card for each creature that died under your control this turn.\n{P}{P}{P} — Each opponent loses X life, where X is the number of creature cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"optionWeights\":[1,2,3]"
+          },
+          {
+            "pointer": "",
+            "contains": "\"maximumWeight\":5"
+          },
+          {
+            "pointer": "",
+            "contains": "\"allowRepeated\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"selectionCountAtLeast\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveSpellInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pawprint-exact-helas-arcanum",
+      "request": {
+        "cardName": "Hela's Arcanum",
+        "typeLine": "Instant — Arcane",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Target creature gets +1/+0 and gains deathtouch until end of turn.\n{P}{P} — Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\"\n{P}{P}{P} — Destroy each non-Zombie creature with power 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"optionWeights\":[1,2,3]"
+          },
+          {
+            "pointer": "",
+            "contains": "\"maximumWeight\":5"
+          },
+          {
+            "pointer": "",
+            "contains": "\"allowRepeated\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"selectionCountAtLeast\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "pawprint-exact-season-of-the-burrow",
+      "request": {
+        "cardName": "Season of the Burrow",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Create a 1/1 white Rabbit creature token.\n{P}{P} — Exile target nonland permanent. Its controller draws a card.\n{P}{P}{P} — Return target permanent card with mana value 3 or less from your graveyard to the battlefield with an indestructible counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"optionWeights\":[1,2,3]"
+          },
+          {
+            "pointer": "",
+            "contains": "\"maximumWeight\":5"
+          },
+          {
+            "pointer": "",
+            "contains": "\"allowRepeated\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"selectionCountAtLeast\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "pawprint-sibling-budget-three-distinct-modes",
+      "request": {
+        "cardName": "Generic Pawprint Rite",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose up to three {P} worth of modes.\n{P} — Draw a card.\n{P}{P} — You gain 4 life.\n{P}{P}{P} — Create a 1/1 white Rabbit creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"optionWeights\":[1,2,3]"
+          },
+          {
+            "pointer": "",
+            "contains": "\"maximumWeight\":3"
+          },
+          {
+            "pointer": "",
+            "contains": "\"allowRepeated\":false"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pawprint-near-miss-mode-heavier-than-budget",
+      "request": {
+        "cardName": "Generic Overweight Rite",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Draw a card.\n{P}{P}{P}{P}{P}{P} — You gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "modal.pawprint.mode-weight"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pawprint-near-miss-exact-budget-count",
+      "request": {
+        "cardName": "Generic Exact Pawprint Rite",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Choose five {P} worth of modes.\n{P} — Draw a card.\n{P}{P} — You gain 4 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "modal.pawprint.budget"
+          }
+        ]
+      }
+    }
+  ]
+}

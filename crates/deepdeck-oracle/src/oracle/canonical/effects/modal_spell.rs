@@ -2,14 +2,15 @@ use super::super::*;
 use crate::oracle::syntax::AbilityInput;
 
 /// Claims a spell whose body carries the modal container's structural
-/// markers (`choose` and a mode bullet, or `Spree` and a `+ COST` mode).
+/// markers (`choose` and a mode bullet, `Spree` and a `+ COST` mode, or a
+/// `{P} worth of modes` budget and a `{P} —` mode, CR 700.2i).
 /// Once claimed, the header and every mode fail explicitly in their own
 /// states; nothing falls back.
 pub(in crate::oracle::canonical) fn claims_promoted_effect_sequence_modal_family(
     input: &AbilityInput<'_>,
 ) -> bool {
     let probe = OracleTokenCursor::new("modal-body-probe", input.tokens);
-    modal_body_starts(&probe) || spree_body_starts(&probe)
+    modal_body_starts(&probe) || spree_body_starts(&probe) || pawprint_body_starts(&probe)
 }
 
 /// The Spree container (CR 702.172) is claimed by its keyword and `+ COST`
@@ -24,6 +25,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
     let mut cursor = OracleTokenCursor::new("modal-effect-program", input.tokens);
     let modal = if spree_body_starts(&cursor) {
         recognize_spree_modal(&mut cursor, input.name_links, input.name_resolution_failure)?
+    } else if pawprint_body_starts(&cursor) {
+        recognize_pawprint_modal(&mut cursor, input.name_links, input.name_resolution_failure)?
     } else {
         recognize_effect_sequence_modal(
             &mut cursor,
@@ -275,9 +278,20 @@ pub(in crate::oracle::canonical) fn lower_effect_sequence_modal(
         .map(|index| format!("mode{index}"))
         .collect::<Vec<_>>();
     let mut occurrences = Vec::new();
-    for (mode, mode_id) in modal.modes.iter().zip(&mode_ids) {
+    for (index, (mode, mode_id)) in modal.modes.iter().zip(&mode_ids).enumerate() {
         if modal.cardinality.allow_repeated {
-            for occurrence in 1..=modal.cardinality.maximum {
+            // A pawprint mode occurs at most as often as its symbols fit
+            // the budget (CR 700.2i).
+            let occurrences_bound = match &modal.pawprint {
+                Some(pawprint) => pawprint
+                    .weights
+                    .get(index)
+                    .filter(|weight| **weight > 0)
+                    .map_or(0, |weight| pawprint.budget / weight)
+                    .min(modal.cardinality.maximum),
+                None => modal.cardinality.maximum,
+            };
+            for occurrence in 1..=occurrences_bound {
                 occurrences.push(lower_mode_occurrence(
                     cursor,
                     mode,
@@ -304,6 +318,18 @@ pub(in crate::oracle::canonical) fn lower_effect_sequence_modal(
         "allowRepeated": modal.cardinality.allow_repeated,
     });
     apply_mode_choice_attributes(&mut modes_decision, modal);
+    if let Some(pawprint) = &modal.pawprint {
+        // CR 700.2i: the chosen modes' pawprint symbols total at most the
+        // budget; each option weighs its printed symbols.
+        cursor.enter("modal.lower.pawprint-budget");
+        cursor.require(
+            pawprint.weights.len() == modal.modes.len()
+                && pawprint.weights.iter().all(|weight| *weight >= 1),
+            "one positive pawprint weight per printed mode",
+        )?;
+        modes_decision["optionWeights"] = json!(pawprint.weights);
+        modes_decision["maximumWeight"] = json!(pawprint.budget);
+    }
     let mut decisions = vec![modes_decision];
     let mut effects = Vec::with_capacity(occurrences.len());
     for LoweredModeOccurrence { selected, lowered } in occurrences {

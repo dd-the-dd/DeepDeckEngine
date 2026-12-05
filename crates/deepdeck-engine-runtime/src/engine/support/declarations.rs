@@ -31,6 +31,23 @@ pub(in crate::engine) fn declaration_shape_supported(rule: &Value) -> bool {
                     && decision["options"].as_array().is_some_and(|options| {
                         !options.is_empty() && options.iter().all(Value::is_string)
                     })
+                    // CR 700.2i: one positive pawprint weight per option and
+                    // a positive budget, or no weighting at all.
+                    && match decision.get("optionWeights") {
+                        None => decision.get("maximumWeight").is_none(),
+                        Some(weights) => {
+                            weights.as_array().is_some_and(|weights| {
+                                decision["options"]
+                                    .as_array()
+                                    .is_some_and(|options| options.len() == weights.len())
+                                    && weights
+                                        .iter()
+                                        .all(|weight| weight.as_u64().is_some_and(|w| w >= 1))
+                            }) && decision["maximumWeight"]
+                                .as_u64()
+                                .is_some_and(|budget| budget >= 1)
+                        }
+                    }
             }
             Some("chooseNumber") => {
                 decision["id"].is_string()
