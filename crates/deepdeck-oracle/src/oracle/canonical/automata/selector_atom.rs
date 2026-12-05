@@ -339,10 +339,48 @@ fn recognize_positive_atom(
             width,
         ));
     }
+    if let Some(pair) = possessive_land_subtype_pair(first, second, forms) {
+        return Some(pair);
+    }
     // CR 205.3: artifact, enchantment, land, planeswalker, battle and spell
     // subtypes are object-head nouns of the same kind as creature types.
     lookup_noncreature_subtype_forms(first, forms)
         .map(|subtype| (ObjectPredicate::Subtype(subtype.to_string()), 1))
+}
+
+/// A possessive land subtype and the land subtype it qualifies (`Urza's
+/// Mine`, `Urza's Power-Plant`, CR 205.3i): an object with both subtypes,
+/// width 2. The possessive subtype is never a head noun of its own, so it
+/// is read only before another land subtype; either apostrophe spells it.
+fn possessive_land_subtype_pair(
+    first: &str,
+    second: Option<&str>,
+    forms: AcceptedForms,
+) -> Option<(ObjectPredicate, usize)> {
+    let normalized = first.replace('\u{2019}', "'");
+    if !normalized.ends_with("'s") {
+        return None;
+    }
+    let possessive = crate::oracle::characteristic_vocabulary::land_subtype_ir_names()
+        .iter()
+        .copied()
+        .find(|subtype| {
+            subtype
+                .replace('\u{2019}', "'")
+                .eq_ignore_ascii_case(&normalized)
+        })?;
+    let qualified = lookup_noncreature_subtype_forms(second?, forms)?;
+    crate::oracle::characteristic_vocabulary::land_subtype_ir_names()
+        .contains(&qualified)
+        .then(|| {
+            (
+                ObjectPredicate::Intersection(vec![
+                    ObjectPredicate::Subtype(possessive.to_string()),
+                    ObjectPredicate::Subtype(qualified.to_string()),
+                ]),
+                2,
+            )
+        })
 }
 
 /// The source self-reference as the object operand of a static clause whose

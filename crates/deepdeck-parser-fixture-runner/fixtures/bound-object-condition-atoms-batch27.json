@@ -1,0 +1,473 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "bound-object-condition-atoms-batch27",
+  "cases": [
+    {
+      "id": "exact-saw-in-half-referenced-death",
+      "request": {
+        "cardName": "Saw in Half",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "departedObjectMatches"
+              },
+              {
+                "pointer": "",
+                "contains": "departedToGraveyard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-referenced-death-gain-life",
+      "request": {
+        "cardName": "Probe Referenced Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. If that creature dies this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "departedObjectMatches"
+              },
+              {
+                "pointer": "",
+                "contains": "departedToGraveyard"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrificed-target-death",
+      "request": {
+        "cardName": "Probe Sacrificed Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player sacrifices a creature. If a creature dies this way, you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counted-colored-death",
+      "request": {
+        "cardName": "Probe Counted Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Destroy target creature. If a white creature dies this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "departedTo"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-referenced-death-without-removal",
+      "request": {
+        "cardName": "Probe Tapped Death",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Tap target creature. If that creature dies this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.object-history.death"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fallers-faithful-negated-damage-history",
+      "request": {
+        "cardName": "Faller's Faithful",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, destroy up to one other target creature. If that creature wasn't dealt damage this turn, its controller draws two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "departedObjectMatches"
+              },
+              {
+                "pointer": "",
+                "contains": "wasDealtDamageThisTurn"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-live-target-negated-damage-history",
+      "request": {
+        "cardName": "Probe Live Damage",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Tap target creature. If that creature wasn't dealt damage this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "objectMatchesFilter"
+              },
+              {
+                "pointer": "",
+                "contains": "wasDealtDamageThisTurn"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-live-target-copula-damage-history",
+      "request": {
+        "cardName": "Probe Copula Damage",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Tap target creature. If that creature was dealt damage this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "wasDealtDamageThisTurn"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-discover-the-impossible-spell-noun-of-a-card",
+      "request": {
+        "cardName": "Discover the Impossible",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top five cards of your library. Exile one of them face down and put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its mana cost if it's an instant spell with mana value 2 or less. If you don't, put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tapped-library-card",
+      "request": {
+        "cardName": "Probe Tapped Library Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top card of your library. If it's tapped, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.domain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-exiled-top-card-creature-with-flying",
+      "request": {
+        "cardName": "Probe Flying Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile the top card of your library. If that card is a creature card with flying, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-urza-possessive-subtype-static",
+      "request": {
+        "cardName": "Probe Urza Static",
+        "typeLine": "Creature — Construct",
+        "manaCost": "{4}",
+        "oracleText": "This creature gets +2/+2 as long as you control an Urza's Power-Plant.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "subtypeContains"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-urza-possessive-subtype-pair-count",
+      "request": {
+        "cardName": "Probe Urza Count",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Draw a card. Activate only if you control an Urza's Mine and an Urza's Tower.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "subtypeContains"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-urza-possessive-without-land-subtype",
+      "request": {
+        "cardName": "Probe Urza Bare",
+        "typeLine": "Creature — Construct",
+        "manaCost": "{4}",
+        "oracleText": "This creature gets +2/+2 as long as you control an Urza's creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -80,6 +80,12 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `double-faced` (CR 712.1): a card with two faces, or the permanent
     /// it represents. A printed fact of the card, read in every domain.
     DoubleFaced,
+    /// `dies this way` of one referenced permanent (CR 700.4): its latest
+    /// departure from the battlefield put it into a graveyard. A fact of a
+    /// departure record only (CR 608.2h); a permanent still on the
+    /// battlefield did not die. No adjective names it: only the restated
+    /// death of a departed target builds it.
+    DepartedToGraveyard,
 }
 
 impl ObjectStatus {
@@ -133,6 +139,7 @@ impl ObjectStatus {
             Self::Suspended => ("isSuspended", false),
             Self::FaceUp => ("isFaceUp", false),
             Self::DoubleFaced => ("isDoubleFaced", false),
+            Self::DepartedToGraveyard => ("departedToGraveyard", false),
         }
     }
 

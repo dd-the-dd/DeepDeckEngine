@@ -213,6 +213,9 @@ mod condition_atom_language_runtime;
 #[path = "tests/state_condition_atoms_runtime.rs"]
 mod state_condition_atoms_runtime;
 
+#[path = "tests/bound_object_condition_atoms_runtime.rs"]
+mod bound_object_condition_atoms_runtime;
+
 #[path = "tests/static_characteristics_runtime.rs"]
 mod static_characteristics_runtime;
 
