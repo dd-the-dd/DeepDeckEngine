@@ -175,6 +175,110 @@
           }
         ]
       }
+    },
+    {
+      "id": "increment-exact-hungry-graffalon",
+      "request": {
+        "cardName": "Hungry Graffalon",
+        "typeLine": "Creature — Giraffe",
+        "manaCost": "{3}{G}",
+        "oracleText": "Reach\nIncrement (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"minimum\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaSpentToCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"+1/+1\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "increment-exact-textbook-tabulator",
+      "request": {
+        "cardName": "Textbook Tabulator",
+        "typeLine": "Creature — Frog Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "Increment (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"minimum\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaSpentToCast\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"+1/+1\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "increment-sibling-less-than-greatest",
+      "request": {
+        "cardName": "Generic Thrifty Elk",
+        "typeLine": "Creature — Elk",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever you cast a spell, if the amount of mana spent to cast that spell is less than this creature's power or this creature's toughness, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"maximum\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"operator\":\"<\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "increment-near-miss-equal-to-disjunct",
+      "request": {
+        "cardName": "Generic Exact Elk",
+        "typeLine": "Creature — Elk",
+        "manaCost": "{1}{G}",
+        "oracleText": "Whenever you cast a spell, if the amount of mana spent to cast that spell is equal to this creature's power or this creature's toughness, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "condition.sentence.relation.copula"
+          }
+        ]
+      }
     }
   ]
 }

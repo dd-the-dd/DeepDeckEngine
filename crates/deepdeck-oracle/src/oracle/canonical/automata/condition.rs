@@ -327,6 +327,59 @@ pub(in crate::oracle::canonical) fn threshold_comparison(
     }
 }
 
+/// `greater than A or B`, `less than A or B`: a coordinated right operand
+/// of a strict comparison. The left side is compared with each disjunct
+/// (`the amount of mana spent ... is greater than this creature's power or
+/// this creature's toughness`, CR 702.191a), so `L > A or L > B` is `L >
+/// least(A, B)` and `L < A or L < B` is `L < greatest(A, B)`; neither needs
+/// a Boolean branch of its own.
+///
+/// The disjunct is read transactionally by the shared numeric expression
+/// grammar and must close the condition (`,`, `.`, `;` or the end): an
+/// `or` that opens another proposition (`or you control ...`, `or X is
+/// ...`) stays with the parent's Boolean list. `equal to A or B` and the
+/// non-strict relations are not this operand and are left untouched.
+pub(in crate::oracle::canonical) fn coordinated_strict_comparison_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    operator: NumericComparisonOperator,
+    first: NumericExpression,
+) -> NumericExpression {
+    let strict = matches!(
+        operator,
+        NumericComparisonOperator::GreaterThan | NumericComparisonOperator::LessThan
+    );
+    if !strict
+        || !cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    {
+        return first;
+    }
+    let mut trial = cursor.clone();
+    trial.enter("condition.comparison.coordinated-operand");
+    if trial.consume("or").is_err() {
+        return first;
+    }
+    let Ok(second) = super::recognize_numeric_expression(&mut trial, None) else {
+        return first;
+    };
+    if !trial
+        .peek()
+        .is_none_or(|raw| matches!(raw, "," | "." | ";"))
+    {
+        return first;
+    }
+    *cursor = trial;
+    let operands = vec![first, second];
+    NumericExpression::Quantity(Box::new(
+        if operator == NumericComparisonOperator::GreaterThan {
+            super::NumericQuantity::Least(operands)
+        } else {
+            super::NumericQuantity::Greatest(operands)
+        },
+    ))
+}
+
 /// One operand of a comparison.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ConditionNumber {

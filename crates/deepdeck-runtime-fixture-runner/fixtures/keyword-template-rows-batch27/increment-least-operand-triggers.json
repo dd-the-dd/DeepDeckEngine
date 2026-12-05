@@ -1,0 +1,220 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch27/increment-least-operand-triggers",
+  "seed": 27011,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "spellCast",
+      "player": {
+        "kind": "controllerOf",
+        "object": {
+          "kind": "self"
+        }
+      },
+      "where": null
+    },
+    "condition": {
+      "kind": "and",
+      "operands": [
+        {
+          "kind": "objectMatchesFilter",
+          "object": {
+            "kind": "self"
+          },
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          }
+        },
+        {
+          "kind": "compare",
+          "left": {
+            "kind": "manaSpentToCast",
+            "spell": {
+              "kind": "triggeringSpell"
+            }
+          },
+          "operator": ">",
+          "right": {
+            "kind": "minimum",
+            "operands": [
+              {
+                "kind": "powerOf",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              {
+                "kind": "toughnessOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "putCounters",
+        "permanent": {
+          "kind": "self"
+        },
+        "counter": "+1/+1",
+        "count": {
+          "kind": "integer",
+          "value": 1
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Increment controller",
+        "manaPool": [
+          "C",
+          "C"
+        ],
+        "battlefield": [
+          {
+            "id": "increment-creature",
+            "name": "Increment Creature",
+            "typeLine": "Creature — Elk",
+            "manaCost": "{1}{G}",
+            "power": "1",
+            "toughness": "3",
+            "rules": [
+              {
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "spellCast",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": null
+                },
+                "condition": {
+                  "kind": "and",
+                  "operands": [
+                    {
+                      "kind": "objectMatchesFilter",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaSpentToCast",
+                        "spell": {
+                          "kind": "triggeringSpell"
+                        }
+                      },
+                      "operator": ">",
+                      "right": {
+                        "kind": "minimum",
+                        "operands": [
+                          {
+                            "kind": "powerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          },
+                          {
+                            "kind": "toughnessOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "effects": [
+                  {
+                    "kind": "putCounters",
+                    "permanent": {
+                      "kind": "self"
+                    },
+                    "counter": "+1/+1",
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "hand": [
+          {
+            "id": "two-mana-spell",
+            "name": "Two Mana Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "two-mana-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "increment-creature",
+      "counter": "+1/+1",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -1305,6 +1305,8 @@ fn recognize_numeric_relation_tail(
         consume_current(cursor)?;
         cursor.enter("condition.sentence.relation.right");
         let right = recognize_numeric_expression(cursor, None)?;
+        // `greater than A or B` (CR 702.191a): one coordinated operand.
+        let right = super::coordinated_strict_comparison_operand(cursor, operator, right);
         return Ok(ConditionAtom::Compare(ConditionComparison {
             subject: ConditionPlayerSubject::Controller,
             left: ConditionNumber::Expression(left),

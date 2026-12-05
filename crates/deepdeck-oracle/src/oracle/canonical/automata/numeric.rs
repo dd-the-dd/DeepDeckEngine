@@ -523,6 +523,10 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     },
     /// The greater of several quantities (`A or B, whichever is greater`).
     Greatest(Vec<NumericExpression>),
+    /// The least of several quantities: the threshold of a coordinated
+    /// comparison operand (`greater than A or B` holds exactly when the
+    /// left side is greater than the least of A and B).
+    Least(Vec<NumericExpression>),
     /// The cards in one zone of the player who performs the enclosing
     /// action (`mills half their library`, CR 401.1): the action's lowering
     /// supplies that single player, or the quantity is refused.
@@ -1032,7 +1036,9 @@ pub(in crate::oracle::canonical) enum DistinctCardMeasure {
 impl NumericQuantity {
     pub(in crate::oracle::canonical) fn uses_x(&self) -> bool {
         match self {
-            Self::Greatest(operands) => operands.iter().any(NumericExpression::uses_x),
+            Self::Greatest(operands) | Self::Least(operands) => {
+                operands.iter().any(NumericExpression::uses_x)
+            }
             Self::Counters {
                 holder: CounterHolder::Permanents(query),
                 ..
@@ -1076,7 +1082,7 @@ impl NumericQuantity {
 
     pub(in crate::oracle::canonical) fn requires_target_binding(&self) -> bool {
         match self {
-            Self::Greatest(operands) => operands
+            Self::Greatest(operands) | Self::Least(operands) => operands
                 .iter()
                 .any(NumericExpression::requires_target_binding),
             Self::DistinctCardValues { collection, .. }
@@ -1140,7 +1146,9 @@ impl NumericQuantity {
                 holder: CounterHolder::Permanents(query),
                 ..
             } => query.exclude_source,
-            Self::Greatest(operands) => operands.iter().any(super::count_excludes_source),
+            Self::Greatest(operands) | Self::Least(operands) => {
+                operands.iter().any(super::count_excludes_source)
+            }
             Self::Aggregate(node) => node.objects.excludes_source(),
             Self::Difference(left, right) => {
                 super::count_excludes_source(left) || super::count_excludes_source(right)
