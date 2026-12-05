@@ -1,0 +1,272 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "referenced-player-performers-batch25",
+  "cases": [
+    {
+      "id": "chain-of-vapor-exact-outcome-they-is-sacrificing-controller",
+      "request": {
+        "cardName": "Chain of Vapor",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Return target nonland permanent to its owner's hand. Then that permanent's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chain-of-silence-exact-outcome-they",
+      "request": {
+        "cardName": "Chain of Silence",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Prevent all damage target creature would deal this turn. That creature's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "string-of-disappearances-exact-outcome-they",
+      "request": {
+        "cardName": "String of Disappearances",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Return target creature to its owner's hand. Then that creature's controller may pay {U}{U}. If the player does, they may copy this spell and may choose a new target for that copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "michiko-konda-exact-damage-source-controller-anaphor",
+      "request": {
+        "cardName": "Michiko Konda, Truth Seeker",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever a source an opponent controls deals damage to you, that player sacrifices a permanent of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"damageSourceController\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-of-authority-exact-if-you-do-its-controller",
+      "request": {
+        "cardName": "Act of Authority",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "When this enchantment enters, you may exile target artifact or enchantment.\nAt the beginning of your upkeep, you may exile target artifact or enchantment. If you do, its controller gains control of this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-ingenious-mastery-exact-sentence-performer-they",
+      "request": {
+        "cardName": "Ingenious Mastery",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{2}{U}",
+        "oracleText": "You may pay {2}{U} rather than pay this spell's mana cost.\nIf the {2}{U} cost was paid, you draw three cards, then an opponent creates two Treasure tokens and they scry 2. If that cost wasn't paid, you draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.nominal",
+            "found": "cost"
+          }
+        ]
+      }
+    },
+    {
+      "id": "destroyed-controller-pays-then-they-draw-sibling",
+      "request": {
+        "cardName": "Probe Bargain",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target creature. Then that creature's controller may pay {2}. If the player does, they draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "draw"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-controller-artifacts-that-player-loses-life-sibling",
+      "request": {
+        "cardName": "Probe Indictment",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose two target artifacts controlled by the same player. That player loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "samePermanentController"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTargets\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-may-sacrifice-if-the-player-does-they-near-miss",
+      "request": {
+        "cardName": "Probe Orphan Offer",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "You may sacrifice a land. If the player does, they draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-controller-without-relation-that-player-near-miss",
+      "request": {
+        "cardName": "Probe Loose Indictment",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose two target artifacts. That player loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

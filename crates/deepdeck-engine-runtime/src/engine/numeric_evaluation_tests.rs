@@ -132,6 +132,52 @@ fn ownership_membership_is_not_snapshot_membership() {
     assert_paths(&engine, &stack, &owned, Some(0));
 }
 
+/// `owned` / `notOwned` read relative to the player whose permanents are
+/// counted (CR 109.4), not to the evaluating controller: the re-anchored
+/// count of `creatures the attacking player controls but doesn't own` must
+/// not turn into `creatures you own`.
+#[test]
+fn ownership_is_read_for_the_counted_player_not_the_evaluating_controller() {
+    let (mut engine, stack) = position();
+    engine.state.active_player = 1;
+    for (index, owner) in ["player-1", "player-0", "player-1"].into_iter().enumerate() {
+        let mut creature = card_instance(
+            "player-1",
+            &definition(&format!("active-{index}"), "Creature - Scout"),
+            10 + index,
+        );
+        creature.owner = owner.into();
+        engine.state.players[1].battlefield.push(creature);
+    }
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let count = |engine: &GameEngine, ownership: Option<&str>, player: Value| {
+        let mut query = json!({"kind":"countPermanents", "player": player,
+            "where":{"kind":"cardTypeContains","value":"Creature"}});
+        if let Some(ownership) = ownership {
+            query["ownership"] = json!(ownership);
+        }
+        engine.numeric_expression_with_source(&query, "player-0", Some(&stack.card))
+    };
+    let active = json!({"kind":"activePlayer"});
+    // The evaluating controller is player-0, the counted player player-1.
+    assert_eq!(count(&engine, None, active.clone()), Some(3));
+    assert_eq!(count(&engine, Some("owned"), active.clone()), Some(2));
+    assert_eq!(count(&engine, Some("notOwned"), active.clone()), Some(1));
+    // A count of the controller's own permanents keeps the same reading.
+    assert_eq!(
+        count(&engine, Some("owned"), json!({"kind":"abilityController"})),
+        Some(2)
+    );
+    assert_eq!(
+        count(
+            &engine,
+            Some("notOwned"),
+            json!({"kind":"abilityController"})
+        ),
+        Some(0)
+    );
+}
+
 #[test]
 fn pending_source_death_captures_lki_without_reducing_live_count() {
     let (mut engine, stack) = position();

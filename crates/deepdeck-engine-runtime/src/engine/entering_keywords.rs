@@ -21,6 +21,35 @@ pub(super) fn grant_entering_keywords_supported(operation: &Value) -> bool {
     })
 }
 
+/// CR 702.150a (compleated): the loyalty counters a planeswalker with
+/// compleated enters without: two for each Phyrexian mana symbol of its cost
+/// its caster paid with life. The cast's own mana-payment receipt
+/// (`phyrexianManaPayment.lifePaid`, two life per symbol, CR 107.4f) is the
+/// only evidence; an entry that was not cast supplies none and loses none.
+pub(super) fn compleated_loyalty_reduction(
+    card: &CardDefinition,
+    cast_decisions: &BTreeMap<String, Value>,
+) -> i32 {
+    let compleated = card.printed_rules().iter().any(|rule| {
+        value_kind(rule) == Some("keywordAbility")
+            && value_kind(&rule["ability"]) == Some("compleated")
+    });
+    if !compleated {
+        return 0;
+    }
+    let life_paid = cast_decisions
+        .get("manaPayment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|payment| value_kind(payment) == Some("phyrexianManaPayment"))
+        .filter_map(|payment| integer_value(&payment["lifePaid"]))
+        .filter(|life| *life > 0)
+        .fold(0_i32, i32::saturating_add);
+    let symbols = life_paid / 2;
+    symbols.saturating_mul(2)
+}
+
 /// `grantEnteringAbilities {abilities}`: complete compiled abilities the
 /// object enters with (`and with "Pay 3 life: Regenerate this creature."`),
 /// each one an executable rule of its own.

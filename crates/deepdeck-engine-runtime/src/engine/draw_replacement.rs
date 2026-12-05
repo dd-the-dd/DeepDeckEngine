@@ -51,13 +51,13 @@ impl Drop for ApplyingGuard {
     }
 }
 
-fn already_applying(key: &str) -> bool {
+pub(super) fn already_applying(key: &str) -> bool {
     APPLYING_DRAW_REPLACEMENTS.with(|applying| applying.borrow().iter().any(|held| held == key))
 }
 
 /// The identity of one replacement across the draws of its own program: its
 /// source and its written modifier (ordinals shift when a modifier ends).
-fn replacement_identity(source_id: &str, modifier: &Value) -> String {
+pub(super) fn replacement_identity(source_id: &str, modifier: &Value) -> String {
     format!("{source_id}|{modifier}")
 }
 
@@ -113,18 +113,20 @@ pub(super) fn created_draw_replacement_supported(effect: &Value) -> bool {
         && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
 }
 
+/// A replacement that performs an instruction program instead of a player
+/// event (a draw, a game loss): shared by every such event family.
 #[derive(Clone, Debug)]
-struct ReplacedDrawProgram {
+pub(super) struct ReplacedDrawProgram {
     /// The replacement's source, with the replacement's controller.
-    source: CardInstance,
-    effects: Value,
+    pub source: CardInstance,
+    pub effects: Value,
     /// `you may ... instead`: the controller chooses whether it applies.
-    optional: bool,
+    pub optional: bool,
     /// The index of a created `next time` replacement among the rule
     /// modifiers; it ends once it applied (CR 614.1a).
-    one_shot_modifier: Option<usize>,
+    pub one_shot_modifier: Option<usize>,
     /// [`replacement_identity`] of this replacement (CR 614.5).
-    identity: String,
+    pub identity: String,
 }
 
 impl GameEngine {
@@ -295,7 +297,7 @@ impl GameEngine {
         dredge_available: bool,
         provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
-        let mut proposals = self.draw_replacement_proposals(player_id);
+        let proposals = self.draw_replacement_proposals(player_id);
         if proposals.is_empty() {
             return Ok(false);
         }
@@ -304,16 +306,43 @@ impl GameEngine {
                 "ordering dredge against a draw replacement program is not supported",
             ));
         }
+        let Some(proposal) =
+            self.select_program_replacement(proposals, player_id, "drawReplacement", provider)?
+        else {
+            // Every applicable replacement was offered and declined: the
+            // draw happens (CR 614.1a).
+            return Ok(false);
+        };
+        self.record_event(
+            "cardDrawReplaced",
+            Some(player_id.to_string()),
+            None,
+            json!({ "replacementSourceId": proposal.source_id }),
+        );
+        self.perform_replacement_program(&proposal, player_id, "drawReplacement", provider)?;
+        Ok(true)
+    }
+
+    /// CR 616.1: the affected player chooses which applicable program
+    /// replacement applies; an offered one (`you may`) is accepted or
+    /// declined by its controller, and a declined one leaves the others.
+    /// Once one applies the event no longer exists, so no other one
+    /// applies to it. A created `next time` replacement is used up here.
+    /// `None` when every proposal was declined.
+    pub(super) fn select_program_replacement(
+        &mut self,
+        mut proposals: Vec<ReplacementProposal<ReplacedDrawProgram>>,
+        player_id: &str,
+        request: &str,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<Option<ReplacementProposal<ReplacedDrawProgram>>, EngineError> {
         let proposal = loop {
             if proposals.is_empty() {
-                // Every applicable replacement was offered and declined: the
-                // draw happens (CR 614.1a).
-                return Ok(false);
+                return Ok(None);
             }
             let chosen = if proposals.len() == 1 {
                 0
             } else {
-                // CR 616.1: the affected player chooses which one applies.
                 let options = proposals
                     .iter()
                     .map(|proposal| ReplacementChoiceOption {
@@ -322,24 +351,18 @@ impl GameEngine {
                         source_name: &proposal.source_name,
                     })
                     .collect::<Vec<_>>();
-                let id = self.choose_replacement(
-                    player_id,
-                    "drawReplacement",
-                    "drawReplacement",
-                    0,
-                    &options,
-                    provider,
-                )?;
+                let id =
+                    self.choose_replacement(player_id, request, request, 0, &options, provider)?;
                 proposals
                     .iter()
                     .position(|proposal| proposal.id == id)
-                    .ok_or_else(|| EngineError::new("draw replacement choice has no proposal"))?
+                    .ok_or_else(|| EngineError::new("program replacement choice has no proposal"))?
             };
             let proposal = proposals.remove(chosen);
             if !proposal.program.optional
                 || self.accept_optional_replacement(
                     &proposal.program.source.controller,
-                    "drawReplacement",
+                    request,
                     &ReplacementChoiceOption {
                         id: &proposal.id,
                         source_id: &proposal.source_id,
@@ -351,21 +374,28 @@ impl GameEngine {
                 break proposal;
             }
         };
-        // A `next time` replacement is used up by the draw it replaces.
+        // A `next time` replacement is used up by the event it replaces.
         if let Some(ordinal) = proposal.program.one_shot_modifier
             && ordinal < self.state.rule_modifiers.len()
         {
             self.state.rule_modifiers.remove(ordinal);
         }
-        self.record_event(
-            "cardDrawReplaced",
-            Some(player_id.to_string()),
-            None,
-            json!({ "replacementSourceId": proposal.source_id }),
-        );
+        Ok(Some(proposal))
+    }
+
+    /// Performs the program of an applied replacement: its controller
+    /// performs it, with the affected player as `that player` (CR 614.1a).
+    /// Nothing is put on the stack (CR 614.1a, 115.1).
+    pub(super) fn perform_replacement_program(
+        &mut self,
+        proposal: &ReplacementProposal<ReplacedDrawProgram>,
+        player_id: &str,
+        request: &str,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
         let program = &proposal.program;
         let stack_object = StackObject {
-            id: format!("drawReplacement:{}", proposal.id),
+            id: format!("{request}:{}", proposal.id),
             controller: program.source.controller.clone(),
             card: program.source.clone(),
             cant_be_countered: false,
@@ -388,8 +418,7 @@ impl GameEngine {
             &mut bindings,
             &mut decisions,
             provider,
-        )?;
-        Ok(true)
+        )
     }
 }
 

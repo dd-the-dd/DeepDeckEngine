@@ -17,6 +17,8 @@
 //!               | Actor "lose(s)" "the" "game"               -- CR 104.3
 //!               | Actor "shuffle(s)" ("their"|"your") "library" -- CR 701.24
 //!               | "the" "Ring" "tempts" Actor                -- CR 701.54a
+//!               | Actor "crank(s)" CONTRAPTION | Actor "assemble(s) a Contraption"
+//!                                                  -- Unstable, `contraption.rs`
 //! OutcomeVerb  := "roll(s)" DieRoll | ("win(s)" | "lose(s)") "a coin flip"
 //!               | "clash(es)" ["and win(s)"] | "win(s) a clash"
 //! DieRoll      := "a die" | "one or more dice"
@@ -205,6 +207,13 @@ pub(in crate::oracle::canonical) enum PlayerEventAction {
     VisitAttraction,
     /// `claim(s) the prize of an Attraction` (CR 702.159b).
     ClaimAttractionPrize,
+    /// `crank(s) CONTRAPTION` (Unstable Contraptions, `contraption.rs`): one
+    /// Contraption the player cranked; the cranked Contraption is the
+    /// event's `permanent` object (`this Contraption` is the source).
+    CrankContraption,
+    /// `assemble(s) a Contraption` (Unstable Contraptions): one Contraption
+    /// the player put onto one of their sprockets by assembling it.
+    AssembleContraption,
 }
 
 /// The die results a roll event observes (CR 706.2). Both bounds inclusive;
@@ -279,6 +288,8 @@ impl PlayerEventAction {
                 | Self::RollToVisitAttractions
                 | Self::VisitAttraction
                 | Self::ClaimAttractionPrize
+                | Self::CrankContraption
+                | Self::AssembleContraption
         )
     }
 
@@ -1018,6 +1029,13 @@ fn recognize_player_action_frame(
     if let Some(action) = recognize_attraction_event_verb(cursor, actor, agreement, one_or_more)? {
         cursor.enter("event.player.complete");
         return Ok(Some(event(vec![action], None)));
+    }
+    // The Contraption keyword actions (`contraption.rs`): `crank(s)
+    // CONTRAPTION` with the cranked Contraption as the event's permanent,
+    // `assemble(s) a Contraption`.
+    if let Some((action, permanent)) = super::recognize_contraption_event_verb(cursor, agreement)? {
+        cursor.enter("event.player.complete");
+        return Ok(Some(event(vec![action], permanent)));
     }
     // Random and contested outcomes of the acting player (CR 701.30, 705,
     // 706): each verb is a lexicon lemma with its own complement.

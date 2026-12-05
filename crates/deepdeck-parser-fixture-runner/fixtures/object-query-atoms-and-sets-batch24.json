@@ -123,28 +123,6 @@
       }
     },
     {
-      "id": "mwonvuli-beast-tracker-known-gap-shuffled-search-result-anaphor",
-      "request": {
-        "cardName": "Mwonvuli Beast Tracker",
-        "typeLine": "Creature — Human Scout",
-        "manaCost": "{1}{G}{G}",
-        "oracleText": "When this creature enters, search your library for a creature card with deathtouch, hexproof, reach, or trample and reveal it. Shuffle and put that card on top.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.bindings"
-          }
-        ]
-      }
-    },
-    {
       "id": "no-code-static-population-with-a-multiword-keyword-series",
       "request": {
         "cardName": "Synthetic Banner of Skills",

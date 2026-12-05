@@ -788,6 +788,49 @@
         "Tap another creature you control: Put charge counters equal to its power on this $subtypes. Station only as a sorcery.",
         "Tap another creature you control: Put charge counters equal to its power on this $subtypes. Station only as a sorcery. It's an artifact creature at $threshold+."
       ]
+    },
+    {
+      "canonicalId": "recover",
+      "templateVersion": 1,
+      "lexeme": "recover",
+      "parameter": "manaCost",
+      "rulesClause": "recover.cr-702-59a",
+      "rulesSection": "702.59a",
+      "abilities": [
+        "When a creature is put into your graveyard from the battlefield, you may pay $cost. If you do, return this card from your graveyard to your hand. Otherwise, exile this card."
+      ],
+      "reminders": [
+        "When a creature is put into your graveyard from the battlefield, you may pay $cost. If you do, return this card from your graveyard to your hand. Otherwise, exile this card."
+      ]
+    },
+    {
+      "canonicalId": "phasing",
+      "templateVersion": 1,
+      "lexeme": "phasing",
+      "parameter": "none",
+      "rulesClause": "phasing.cr-702-26a",
+      "rulesSection": "702.26a",
+      "faceKind": "permanent",
+      "intrinsic": "phasing",
+      "abilities": [],
+      "reminders": [
+        "This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist."
+      ]
+    },
+    {
+      "canonicalId": "compleated",
+      "templateVersion": 1,
+      "lexeme": "compleated",
+      "parameter": "none",
+      "rulesClause": "compleated.cr-702-150a",
+      "rulesSection": "702.150a",
+      "faceKind": "planeswalker",
+      "intrinsic": "compleated",
+      "abilities": [],
+      "reminders": [
+        "$phyrexian can be paid with $phyrexianAlternatives 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.",
+        "$phyrexian can be paid with $phyrexianAlternatives 2 life. For each $phyrexian paid with life, this planeswalker enters with two fewer loyalty counters."
+      ]
     }
   ]
 }

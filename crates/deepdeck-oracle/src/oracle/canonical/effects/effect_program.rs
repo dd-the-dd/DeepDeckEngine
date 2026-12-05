@@ -1164,22 +1164,21 @@ fn lower_performed_action(
 }
 
 /// The payment decision of an `unless` instruction (`counter target spell
-/// unless its controller pays {2}`): the `tryPayCost` the payer was offered,
-/// followed by the one conditional that runs the guarded instruction when
-/// the payment was not made. `None` for any other producing instruction.
+/// unless its controller pays {2}`): the `tryPayCost` the unless frame built,
+/// identified by its typed decision-id marker (not by the shape of the
+/// lowered JSON), followed by the one conditional on that decision. `None`
+/// for any other producing instruction.
 fn unless_payment_result(action: &[Value]) -> Option<String> {
     let [payment, guarded] = action else {
         return None;
     };
-    let id = payment["id"].as_str().filter(|id| !id.is_empty())?;
-    let condition = &guarded["condition"];
+    let id = payment["id"]
+        .as_str()
+        .filter(|id| is_unless_payment_decision(id))?;
     (payment["kind"] == "tryPayCost"
-        && payment["cost"].is_object()
         && guarded["kind"] == "conditional"
-        && condition["kind"] == "costWasPaid"
-        && condition["decisionId"].as_str() == Some(id)
-        && condition["value"] == false)
-        .then(|| id.to_string())
+        && guarded["condition"]["decisionId"].as_str() == Some(id))
+    .then(|| id.to_string())
 }
 
 /// `If they do` / `If they don't` / `When they do` after an `unless`

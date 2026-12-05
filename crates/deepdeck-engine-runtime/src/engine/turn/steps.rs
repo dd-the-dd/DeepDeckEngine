@@ -41,12 +41,21 @@ impl GameEngine {
                     .as_str()
                     .is_some_and(|instance_id| self.permanent_position(instance_id).is_some())
         });
+        // CR 702.26a: read before anything phases in this step.
+        let phasing_out = self.permanents_phasing_out_for(&active_player_id);
         let mut phased_in = Vec::new();
         for player in &mut self.state.players {
             for permanent in &mut player.battlefield {
                 permanent.flags.remove("enteredThisTurn");
+                // CR 702.26g: an indirectly phased-out permanent phases in
+                // only along with the permanent it is attached to.
                 if permanent.controller == active_player_id
                     && !phase_in_prevented
+                    && !permanent
+                        .flags
+                        .get(phasing::PHASED_OUT_INDIRECTLY)
+                        .copied()
+                        .unwrap_or(false)
                     && permanent.flags.remove("phasedOut").unwrap_or(false)
                 {
                     phased_in.push(permanent.instance_id.clone());
@@ -61,7 +70,9 @@ impl GameEngine {
                 json!({}),
             );
             self.ensure_prepared_spell_copy(&instance_id)?;
+            self.phase_in_indirect_attachments(&instance_id)?;
         }
+        self.phase_out_phasing_permanents(&phasing_out);
         let definition_restorations = self
             .state
             .rule_modifiers
@@ -634,6 +645,9 @@ impl GameEngine {
         // CR 505.5: after the lore counters, the active player rolls to
         // visit their Attractions.
         self.roll_to_visit_turn_based_action()?;
+        // Unstable Contraptions: then their CRANK! counter moves to the
+        // next sprocket and they crank that sprocket's Contraptions.
+        self.crank_turn_based_action(provider)?;
         self.enqueue_step_triggers("precombatMain");
         self.enqueue_paradigm_triggers();
         self.run_priority_window(provider)?;

@@ -114,6 +114,7 @@ fn zero_quantity_never_transforms_or_requests_an_order() {
             QuantityEvent {
                 amount: 0,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Permanent {
                     permanent: &card,
                     counter: "+1/+1",
@@ -150,6 +151,7 @@ fn affected_controller_selects_each_replacement_once_in_either_order() {
                 QuantityEvent {
                     amount: 1,
                     origin: QuantityOrigin::Effect,
+                    performer: None,
                     recipient: QuantityRecipient::Permanent {
                         permanent: &card,
                         counter: "+1/+1",
@@ -177,6 +179,7 @@ fn origin_counter_name_controller_and_subject_filters_remain_independent() {
                 QuantityEvent {
                     amount: 1,
                     origin,
+                    performer: None,
                     recipient: QuantityRecipient::Permanent {
                         permanent: &card,
                         counter: "+1/+1",
@@ -196,6 +199,7 @@ fn origin_counter_name_controller_and_subject_filters_remain_independent() {
             QuantityEvent {
                 amount: 2,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Permanent {
                     permanent: &card,
                     counter: "Study",
@@ -212,6 +216,7 @@ fn origin_counter_name_controller_and_subject_filters_remain_independent() {
             QuantityEvent {
                 amount: 2,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Permanent {
                     permanent: &card,
                     counter: "+1/+1",
@@ -236,6 +241,7 @@ fn duplicate_modifiers_are_distinct_programs_and_refused_choice_is_not_a_default
     let event = QuantityEvent {
         amount: 1,
         origin: QuantityOrigin::Effect,
+        performer: None,
         recipient: QuantityRecipient::Permanent {
             permanent: &card,
             counter: "+1/+1",
@@ -276,6 +282,7 @@ fn token_events_use_creator_and_template_without_exposing_quantity_to_other_cont
             QuantityEvent {
                 amount: 3,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Token {
                     controller: "player-0",
                     definition: &template,
@@ -291,7 +298,12 @@ fn token_events_use_creator_and_template_without_exposing_quantity_to_other_cont
     let mut external = counter_doubling();
     external["quantity"] = json!({"kind":"decisionResult","decisionId":"xValue"});
     assert_eq!(quantity_modifier_supported(&external), Some(false));
+    // An unknown recipient kind is refused; a player recipient carries no
+    // object predicate (CR 122.1).
     external = counter_doubling();
+    external["event"]["recipientKind"] = json!("stackObject");
+    assert_eq!(quantity_modifier_supported(&external), Some(false));
+    external = counter_addition();
     external["event"]["recipientKind"] = json!("player");
     assert_eq!(quantity_modifier_supported(&external), Some(false));
 }
@@ -325,6 +337,7 @@ fn counter_identifiers_are_opaque_and_case_is_not_normalized() {
                 QuantityEvent {
                     amount: 1,
                     origin: QuantityOrigin::Effect,
+                    performer: None,
                     recipient: QuantityRecipient::Permanent {
                         permanent: &card,
                         counter: name,
@@ -348,6 +361,7 @@ fn effect_only_programs_ignore_unmodified_costs_and_rule_actions() {
                 QuantityEvent {
                     amount: 2,
                     origin,
+                    performer: None,
                     recipient: QuantityRecipient::Permanent {
                         permanent: &card,
                         counter: "loyalty",
@@ -386,6 +400,7 @@ fn applicability_is_rechecked_after_a_quantity_decrease() {
             QuantityEvent {
                 amount: 2,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Permanent {
                     permanent: &card,
                     counter: "charge",
@@ -411,6 +426,7 @@ fn a_departed_replacement_source_is_not_borrowed_from_a_snapshot() {
             QuantityEvent {
                 amount: 1,
                 origin: QuantityOrigin::Effect,
+                performer: None,
                 recipient: QuantityRecipient::Permanent {
                     permanent: &card,
                     counter: "charge",
@@ -1168,4 +1184,248 @@ fn modified_copy_explicit_creator_owns_controls_contains_and_publishes_each_toke
             .count(),
         2
     );
+}
+
+/// `If you would put one or more counters on a permanent or player, put
+/// twice that many ... instead` (Vorinclex): the performer, not the
+/// recipient's controller, selects the replacement (CR 122.6).
+fn performed_counter_doubling(performer: Value) -> Value {
+    json!({
+        "kind":"replaceEventQuantity",
+        "event":{
+            "kind":"counterPlacement","origin":"any","minimum":1,
+            "player":{"kind":"eachPlayer"},
+            "recipientKind":"permanentOrPlayer",
+            "performer":performer,
+        },
+        "quantity":{"kind":"multiply","left":{"kind":"integer","value":2},"right":{"kind":"eventQuantity"}},
+    })
+}
+
+/// `If you would get one or more counters, you get that many plus one of
+/// each of those kinds of counters instead` (Winding Constrictor).
+fn player_counter_addition() -> Value {
+    json!({
+        "kind":"replaceEventQuantity",
+        "event":{
+            "kind":"counterPlacement","origin":"any","minimum":1,
+            "player":{"kind":"controllerOf","object":{"kind":"self"}},
+            "recipientKind":"player",
+        },
+        "quantity":{"kind":"add","left":{"kind":"eventQuantity"},"right":{"kind":"integer","value":1}},
+    })
+}
+
+fn controller_of_self() -> Value {
+    json!({"kind":"controllerOf","object":{"kind":"self"}})
+}
+
+#[test]
+fn a_performed_placement_is_replaced_by_who_puts_the_counters() {
+    let mut engine = engine();
+    install(
+        &mut engine,
+        "vorinclex",
+        vec![performed_counter_doubling(controller_of_self())],
+    );
+    assert_eq!(
+        quantity_modifier_supported(&performed_counter_doubling(controller_of_self())),
+        Some(true)
+    );
+    let mut opposing = recipient();
+    opposing.controller = "player-1".to_string();
+    for (performer, permanent, expected) in [
+        // You put counters on an opponent's permanent: doubled.
+        (Some("player-0"), &opposing, 4),
+        // An opponent puts counters on it: unchanged.
+        (Some("player-1"), &opposing, 2),
+        // A producer that does not know its performer never matches.
+        (None, &opposing, 2),
+    ] {
+        let result = engine
+            .resolve_quantity_event(
+                QuantityEvent {
+                    amount: 2,
+                    origin: QuantityOrigin::Effect,
+                    performer,
+                    recipient: QuantityRecipient::Permanent {
+                        permanent,
+                        counter: "+1/+1",
+                    },
+                },
+                &mut RefuseChoices,
+            )
+            .unwrap();
+        assert_eq!(result.amount, expected, "{performer:?}");
+    }
+    // A player recipient of the same pattern (`or player`).
+    let result = engine
+        .resolve_quantity_event(
+            QuantityEvent {
+                amount: 1,
+                origin: QuantityOrigin::Effect,
+                performer: Some("player-0"),
+                recipient: QuantityRecipient::Player {
+                    player: "player-1",
+                    counter: "poison",
+                },
+            },
+            &mut RefuseChoices,
+        )
+        .unwrap();
+    assert_eq!(result.amount, 2);
+}
+
+#[test]
+fn two_player_counter_replacements_apply_in_the_affected_players_order() {
+    for (first, expected) in [("constrictor", 4), ("vorinclex", 3)] {
+        let mut engine = engine();
+        install(&mut engine, "constrictor", vec![player_counter_addition()]);
+        install(
+            &mut engine,
+            "vorinclex",
+            vec![performed_counter_doubling(controller_of_self())],
+        );
+        let mut provider = PickSource {
+            first: first.to_string(),
+            expected_player: "player-0".to_string(),
+            calls: 0,
+        };
+        let result = engine
+            .resolve_quantity_event(
+                QuantityEvent {
+                    amount: 1,
+                    origin: QuantityOrigin::Effect,
+                    performer: Some("player-0"),
+                    recipient: QuantityRecipient::Player {
+                        player: "player-0",
+                        counter: "energy",
+                    },
+                },
+                &mut provider,
+            )
+            .unwrap();
+        // (1 + 1) * 2 or 1 * 2 + 1 (CR 616.1).
+        assert_eq!(result.amount, expected, "{first} first");
+        assert_eq!(provider.calls, 1);
+    }
+    // A permanent-only placement pattern ignores player recipients.
+    let mut engine = engine();
+    install(&mut engine, "doubling", vec![counter_doubling()]);
+    let result = engine
+        .resolve_quantity_event(
+            QuantityEvent {
+                amount: 1,
+                origin: QuantityOrigin::Effect,
+                performer: Some("player-0"),
+                recipient: QuantityRecipient::Player {
+                    player: "player-0",
+                    counter: "energy",
+                },
+            },
+            &mut RefuseChoices,
+        )
+        .unwrap();
+    assert_eq!(result.amount, 1);
+}
+
+#[test]
+fn an_opponents_tokens_are_halved_rounded_down() {
+    let mut engine = engine();
+    let mut halving = modifier(
+        "tokenCreation",
+        "any",
+        json!({"kind":"divide","left":{"kind":"eventQuantity"},"right":{"kind":"integer","value":2},"round":"down"}),
+    );
+    halving["event"]["player"] = json!({"kind":"opponentsOf","player":controller_of_self()});
+    install(&mut engine, "halving", vec![halving]);
+    let template = definition("token", "Artifact — Treasure");
+    for (controller, expected) in [("player-1", 1), ("player-0", 3)] {
+        let result = engine
+            .resolve_quantity_event(
+                QuantityEvent {
+                    amount: 3,
+                    origin: QuantityOrigin::Effect,
+                    performer: Some(controller),
+                    recipient: QuantityRecipient::Token {
+                        controller,
+                        definition: &template,
+                    },
+                },
+                &mut RefuseChoices,
+            )
+            .unwrap();
+        assert_eq!(result.amount, expected, "{controller}");
+    }
+}
+
+/// Infect and toxic poison counters are counters a damage source's controller
+/// puts on a player (CR 120.3b, 122.1): Vorinclex doubles those of its
+/// controller's sources only, and Winding Constrictor adds one to each
+/// poison placement of its controller.
+#[test]
+fn infect_and_toxic_poison_go_through_player_counter_replacements() {
+    fn source(controller: &str, ability: Value) -> CardInstance {
+        let mut card = card_instance("player-1", &definition("source", "Creature"), 7);
+        card.instance_id = "source".to_string();
+        card.controller = controller.to_string();
+        card.definition.rules =
+            vec![json!({"kind":"keywordAbility","source":{"kind":"self"},"ability":ability})];
+        card
+    }
+    // The doubling belongs to player-0 and applies to counters player-0 puts.
+    for (controller, victim, expected_poison) in [(0, 1, 4), (1, 0, 2)] {
+        let mut engine = engine();
+        install(
+            &mut engine,
+            "vorinclex",
+            vec![performed_counter_doubling(controller_of_self())],
+        );
+        engine.state.players[controller].battlefield.push(source(
+            &format!("player-{controller}"),
+            json!({"kind":"infect"}),
+        ));
+        engine
+            .deal_damage_amount_with_kind_and_origin(
+                TargetRef::Player {
+                    player_id: format!("player-{victim}"),
+                },
+                2,
+                "source",
+                true,
+                QuantityOrigin::Effect,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            engine.state.players[victim].counters.get("poison"),
+            Some(&expected_poison),
+            "infect source controlled by player-{controller}"
+        );
+        assert_eq!(engine.state.players[victim].life, 20);
+    }
+    let mut engine = engine();
+    install(&mut engine, "constrictor", vec![player_counter_addition()]);
+    // Toxic 1 combat damage: the player loses life and gets the toxic counter
+    // plus the one Winding Constrictor adds. `player_counter_addition` is
+    // limited to its controller's counters, so the victim is player-0.
+    let toxic = source(
+        "player-1",
+        json!({"kind":"toxic","count":{"kind":"integer","value":1}}),
+    );
+    engine.state.players[1].battlefield.push(toxic);
+    engine
+        .deal_damage_amount_with_kind_and_origin(
+            TargetRef::Player {
+                player_id: "player-0".to_string(),
+            },
+            2,
+            "source",
+            true,
+            QuantityOrigin::Effect,
+            None,
+        )
+        .unwrap();
+    assert_eq!(engine.state.players[0].life, 18);
+    assert_eq!(engine.state.players[0].counters.get("poison"), Some(&2));
 }

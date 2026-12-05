@@ -755,3 +755,91 @@ fn a_sacrifice_buyback_is_paid_only_when_chosen_and_returns_the_spell() {
     assert_eq!(declined.state.players[0].life, 22);
     assert!(spell_in(&declined.state.players[0].graveyard));
 }
+
+/// Constant Mists: `Buyback—Sacrifice a land.` on a two-mana spell. The land
+/// is sacrificed only when the buyback mode is chosen, the spell is castable
+/// without any land to sacrifice, and it returns to its owner's hand only
+/// when the buyback cost was paid (CR 702.27a, 601.2b, 601.2f-h).
+#[test]
+fn constant_mists_buyback_sacrifices_a_land_only_when_chosen() {
+    let constant_mists = || {
+        card(
+            "constant-mists",
+            "Instant",
+            "{1}{G}",
+            parsed_rules(
+                "Constant Mists",
+                "Instant",
+                "{1}{G}",
+                "Buyback\u{2014}Sacrifice a land. (You may sacrifice a land in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nPrevent all combat damage that would be dealt this turn.",
+            ),
+        )
+    };
+    let forests = |count: usize| {
+        (0..count)
+            .map(|index| {
+                mana_source(
+                    &format!("forest-{index}"),
+                    "Basic Land - Forest",
+                    "{G}",
+                    None,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let lands = |engine: &GameEngine| {
+        engine.state.players[0]
+            .battlefield
+            .iter()
+            .filter(|card| card.definition.type_line.contains("Land"))
+            .count()
+    };
+    let spell_in =
+        |cards: &[CardInstance]| cards.iter().any(|card| card.instance_id == "keyword-spell");
+
+    // Buyback chosen: one of three lands is sacrificed as a cost, the other
+    // two pay {1}{G}, and the spell returns to hand as it resolves.
+    let mut bought = casting_engine(constant_mists(), forests(3));
+    let cast = cast_actions(&bought)
+        .into_iter()
+        .find(buyback_chosen)
+        .expect("a third land can be sacrificed for buyback");
+    bought
+        .apply_priority_action(&cast, &mut Payer(true))
+        .expect("the buyback cast sacrifices a land");
+    assert_eq!(lands(&bought), 2, "exactly one land sacrificed");
+    bought
+        .resolve_top_stack(&mut Payer(true))
+        .expect("Constant Mists resolves");
+    assert!(spell_in(&bought.state.players[0].hand), "buyback paid");
+
+    // Buyback declined: no land is sacrificed and the spell goes to the
+    // graveyard.
+    let mut plain = casting_engine(constant_mists(), forests(3));
+    let cast = cast_actions(&plain)
+        .into_iter()
+        .find(|action| !buyback_chosen(action))
+        .expect("the buyback cost may be declined");
+    plain
+        .apply_priority_action(&cast, &mut Payer(true))
+        .expect("the plain cast pays two mana");
+    assert_eq!(lands(&plain), 3, "no land sacrificed");
+    plain
+        .resolve_top_stack(&mut Payer(true))
+        .expect("Constant Mists resolves");
+    assert!(spell_in(&plain.state.players[0].graveyard));
+    assert!(!spell_in(&plain.state.players[0].hand));
+
+    // No land to sacrifice (the mana comes from creatures): the spell is
+    // still castable, but no buyback mode is offered.
+    let creatures = (0..2)
+        .map(|index| mana_source(&format!("elf-{index}"), "Creature - Elf", "{G}", None))
+        .collect::<Vec<_>>();
+    let landless = casting_engine(constant_mists(), creatures);
+    let actions = cast_actions(&landless);
+    assert!(!actions.is_empty(), "castable without a land");
+    assert!(
+        actions.iter().all(|action| !buyback_chosen(action)),
+        "no land, no buyback"
+    );
+}

@@ -116,6 +116,8 @@ enum Domain {
     CommandZone,
     /// Opening, visiting and prizes of Attractions (`engine::attractions`).
     Attractions,
+    /// Assembling Contraptions (`engine::contraptions`).
+    Contraptions,
     /// Player resources and exchanges (`player_choices.rs`).
     PlayerChoices,
 }
@@ -318,6 +320,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "installQuantityReplacement"
             | "installDamageReplacement"
             | "installDrawReplacement"
+            | "installPlayerEventReplacement"
             | "installLeaveBattlefieldExileReplacement"
             | "installRuleModifier"
             | "installCreatureDeathLifeGainUntilEndOfTurn"
@@ -379,6 +382,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some("openAttractions" | "rollToVisitAttractions" | "claimAttractionPrize") => {
             Some(Domain::Attractions)
         }
+        Some("assembleContraptions") => Some(Domain::Contraptions),
         Some(
             "loseUnspentMana"
             | "removeAllPlayerCounters"
@@ -460,6 +464,7 @@ pub(super) fn effect_domain_supported(effect: &Value) -> Option<bool> {
         Domain::StackObjectRules => stack_object_rules::supports_effect(effect),
         Domain::CommandZone => command_zone::supports_effect(effect),
         Domain::Attractions => attractions::supports_effect(effect),
+        Domain::Contraptions => contraptions::supports_effect(effect),
         Domain::PlayerChoices => player_choices::supports_effect(effect),
     }
 }
@@ -790,6 +795,9 @@ impl GameEngine {
             Domain::CommandZone => self.execute_command_zone_effect(effect, stack_object),
             Domain::Attractions => {
                 self.execute_attraction_effect(effect, stack_object, bindings, decisions, provider)
+            }
+            Domain::Contraptions => {
+                self.execute_contraption_effect(effect, stack_object, bindings, decisions, provider)
             }
             Domain::PlayerChoices => self.execute_player_choices_domain(
                 effect,

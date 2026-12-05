@@ -163,7 +163,8 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "ability-frame.static.subject"
+            "state": "keyword.template.complete",
+            "found": "or"
           }
         ]
       }

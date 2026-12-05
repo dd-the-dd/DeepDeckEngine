@@ -638,6 +638,86 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// votes of one option, the most votes of any other option, or the
     /// number of options tied for the most votes (`choice_procedure.rs`).
     Vote(super::VoteQuantity),
+    /// A characteristic of an object target the operand itself declares
+    /// (`the power of target creature you control`, `target creature's
+    /// power`, CR 115.1, 601.2c): the reading action's program declares
+    /// the slot and the value is read from the chosen object.
+    DeclaredTargetProperty(DeclaredTargetPropertyNode),
+    /// The damage one recipient was dealt this turn (`the damage already
+    /// dealt to that player this turn`, `the damage dealt to target
+    /// opponent this turn`, CR 120.3), totalled from the turn's damage
+    /// records of that recipient.
+    DamageReceivedThisTurn(DamageReceivedNode),
+}
+
+/// `the PROPERTY of target SLOT` / `target NOUN's PROPERTY`: one object
+/// target slot a numeric operand declares, read for one characteristic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct DeclaredTargetPropertyNode {
+    /// The declared slot: exactly one object target, never a player, a
+    /// spell or `any target`.
+    pub slot: super::TargetSlot,
+    pub property: super::SelectorNumericProperty,
+    /// The program position of the action whose operand declares it.
+    pub binding: usize,
+    /// The token index of `target`, so two operands of one action declare
+    /// two slots.
+    pub site: usize,
+}
+
+impl DeclaredTargetPropertyNode {
+    fn uses_x(&self) -> bool {
+        target_selector_uses_x(&self.slot.selector)
+    }
+}
+
+/// Whether a declared object selector reads X in its predicate.
+fn target_selector_uses_x(selector: &super::TargetSelector) -> bool {
+    match selector {
+        super::TargetSelector::Object(predicate)
+        | super::TargetSelector::ControlledObject { predicate, .. } => {
+            super::object_predicate_uses_x(predicate)
+        }
+        super::TargetSelector::Union(branches) => branches.iter().any(target_selector_uses_x),
+        super::TargetSelector::Any
+        | super::TargetSelector::Player(_)
+        | super::TargetSelector::StackItem(_) => false,
+    }
+}
+
+/// The recipient of a turn's damage history named by its own identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum DamageHistoryRecipient {
+    /// A player the reading action declares (`target opponent`) or the
+    /// binding environment names (`that player`).
+    Player(super::RelatedPlayer),
+    /// A permanent the binding environment names (`it`, `this creature`,
+    /// `that creature`), the damage records of that object.
+    Object(super::PermanentEffectReference),
+}
+
+/// `the [total] [amount of] [combat|noncombat] damage [already] dealt to
+/// RECIPIENT [so far] this turn`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct DamageReceivedNode {
+    pub recipient: DamageHistoryRecipient,
+    /// `combat` / `noncombat` damage only (CR 510.2); `None` for every
+    /// damage record.
+    pub combat: Option<bool>,
+}
+
+impl DamageReceivedNode {
+    /// Whether the recipient is a declared target slot of the reading
+    /// action (`dealt to it` naming that action's own target).
+    fn names_declared_slot(&self) -> bool {
+        matches!(
+            self.recipient,
+            DamageHistoryRecipient::Object(
+                super::PermanentEffectReference::Target(_)
+                    | super::PermanentEffectReference::TargetSet(_)
+            )
+        )
+    }
 }
 
 impl NumericExpression {
@@ -963,7 +1043,11 @@ impl NumericQuantity {
             Self::Difference(left, right) => left.uses_x() || right.uses_x(),
             Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
             Self::Announced(inner) => inner.uses_x(),
-            Self::RandomInteger { .. } | Self::SetMembers(_) | Self::Vote(_) => false,
+            Self::DeclaredTargetProperty(node) => node.uses_x(),
+            Self::RandomInteger { .. }
+            | Self::SetMembers(_)
+            | Self::Vote(_)
+            | Self::DamageReceivedThisTurn(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::ActingPlayerCards { .. }
@@ -1019,6 +1103,10 @@ impl NumericQuantity {
                 super::PermanentEffectReference::Target(_)
                     | super::PermanentEffectReference::TargetSet(_)
             ),
+            // `damage dealt to it` naming the action's declared target.
+            Self::DamageReceivedThisTurn(node) => node.names_declared_slot(),
+            // The operand declares its own slot; it reads no outer one.
+            Self::DeclaredTargetProperty(_) => false,
             Self::DieResultsOfParity { .. }
             | Self::SourceAttackCount { .. }
             | Self::EventSpellKickCount
@@ -1058,7 +1146,11 @@ impl NumericQuantity {
                 super::count_excludes_source(left) || super::count_excludes_source(right)
             }
             Self::Announced(inner) => super::count_excludes_source(inner),
-            Self::RandomInteger { .. } | Self::SetMembers(_) | Self::Vote(_) => false,
+            Self::RandomInteger { .. }
+            | Self::SetMembers(_)
+            | Self::Vote(_)
+            | Self::DeclaredTargetProperty(_)
+            | Self::DamageReceivedThisTurn(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
             | Self::Counters {
@@ -2098,6 +2190,275 @@ pub(in crate::oracle::canonical) fn recognize_damage_history_amount(
     }
     cursor.consume_phrase(&["this", "turn"])?;
     Ok(damage_history_total(player, combat_damage))
+}
+
+/// The offsets of `damage` and of the recipient in `the [total] [amount
+/// of] [combat|noncombat] damage [already] dealt to RECIPIENT [so far] this
+/// turn` for a recipient the relation reader above does not name (`target
+/// opponent`, `that player`, `it`, `this creature`). Lexical lookahead only:
+/// the recipient readers prove the reference.
+fn damage_received_offsets(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
+    if !word_is(cursor, 0, "the") || damage_history_offsets(cursor).is_some() {
+        return None;
+    }
+    let mut offset = 1;
+    if word_is(cursor, offset, "total") {
+        offset += 1;
+    }
+    if word_is(cursor, offset, "amount") && word_is(cursor, offset + 1, "of") {
+        offset += 2;
+    }
+    if word_is(cursor, offset, "combat") || word_is(cursor, offset, "noncombat") {
+        offset += 1;
+    }
+    let damage = offset;
+    if !word_is(cursor, damage, "damage") {
+        return None;
+    }
+    offset += 1;
+    if word_is(cursor, offset, "already") {
+        offset += 1;
+    }
+    if !(word_is(cursor, offset, "dealt") && word_is(cursor, offset + 1, "to")) {
+        return None;
+    }
+    let recipient_at = offset + 2;
+    // The recipient is a short reference; the turn scope closes it.
+    (recipient_at + 1..=recipient_at + 4)
+        .find(|scope| word_is(cursor, *scope, "this") && word_is(cursor, scope + 1, "turn"))
+        .map(|_| (damage, recipient_at))
+}
+
+/// Lexical lookahead for `recognize_damage_received_amount`.
+pub(in crate::oracle::canonical) fn damage_received_amount_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    damage_received_offsets(cursor).is_some()
+}
+
+/// `the [total] [amount of] [combat|noncombat] damage [already] dealt to
+/// RECIPIENT [so far] this turn` (CR 120.3, 510.2) for one recipient named
+/// by its identity: a player target the reading action declares (`target
+/// opponent`), a player or a permanent the binding environment names (`that
+/// player`, `it`, `that creature`) or the ability's source (`this
+/// creature`). The turn's damage records of that recipient are totalled by
+/// amount; a recipient without a producer fails here.
+pub(in crate::oracle::canonical) fn recognize_damage_received_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.damage-received.amount");
+    let (damage, recipient_at) = cursor.require_value(
+        damage_received_offsets(cursor),
+        "`the damage dealt to RECIPIENT this turn`",
+    )?;
+    let combat = if word_is(cursor, damage - 1, "combat") {
+        Some(true)
+    } else if word_is(cursor, damage - 1, "noncombat") {
+        Some(false)
+    } else {
+        None
+    };
+    let start = cursor.position();
+    cursor.advance_to(start + recipient_at)?;
+    let recipient = recognize_damage_history_recipient(cursor)?;
+    cursor.enter("numeric.damage-received.scope");
+    if word_is(cursor, 0, "so") {
+        cursor.consume_phrase(&["so", "far"])?;
+    }
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::DamageReceivedThisTurn(DamageReceivedNode { recipient, combat }),
+    )))
+}
+
+/// The recipient of a damage history read by its identity. A pronoun reads
+/// the registry's possessive antecedent; it never names the subject of its
+/// own clause nor the ability's source (`This creature deals damage to
+/// target creature equal to the damage already dealt to it this turn`):
+/// the object the action itself is dealing damage to is not an antecedent
+/// the registry publishes, so the read fails instead of naming the dealer.
+/// The source's own history is read through `this creature`.
+fn recognize_damage_history_recipient(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DamageHistoryRecipient> {
+    let environment = super::installed_binding_environment(cursor);
+    if word_is(cursor, 0, "target")
+        && (word_is(cursor, 1, "player") || word_is(cursor, 1, "opponent"))
+    {
+        cursor.enter("numeric.damage-received.declared-player");
+        let binding = cursor.require_value(
+            environment.effect_index,
+            "an action of an effect program that declares the damaged player target",
+        )?;
+        let site = cursor.position();
+        let opponent = word_is(cursor, 1, "opponent");
+        cursor.consume("target")?;
+        cursor.advance_to(cursor.position() + 1)?;
+        return Ok(DamageHistoryRecipient::Player(
+            super::RelatedPlayer::DeclaredTarget {
+                binding: super::PlayerBinding(binding),
+                opponent,
+                site,
+            },
+        ));
+    }
+    if ["it", "him", "her"]
+        .iter()
+        .any(|pronoun| word_is(cursor, 0, pronoun))
+    {
+        cursor.enter("numeric.damage-received.pronoun");
+        let antecedent = super::resolve_possessive_antecedent(&environment).ok();
+        cursor.require(
+            antecedent.is_some_and(|antecedent| {
+                Some(antecedent) != environment.subject
+                    && antecedent
+                        != super::PermanentEffectReference::Source(
+                            super::LocalObjectReference::SourceSelf,
+                        )
+            }),
+            "an antecedent of the damaged `it` other than its own clause's subject or the ability's source",
+        )?;
+        let reference = recognize_counter_holder_pronoun(cursor)?;
+        return Ok(DamageHistoryRecipient::Object(reference));
+    }
+    let names = cursor.source_names().to_vec();
+    if word_is(cursor, 0, "this")
+        || (!names.is_empty()
+            && super::source_reference_starts_at(cursor.position(), None, &names, None))
+    {
+        cursor.enter("numeric.damage-received.source");
+        let reference = super::recognize_source_reference(cursor, &names, None)?;
+        cursor.require(
+            reference == super::LocalObjectReference::SourceSelf,
+            "the ability's own source",
+        )?;
+        return Ok(DamageHistoryRecipient::Object(
+            super::PermanentEffectReference::Source(super::LocalObjectReference::SourceSelf),
+        ));
+    }
+    if numeric_bound_player_starts(cursor) {
+        cursor.enter("numeric.damage-received.bound-player");
+        let player = recognize_numeric_bound_player(cursor)?;
+        return Ok(DamageHistoryRecipient::Player(super::RelatedPlayer::Bound(
+            player,
+        )));
+    }
+    if nominal_counter_holder_starts(cursor) {
+        cursor.enter("numeric.damage-received.nominal");
+        let reference = super::recognize_nominal_object_read(cursor, &environment)?;
+        return Ok(DamageHistoryRecipient::Object(reference));
+    }
+    cursor.enter("numeric.damage-received.recipient");
+    Err(cursor.fail(
+        "`target player`, `target opponent`, the source, or a player or permanent the binding environment names",
+    ))
+}
+
+/// Lexical lookahead for an object target a numeric operand declares: `the
+/// PROPERTY of target ...` or `target NOUN's PROPERTY`.
+pub(in crate::oracle::canonical) fn declared_target_property_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    if word_is(cursor, 0, "the") && super::numeric_property_starts_at(cursor, 1) {
+        let width = if word_is(cursor, 1, "mana") { 2 } else { 1 };
+        return word_is(cursor, 1 + width, "of") && word_is(cursor, 2 + width, "target");
+    }
+    word_is(cursor, 0, "target")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| super::possessive_nominal(raw).is_some())
+        && super::numeric_property_starts_at(cursor, 2)
+}
+
+/// `the PROPERTY of target SLOT` / `target NOUN's PROPERTY` (CR 115.1,
+/// 601.2c): an object target the numeric operand itself declares, read for
+/// one characteristic. The declaration belongs to the action whose operand
+/// is read; outside an effect program action no parent can own the slot and
+/// the read fails. The slot is one object: a player, a spell, `any target`
+/// or a counted slot is refused.
+pub(in crate::oracle::canonical) fn recognize_declared_target_property(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.declared-target.property");
+    let environment = super::installed_binding_environment(cursor);
+    let binding = cursor.require_value(
+        environment.effect_index,
+        "an action of an effect program that declares the operand's target; outside one, `target` names no slot",
+    )?;
+    let (property, site, slot) = if word_is(cursor, 0, "target") {
+        cursor.enter("numeric.declared-target.possessive");
+        let site = cursor.position();
+        cursor.consume("target")?;
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        let nominal = cursor.require_value(
+            super::possessive_nominal(&raw),
+            "a possessive object nominal after `target`",
+        )?;
+        cursor.require(
+            matches!(
+                nominal,
+                super::TargetNominal::CardType(_)
+                    | super::TargetNominal::Domain(super::ObjectKind::Permanent)
+            ),
+            "a permanent nominal whose characteristic the operand reads",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+        let property = super::recognize_selector_numeric_property(cursor)?;
+        let slot = super::TargetSlot {
+            selector: super::TargetSelector::Object(nominal.as_predicate()),
+            cardinality: super::TargetCardinality::EXACTLY_ONE,
+            exclude_source: false,
+            count: None,
+            chooser: super::TargetChooser::default(),
+            player_restriction: None,
+        };
+        (property, site, slot)
+    } else {
+        cursor.enter("numeric.declared-target.of-genitive");
+        cursor.consume("the")?;
+        let property = super::recognize_selector_numeric_property(cursor)?;
+        cursor.consume("of")?;
+        let site = cursor.position();
+        let list = super::recognize_target_list(cursor)?;
+        cursor.enter("numeric.declared-target.slot");
+        let mut slots = list.slots.into_iter();
+        let (Some(slot), None) = (slots.next(), slots.next()) else {
+            return Err(cursor.fail("exactly one object target slot"));
+        };
+        cursor.require(
+            slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                && slot.count.is_none()
+                && slot.chooser == super::TargetChooser::default()
+                && slot.player_restriction.is_none(),
+            "one target the controller chooses",
+        )?;
+        cursor.require(
+            object_only_selector(&slot.selector),
+            "an object target, not a player, a spell or `any target`",
+        )?;
+        (property, site, slot)
+    };
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::DeclaredTargetProperty(DeclaredTargetPropertyNode {
+            slot,
+            property,
+            binding,
+            site,
+        }),
+    )))
+}
+
+/// Whether every branch of a declared selector is an object query.
+fn object_only_selector(selector: &super::TargetSelector) -> bool {
+    match selector {
+        super::TargetSelector::Object(_) | super::TargetSelector::ControlledObject { .. } => true,
+        super::TargetSelector::Union(branches) => {
+            !branches.is_empty() && branches.iter().all(object_only_selector)
+        }
+        super::TargetSelector::Any
+        | super::TargetSelector::Player(_)
+        | super::TargetSelector::StackItem(_) => false,
+    }
 }
 
 /// Lexical lookahead for `the amount of damage SUBJECT dealt to RECIPIENT`.

@@ -524,8 +524,15 @@ impl GameEngine {
                 .filter_map(|rule| integer_value(&rule["startingLoyalty"]))
                 .max()
         {
-            card.counters
-                .insert("loyalty".to_string(), starting_loyalty);
+            // CR 702.150a: compleated lowers the entering loyalty.
+            let reduction = entering_keywords::compleated_loyalty_reduction(
+                &card.definition,
+                initial_decisions,
+            );
+            card.counters.insert(
+                "loyalty".to_string(),
+                starting_loyalty.saturating_sub(reduction).max(0),
+            );
         }
         if card.definition.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("triggeredAbility")

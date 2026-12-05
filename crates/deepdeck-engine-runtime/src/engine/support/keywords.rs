@@ -62,6 +62,8 @@ pub(in crate::engine) fn keyword_kind_supported(value: &Value) -> bool {
                 | "skulk"
                 | "storied"
                 | "startYourEngines"
+                | "phasing"
+                | "compleated"
                 | "trample"
                 | "umbraArmor"
                 | "undying"
@@ -289,10 +291,13 @@ pub(in crate::engine) fn fuse_ability_supported(value: &Value) -> bool {
 
 pub(in crate::engine) fn morph_ability_supported(value: &Value) -> bool {
     keyword_programs::is_face_down_casting_keyword(value)
-        && value_kind(&value["cost"]) == Some("payMana")
-        && value["cost"]["manaCost"]
-            .as_str()
-            .is_some_and(|cost| parse_mana_requirement(cost).is_some())
+        && ((value_kind(&value["cost"]) == Some("payMana")
+            && value["cost"]["manaCost"]
+                .as_str()
+                .is_some_and(|cost| parse_mana_requirement(cost).is_some()))
+            // CR 702.37e: a nonmana cost is the shared resolution cost
+            // program paid by the special action (`face_up_cost.rs`).
+            || super::super::resolution_costs::cost_program_supported(&value["cost"]))
         && value["putCounterWhenTurnedFaceUp"].is_boolean()
 }
 

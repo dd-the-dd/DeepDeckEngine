@@ -108,6 +108,9 @@ impl GameEngine {
         self.state.players[new_controller_index]
             .battlefield
             .push(permanent);
+        // CR 108.4, 603.7c: the triggers created over this permanent whose
+        // controller just lost control of it.
+        self.publish_created_control_lost_triggers(instance_id, &original_controller);
         Ok(Some(original_controller))
     }
 

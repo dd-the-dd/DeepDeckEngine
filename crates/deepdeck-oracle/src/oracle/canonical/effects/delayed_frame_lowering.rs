@@ -613,7 +613,8 @@ fn lower_delayed_trigger(
             DelayedTriggerEventNode::BoundObjectDeparture { .. } => EventScope::Departure,
             DelayedTriggerEventNode::NextSpellCast { .. } => EventScope::SpellCast,
             DelayedTriggerEventNode::Event { .. }
-            | DelayedTriggerEventNode::FollowedObjectEvent { .. } => EventScope::Occurrence,
+            | DelayedTriggerEventNode::FollowedObjectEvent { .. }
+            | DelayedTriggerEventNode::ControlLoss { .. } => EventScope::Occurrence,
         },
         EffectCreatedRuleNode::Step(_)
         | EffectCreatedRuleNode::Replacement(_)
@@ -839,6 +840,22 @@ fn lower_delayed_trigger(
                         &mut captures,
                     );
                 }
+                // The controller's loss of control of the followed object
+                // (CR 108.4): the runtime observes it with that object in
+                // the source role, like any followed-object event.
+                DelayedTriggerEventNode::ControlLoss { object } => {
+                    let followed = followed_object(cursor, *object, target_bindings)?;
+                    return install_created_trigger(
+                        cursor,
+                        trigger,
+                        json!({"kind": "controlLost", "object": {"kind": "self"}}),
+                        None,
+                        Some(followed),
+                        delayed,
+                        own_declarations,
+                        &mut captures,
+                    );
+                }
                 _ => {}
             }
             match &trigger.event {
@@ -892,7 +909,8 @@ fn lower_delayed_trigger(
                     })
                 }
                 DelayedTriggerEventNode::Event { .. }
-                | DelayedTriggerEventNode::FollowedObjectEvent { .. } => {
+                | DelayedTriggerEventNode::FollowedObjectEvent { .. }
+                | DelayedTriggerEventNode::ControlLoss { .. } => {
                     unreachable!("an occurrence trigger is lowered by its own function")
                 }
             }
@@ -942,6 +960,36 @@ fn lower_created_event_trigger(
 ) -> Result<Value, EffectSequenceLoweringFailure> {
     cursor.enter("lower.created-trigger.event");
     let lowered_event = lower_generic_trigger_event(cursor, event)?;
+    let event_condition = match condition {
+        Some(condition) => Some(lower_event_time_condition(cursor, condition)?),
+        None => None,
+    };
+    install_created_trigger(
+        cursor,
+        trigger,
+        lowered_event,
+        event_condition,
+        followed,
+        delayed,
+        own_declarations,
+        captures,
+    )
+}
+
+/// The `installCreatedTrigger` of one lowered event: its lifetime, its
+/// event-time condition, its own declarations, its followed object and its
+/// captures (CR 603.7).
+#[allow(clippy::too_many_arguments)]
+fn install_created_trigger(
+    cursor: &mut OracleTokenCursor<'_>,
+    trigger: &EmbeddedDelayedTriggerNode,
+    lowered_event: Value,
+    event_condition: Option<Value>,
+    followed: Option<Value>,
+    delayed: &[Value],
+    own_declarations: &[Value],
+    captures: &mut Captures,
+) -> Result<Value, EffectSequenceLoweringFailure> {
     cursor.enter("lower.created-rule.lifetime");
     let duration = match trigger.lifetime {
         CreatedRuleLifetime::ThisTurn => json!({"kind": "untilEndOfCurrentTurn"}),
@@ -977,8 +1025,8 @@ fn lower_created_event_trigger(
         "duration": duration,
         "effects": delayed,
     });
-    if let Some(condition) = condition {
-        install["eventCondition"] = lower_event_time_condition(cursor, condition)?;
+    if let Some(condition) = event_condition {
+        install["eventCondition"] = condition;
     }
     if !own_declarations.is_empty() {
         install["declaration"] =

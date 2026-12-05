@@ -44,6 +44,20 @@ pub(in crate::oracle::canonical) enum RecipientSourceRelation {
     Source,
 }
 
+/// What receives the counters of a counter-placement event (CR 122.1:
+/// permanents and players can have counters).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CounterRecipientKind {
+    /// `on a creature you control`: a permanent only.
+    #[default]
+    Permanent,
+    /// `you would get ... counters`: the event's player only.
+    Player,
+    /// `on a permanent or player`, `on a creature you control or on
+    /// yourself`: a permanent or a player.
+    PermanentOrPlayer,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct QuantityEventNode {
     pub domain: QuantityEventDomain,
@@ -54,6 +68,11 @@ pub(in crate::oracle::canonical) struct QuantityEventNode {
     /// `None` when the event names no player (`If one or more tokens would
     /// be created`, `put on a creature`): every player's.
     pub affected_controller: Option<ObjectControllerScope>,
+    /// `PLAYER would put ... counters on ...`: the player who puts them,
+    /// distinct from the recipient's controller (CR 122.6). `None` when the
+    /// event names no performer apart from its affected player.
+    pub performer: Option<ObjectControllerScope>,
+    pub recipient_kind: CounterRecipientKind,
     pub recipient_source: RecipientSourceRelation,
     pub object: Option<ObjectPredicate>,
     pub counter: Option<CounterName>,
@@ -289,15 +308,29 @@ fn player_event_subject(
     word(width, "would").then_some((width, affected))
 }
 
-/// `PLAYER would mill one or more cards` (CR 701.17a, 614.1a): a quantity
-/// event the affected player performs. The verb commits the family; any
-/// other verb after `PLAYER would` is not this family's clause.
+/// `PLAYER would VERB one or more ...` (CR 614.1a): a quantity event the
+/// player performs. The verb is read through the shared verb lexicon:
+///
+/// ```text
+/// PLAYER would mill one or more cards                       (CR 701.17a)
+/// PLAYER would create one or more [OBJECT] tokens           (CR 111.1)
+/// PLAYER would get one or more [KIND] counters              (CR 122.1)
+/// PLAYER would put one or more [KIND] counters on RECIPIENT (CR 122.6)
+/// RECIPIENT := ARTICLE QUERY ["or" "player"] | ARTICLE QUERY "or" "on" "yourself"
+/// ```
+///
+/// The verb and its positive threshold commit the family; any other verb
+/// after `PLAYER would` is not this family's clause. A player who creates
+/// tokens controls them (CR 111.2), and a player who gets counters is
+/// their recipient, so both name the affected player. A player who puts
+/// counters is their performer; the recipient keeps its own controller.
 fn recognize_player_quantity_event(
     cursor: &mut OracleTokenCursor<'_>,
     width: usize,
-    affected_controller: Option<ObjectControllerScope>,
+    player: Option<ObjectControllerScope>,
     domain_committed: &mut bool,
 ) -> MachineResult<QuantityEventNode> {
+    use crate::oracle::canonical::automata::{VerbAgreement, consume_lemma, lemma_at};
     cursor.enter("quantity-event.player.subject");
     for _ in 0..width {
         let raw = cursor.peek().unwrap_or_default().to_owned();
@@ -305,27 +338,178 @@ fn recognize_player_quantity_event(
     }
     cursor.consume("would")?;
     cursor.enter("quantity-event.player.action");
-    crate::oracle::canonical::automata::consume_lemma(
-        cursor,
+    let lemma = [
         VerbLemma::Mill,
-        crate::oracle::canonical::automata::VerbAgreement::Base,
-    )?;
-    *domain_committed = true;
+        VerbLemma::Create,
+        VerbLemma::Get,
+        VerbLemma::Put,
+    ]
+    .into_iter()
+    .find(|lemma| lemma_at(cursor, *lemma, VerbAgreement::Base))
+    .ok_or_else(|| {
+        cursor.fail("`mill`, `create`, `get` or `put` as the player's quantity action")
+    })?;
+    consume_lemma(cursor, lemma, VerbAgreement::Base)?;
+    if lemma == VerbLemma::Mill {
+        *domain_committed = true;
+    }
     let minimum = recognize_positive_event_quantity(cursor)?;
-    cursor.enter("quantity-event.player.cards");
-    cursor.consume("cards")?;
-    cursor.enter("quantity-event.complete");
-    Ok(QuantityEventNode {
+    *domain_committed = true;
+    let mut node = QuantityEventNode {
         domain: QuantityEventDomain::Mill,
         origin: QuantityEventOrigin::Any,
         voice: QuantityEventVoice::Player,
         minimum,
-        affected_controller,
+        affected_controller: player,
+        performer: None,
+        recipient_kind: CounterRecipientKind::Permanent,
         recipient_source: RecipientSourceRelation::Any,
         object: None,
         counter: None,
         object_binding: ReplacementObjectBinding::EventObject,
         quantity_binding: EventNumericBinding::ReplacementQuantity,
+    };
+    match lemma {
+        VerbLemma::Mill => {
+            cursor.enter("quantity-event.player.cards");
+            cursor.consume("cards")?;
+        }
+        VerbLemma::Create => {
+            cursor.enter("quantity-event.player.tokens");
+            node.domain = QuantityEventDomain::TokenCreation;
+            node.object = recognize_created_token_object(cursor)?;
+            cursor.consume("tokens")?;
+        }
+        VerbLemma::Get => {
+            node.domain = QuantityEventDomain::CounterPlacement;
+            node.counter = recognize_event_counter_kind(cursor)?;
+            node.recipient_kind = CounterRecipientKind::Player;
+        }
+        _ => {
+            node.domain = QuantityEventDomain::CounterPlacement;
+            node.counter = recognize_event_counter_kind(cursor)?;
+            let recipient = recognize_performed_counter_recipient(cursor, player)?;
+            node.performer = player;
+            node.affected_controller = recipient.controller;
+            node.object = recipient.predicate;
+            node.recipient_source = recipient.source;
+            node.recipient_kind = recipient.kind;
+        }
+    }
+    cursor.enter("quantity-event.complete");
+    Ok(node)
+}
+
+/// `[OBJECT] tokens` after `create one or more`: the created tokens'
+/// predicate, read by the shared object query up to the `tokens` noun.
+fn recognize_created_token_object(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ObjectPredicate>> {
+    let noun = (0..)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "," | "."))
+        })
+        .find(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("tokens"))
+        })
+        .ok_or_else(|| cursor.fail("the `tokens` noun of the created tokens"))?;
+    if noun == 0 {
+        return Ok(None);
+    }
+    cursor.enter("quantity-event.player.tokens.object");
+    let end = cursor.position() + noun;
+    let query = cursor.bounded(end, recognize_object_query)?;
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "a created-token predicate without a controller relation",
+    )?;
+    cursor.require(
+        !object_predicate_uses_x(&query.predicate),
+        "a created-token predicate without an undeclared X producer",
+    )?;
+    Ok(Some(query.predicate))
+}
+
+/// The recipient of counters a player puts, with its kind.
+struct PerformedCounterRecipient {
+    predicate: Option<ObjectPredicate>,
+    controller: Option<ObjectControllerScope>,
+    source: RecipientSourceRelation,
+    kind: CounterRecipientKind,
+}
+
+/// Whether `words` are written at `offset` from the cursor.
+fn words_at(cursor: &OracleTokenCursor<'_>, offset: usize, words: &[&str]) -> bool {
+    words.iter().enumerate().all(|(index, word)| {
+        cursor
+            .peek_ahead(offset + index)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    })
+}
+
+/// `on QUERY [or player]` or `on QUERY or on yourself` (CR 122.1): the
+/// permanent recipient is the shared counter recipient; a trailing `or
+/// player` admits every player as well, and `or on yourself` the performer.
+/// The players a recipient admits share the permanents' controller
+/// relation, so `yourself` requires the performer's own permanents.
+fn recognize_performed_counter_recipient(
+    cursor: &mut OracleTokenCursor<'_>,
+    performer: Option<ObjectControllerScope>,
+) -> MachineResult<PerformedCounterRecipient> {
+    cursor.enter("quantity-event.performed-recipient");
+    let clause = (0..)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "," | "."))
+        })
+        .count();
+    let (tail, words): (Option<usize>, &[&str]) =
+        if clause >= 3 && words_at(cursor, clause - 3, &["or", "on", "yourself"]) {
+            (Some(clause - 3), &["or", "on", "yourself"][..])
+        } else if clause >= 2 && words_at(cursor, clause - 2, &["or", "player"]) {
+            (Some(clause - 2), &["or", "player"][..])
+        } else {
+            (None, &[][..])
+        };
+    let Some(tail) = tail else {
+        let recipient = recognize_counter_recipient(cursor)?;
+        return Ok(PerformedCounterRecipient {
+            predicate: recipient.predicate,
+            controller: recipient.controller,
+            source: recipient.source,
+            kind: CounterRecipientKind::Permanent,
+        });
+    };
+    let end = cursor.position() + tail;
+    let recipient = cursor.bounded(end, recognize_counter_recipient)?;
+    cursor.enter("quantity-event.performed-recipient.player");
+    cursor.require(
+        recipient.source != RecipientSourceRelation::Source,
+        "a permanent query, not the source, before a player recipient",
+    )?;
+    if words.contains(&"yourself") {
+        cursor.require(
+            performer == Some(ObjectControllerScope::AbilityController)
+                && recipient.controller == Some(ObjectControllerScope::AbilityController),
+            "`yourself` after permanents the performing `you` controls",
+        )?;
+    } else {
+        cursor.require(
+            recipient.controller.is_none(),
+            "every player after permanents without a controller relation",
+        )?;
+    }
+    cursor.consume_phrase(words)?;
+    Ok(PerformedCounterRecipient {
+        predicate: recipient.predicate,
+        controller: recipient.controller,
+        source: recipient.source,
+        kind: CounterRecipientKind::PermanentOrPlayer,
     })
 }
 
@@ -377,6 +561,8 @@ fn recognize_quantity_event_inner(
             voice: QuantityEventVoice::Passive,
             minimum,
             affected_controller,
+            performer: None,
+            recipient_kind: CounterRecipientKind::Permanent,
             recipient_source: RecipientSourceRelation::Any,
             object,
             counter: None,
@@ -422,6 +608,8 @@ fn recognize_quantity_event_inner(
         },
         minimum,
         affected_controller,
+        performer: None,
+        recipient_kind: CounterRecipientKind::Permanent,
         recipient_source,
         object,
         counter,

@@ -115,13 +115,18 @@ impl GameEngine {
                         .iter()
                         .any(|player| player.id == player_id && !player.has_lost)
                 {
-                    self.record_event(
-                        "playerLostGame",
-                        Some(player_id.clone()),
-                        Some(stack_object.card.instance_id.clone()),
-                        json!({ "reason": "effect" }),
-                    );
-                    self.eliminate_players(GameEndReason::LifeTotal, vec![player_id]);
+                    // CR 104.3, 614.1a: a game-loss replacement may replace
+                    // the loss the effect states.
+                    let losers = self.replace_game_losses(vec![player_id], Some(&mut *provider))?;
+                    if let Some(player_id) = losers.into_iter().next() {
+                        self.record_event(
+                            "playerLostGame",
+                            Some(player_id.clone()),
+                            Some(stack_object.card.instance_id.clone()),
+                            json!({ "reason": "effect" }),
+                        );
+                        self.eliminate_players(GameEndReason::LifeTotal, vec![player_id]);
+                    }
                 }
             }
 

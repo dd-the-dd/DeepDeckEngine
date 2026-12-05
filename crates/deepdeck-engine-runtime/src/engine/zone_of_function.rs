@@ -19,6 +19,10 @@ pub(super) enum ZoneOfFunction {
     StackOrCast,
     Command,
     CommandZoneOrBattlefield,
+    /// A card in its owner's graveyard or the permanent it is on the
+    /// battlefield (`if NAME is in your graveyard or on the battlefield`,
+    /// CR 113.6): the rule functions from both zones.
+    GraveyardOrBattlefield,
 }
 
 impl ZoneOfFunction {
@@ -33,6 +37,7 @@ impl ZoneOfFunction {
             "stackOrCast" => Self::StackOrCast,
             "command" => Self::Command,
             "commandZoneOrBattlefield" => Self::CommandZoneOrBattlefield,
+            "graveyardOrBattlefield" => Self::GraveyardOrBattlefield,
             _ => return None,
         })
     }
@@ -50,6 +55,7 @@ impl ZoneOfFunction {
             Self::Stack | Self::StackOrCast => zone == "stack",
             Self::Command => zone == "commandZone",
             Self::CommandZoneOrBattlefield => matches!(zone, "commandZone" | "battlefield"),
+            Self::GraveyardOrBattlefield => matches!(zone, "graveyard" | "battlefield"),
         }
     }
 
@@ -183,9 +189,13 @@ pub(super) fn graveyard_event_observed(event: &Value) -> bool {
 /// rule is admitted only for events a graveyard card observes.
 pub(super) fn trigger_zone_observed(rule: &Value) -> bool {
     match trigger_zone_of_function(rule) {
-        ZoneOfFunction::Graveyard => triggered_event_variants(&rule["event"])
-            .into_iter()
-            .all(graveyard_event_observed),
+        // The battlefield observes every event; the graveyard half admits
+        // only the events a graveyard card observes.
+        ZoneOfFunction::Graveyard | ZoneOfFunction::GraveyardOrBattlefield => {
+            triggered_event_variants(&rule["event"])
+                .into_iter()
+                .all(graveyard_event_observed)
+        }
         ZoneOfFunction::Command => triggered_event_variants(&rule["event"])
             .into_iter()
             .all(command_zone::command_zone_event_observed),
@@ -201,6 +211,17 @@ pub(super) fn card_zone_trigger_rule(rule: &Value, zone: &str) -> bool {
     // (`card_zone_observers`).
     if zone == "commandZone" && card_zone_observers::command_zone_eminence_rule(rule) {
         return true;
+    }
+    // A rule functioning from the graveyard as well as the battlefield
+    // (`if NAME is in your graveyard or on the battlefield`): on the
+    // battlefield the permanent publication reads it; here only its card in
+    // the graveyard is added.
+    if zone == "graveyard"
+        && value_kind(rule) == Some("triggeredAbility")
+        && trigger_zone_of_function(rule) == ZoneOfFunction::GraveyardOrBattlefield
+    {
+        return triggered_rule_supported(rule)
+            && GameEngine::rule_metadata_active_off_battlefield(rule);
     }
     functions_only_off_battlefield(rule)
         && trigger_zone_of_function(rule).functions_in(zone)

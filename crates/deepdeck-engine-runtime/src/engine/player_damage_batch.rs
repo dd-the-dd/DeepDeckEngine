@@ -180,8 +180,13 @@ impl GameEngine {
                         self.life_after_damage(&player_id, player.life, frame.amount)?
                     };
                     let poison_after = if infect {
+                        let poison = self.damage_poison_quantity(
+                            &player_id,
+                            frame.amount,
+                            Some(&source_controller),
+                        )?;
                         poison_before
-                            .checked_add(frame.amount)
+                            .checked_add(poison)
                             .ok_or_else(|| EngineError::new("damage poison overflow"))?
                     } else {
                         poison_before

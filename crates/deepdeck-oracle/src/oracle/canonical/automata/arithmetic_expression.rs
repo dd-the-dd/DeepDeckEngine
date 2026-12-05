@@ -151,6 +151,11 @@ pub(in crate::oracle::canonical) fn equal_to_quantity_family_starts(
         || super::history_life_amount_starts(cursor)
         || super::event_damage_amount_starts(cursor)
         || super::damage_history_amount_starts(cursor)
+        // `the damage already dealt to that player this turn` and `the power
+        // of target creature`: one recipient's damage history and an object
+        // target the operand itself declares.
+        || super::damage_received_amount_starts(cursor)
+        || super::declared_target_property_starts(cursor)
         || super::excess_damage_result_starts(cursor)
         || super::damage_dealt_result_starts(cursor)
         || super::random_result_starts(cursor)
@@ -312,6 +317,12 @@ fn recognize_primary(
     if super::definite_genitive_property_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);
         return super::recognize_definite_genitive_property(cursor, &environment);
+    }
+    // `the power of target creature you control`, `target creature's
+    // toughness`: an object target the operand itself declares for the
+    // action reading it (CR 115.1, 601.2c).
+    if super::declared_target_property_starts(cursor) {
+        return super::recognize_declared_target_property(cursor);
     }
     // `the power of that creature`, `the mana value of the exiled card`:
     // the postposed genitive of the same bound object.
@@ -488,6 +499,12 @@ fn recognize_primary(
             // damage history, not an action result or an event amount.
             if super::damage_history_amount_starts(cursor) {
                 return super::recognize_damage_history_amount(cursor);
+            }
+            // `the damage already dealt to that player this turn`, `the
+            // damage dealt to target opponent this turn`: the same history
+            // of one recipient named by its identity.
+            if super::damage_received_amount_starts(cursor) {
+                return super::recognize_damage_received_amount(cursor);
             }
             if super::excess_damage_result_starts(cursor) {
                 return super::recognize_excess_damage_result(cursor);

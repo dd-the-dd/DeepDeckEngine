@@ -3,6 +3,8 @@
 //! ```text
 //! Replacement    := "If" EVENT "," BODY
 //! EVENT          := PLAYER "would" "draw" "a" "card" [DRAW-EXCEPTION]
+//!                   ["while" CONDITION]
+//!                 | PLAYER "would" "lose" "the" "game"
 //!                 | "you" "would" "lose" "unspent" "mana"
 //!                 | SOURCE "would" "enter" ["the" "battlefield"]
 //! PLAYER         := "you" | "an" "opponent" | "a" "player" | "target" "player"
@@ -20,6 +22,10 @@
 //!                   -- a created replacement applying once (CR 614.1a, 611.2a)
 //! SKIP           := ("that" "player" "skips" | "they" "skip" | "you" "skip")
 //!                   "that" "draw"
+//! BODY (game)    := ["you" "may"] "instead" PROGRAM
+//!                 | ["you" "may"] PROGRAM' "instead" "." [PROGRAM'']
+//!                   -- the event does not happen; the program is performed
+//!                   -- instead (CR 614.1a, 104.3)
 //! BODY (mana)    := "that" "mana" "becomes" COLOR "instead" "."
 //! BODY (entry)   := ["you" "may"] COST "instead" "."
 //!                   "If" "you" "do" "," "put" SOURCE "onto" "the" "battlefield" "."
@@ -68,6 +74,9 @@ pub(in crate::oracle::canonical) enum ReplacedEventNode {
     /// `PLAYER would lose unspent mana` (CR 500.4): the player's mana pool
     /// empties as a step or phase ends.
     LoseUnspentMana { player: LocalPlayerReference },
+    /// `PLAYER would lose the game` (CR 104.3, 614.1a): any way the player
+    /// would lose, a state-based loss or an effect's.
+    LoseGame { player: ReplacedEventPlayer },
     /// `SOURCE would enter [the battlefield]` (CR 614.1c, 614.12): the
     /// source's own entry, replaced before it happens.
     SourceEntry,
@@ -85,6 +94,9 @@ pub(in crate::oracle::canonical) enum ReplacementProgramNode {
     /// replacement performs `EventReplacementNode::body` instead, when it
     /// states one.
     SkipDraw,
+    /// The replaced player event does not happen; the replacement performs
+    /// `EventReplacementNode::body` instead (CR 614.1a).
+    PerformInstead,
     /// `[you may] COST instead. If you do, put SOURCE onto the battlefield.
     /// If you don't, put it into its owner's graveyard.`: the source enters
     /// only if the cost is paid (CR 614.1c, 614.12); otherwise it goes to
@@ -111,6 +123,9 @@ pub(in crate::oracle::canonical) struct EventReplacementNode {
     /// `The next time PLAYER would draw a card this turn,`: a created
     /// replacement that applies to one event only, then ends (CR 614.1a).
     pub next_time_only: bool,
+    /// `... would draw a card while CONDITION,`: the shared static condition
+    /// that must hold as the event would happen (CR 614.1a, 611.3a).
+    pub condition: Option<StaticConditionNode>,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -519,6 +534,7 @@ fn recognize_event_replacement_until(
             body: None,
             optional: false,
             next_time_only: false,
+            condition: None,
         });
     }
     let player = recognize_event_player(cursor)?;
@@ -537,6 +553,16 @@ fn recognize_event_replacement_until(
         ReplacedEventNode::LoseUnspentMana {
             player: LocalPlayerReference::Controller,
         }
+    } else if lemma_at(cursor, VerbLemma::Lose, VerbAgreement::Base)
+        && word_at(cursor, 1, "the")
+        && word_at(cursor, 2, "game")
+    {
+        // CR 104.3: losing the game is a player event (not life loss).
+        consume_lemma(cursor, VerbLemma::Lose, VerbAgreement::Base)?;
+        commit.commit();
+        cursor.enter("replacement.event.game-loss");
+        cursor.consume_phrase(&["the", "game"])?;
+        ReplacedEventNode::LoseGame { player }
     } else {
         consume_lemma(cursor, VerbLemma::Draw, VerbAgreement::Base)?;
         commit.commit();
@@ -549,6 +575,26 @@ fn recognize_event_replacement_until(
         cursor.enter("replacement.event.next-time.lifetime");
         cursor.consume_phrase(&["this", "turn"])?;
     }
+    // `while CONDITION`: the state the event must happen in, read by the
+    // shared static condition grammar up to the clause's comma.
+    let condition = if word_at(cursor, 0, "while") {
+        cursor.enter("replacement.event.while");
+        cursor.require(
+            matches!(event, ReplacedEventNode::Draw { .. }) && !next_time_only,
+            "a `while` condition on a static replaced draw",
+        )?;
+        cursor.consume("while")?;
+        Some(recognize_static_condition(
+            cursor,
+            StaticConditionContext {
+                source_subject: false,
+                name_links,
+                name_failure,
+            },
+        )?)
+    } else {
+        None
+    };
     cursor.enter("replacement.event.separator");
     cursor.consume(",")?;
     let (program, body, optional) = match &event {
@@ -558,6 +604,10 @@ fn recognize_event_replacement_until(
             cursor.enter("replacement.event.instead");
             cursor.consume_phrase(&["instead", "."])?;
             (program, DrawReplacementBody::None, false)
+        }
+        ReplacedEventNode::LoseGame { .. } => {
+            let (body, optional) = recognize_performed_instead_body(cursor)?;
+            (ReplacementProgramNode::PerformInstead, body, optional)
         }
         ReplacedEventNode::SourceEntry => unreachable!("the source entry returned above"),
     };
@@ -579,7 +629,36 @@ fn recognize_event_replacement_until(
         body,
         optional,
         next_time_only,
+        condition,
     })
+}
+
+/// `["you" "may"] "instead" PROGRAM` or `["you" "may"] PROGRAM "instead" "."
+/// [PROGRAM]`: the shared instruction program performed in place of a
+/// replaced player event that does not happen (CR 614.1a). Returns where
+/// the program is written and whether the replacement is offered; the
+/// cursor is left where the program begins.
+fn recognize_performed_instead_body(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(DrawReplacementBody, bool)> {
+    cursor.enter("replacement.program.optional");
+    let optional = word_at(cursor, 0, "you") && word_at(cursor, 1, "may");
+    if optional {
+        cursor.consume_phrase(&["you", "may"])?;
+    }
+    if word_at(cursor, 0, "instead") {
+        cursor.enter("replacement.program.instead");
+        cursor.consume("instead")?;
+        return Ok((DrawReplacementBody::Follows, optional));
+    }
+    cursor.enter("replacement.program.postposed-instead");
+    let instead = closing_instead_index(cursor)
+        .ok_or_else(|| cursor.fail("a replacing program after `instead` or closed by `instead`"))?;
+    cursor.require(
+        instead > cursor.position(),
+        "at least one instruction before the closing `instead`",
+    )?;
+    Ok((DrawReplacementBody::PostposedInstead(instead), optional))
 }
 
 /// Reads one complete event replacement ability; `NoMatch` before its
@@ -687,9 +766,9 @@ fn next_time_introducer_at(cursor: &OracleTokenCursor<'_>) -> bool {
     word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && word_at(cursor, 2, "time")
 }
 
-/// `[Until end of turn,] if PLAYER would draw ...` or `the next time PLAYER
-/// would draw ...` before the sentence's first comma: a replaced draw a
-/// program may create.
+/// `[Until end of turn,] if PLAYER would draw|lose the game ...` or `the next
+/// time PLAYER would draw|lose the game ...` before the sentence's first
+/// comma: a replaced player event a program may create.
 pub(in crate::oracle::canonical) fn draw_replacement_sentence_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -708,7 +787,13 @@ pub(in crate::oracle::canonical) fn draw_replacement_sentence_starts(
                 .peek_ahead(*index)
                 .is_some_and(|raw| raw != "," && raw != ".")
         })
-        .any(|index| word_at(cursor, index, "would") && word_at(cursor, index + 1, "draw"))
+        .any(|index| {
+            word_at(cursor, index, "would")
+                && (word_at(cursor, index + 1, "draw")
+                    || (word_at(cursor, index + 1, "lose")
+                        && word_at(cursor, index + 2, "the")
+                        && word_at(cursor, index + 3, "game")))
+        })
 }
 
 /// `[Until end of turn,] if ... would enter ...` before the sentence's first

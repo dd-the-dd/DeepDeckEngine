@@ -267,6 +267,11 @@ pub(in crate::engine) fn player_reference_supported(reference: &Value) -> bool {
                 value_kind(&reference["object"]),
                 Some("self" | "abilitySource")
             ) || target_reference_supported(&reference["object"])
+                // The one controller of a declared target set (CR 108.4):
+                // `declared_set_controller`; a set has no one owner.
+                || (value_kind(reference) == Some("controllerOf")
+                    && value_kind(&reference["object"]) == Some("chosenTargets")
+                    && reference["object"]["id"].is_string())
                 // The observed entering object: live, else last known.
                 || entry_observation::observed_object_reference_supported(&reference["object"])
         }

@@ -44,6 +44,9 @@ pub(super) fn player_outcome_event_supported(event: &Value) -> Option<bool> {
     if let Some(supported) = attractions::attraction_event_supported(event) {
         return Some(supported);
     }
+    if let Some(supported) = contraptions::contraption_event_supported(event) {
+        return Some(supported);
+    }
     let player = || player_action_events::event_player_reference_supported(&event["player"]);
     let supported = match value_kind(event)? {
         "crimeCommitted" | "proliferated" => {

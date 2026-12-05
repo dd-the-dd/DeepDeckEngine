@@ -65,6 +65,8 @@ pub(super) enum QuantityRecipient<'a> {
     /// A player performing a quantity action on their own cards: the
     /// player who mills (CR 701.17a).
     Mill { player: &'a str },
+    /// Counters put on a player (CR 122.1): poison, energy, experience...
+    Player { player: &'a str, counter: &'a str },
 }
 
 impl<'a> QuantityRecipient<'a> {
@@ -72,7 +74,7 @@ impl<'a> QuantityRecipient<'a> {
         match self {
             Self::Permanent { permanent, .. } => &permanent.controller,
             Self::Token { controller, .. } => controller,
-            Self::Mill { player } => player,
+            Self::Mill { player } | Self::Player { player, .. } => player,
         }
     }
 }
@@ -81,6 +83,10 @@ impl<'a> QuantityRecipient<'a> {
 pub(super) struct QuantityEvent<'a> {
     pub amount: i32,
     pub origin: QuantityOrigin,
+    /// The player who performs the event: who puts the counters, creates
+    /// the tokens or mills (CR 122.6, 111.2). `None` when the producer does
+    /// not know it; a performer pattern then does not match.
+    pub performer: Option<&'a str>,
     pub recipient: QuantityRecipient<'a>,
 }
 
@@ -179,6 +185,37 @@ struct EventPattern {
     /// `on this creature`: the source itself as the recipient.
     #[serde(default)]
     object: Option<Value>,
+    /// `PLAYER would put counters ...`: the player who puts them (CR
+    /// 122.6), apart from the recipient's controller.
+    #[serde(default)]
+    performer: Option<Value>,
+}
+
+/// What a counter-placement pattern admits as its recipient (CR 122.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CounterRecipientKind {
+    Permanent,
+    Player,
+    PermanentOrPlayer,
+}
+
+impl CounterRecipientKind {
+    fn parse(kind: Option<&str>) -> Option<Self> {
+        match kind? {
+            "permanent" => Some(Self::Permanent),
+            "player" => Some(Self::Player),
+            "permanentOrPlayer" => Some(Self::PermanentOrPlayer),
+            _ => None,
+        }
+    }
+
+    fn admits_permanents(self) -> bool {
+        self != Self::Player
+    }
+
+    fn admits_players(self) -> bool {
+        self != Self::Permanent
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -241,9 +278,29 @@ fn parse_program(modifier: &Value) -> Option<Program> {
     {
         return None;
     }
+    if program
+        .event
+        .performer
+        .as_ref()
+        .is_some_and(|performer| !source_player_pattern_supported(performer))
+        || (program.event.performer.is_some()
+            && !matches!(program.event.kind, EventKind::CounterPlacement))
+    {
+        return None;
+    }
     match program.event.kind {
         EventKind::CounterPlacement => {
-            if program.event.recipient_kind.as_deref() != Some("permanent")
+            let Some(recipient) =
+                CounterRecipientKind::parse(program.event.recipient_kind.as_deref())
+            else {
+                return None;
+            };
+            // A player recipient is no object: the source and the source
+            // exclusion name permanents only (CR 122.1).
+            if (recipient == CounterRecipientKind::Player
+                && (program.event.object.is_some()
+                    || program.event.exclude_source
+                    || program.event.predicate.is_some()))
                 || program
                     .event
                     .counter
@@ -528,10 +585,27 @@ impl GameEngine {
         {
             return false;
         }
+        // CR 122.6: `you would put counters` names who puts them.
+        if let Some(performer) = &pattern.performer
+            && !event.performer.is_some_and(|player| {
+                self.event_player_reference_matches(performer, &candidate.source, player)
+            })
+        {
+            return false;
+        }
+        let recipient_kind = CounterRecipientKind::parse(pattern.recipient_kind.as_deref());
         match (pattern.kind, event.recipient) {
+            (EventKind::CounterPlacement, QuantityRecipient::Player { counter, .. }) => {
+                recipient_kind.is_some_and(CounterRecipientKind::admits_players)
+                    && pattern
+                        .counter
+                        .as_ref()
+                        .is_none_or(|wanted| wanted == counter)
+            }
             (EventKind::CounterPlacement, QuantityRecipient::Permanent { permanent, counter }) => {
                 let is_source = permanent.instance_id == candidate.source.instance_id;
-                !(pattern.exclude_source && is_source)
+                recipient_kind.is_some_and(CounterRecipientKind::admits_permanents)
+                    && !(pattern.exclude_source && is_source)
                     && (pattern.object.is_none() || is_source)
                     && pattern
                         .counter
@@ -566,11 +640,65 @@ impl GameEngine {
             QuantityEvent {
                 amount,
                 origin: QuantityOrigin::Effect,
+                performer: Some(player_id),
                 recipient: QuantityRecipient::Mill { player: player_id },
             },
             &mut OptionalQuantityProvider(provider),
         )?;
         Ok(usize::try_from(resolution.amount).unwrap_or(0))
+    }
+
+    /// The number of `counter` counters `player_id` gets once every
+    /// applicable quantity replacement has modified the placement (CR
+    /// 122.1, 614.1a); `performer` puts them. The player orders the
+    /// replacements (CR 616.1).
+    pub(super) fn player_counter_quantity(
+        &self,
+        player_id: &str,
+        counter: &str,
+        count: i32,
+        performer: &str,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<i32, EngineError> {
+        self.resolve_quantity_event(
+            QuantityEvent {
+                amount: count,
+                origin: QuantityOrigin::Effect,
+                performer: Some(performer),
+                recipient: QuantityRecipient::Player {
+                    player: player_id,
+                    counter,
+                },
+            },
+            provider,
+        )
+        .map(|resolution| resolution.amount)
+    }
+
+    /// Poison counters a damage event puts on `player_id` (infect, toxic) once
+    /// every quantity replacement has modified them (CR 120.3b, 122.1,
+    /// 614.1a). Damage is dealt without a decision callback, so a replacement
+    /// set that needs an ordering is refused instead of being applied in an
+    /// arbitrary order. The damage source's controller puts the counters.
+    pub(super) fn damage_poison_quantity(
+        &self,
+        player_id: &str,
+        count: i32,
+        performer: Option<&str>,
+    ) -> Result<i32, EngineError> {
+        self.resolve_quantity_event(
+            QuantityEvent {
+                amount: count,
+                origin: QuantityOrigin::Effect,
+                performer,
+                recipient: QuantityRecipient::Player {
+                    player: player_id,
+                    counter: "poison",
+                },
+            },
+            &mut OptionalQuantityProvider(None),
+        )
+        .map(|resolution| resolution.amount)
     }
 
     /// Resolve the affected controller's order before the actual producer mutates.

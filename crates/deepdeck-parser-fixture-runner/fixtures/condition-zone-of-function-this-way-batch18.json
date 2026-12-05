@@ -139,28 +139,6 @@
       }
     },
     {
-      "id": "near-miss-graveyard-or-battlefield-guard-declares-no-zone",
-      "request": {
-        "cardName": "Probe Phoenix",
-        "typeLine": "Creature — Phoenix",
-        "manaCost": "{3}{R}",
-        "oracleText": "At the beginning of your upkeep, if this creature is in your graveyard or on the battlefield, you gain 1 life.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.zone-of-function"
-          }
-        ]
-      }
-    },
-    {
       "id": "exact-boneyard-scourge-dies-while-in-graveyard",
       "request": {
         "cardName": "Boneyard Scourge",

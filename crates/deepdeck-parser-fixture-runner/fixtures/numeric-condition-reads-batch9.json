@@ -792,7 +792,7 @@
       }
     },
     {
-      "id": "near-miss-postposed-genitive-of-a-new-target",
+      "id": "sibling-postposed-genitive-of-an-operand-declared-target",
       "request": {
         "cardName": "Declared Genitive Probe",
         "typeLine": "Sorcery",
@@ -802,11 +802,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"powerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              }
+            ]
           }
         ]
       }
