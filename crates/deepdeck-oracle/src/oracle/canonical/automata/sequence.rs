@@ -835,6 +835,14 @@ fn recognize_effect_sequence_attempt_scoped(
                     &mut action_context,
                 );
                 action_context.permanent_subject_scope = memory.permanent_subject_scope;
+                if let Some(object) = memory
+                    .sentence_delay
+                    .as_ref()
+                    .and_then(|(_, rule)| rule.control_loss_object())
+                {
+                    action_context.permanent_subject_scope =
+                        super::PermanentSubjectScope::Local(Some(object));
+                }
                 action_context.current_effect_index = Some(effect_index);
                 action_context.outer_card_focus = memory.card_focus_available()
                     || (context.outer_card_focus && memory.effects.is_empty());
@@ -1275,6 +1283,17 @@ fn recognize_effect_sequence_attempt_scoped(
                     }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
+                    // The created rule opened inside this sentence, after the
+                    // context of the sentence was built: its first action
+                    // reads the followed object as `it`, like the later ones.
+                    if let Some(object) = memory
+                        .sentence_delay
+                        .as_ref()
+                        .and_then(|(_, rule)| rule.control_loss_object())
+                    {
+                        action_context.permanent_subject_scope =
+                            super::PermanentSubjectScope::Local(Some(object));
+                    }
                     // The counter set the open `if` branch's condition
                     // restates (`if it has N or more KIND counters on it,
                     // remove them`). The branch may open inside this
@@ -3916,7 +3935,9 @@ fn recognize_effect_sequence_attempt_scoped(
                             player,
                             quantified_subject,
                             performed_subject,
-                            acting_player: single.is_some_and(super::names_one_acting_player),
+                            acting_player: single.is_some_and(|effect| {
+                                super::names_one_acting_player(effect, &memory.effects)
+                            }),
                             event_player: context.frame.event_player || memory.event_player_named,
                             event_object,
                             // The singular target of a guarded counter is

@@ -389,7 +389,8 @@ pub(in crate::oracle::canonical) fn observe_bound_library_search(
     cursor: &mut OracleTokenCursor<'_>,
     collections: &mut CardCollectionMemory,
     search: &LibrarySearchEffectNode,
-    later: &[LocalEffectNode],
+    later: super::card_action::LaterLibraryShuffles,
+    performed: bool,
 ) -> MachineResult<()> {
     match search.destination {
         SearchDestination::Bound => {}
@@ -408,10 +409,23 @@ pub(in crate::oracle::canonical) fn observe_bound_library_search(
         | SearchDestination::LibraryTop => return Ok(()),
     }
     cursor.enter("lower.library-search.bound-result.shuffle");
+    // The searcher's own library is shuffled only by a shuffle of that
+    // library (`then shuffle`), not by another player's (CR 701.23a). The
+    // later steps' `controller` library is the searcher's only when the
+    // controller searches.
+    let later_steps = collections.later_step_shuffles_library();
+    let shuffled = if matches!(search.origin.holder, SearchedPlayer::Searcher) {
+        later.controller
+            || (if performed {
+                later_steps.any
+            } else {
+                later_steps.controller
+            })
+    } else {
+        later.any || later_steps.any
+    };
     cursor.require(
-        !search.origin.zones.contains(&CardZoneName::Library)
-            || later.iter().any(effect_shuffles_a_library)
-            || collections.later_step_shuffles_library(),
+        !search.origin.zones.contains(&CardZoneName::Library) || shuffled,
         "a later instruction that shuffles the searched library (CR 701.23a)",
     )?;
     collections.observe_searched_cards(search_found_cards(search), search_found_maximum(search));
@@ -433,6 +447,61 @@ pub(in crate::oracle::canonical) fn effect_shuffles_a_library(effect: &LocalEffe
         }
         _ => false,
     }
+}
+
+/// Whether an action shuffles the controller's own library: `shuffle`
+/// (`shuffle your library`), or a `shuffle ... into your library` move. An
+/// action another player performs shuffles that player's library.
+///
+/// `shuffle CARDS into your library` is lowered to each card's owner's
+/// library (CR 400.3). When the shuffled cards are read from the program's
+/// observed collection (`that card`, `one of those cards`, `those QUERY
+/// cards`), that collection is the cards the search found in the searcher's
+/// own library, so their owner's library is the searched one. A shuffled
+/// target or other object names no such library.
+pub(in crate::oracle::canonical) fn effect_shuffles_controller_library(
+    effect: &LocalEffectNode,
+) -> bool {
+    match effect {
+        LocalEffectNode::CardAction(CardActionNode::Shuffle { owner }) => {
+            *owner == LocalPlayerReference::Controller
+        }
+        LocalEffectNode::CardAction(CardActionNode::Move { cards, destination }) => {
+            destination.shuffle
+                && match destination.owner {
+                    CardMoveOwnerNode::Player(LocalPlayerReference::Controller) => true,
+                    CardMoveOwnerNode::EachCardOwner => matches!(
+                        cards,
+                        CardOperandNode::Reference(_)
+                            | CardOperandNode::Selection(_)
+                            | CardOperandNode::RestatedAntecedent { .. }
+                    ),
+                    CardMoveOwnerNode::Player(_) => false,
+                }
+        }
+        // `each player shuffles`: every player, the controller among them,
+        // shuffles their own library (CR 101.4).
+        LocalEffectNode::Performed(performed) => {
+            performer_is_every_player(&performed.performer)
+                && effect_shuffles_controller_library(&performed.effect)
+        }
+        LocalEffectNode::OptionalSequence(body) => {
+            body.effects.iter().any(effect_shuffles_controller_library)
+        }
+        _ => false,
+    }
+}
+
+/// `each player`: a performer whose population is every player, so each
+/// player's own action reaches every library, the searcher's included.
+pub(in crate::oracle::canonical) fn performer_is_every_player(performer: &PerformerNode) -> bool {
+    matches!(
+        performer,
+        PerformerNode::Population {
+            players: PlayerSetReferenceNode::EachPlayer,
+            excluding_controller: false,
+        }
+    )
 }
 
 /// One choice of the found cards among the searched zones (CR 701.23a): the

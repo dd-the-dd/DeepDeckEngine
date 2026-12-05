@@ -675,6 +675,32 @@ impl GameEngine {
         .map(|resolution| resolution.amount)
     }
 
+    /// Poison counters a damage event puts on `player_id` (infect, toxic) once
+    /// every quantity replacement has modified them (CR 120.3b, 122.1,
+    /// 614.1a). Damage is dealt without a decision callback, so a replacement
+    /// set that needs an ordering is refused instead of being applied in an
+    /// arbitrary order. The damage source's controller puts the counters.
+    pub(super) fn damage_poison_quantity(
+        &self,
+        player_id: &str,
+        count: i32,
+        performer: Option<&str>,
+    ) -> Result<i32, EngineError> {
+        self.resolve_quantity_event(
+            QuantityEvent {
+                amount: count,
+                origin: QuantityOrigin::Effect,
+                performer,
+                recipient: QuantityRecipient::Player {
+                    player: player_id,
+                    counter: "poison",
+                },
+            },
+            &mut OptionalQuantityProvider(None),
+        )
+        .map(|resolution| resolution.amount)
+    }
+
     /// Resolve the affected controller's order before the actual producer mutates.
     /// A refused choice leaves the engine's branch accounting unchanged as well.
     pub(super) fn resolve_quantity_event(

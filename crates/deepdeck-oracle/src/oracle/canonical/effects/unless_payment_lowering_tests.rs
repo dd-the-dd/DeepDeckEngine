@@ -30,3 +30,26 @@ fn the_acting_payer_is_the_one_player_every_guarded_step_names() {
     // The controller alone is never the acting payer.
     assert!(acting_unless_payer(&mut cursor, &[lose(&controller())]).is_err());
 }
+
+/// The `unless` payment of an outcome (`If they do`) is the one the unless
+/// frame built, named by its typed decision-id marker: every id the frame
+/// builds carries it, and an identically shaped `tryPayCost` from any other
+/// producer (an ordinary payment decision) does not.
+#[test]
+fn only_payments_the_unless_frame_built_carry_the_unless_marker() {
+    let player = json!({"kind": "triggeringPlayer"});
+    let cost = json!({"kind": "payMana", "manaCost": "{2}"});
+    let steps = unless_payment_steps(
+        3,
+        &player,
+        vec![cost.clone(), cost.clone()],
+        vec![json!({"kind": "loseLife", "player": player, "amount": integer(2)})],
+    );
+    let first = steps[0]["id"].as_str().unwrap();
+    assert!(is_unless_payment_decision(first), "{first}");
+    let alternative = steps[1]["then"][0]["id"].as_str().unwrap();
+    assert!(is_unless_payment_decision(alternative), "{alternative}");
+    for foreign in ["resolutionPayment0", "payment0", "unlessPayment", "unless"] {
+        assert!(!is_unless_payment_decision(foreign), "{foreign}");
+    }
+}

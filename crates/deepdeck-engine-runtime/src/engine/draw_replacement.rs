@@ -12,18 +12,53 @@
 //! (CR 616.1) through the shared replacement chooser. Once one applies the
 //! draw no longer exists, so no other one applies to it. No Oracle text is
 //! interpreted here.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::replacement_pipeline::{ReplacementChoiceOption, ReplacementProposal};
 use super::*;
 
-/// A replaced draw performs a new program, which may itself draw. Two
-/// replacements feeding each other's draws never end; that loop stops as an
-/// explicit engine error instead of exhausting the stack.
+/// A replaced draw performs a new program, which may itself draw. Each
+/// replacement applies once to that chain of modified draws (CR 614.5); a
+/// nesting deeper than this bound is still stopped as an explicit engine
+/// error instead of exhausting the stack.
 const MAX_NESTED_DRAW_REPLACEMENTS: usize = 16;
 
 thread_local! {
     static DRAW_REPLACEMENT_DEPTH: Cell<usize> = const { Cell::new(0) };
+    /// The replacements whose program is being performed, outermost first.
+    static APPLYING_DRAW_REPLACEMENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// CR 614.5: a replacement effect gets only one opportunity to affect an
+/// event or any modified event that replaces it. While its program runs
+/// (`If you would draw a card, draw a card instead`), the draws it performs
+/// are that modified event, so the same replacement does not apply to them;
+/// another replacement still may (CR 616.1f).
+struct ApplyingGuard;
+
+impl ApplyingGuard {
+    fn enter(key: String) -> Self {
+        APPLYING_DRAW_REPLACEMENTS.with(|applying| applying.borrow_mut().push(key));
+        ApplyingGuard
+    }
+}
+
+impl Drop for ApplyingGuard {
+    fn drop(&mut self) {
+        APPLYING_DRAW_REPLACEMENTS.with(|applying| {
+            applying.borrow_mut().pop();
+        });
+    }
+}
+
+pub(super) fn already_applying(key: &str) -> bool {
+    APPLYING_DRAW_REPLACEMENTS.with(|applying| applying.borrow().iter().any(|held| held == key))
+}
+
+/// The identity of one replacement across the draws of its own program: its
+/// source and its written modifier (ordinals shift when a modifier ends).
+pub(super) fn replacement_identity(source_id: &str, modifier: &Value) -> String {
+    format!("{source_id}|{modifier}")
 }
 
 struct DepthGuard;
@@ -90,6 +125,8 @@ pub(super) struct ReplacedDrawProgram {
     /// The index of a created `next time` replacement among the rule
     /// modifiers; it ends once it applied (CR 614.1a).
     pub one_shot_modifier: Option<usize>,
+    /// [`replacement_identity`] of this replacement (CR 614.5).
+    pub identity: String,
 }
 
 impl GameEngine {
@@ -164,6 +201,10 @@ impl GameEngine {
             {
                 continue;
             }
+            let identity = replacement_identity(&source.instance_id, &modifier);
+            if already_applying(&identity) {
+                continue;
+            }
             proposals.push(ReplacementProposal {
                 id: format!("{}:replaceDraw:{ordinal}", source.instance_id),
                 source_id: source.instance_id.clone(),
@@ -173,6 +214,7 @@ impl GameEngine {
                     effects: modifier["effects"].clone(),
                     optional: modifier["optional"].as_bool() == Some(true),
                     one_shot_modifier: None,
+                    identity,
                 },
             });
         }
@@ -209,6 +251,10 @@ impl GameEngine {
             if !matches {
                 continue;
             }
+            let identity = replacement_identity(source_id, modifier);
+            if already_applying(&identity) {
+                continue;
+            }
             proposals.push(ReplacementProposal {
                 id: format!("{source_id}:createdDrawReplacement:{ordinal}"),
                 source_id: source_id.to_string(),
@@ -219,6 +265,7 @@ impl GameEngine {
                     optional: modifier["optional"].as_bool() == Some(true),
                     one_shot_modifier: (modifier["nextTimeOnly"].as_bool() == Some(true))
                         .then_some(ordinal),
+                    identity,
                 },
             });
         }
@@ -362,6 +409,7 @@ impl GameEngine {
             targets: BTreeMap::new(),
         };
         let _depth = DepthGuard::enter()?;
+        let _applying = ApplyingGuard::enter(program.identity.clone());
         let mut bindings = BTreeMap::new();
         let mut decisions = stack_object.decisions.clone();
         self.execute_effects(

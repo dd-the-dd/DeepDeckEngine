@@ -157,3 +157,91 @@ fn gaining_control_does_not_trigger_a_control_loss() {
     );
     assert!(!borrowed_is_tapped(&engine));
 }
+
+fn ogre_geargrabber() -> Value {
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Ogre Geargrabber".to_string(),
+        type_line: "Creature — Ogre Warrior".to_string(),
+        mana_cost: Some("{4}{R}{R}".to_string()),
+        oracle_text: Some(
+            "Whenever this creature attacks, gain control of target Equipment an opponent controls until end of turn. Attach it to this creature. When you lose control of that Equipment, unattach it."
+                .to_string(),
+        ),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+    let rule = parsed.abilities[0].rule.clone().expect("a canonical rule");
+    assert!(rule_is_executable(&rule), "{rule:#}");
+    rule
+}
+
+/// Ogre Geargrabber: `When you lose control of that Equipment, unattach it.`
+/// `it` is the Equipment whose control was lost, not the Ogre the earlier
+/// sentence attached it to: losing control unattaches the Equipment and
+/// leaves the Ogre on the battlefield.
+#[test]
+fn geargrabber_unattaches_the_equipment_it_lost_control_of() {
+    let rule = ogre_geargrabber();
+    let mut engine = test_engine(2);
+    let mut ogre = creature("ogre", "player-0");
+    ogre.controller = "player-0".to_string();
+    let mut equipment = test_instance(
+        "equip",
+        test_definition("equip", "Artifact \u{2014} Equipment"),
+        "player-1",
+    );
+    equipment.controller = "player-1".to_string();
+    engine.state.players[0].battlefield = vec![ogre.clone()];
+    engine.state.players[1].battlefield = vec![equipment];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let target = rule["declaration"]["decisions"][0]["id"]
+        .as_str()
+        .expect("the declared Equipment target")
+        .to_string();
+    let stack = StackObject {
+        id: "stack:geargrabber".to_string(),
+        controller: "player-0".to_string(),
+        card: ogre,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("triggeredAbility".to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::from([(
+            target,
+            TargetRef::Permanent {
+                instance_id: "equip".to_string(),
+            },
+        )]),
+    };
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &rule["effects"],
+        &stack,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut RandomAi::seeded(7),
+    )
+    .expect("the attack trigger resolves");
+    let attached_to = |engine: &GameEngine| {
+        let (player, index) = engine
+            .permanent_position("equip")
+            .expect("on the battlefield");
+        engine.state.players[player].battlefield[index]
+            .attached_to
+            .clone()
+    };
+    assert_eq!(attached_to(&engine).as_deref(), Some("ogre"));
+    engine
+        .change_permanent_controller("equip", "player-1")
+        .expect("control returns to its owner");
+    assert_eq!(engine.state.stack.len(), 1, "the control loss triggers");
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(7))
+        .expect("the created trigger resolves");
+    assert_eq!(attached_to(&engine), None, "unattach it: the Equipment");
+    assert!(engine.permanent_position("ogre").is_some());
+}

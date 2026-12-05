@@ -18,7 +18,7 @@
 //!            effect stating that the player loses the game. A player who
 //!            can't lose the game (CR 104.3e) has no loss to replace.
 //! ```
-use super::draw_replacement::ReplacedDrawProgram;
+use super::draw_replacement::{ReplacedDrawProgram, already_applying, replacement_identity};
 use super::replacement_pipeline::{ReplacementProposal, RequiredReplacementChoiceProvider};
 use super::*;
 
@@ -95,6 +95,10 @@ impl GameEngine {
             {
                 continue;
             }
+            let identity = replacement_identity(&source.instance_id, &modifier);
+            if already_applying(&identity) {
+                continue;
+            }
             proposals.push(ReplacementProposal {
                 id: format!("{}:{STATIC_KIND}:{ordinal}", source.instance_id),
                 source_id: source.instance_id.clone(),
@@ -104,6 +108,7 @@ impl GameEngine {
                     effects: modifier["effects"].clone(),
                     optional: modifier["optional"].as_bool() == Some(true),
                     one_shot_modifier: None,
+                    identity,
                 },
             });
         }
@@ -134,6 +139,10 @@ impl GameEngine {
             if !self.event_player_reference_matches(&modifier["player"], &source, player_id) {
                 continue;
             }
+            let identity = replacement_identity(source_id, modifier);
+            if already_applying(&identity) {
+                continue;
+            }
             proposals.push(ReplacementProposal {
                 id: format!("{source_id}:{CREATED_KIND}:{ordinal}"),
                 source_id: source_id.to_string(),
@@ -144,6 +153,7 @@ impl GameEngine {
                     optional: modifier["optional"].as_bool() == Some(true),
                     one_shot_modifier: (modifier["nextTimeOnly"].as_bool() == Some(true))
                         .then_some(ordinal),
+                    identity,
                 },
             });
         }

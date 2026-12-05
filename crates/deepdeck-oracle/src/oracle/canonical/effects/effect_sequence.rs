@@ -1459,14 +1459,16 @@ fn lower_local_effect_sequence_with_collections(
                 // A search of the `you may` sentence is shuffled by a later
                 // instruction of the enclosing sentence group too (`you may
                 // search ... . If you search your library this way, shuffle.`,
-                // CR 701.23a).
+                // CR 701.23a); the search reads which library it shuffles.
                 let outer_later_shuffles = collections.later_step_shuffles_library();
-                collections.set_later_step_shuffles_library(
-                    outer_later_shuffles
-                        || sequence.effects[effect_index + 1..]
-                            .iter()
-                            .any(super::library_search_move::effect_shuffles_a_library),
-                );
+                collections.set_later_step_shuffles_library(outer_later_shuffles.or(
+                    super::card_action::LaterLibraryShuffles::of_performed_effects(
+                        &sequence.effects,
+                        &performers,
+                        effect_index + 1,
+                        None,
+                    ),
+                ));
                 let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
@@ -1911,8 +1913,20 @@ fn lower_local_effect_sequence_with_collections(
                         &lower_collection_binding(search.binding),
                     );
                     effects.extend(lowered);
-                    let later = &sequence.effects[effect_index + 1..];
-                    observe_bound_library_search(cursor, collections, search, later)?;
+                    let searcher = performers.get(effect_index).and_then(Option::as_ref);
+                    let later = super::card_action::LaterLibraryShuffles::of_performed_effects(
+                        &sequence.effects,
+                        &performers,
+                        effect_index + 1,
+                        searcher,
+                    );
+                    observe_bound_library_search(
+                        cursor,
+                        collections,
+                        search,
+                        later,
+                        searcher.is_some(),
+                    )?;
                 }
                 // `Search target player's library ...`: the holder is one
                 // declared player target of this action (CR 115.1).
@@ -1933,8 +1947,20 @@ fn lower_local_effect_sequence_with_collections(
                         &lower_collection_binding(search.binding),
                     );
                     effects.extend(lowered);
-                    let later = &sequence.effects[effect_index + 1..];
-                    observe_bound_library_search(cursor, collections, search, later)?;
+                    let searcher = performers.get(effect_index).and_then(Option::as_ref);
+                    let later = super::card_action::LaterLibraryShuffles::of_performed_effects(
+                        &sequence.effects,
+                        &performers,
+                        effect_index + 1,
+                        searcher,
+                    );
+                    observe_bound_library_search(
+                        cursor,
+                        collections,
+                        search,
+                        later,
+                        searcher.is_some(),
+                    )?;
                 }
                 // `Search that player's library ...`, `Search its controller's
                 // graveyard, hand, and library ...`: the holder is a player
@@ -1954,8 +1980,20 @@ fn lower_local_effect_sequence_with_collections(
                         &lower_collection_binding(search.binding),
                     );
                     effects.extend(lowered);
-                    let later = &sequence.effects[effect_index + 1..];
-                    observe_bound_library_search(cursor, collections, search, later)?;
+                    let searcher = performers.get(effect_index).and_then(Option::as_ref);
+                    let later = super::card_action::LaterLibraryShuffles::of_performed_effects(
+                        &sequence.effects,
+                        &performers,
+                        effect_index + 1,
+                        searcher,
+                    );
+                    observe_bound_library_search(
+                        cursor,
+                        collections,
+                        search,
+                        later,
+                        searcher.is_some(),
+                    )?;
                 }
             },
             LocalEffectNode::OptionalLibrarySearch(search) => {
@@ -5730,6 +5768,7 @@ mod where_x_declaration;
 mod unless_frame_tests;
 #[path = "unless_payment_lowering.rs"]
 mod unless_payment_lowering;
+pub(in crate::oracle::canonical) use unless_payment_lowering::is_unless_payment_decision;
 
 fn operand_target_base_ids(operand: &PermanentOperandNode) -> Vec<&'static str> {
     match operand {
@@ -6153,8 +6192,8 @@ fn apply_performer(
             // `NAME's controller sacrifices a creature` (CR 109.4): the
             // performer is the object's own controller, read from the
             // object, not the ability's controller (`controllerOf self`
-            // is the instruction's `you`, CR 608.2c), which differ when
-            // another player activates the ability.
+            // is the instruction's `you`, CR 608.2c), which differ once
+            // control of the object changes before the instruction resolves.
             let source = matches!(object["kind"].as_str(), Some("self" | "abilitySource"));
             json!({
                 "kind": match relation {

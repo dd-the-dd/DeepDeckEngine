@@ -116,6 +116,22 @@ impl EffectCreatedRuleNode {
         }
     }
 
+    /// The object whose control the created trigger watches: `it` in the
+    /// trigger's own actions names it (`When you lose control of that
+    /// Equipment, unattach it.`), even when a later sentence of the creating
+    /// program named another object (`Attach it to this creature.`).
+    pub(in crate::oracle::canonical) fn control_loss_object(
+        &self,
+    ) -> Option<PermanentEffectReference> {
+        match self {
+            Self::Trigger(EmbeddedDelayedTriggerNode {
+                event: DelayedTriggerEventNode::ControlLoss { object },
+                ..
+            }) => Some(*object),
+            _ => None,
+        }
+    }
+
     /// The occurrence of a created trigger read by the shared event clause.
     pub(in crate::oracle::canonical) fn created_event(&self) -> Option<&GenericTriggerEventNode> {
         match self {

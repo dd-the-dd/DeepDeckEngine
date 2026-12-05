@@ -296,11 +296,27 @@ impl GameEngine {
                     value_kind(modifier) == Some("lifeTotalCannotChange")
                         && modifier["playerId"].as_str() == Some(player_id.as_str())
                 });
+                let source_controller =
+                    source_characteristics.as_ref().map(|value| value.0.clone());
+                let infect_poison = if infect {
+                    self.damage_poison_quantity(
+                        &player_id,
+                        amount.max(0),
+                        source_controller.as_deref(),
+                    )?
+                } else {
+                    0
+                };
+                let toxic_poison = if toxic > 0 {
+                    self.damage_poison_quantity(&player_id, toxic, source_controller.as_deref())?
+                } else {
+                    0
+                };
                 if infect {
                     *self.state.players[player_index]
                         .counters
                         .entry("poison".to_string())
-                        .or_default() += amount.max(0);
+                        .or_default() += infect_poison;
                 } else if !life_total_cannot_change {
                     // CR 614.1a: an active life-total floor bounds the loss.
                     let life_before = self.state.players[player_index].life;
@@ -314,11 +330,11 @@ impl GameEngine {
                         json!({ "amount": -amount, "reason": "lifeTotalCannotChange" }),
                     );
                 }
-                if toxic > 0 {
+                if toxic_poison > 0 {
                     *self.state.players[player_index]
                         .counters
                         .entry("poison".to_string())
-                        .or_default() += toxic;
+                        .or_default() += toxic_poison;
                 }
                 dealt_amount = amount;
                 let mut dealt_detail = json!({

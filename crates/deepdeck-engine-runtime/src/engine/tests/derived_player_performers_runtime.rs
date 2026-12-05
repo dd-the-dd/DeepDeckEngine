@@ -208,9 +208,10 @@ fn a_mixed_permanent_collection_is_shuffled_into_each_owners_library() {
 }
 
 /// `NAME's controller sacrifices a creature.` (a no-code combination of the
-/// source-name relation and the performed sacrifice): the source's
+/// source-name relation and the performed sacrifice): the source's current
 /// controller, not the ability's controller, chooses and sacrifices one of
-/// its own creatures.
+/// its own creatures. They differ once control of the source changes while
+/// the ability is on the stack.
 #[test]
 fn the_source_names_controller_performs_the_sacrifice() {
     let rules = parsed_rules(
@@ -238,7 +239,9 @@ fn the_source_names_controller_performs_the_sacrifice() {
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
-    // Another player activates it; the idol's controller still sacrifices.
+    // The ability's controller (player-0, who activated it before control
+    // of the idol changed) is not the idol's controller on resolution: the
+    // performer is read from the object then (CR 608.2c, 109.4).
     let stack = stack_object(idol, "player-0", &rule);
     resolve(&mut engine, &stack);
     assert!(zone_has(&engine.state.players[1].graveyard, "wolf"));
