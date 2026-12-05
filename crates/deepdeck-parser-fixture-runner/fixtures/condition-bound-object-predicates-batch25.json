@@ -166,8 +166,12 @@
                 "notContains": "fromHand"
               },
               {
+                "pointer": "/condition/caster/kind",
+                "equals": "controllerOf"
+              },
+              {
                 "pointer": "/condition",
-                "contains": "playersEqual"
+                "notContains": "playersEqual"
               },
               {
                 "pointer": "",
@@ -272,7 +276,11 @@
               },
               {
                 "pointer": "/condition",
-                "contains": "playersEqual"
+                "contains": "\"caster\""
+              },
+              {
+                "pointer": "/condition",
+                "notContains": "playersEqual"
               },
               {
                 "pointer": "",

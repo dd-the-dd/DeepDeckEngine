@@ -494,8 +494,25 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 0,
-            "status": "canonical"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities",
+                "equals": [
+                  {
+                    "kind": "prowess"
+                  },
+                  {
+                    "kind": "prowess"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }

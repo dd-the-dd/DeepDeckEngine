@@ -476,10 +476,10 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
 
 /// The cast record a permanent the triggering event observed keeps (CR
 /// 601.2a): `objectWasCast { object, fromHand? }`, read on that permanent
-/// at trigger time and again on resolution (CR 603.4). `you cast it` adds
-/// the shared player equality of the permanent's controller and the
-/// ability's controller (the spell's caster put it onto the battlefield
-/// under their control, CR 608.3a). With a hand origin, `negated` is the
+/// at trigger time and again on resolution (CR 603.4). `you cast it` names
+/// the caster the record keeps (`caster`, CR 601.2a): the player who cast
+/// the spell, whoever controls the permanent now (a control change after
+/// it entered does not change who cast it). With a hand origin, `negated` is the
 /// complement origin `from anywhere other than your hand`: cast, but not
 /// from a hand; without one it negates the whole record.
 fn lower_observed_permanent_cast_record(
@@ -501,9 +501,12 @@ fn lower_observed_permanent_cast_record(
         if from_hand {
             atom["fromHand"] = json!(true);
         }
+        if by_controller {
+            atom["caster"] = controller();
+        }
         atom
     };
-    let mut atoms = match zone {
+    let atoms = match zone {
         None => vec![cast(false)],
         Some(SourceCastZone::Hand) if negated => vec![cast(false), not(cast(true))],
         Some(SourceCastZone::Hand) => vec![cast(true)],
@@ -511,13 +514,6 @@ fn lower_observed_permanent_cast_record(
             return Err("`from your hand`; a permanent does not remember another cast zone");
         }
     };
-    if by_controller {
-        atoms.push(json!({
-            "kind": "playersEqual",
-            "left": { "kind": "controllerOf", "object": object.clone() },
-            "right": controller(),
-        }));
-    }
     let record = match <[Value; 1]>::try_from(atoms) {
         Ok([atom]) => atom,
         Err(atoms) => and(atoms),

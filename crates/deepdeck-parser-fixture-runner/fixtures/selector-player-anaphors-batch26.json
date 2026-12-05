@@ -260,6 +260,133 @@
           }
         ]
       }
+    },
+    {
+      "id": "sibling-where-x-they-control-names-the-sentences-declared-player",
+      "request": {
+        "cardName": "Test Windfall Where",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target player gains X life, where X is the number of lands they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value/player",
+                "equals": {
+                  "id": "targetPlayer",
+                  "kind": "chosenTarget"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-where-x-they-control-declared-player-beside-event-opponent",
+      "request": {
+        "cardName": "Test Rivalry Where",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever an opponent casts a spell, target player gains X life, where X is the number of creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value/player",
+                "equals": {
+                  "id": "targetPlayer",
+                  "kind": "chosenTarget"
+                }
+              },
+              {
+                "pointer": "",
+                "notContains": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-where-x-their-zone-holder-declared-player-beside-event-opponent",
+      "request": {
+        "cardName": "Test Rivalry Where Two",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever an opponent casts a spell, target player draws X cards, where X is the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value/zone/player",
+                "equals": {
+                  "id": "targetPlayer",
+                  "kind": "chosenTarget"
+                }
+              },
+              {
+                "pointer": "",
+                "notContains": "triggeringPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-where-x-they-control-names-the-event-player-without-a-declared-player",
+      "request": {
+        "cardName": "Test Rivalry Event",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever an opponent casts a spell, you gain X life, where X is the number of creatures they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/value/player",
+                "equals": {
+                  "kind": "triggeringPlayer"
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -6,9 +6,9 @@
       "id": "clamavus-exact-affected-object-counters",
       "request": {
         "cardName": "Clamavus",
-        "typeLine": "Creature — Hound Mutant",
-        "manaCost": "{2}{G}",
-        "oracleText": "Each creature you control gets +1/+1 for each +1/+1 counter on it.",
+        "typeLine": "Creature — Human Tyranid Artificer",
+        "manaCost": "{4}{G}",
+        "oracleText": "Proclamator Hailer — Each creature you control gets +1/+1 for each +1/+1 counter on it.",
         "layout": "normal",
         "faces": []
       },

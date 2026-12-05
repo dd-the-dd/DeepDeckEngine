@@ -124,6 +124,7 @@
       "templateVersion": 1,
       "lexeme": "outlast",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "outlast.cr-702-107a",
       "rulesSection": "702.107a",
       "abilities": [
@@ -446,6 +447,7 @@
       "templateVersion": 1,
       "lexeme": "unearth",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "unearth.cr-702-84a",
       "rulesSection": "702.84a",
       "abilities": [
@@ -460,6 +462,7 @@
       "templateVersion": 1,
       "lexeme": "scavenge",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "scavenge.cr-702-97a",
       "rulesSection": "702.97a",
       "abilities": [
@@ -474,6 +477,7 @@
       "templateVersion": 1,
       "lexeme": "embalm",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "embalm.cr-702-128a",
       "rulesSection": "702.128a",
       "abilities": [
@@ -488,6 +492,7 @@
       "templateVersion": 1,
       "lexeme": "eternalize",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "eternalize.cr-702-129a",
       "rulesSection": "702.129a",
       "abilities": [
@@ -502,6 +507,7 @@
       "templateVersion": 1,
       "lexeme": "transmute",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "transmute.cr-702-53a",
       "rulesSection": "702.53a",
       "abilities": [
@@ -516,6 +522,7 @@
       "templateVersion": 1,
       "lexeme": "encore",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "encore.cr-702-141a",
       "rulesSection": "702.141a",
       "abilities": [
@@ -678,6 +685,7 @@
       "templateVersion": 1,
       "lexeme": "level up",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "level-up.cr-702-87a",
       "rulesSection": "702.87a",
       "abilities": [
@@ -692,6 +700,7 @@
       "templateVersion": 1,
       "lexeme": "reconfigure",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "reconfigure.cr-702-151a",
       "rulesSection": "702.151a",
       "abilities": [
@@ -763,6 +772,7 @@
       "templateVersion": 1,
       "lexeme": "ninjutsu",
       "parameter": "manaCost",
+      "costSlot": "activationCosts",
       "rulesClause": "ninjutsu.cr-702-49a",
       "rulesSection": "702.49a",
       "intrinsic": "ninjutsu",

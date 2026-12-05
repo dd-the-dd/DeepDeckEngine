@@ -224,8 +224,28 @@
         "cardStatus": "canonical",
         "abilities": [
           {
-            "index": 0,
-            "status": "canonical"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "createTokens"
+              },
+              {
+                "pointer": "/effects/1/controller",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              }
+            ]
           }
         ]
       }

@@ -335,6 +335,8 @@ impl GameEngine {
             self.set_permanent_prepared(source_id, false)?;
         }
         card.flags.insert("wasCast".to_string(), true);
+        card.flags
+            .insert(cast_events::caster_flag(&action.player_id), true);
         card.flags.insert(
             "wasCastFromHand".to_string(),
             casting_cost::CastingMode::of(&action.decisions).from_zone == "hand",

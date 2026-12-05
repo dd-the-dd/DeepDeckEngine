@@ -421,7 +421,7 @@ impl GameEngine {
         }
     }
 
-    fn property_target_illegal_at_start(&self, stack: &StackObject, id: &str) -> bool {
+    pub(super) fn property_target_illegal_at_start(&self, stack: &StackObject, id: &str) -> bool {
         match self.target_numeric_contexts.legal_at_start(&stack.id, id) {
             Some(legal) => !legal,
             // Without a frame there is no proved resolution-start state.
