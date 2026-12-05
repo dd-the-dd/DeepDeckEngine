@@ -13,6 +13,12 @@ impl GameEngine {
         if let Some(value) = integer_value(expression) {
             return Some(value);
         }
+        // `other` naming the triggering event's object (CR 603.4).
+        if let Some(value) =
+            self.count_excluding_event_object(expression, stack_object, bindings, decisions)
+        {
+            return value;
+        }
         if let Some(value) =
             self.runtime_numeric_aggregate(expression, stack_object, bindings, decisions)
         {

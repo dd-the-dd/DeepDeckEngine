@@ -135,6 +135,9 @@ impl GameEngine {
         if event["firstTimeEachTurn"].as_bool() != Some(true) {
             return false;
         }
+        if let Some(suppresses) = self.source_first_occurrence_suppresses(rule, source) {
+            return suppresses;
+        }
         let Some(logged_event) = value_kind(event).and_then(logged_player_event) else {
             return true;
         };

@@ -20903,3 +20903,6 @@ mod speed_and_rule_markers_b20_runtime;
 
 #[path = "tests/keyword_rows_emdash_costs_b25_runtime.rs"]
 mod keyword_rows_emdash_costs_b25_runtime;
+
+#[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
+mod event_slots_and_matchers_b27_runtime;

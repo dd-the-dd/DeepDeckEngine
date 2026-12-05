@@ -204,9 +204,14 @@ fn close_occurrence(
     name_failure: Option<&NameResolutionFailure>,
 ) -> MachineResult<GenericTriggerEventNode> {
     let event = super::read_event_qualifiers(cursor, event)?;
+    let mut exclusion = read_spell_ordinal_exclusion(cursor, &event)?;
     let tail = super::read_event_modifier_tail(cursor)?;
+    if exclusion.is_none() {
+        exclusion = read_spell_ordinal_exclusion(cursor, &event)?;
+    }
     let event = split_damage_recipients(event);
     let (event, mut time) = absorb_modifiers(cursor, event, tail)?;
+    time.condition = exclusion;
     if super::while_condition_starts(cursor) {
         // A state trigger's condition is its whole trigger (CR 603.8).
         cursor.enter("event.state-trigger.while");
@@ -214,12 +219,11 @@ fn close_occurrence(
             !matches!(event, GenericTriggerEventNode::StateCondition(_)),
             "one state condition for a state trigger (no `while` condition)",
         )?;
-        time.condition = Some(super::recognize_while_condition(
-            cursor,
-            &event,
-            name_links,
-            name_failure,
-        )?);
+        let condition = super::recognize_while_condition(cursor, &event, name_links, name_failure)?;
+        time.condition = Some(match time.condition.take() {
+            None => condition,
+            Some(exclusion) => super::BooleanConditionNode::And(vec![exclusion, condition]),
+        });
     }
     let mut event = if time.is_empty() {
         event
@@ -243,6 +247,109 @@ fn close_occurrence(
         node.body_start = cursor.position();
     }
     Ok(event)
+}
+
+/// `other than [your|the] ORDINAL SPELL [you cast|that player casts]
+/// (each|this|that) turn` after a cast occurrence (CR 601.2i): the observed
+/// spell is not its caster's ORDINAL spell of that query this turn. It is
+/// the shared cast-ordinal condition atom on the event's own spell,
+/// negated, checked as the event occurs. `None` when no exclusion starts
+/// (nothing consumed).
+fn read_spell_ordinal_exclusion(
+    cursor: &mut OracleTokenCursor<'_>,
+    event: &GenericTriggerEventNode,
+) -> MachineResult<Option<super::SentenceConditionNode>> {
+    if !(word_at(cursor, 0, "other")
+        && word_at(cursor, 1, "than")
+        && (word_at(cursor, 2, "your") || word_at(cursor, 2, "the"))
+        && cursor
+            .peek_ahead(3)
+            .and_then(super::super::parse_ordinal_word)
+            .is_some())
+    {
+        return Ok(None);
+    }
+    cursor.enter("event.spell-cast.ordinal-exclusion");
+    let GenericTriggerEventNode::SpellCast(cast) = event else {
+        return Err(cursor.fail("a cast occurrence before `other than the ORDINAL spell`"));
+    };
+    cursor.require(
+        !cast.source_spell && cast.ordinal.is_none() && !cast.also_copy && !cast.also_cycle,
+        "one cast occurrence without its own ordinal before an ordinal exclusion",
+    )?;
+    let caster = cast.caster;
+    cursor.consume_phrase(&["other", "than"])?;
+    let your = word_at(cursor, 0, "your");
+    let determiner = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&determiner)?;
+    let ordinal = cursor
+        .peek()
+        .and_then(super::super::parse_ordinal_word)
+        .ok_or_else(|| cursor.fail("an ordinal"))?;
+    let ordinal_word = cursor.peek().unwrap_or_default().to_string();
+    cursor.consume(&ordinal_word)?;
+    // The spell query ends before its caster or its period.
+    let mut end = cursor.position();
+    while let Some(raw) = cursor.peek_ahead(end - cursor.position()) {
+        if [",", ".", "you", "that", "each", "this"]
+            .iter()
+            .any(|word| raw.eq_ignore_ascii_case(word))
+        {
+            break;
+        }
+        end += 1;
+    }
+    cursor.enter("event.spell-cast.ordinal-exclusion.query");
+    let query = cursor.bounded(end, |cursor| {
+        super::recognize_object_noun_query(cursor, super::ObjectQueryContext::ORDINARY)?
+            .into_spell_cast_query(cursor)
+    })?;
+    cursor.require(
+        query.caster.is_none()
+            && query.predicate.has_domain(super::ObjectKind::Spell)
+            && query.predicate.supports_domain(super::ObjectKind::Spell),
+        "an explicit spell-domain query whose caster is the event's caster",
+    )?;
+    // The ordinal counts the observed spell's caster's spells: `your`
+    // names that caster only when it is you; `the ... that player casts`
+    // names the event's caster.
+    cursor.enter("event.spell-cast.ordinal-exclusion.caster");
+    if your {
+        cursor.require(
+            caster == super::EventActorScope::Controller,
+            "`your` ORDINAL spell after a spell you cast",
+        )?;
+    } else if word_at(cursor, 0, "you") {
+        cursor.require(
+            caster == super::EventActorScope::Controller,
+            "`you cast` after a spell you cast",
+        )?;
+        cursor.consume_phrase(&["you", "cast"])?;
+    } else {
+        cursor.require(
+            caster != super::EventActorScope::Controller,
+            "`that player casts` after a spell another player cast",
+        )?;
+        cursor.consume_phrase(&["that", "player", "casts"])?;
+    }
+    cursor.enter("event.spell-cast.ordinal-exclusion.period");
+    let period = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+    if !matches!(period.as_str(), "each" | "this" | "that") {
+        return Err(cursor.fail("`each turn`, `this turn` or `that turn`"));
+    }
+    cursor.consume_phrase(&[period.as_str(), "turn"])?;
+    let predicate = (query.predicate
+        != super::ObjectPredicate::ObjectKind(super::ObjectKind::Spell))
+    .then_some(query.predicate);
+    Ok(Some(super::BooleanConditionNode::Not(Box::new(
+        super::BooleanConditionNode::Atom(super::ConditionAtom::SpellCastOrdinal(
+            super::SpellCastOrdinalNode {
+                spell: super::CastSpellReference::EventSpell,
+                ordinal,
+                predicate,
+            },
+        )),
+    ))))
 }
 
 /// Closes an occurrence whose subject a parent read itself (a created
@@ -673,6 +780,15 @@ fn absorb_modifiers(
                 time,
             ))
         }
+        // `for the first time each turn` on any other occurrence: an ordinal
+        // of the event's turn history, carried beside the event-time state.
+        // The lowering keeps it only on an event kind whose runtime history
+        // evaluates it (`firstTimeEachTurn`) and fails on any other.
+        event if tail.first_time_each_turn && !tail.not_blocked && !tail.during_combat => {
+            time.first_occurrence = true;
+            time.turn_owner = tail.turn_owner;
+            Ok((event, time))
+        }
         _ if tail.not_blocked || tail.first_time_each_turn || tail.during_combat => {
             // The modifier was read: the missing piece is the runtime
             // matcher (S0 engine gap), never a grammar failure.
@@ -725,7 +841,19 @@ pub(in crate::oracle::canonical) fn read_event_clause(
         if let Err(failure) = cursor.consume("and") {
             return EventClauseAttempt::Committed(failure);
         }
-        match read_one_event_clause(cursor, name_links, name_failure, boundary) {
+        // `When this creature enters and whenever it attacks`: `it` names
+        // the source of the first member (CR 603.2).
+        let pronoun_member = match members.first().and_then(member_source_subject) {
+            Some(source) => {
+                read_source_pronoun_member(cursor, source, name_links, name_failure, boundary)
+            }
+            None => None,
+        };
+        let member = match pronoun_member {
+            Some(attempt) => attempt,
+            None => read_one_event_clause(cursor, name_links, name_failure, boundary),
+        };
+        match member {
             EventClauseAttempt::Recognized(member) => members.push(member),
             EventClauseAttempt::Rejected(failure) | EventClauseAttempt::Committed(failure) => {
                 return EventClauseAttempt::Committed(failure);
@@ -739,6 +867,124 @@ pub(in crate::oracle::canonical) fn read_event_clause(
         }
     }
     EventClauseAttempt::Recognized(GenericTriggerEventNode::Compound(members))
+}
+
+/// The ability source as the subject of a completed trigger condition list
+/// member, which a later member's pronoun can name.
+fn member_source_subject(event: &GenericTriggerEventNode) -> Option<super::LocalObjectReference> {
+    let source = match event {
+        GenericTriggerEventNode::SourceTransition(node) => node.source,
+        GenericTriggerEventNode::SourceEvent(node) => node.source,
+        GenericTriggerEventNode::Local(
+            LocalTriggerEventNode::SourceAttacked { source }
+            | LocalTriggerEventNode::SourceEntered { source }
+            | LocalTriggerEventNode::CombatDamageToPlayer { source, .. },
+        ) => *source,
+        GenericTriggerEventNode::Conditioned { event, .. } => {
+            return member_source_subject(event);
+        }
+        _ => return None,
+    };
+    (source == super::LocalObjectReference::SourceSelf).then_some(source)
+}
+
+/// A later member of a trigger condition list whose occurrence names the
+/// first member's source with a pronoun (CR 603.2): `whenever it VERB-FRAME`
+/// (the source's damage clause or event verbs) or `when ACTOR sacrifices
+/// it`. `None` when neither starts (nothing consumed); a started member
+/// that fails is the list's committed failure.
+fn read_source_pronoun_member(
+    cursor: &mut OracleTokenCursor<'_>,
+    source: super::LocalObjectReference,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    boundary: &str,
+) -> Option<EventClauseAttempt> {
+    if !matches!(
+        event_introducer_at(cursor),
+        Some(EventIntroducer::When | EventIntroducer::Whenever)
+    ) {
+        return None;
+    }
+    let start = cursor.checkpoint();
+    let introducer = cursor.peek().unwrap_or_default().to_string();
+    if word_at(cursor, 1, "it") {
+        cursor.enter("trigger.envelope.compound-pronoun-subject");
+        if let Err(failure) = cursor.consume_phrase(&[introducer.as_str(), "it"]) {
+            return Some(EventClauseAttempt::Committed(failure));
+        }
+        let deals_at = cursor.peek().is_some_and(|raw| {
+            super::is_verb_form(
+                raw,
+                super::VerbLemma::Deal,
+                super::VerbForm::ThirdPersonSingular,
+            )
+        });
+        let event = if deals_at {
+            match super::recognize_source_damage_predicate(cursor, source) {
+                Ok(Some(event)) => GenericTriggerEventNode::Local(event),
+                Ok(None) => {
+                    return Some(EventClauseAttempt::Committed(
+                        cursor.fail("the source's damage clause after `deals`"),
+                    ));
+                }
+                Err(failure) => return Some(EventClauseAttempt::Committed(failure)),
+            }
+        } else if super::source_verb_starts(cursor) {
+            match super::recognize_source_event_predicate(cursor, source) {
+                Ok(event) => GenericTriggerEventNode::SourceEvent(event),
+                Err(failure) => return Some(EventClauseAttempt::Committed(failure)),
+            }
+        } else {
+            cursor.enter("trigger.envelope.compound-pronoun-verb");
+            return Some(EventClauseAttempt::Committed(
+                cursor.fail("an event verb or damage clause of the source named by `it`"),
+            ));
+        };
+        return Some(
+            match close_occurrence(cursor, event, boundary, name_links, name_failure) {
+                // A lone `attacks` keeps its established event atom.
+                Ok(GenericTriggerEventNode::SourceEvent(event))
+                    if event.verbs == [SourceEventVerb::Attacked] && event.modifiers.is_empty() =>
+                {
+                    EventClauseAttempt::Recognized(GenericTriggerEventNode::Local(
+                        LocalTriggerEventNode::SourceAttacked {
+                            source: event.source,
+                        },
+                    ))
+                }
+                Ok(event) => EventClauseAttempt::Recognized(event),
+                Err(failure) => EventClauseAttempt::Committed(failure),
+            },
+        );
+    }
+    // `when you sacrifice it`: the actor's sacrifice of the named source.
+    if let Err(failure) = cursor.consume(&introducer) {
+        return Some(EventClauseAttempt::Committed(failure));
+    }
+    match super::try_recognize_source_pronoun_sacrifice_clause(cursor) {
+        super::SacrificeEventAttempt::Recognized(event)
+            if event.source && event.object.is_none() =>
+        {
+            Some(
+                match close_occurrence(
+                    cursor,
+                    GenericTriggerEventNode::Sacrificed(event),
+                    boundary,
+                    name_links,
+                    name_failure,
+                ) {
+                    Ok(event) => EventClauseAttempt::Recognized(event),
+                    Err(failure) => EventClauseAttempt::Committed(failure),
+                },
+            )
+        }
+        _ => {
+            // Not the pronoun form: the ordinary member reader owns it.
+            cursor.rollback(start);
+            None
+        }
+    }
 }
 
 /// One member of a trigger condition list: its introducer, occurrence,
@@ -1241,9 +1487,19 @@ fn read_subject_union_occurrence(
             },
             exclude_source,
         };
+    // `deals [KIND] damage [to RECIPIENT]`: the shared damage clause, which
+    // the source reads as its own damage atom and a quantified object as
+    // its object-event damage frame (CR 120.1).
+    let deals_at = cursor.peek().is_some_and(|raw| {
+        super::is_verb_form(
+            raw,
+            super::VerbLemma::Deal,
+            super::VerbForm::ThirdPersonSingular,
+        )
+    });
     // The verb must start a frame for every subject kind of the union.
     let starts = subjects.alternatives.iter().all(|branch| match branch {
-        PermanentDiedEventBranchNode::Source(_) => super::source_verb_starts(cursor),
+        PermanentDiedEventBranchNode::Source(_) => deals_at || super::source_verb_starts(cursor),
         PermanentDiedEventBranchNode::Filtered {
             predicate,
             controller,
@@ -1262,6 +1518,11 @@ fn read_subject_union_occurrence(
     for branch in &subjects.alternatives {
         cursor.rollback(verb_start);
         let member = match branch {
+            PermanentDiedEventBranchNode::Source(source) if deals_at => {
+                let damage = super::recognize_source_damage_predicate(cursor, *source)?
+                    .ok_or_else(|| cursor.fail("the source's damage clause after `deals`"))?;
+                GenericTriggerEventNode::Local(damage)
+            }
             PermanentDiedEventBranchNode::Source(source) => GenericTriggerEventNode::SourceEvent(
                 super::recognize_source_event_predicate(cursor, *source)?,
             ),

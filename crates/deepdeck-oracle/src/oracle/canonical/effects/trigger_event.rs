@@ -437,6 +437,16 @@ pub(in crate::oracle::canonical) fn lower_event_time_condition(
     node: &EventTimeConditionNode,
 ) -> MachineResult<Value> {
     cursor.enter("trigger.event-condition.lowering");
+    // The occurrence ordinal belongs to the event pattern
+    // (`lower_event_time_modifiers`); a parent that lowers only the state
+    // part (a delayed trigger, a member of a trigger condition list) has no
+    // history to evaluate it and never drops it.
+    if node.first_occurrence {
+        return Err(engine_gap(
+            cursor,
+            "an engine event matcher for `for the first time each turn` on this event",
+        ));
+    }
     let mut operands = Vec::new();
     match node.turn_owner {
         Some(EventTurnOwner::ControllerTurn) => {
@@ -462,6 +472,61 @@ pub(in crate::oracle::canonical) fn lower_event_time_condition(
         1 => Ok(operands.pop().expect("one operand")),
         _ => Ok(json!({"kind": "and", "operands": operands})),
     }
+}
+
+/// The event-time modifiers of a single occurrence: the occurrence ordinal
+/// (`for the first time each turn`) on the lowered event pattern, and the
+/// state part (turn owner, `while`) as the ability's `eventCondition`.
+pub(in crate::oracle::canonical) fn lower_event_time_modifiers(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut event: Value,
+    node: &EventTimeConditionNode,
+) -> MachineResult<(Value, Option<Value>)> {
+    if node.first_occurrence {
+        event = apply_source_first_occurrence(cursor, event)?;
+    }
+    let state = EventTimeConditionNode {
+        first_occurrence: false,
+        ..node.clone()
+    };
+    let condition = if state.has_state() {
+        Some(lower_event_time_condition(cursor, &state)?)
+    } else {
+        None
+    };
+    Ok((event, condition))
+}
+
+/// Whether the lowered pattern observes one occurrence that only the
+/// ability's own source can undergo or perform: damage dealt to the source,
+/// counters put on the source, combat damage the source deals to a player.
+/// Every such occurrence happens while the source object exists, so its
+/// first one this turn is the first one the source observes (CR 400.7: a
+/// new object starts a new history).
+fn source_scoped_occurrence(event: &Value) -> bool {
+    match event["kind"].as_str() {
+        Some("permanentDealtDamage" | "countersPlaced") => event["object"]["kind"] == "self",
+        Some("combatDamageToPlayer") => event["source"]["kind"] == "self",
+        _ => false,
+    }
+}
+
+/// `for the first time each turn` on a source-scoped pattern: the runtime
+/// keeps the first occurrence per source object and turn
+/// (`object_event_history.rs`). Any other kind has no such history.
+fn apply_source_first_occurrence(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut event: Value,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.event.first-occurrence");
+    if event.get("firstTimeEachTurn").is_some() || !source_scoped_occurrence(&event) {
+        return Err(engine_gap(
+            cursor,
+            "an engine event matcher for `for the first time each turn` on this event",
+        ));
+    }
+    event["firstTimeEachTurn"] = json!(true);
+    Ok(event)
 }
 
 /// `SOURCE has no|N or more COUNTERS on it` (CR 603.8): the engine's state
@@ -1949,12 +2014,72 @@ fn lower_damage_subject_query(
         ),
         "one damage source or a one-or-more damage-source batch",
     )?;
+    // `an instant or sorcery spell you control deals damage` (CR 120.1): a
+    // spell dealing damage as it resolves.
+    if subject.query.predicate.is_in_domain(ObjectKind::Spell)
+        && !subject.query.predicate.has_domain(ObjectKind::Permanent)
+    {
+        return lower_damage_spell_subject(cursor, subject);
+    }
     let mut source = json!({"kind": "permanents"});
     if let Some(filter) = lower_damage_permanent_query(cursor, &subject.query, &mut source)? {
         source["where"] = filter;
     }
     if subject.exclude_source {
         source["excludeSource"] = json!(true);
+    }
+    Ok(source)
+}
+
+/// A spell as a damage source (CR 120.1, 608.2): the damage family's
+/// `spells` source, with the controller relation of the spell and a filter
+/// on its card characteristics. One spell per occurrence; `another` names
+/// no spell here.
+fn lower_damage_spell_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: &QuantifiedEventSubjectNode,
+) -> MachineResult<Value> {
+    cursor.enter("trigger.dealt-damage.spell-source");
+    cursor.require(
+        subject.multiplicity == EventMultiplicity::PerObject
+            && !subject.exclude_source
+            && !subject.query.exclude_source
+            && !subject.query.predicate.contains_numeric_comparison(),
+        "one spell source without a source exclusion or numeric characteristics",
+    )?;
+    let mut source = json!({"kind": "spells"});
+    match subject.query.controller {
+        None => {}
+        Some(ObjectControllerScope::AbilityController) => source["controller"] = controller(),
+        Some(ObjectControllerScope::OpponentOfAbilityController) => {
+            source["controller"] = json!({"kind": "opponentsOf", "player": controller()});
+        }
+        Some(_) => {
+            return Err(cursor.fail("a spell controlled by you or by an opponent"));
+        }
+    }
+    // The pattern's own kind already names the spell domain.
+    let spell = ObjectPredicate::ObjectKind(ObjectKind::Spell);
+    let rest = match &subject.query.predicate {
+        predicate if *predicate == spell => None,
+        ObjectPredicate::Intersection(members) => {
+            let mut rest = members
+                .iter()
+                .filter(|member| **member != spell)
+                .cloned()
+                .collect::<Vec<_>>();
+            match rest.len() {
+                0 => None,
+                1 => rest.pop(),
+                _ => Some(ObjectPredicate::Intersection(rest)),
+            }
+        }
+        predicate => Some(predicate.clone()),
+    };
+    if let Some(rest) = rest {
+        let filter = lower_card_object_predicate(&rest);
+        cursor.require(!filter.is_null(), "a lowered spell-card predicate")?;
+        source["where"] = filter;
     }
     Ok(source)
 }

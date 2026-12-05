@@ -3,7 +3,7 @@
   "id": "generic/trigger-program-owned-outcomes",
   "cases": [
     {
-      "id": "guard-other-owner-diagnostic-preserved",
+      "id": "guard-other-names-the-entering-forest",
       "request": {
         "cardName": "Roiling Canopy",
         "typeLine": "Land",
@@ -13,21 +13,32 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
             "index": 1,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "trigger.program.guard-other-event-object"
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/left/excludeSource",
+                "absent": true
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 5
+              }
+            ]
           }
         ]
       }
