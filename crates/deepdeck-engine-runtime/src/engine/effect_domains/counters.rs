@@ -1131,16 +1131,24 @@ impl GameEngine {
         for chosen in chosen_players {
             let player_index = self.player_index(&chosen)?;
             for counter in player_counter_kinds(&self.state.players[player_index].counters) {
+                // CR 701.34a, 614.1a: the proliferating player puts the
+                // counter, so quantity replacements modify it.
+                let count =
+                    self.player_counter_quantity(&chosen, &counter, 1, &player_id, provider)?;
+                if count <= 0 {
+                    continue;
+                }
                 *self.state.players[player_index]
                     .counters
                     .entry(counter.clone())
-                    .or_default() += 1;
+                    .or_default() += count;
                 self.record_event(
                     "playerCountersAdded",
                     Some(chosen.clone()),
                     Some(stack_object.card.instance_id.clone()),
-                    json!({ "count": 1, "counter": counter }),
+                    json!({ "count": count, "counter": counter }),
                 );
+                self.publish_player_counters_added(&chosen, &counter);
             }
         }
         self.record_event(

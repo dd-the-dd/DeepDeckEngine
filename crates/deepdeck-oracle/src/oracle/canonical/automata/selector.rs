@@ -3945,8 +3945,24 @@ fn recognize_numeric_comparison_from(
                         "an operand independent of the candidate (`its PROPERTY` names the candidate under test)",
                     ));
                 }
+                let operand_start = cursor.position();
                 let expression =
                     super::arithmetic_expression::recognize_comparison_rhs_expression(cursor)?;
+                // Inside a candidate filter a possessive names the candidate
+                // under test (`its controller's graveyard`), which no
+                // consumer evaluates; the operand reader would otherwise
+                // bind it to the ability's source or antecedent.
+                cursor.enter("selector.numeric-comparison.candidate-possessive");
+                cursor.require(
+                    !cursor
+                        .token_slice(operand_start, cursor.position())
+                        .iter()
+                        .any(|token| {
+                            token.raw.eq_ignore_ascii_case("its")
+                                || token.raw.eq_ignore_ascii_case("their")
+                        }),
+                    "an operand independent of the candidate (`its` inside the operand names the candidate under test)",
+                )?;
                 // Card P/T has no checked AnyZone characteristic evaluator in
                 // a resolution permanent consumer. Do not route it to the
                 // historical printed-stat fallback.

@@ -1358,3 +1358,74 @@ fn an_opponents_tokens_are_halved_rounded_down() {
         assert_eq!(result.amount, expected, "{controller}");
     }
 }
+
+/// Infect and toxic poison counters are counters a damage source's controller
+/// puts on a player (CR 120.3b, 122.1): Vorinclex doubles those of its
+/// controller's sources only, and Winding Constrictor adds one to each
+/// poison placement of its controller.
+#[test]
+fn infect_and_toxic_poison_go_through_player_counter_replacements() {
+    fn source(controller: &str, ability: Value) -> CardInstance {
+        let mut card = card_instance("player-1", &definition("source", "Creature"), 7);
+        card.instance_id = "source".to_string();
+        card.controller = controller.to_string();
+        card.definition.rules =
+            vec![json!({"kind":"keywordAbility","source":{"kind":"self"},"ability":ability})];
+        card
+    }
+    // The doubling belongs to player-0 and applies to counters player-0 puts.
+    for (controller, victim, expected_poison) in [(0, 1, 4), (1, 0, 2)] {
+        let mut engine = engine();
+        install(
+            &mut engine,
+            "vorinclex",
+            vec![performed_counter_doubling(controller_of_self())],
+        );
+        engine.state.players[controller].battlefield.push(source(
+            &format!("player-{controller}"),
+            json!({"kind":"infect"}),
+        ));
+        engine
+            .deal_damage_amount_with_kind_and_origin(
+                TargetRef::Player {
+                    player_id: format!("player-{victim}"),
+                },
+                2,
+                "source",
+                true,
+                QuantityOrigin::Effect,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            engine.state.players[victim].counters.get("poison"),
+            Some(&expected_poison),
+            "infect source controlled by player-{controller}"
+        );
+        assert_eq!(engine.state.players[victim].life, 20);
+    }
+    let mut engine = engine();
+    install(&mut engine, "constrictor", vec![player_counter_addition()]);
+    // Toxic 1 combat damage: the player loses life and gets the toxic counter
+    // plus the one Winding Constrictor adds. `player_counter_addition` is
+    // limited to its controller's counters, so the victim is player-0.
+    let toxic = source(
+        "player-1",
+        json!({"kind":"toxic","count":{"kind":"integer","value":1}}),
+    );
+    engine.state.players[1].battlefield.push(toxic);
+    engine
+        .deal_damage_amount_with_kind_and_origin(
+            TargetRef::Player {
+                player_id: "player-0".to_string(),
+            },
+            2,
+            "source",
+            true,
+            QuantityOrigin::Effect,
+            None,
+        )
+        .unwrap();
+    assert_eq!(engine.state.players[0].life, 18);
+    assert_eq!(engine.state.players[0].counters.get("poison"), Some(&2));
+}

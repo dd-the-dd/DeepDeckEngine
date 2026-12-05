@@ -20,9 +20,18 @@
             "index": 0,
             "status": "canonical",
             "ruleAssertions": [
-              { "pointer": "", "contains": "\"performer\"" },
-              { "pointer": "", "contains": "\"kind\":\"shuffleLibrariesHolding\"" },
-              { "pointer": "", "notContains": "resolveTriggeredInstruction" }
+              {
+                "pointer": "",
+                "contains": "\"performer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleLibrariesHolding\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
             ]
           }
         ]
@@ -67,10 +76,83 @@
             "index": 0,
             "status": "canonical",
             "ruleAssertions": [
-              { "pointer": "/triggerZone", "equals": "graveyardOrBattlefield" },
-              { "pointer": "/condition/zones", "equals": ["graveyard", "battlefield"] },
-              { "pointer": "", "notContains": "resolveTriggeredInstruction" }
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyardOrBattlefield"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "graveyard",
+                  "battlefield"
+                ]
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
             ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ogre-geargrabber-unattaches-the-equipment",
+      "request": {
+        "cardName": "Ogre Geargrabber",
+        "typeLine": "Creature \u2014 Ogre Warrior",
+        "manaCost": "{4}{R}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever this creature attacks, gain control of target Equipment an opponent controls until end of turn. Attach it to this creature. When you lose control of that Equipment, unattach it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controlLost"
+              },
+              {
+                "pointer": "/effects/2/effects/0/value",
+                "contains": "delayedCapture2_0"
+              },
+              {
+                "pointer": "/effects/2/effects/1/permanent",
+                "contains": "boundValue"
+              },
+              {
+                "pointer": "/effects/2/effects/1/permanent",
+                "notContains": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-neural-network-candidate-possessive-operand",
+      "request": {
+        "cardName": "Neural Network",
+        "typeLine": "Artifact \u2014 Contraption",
+        "manaCost": "",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever you crank this Contraption, gain control of target creature an opponent controls with power less than or equal to the number of creature cards in its controller's graveyard until end of turn. Untap that creature. It gains haste until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.candidate-possessive"
           }
         ]
       }
