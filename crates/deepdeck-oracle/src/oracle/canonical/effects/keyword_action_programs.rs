@@ -342,6 +342,14 @@ pub(in crate::oracle::canonical) fn lower_permanent_keyword_action(
         PermanentKeywordAction::Unattach => for_each_object(object, scope, |object| {
             vec![json!({ "kind": "unattachPermanent", "permanent": object })]
         }),
+        // A permanent assembles for its controller (Unstable Contraptions);
+        // the assembling permanent is kept for the event it publishes.
+        PermanentKeywordAction::Assemble => vec![json!({
+            "kind": "assembleContraptions",
+            "player": { "kind": "controllerOf", "object": object.clone() },
+            "count": required()?,
+            "assembler": object,
+        })],
         // CR 709.5f-g: the ability controller chooses one door of each Room
         // whose designation the change allows; a Room with no such door,
         // or a permanent that isn't a Room, is unchanged. Unlocking fires
@@ -851,6 +859,15 @@ pub(in crate::oracle::canonical) fn lower_controller_keyword_action(
         ControllerKeywordAction::Attraction(AttractionKeywordAction::ClaimPrize) => Ok(vec![
             json!({ "kind": "claimAttractionPrize", "attraction": self_ref() }),
         ]),
+        // Unstable Contraptions: the acting player assembles from their own
+        // Contraption deck (`engine::contraptions`).
+        ControllerKeywordAction::Contraption(ContraptionKeywordAction::Assemble) => {
+            Ok(vec![json!({
+                "kind": "assembleContraptions",
+                "player": controller(),
+                "count": quantity.ok_or("an assembled Contraption count")?,
+            })])
+        }
         // CR 723.1: one turn-structure action of the turn domain.
         ControllerKeywordAction::EndTurn => Ok(vec![json!({ "kind": "endTurn" })]),
     }

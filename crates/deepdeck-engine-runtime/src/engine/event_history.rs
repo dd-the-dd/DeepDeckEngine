@@ -10,7 +10,10 @@
 //!   relation?: controller | owner         which recorded player `player` reads
 //!   where?:   card filter                 the event object's characteristics
 //!   fromZone?: zone                       the recorded origin zone
-//!   object?:  { kind: self }              the event object is the source
+//!   object?:  { kind: self }              the event object is the source,
+//!             | target reference          or the one permanent a singular
+//!                                         target reference resolves to
+//!                                         during resolution
 //!   excludeObject?: { kind: self }        the event object is not the source
 //!   detail?:  { FIELD: scalar, ... }      exact recorded detail values; a
 //!                                         FIELD starting with `/` is a JSON
@@ -219,9 +222,10 @@ pub(super) fn event_history_supported(expression: &Value) -> bool {
             .is_none_or(|relation| player_relation_supported(relation))
         && expression.get("where").is_none_or(event_filter_supported)
         && expression.get("fromZone").is_none_or(Value::is_string)
-        && expression
-            .get("object")
-            .is_none_or(|object| matches!(value_kind(object), Some("self" | "abilitySource")))
+        && expression.get("object").is_none_or(|object| {
+            matches!(value_kind(object), Some("self" | "abilitySource"))
+                || target_reference_supported(object)
+        })
         && expression
             .get("excludeObject")
             .is_none_or(|object| matches!(value_kind(object), Some("self" | "abilitySource")))
@@ -473,12 +477,15 @@ impl GameEngine {
 
     /// Counts the recorded events of the pattern. `resolve` resolves one
     /// singular player reference of the evaluation context; `source` is the
-    /// instance of the ability's source for `object: self`.
+    /// instance of the ability's source for `object: self`;
+    /// `resolve_object` resolves any other singular object reference to its
+    /// permanent instance (none outside a resolving stack object).
     fn count_event_history(
         &self,
         expression: &Value,
         source: Option<&str>,
         resolve: &dyn Fn(&Value) -> Option<String>,
+        resolve_object: &dyn Fn(&Value) -> Option<String>,
     ) -> Option<i32> {
         let scope = history_scope(expression)?;
         let kinds = event_kinds(expression)?;
@@ -510,7 +517,10 @@ impl GameEngine {
         };
         let object = match expression.get("object") {
             None => None,
-            Some(_) => Some(source?),
+            Some(object) if matches!(value_kind(object), Some("self" | "abilitySource")) => {
+                Some(source?.to_string())
+            }
+            Some(object) => Some(resolve_object(object)?),
         };
         let excluded = match expression.get("excludeObject") {
             None => None,
@@ -547,7 +557,9 @@ impl GameEngine {
                         event.player_id.as_deref()
                     })
                 })
-                || object.is_some_and(|object| event.card_instance_id.as_deref() != Some(object))
+                || object
+                    .as_deref()
+                    .is_some_and(|object| event.card_instance_id.as_deref() != Some(object))
                 || excluded
                     .is_some_and(|excluded| event.card_instance_id.as_deref() == Some(excluded))
                 || from_zone.is_some_and(|zone| event.detail["fromZone"].as_str() != Some(zone))
@@ -598,6 +610,7 @@ impl GameEngine {
                 numeric_evaluation::source_relative_numeric_player(reference, controller_id, source)
                     .map(str::to_string)
             },
+            &|_| None,
         )
     }
 
@@ -613,6 +626,12 @@ impl GameEngine {
             expression,
             Some(stack_object.card.instance_id.as_str()),
             &|reference| self.resolve_player(reference, stack_object, bindings),
+            &|reference| match self.resolve_target(reference, stack_object, bindings)? {
+                TargetRef::Permanent { instance_id } => Some(instance_id),
+                TargetRef::Player { .. }
+                | TargetRef::Card { .. }
+                | TargetRef::StackObject { .. } => None,
+            },
         )
     }
 }
@@ -858,3 +877,7 @@ impl GameEngine {
             && (!during_opponent_turn || active_player_id != source.controller)
     }
 }
+
+#[cfg(test)]
+#[path = "event_history_recipient_tests.rs"]
+mod recipient_tests;

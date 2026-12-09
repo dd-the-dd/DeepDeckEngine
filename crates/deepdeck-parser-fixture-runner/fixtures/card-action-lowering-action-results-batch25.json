@@ -1,0 +1,495 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch25/card-action-lowering-and-action-results",
+  "cases": [
+    {
+      "id": "exact-viviens-grizzly-observation-survives-guarded-reveal",
+      "request": {
+        "cardName": "Vivien's Grizzly",
+        "typeLine": "Creature — Bear Spirit",
+        "manaCost": "{2}{G}",
+        "oracleText": "{3}{G}: Look at the top card of your library. If it's a creature or planeswalker card, you may reveal it and put it into your hand. If you don't put the card into your hand, put it on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "optionalAction"
+              },
+              {
+                "pointer": "",
+                "contains": "lookedCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cabaretti-ascendancy-optional-restated-decline",
+      "request": {
+        "cardName": "Cabaretti Ascendancy",
+        "typeLine": "Enchantment",
+        "manaCost": "{R}{G}{W}",
+        "oracleText": "At the beginning of your upkeep, look at the top card of your library. If it's a creature or planeswalker card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "optionalAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-territory-culler-landfall-restated-decline",
+      "request": {
+        "cardName": "Territory Culler",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{4}{G}",
+        "oracleText": "Devoid (This card has no color.)\nReach\nLandfall — Whenever a land you control enters, look at the top card of your library. If it's a creature card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "optionalAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-descendants-path-offered-cast-outcome",
+      "request": {
+        "cardName": "Descendants' Path",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your upkeep, reveal the top card of your library. If it's a creature card that shares a creature type with a creature you control, you may cast it without paying its mana cost. If you don't cast it, put it on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "bindingNotEmpty"
+              },
+              {
+                "pointer": "",
+                "contains": "castCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mwonvuli-beast-tracker-shuffle-keeps-found-card",
+      "request": {
+        "cardName": "Mwonvuli Beast Tracker",
+        "typeLine": "Creature — Human Scout",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "When this creature enters, search your library for a creature card with deathtouch, hexproof, reach, or trample and reveal it. Shuffle and put that card on top.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "shuffleZone"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-elemental-teachings-rest-enters-tapped",
+      "request": {
+        "cardName": "Elemental Teachings",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{4}{G}",
+        "oracleText": "Search your library for up to four land cards with different names and reveal them. An opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest onto the battlefield tapped, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "movedOntoBattlefield"
+              },
+              {
+                "pointer": "",
+                "contains": "setDifference"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-archghoul-of-thraben-declined-branch-reads-looked-card",
+      "request": {
+        "cardName": "Archghoul of Thraben",
+        "typeLine": "Creature — Zombie Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature or another Zombie you control dies, look at the top card of your library. If it's a Zombie card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "lookedCards"
+              },
+              {
+                "pointer": "/effects",
+                "notContains": "triggeringCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-land-enters-tapped-else-hand",
+      "request": {
+        "cardName": "Fixture Revealed Land",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. If you don't put it onto the battlefield, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "topCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-looked-artifact-revealed-else-exiled",
+      "request": {
+        "cardName": "Fixture Looked Artifact",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Look at the top card of your library. If it's an artifact card, you may reveal it and put it into your hand. If you don't put the card into your hand, exile it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "optionalAction"
+              },
+              {
+                "pointer": "",
+                "contains": "exile"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-guarded-instant-cast-else-graveyard",
+      "request": {
+        "cardName": "Fixture Offered Instant",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Reveal the top card of your library. If it's an instant card, you may cast it without paying its mana cost. If you don't cast it, put it into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "castAnyNumber"
+              },
+              {
+                "pointer": "",
+                "contains": "bindingNotEmpty"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingPerformedAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-bare-you-dont-after-guarded-option-reads-the-optional-action",
+      "request": {
+        "cardName": "Fixture Bare Decline",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't, put it on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"position\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingOptionalOutcome"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-offered-play-is-not-an-offered-cast",
+      "request": {
+        "cardName": "Fixture Offered Play",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Reveal the top card of your library. If it's a land card, you may play it. If you don't play it, put it on the bottom of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-outcome.payment-omitted"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-permission-gate-without-restatable-producer-is-engine-gap",
+      "request": {
+        "cardName": "Fixture Gated Decline",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Look at the top card of your library. You may put it onto the battlefield if it's a creature card. If you don't, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.measured-performance"
+          }
+        ]
+      }
+    }
+  ]
+}

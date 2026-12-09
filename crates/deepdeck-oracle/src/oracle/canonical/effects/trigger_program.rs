@@ -243,7 +243,9 @@ fn compile_recognized_trigger_program(
     };
     if matches!(
         trigger_zone,
-        TriggerZone::Battlefield | TriggerZone::CommandZoneOrBattlefield
+        TriggerZone::Battlefield
+            | TriggerZone::CommandZoneOrBattlefield
+            | TriggerZone::GraveyardOrBattlefield
     ) && !battlefield_face
     {
         return Err(
@@ -317,6 +319,9 @@ pub(in crate::oracle::canonical) enum TriggerZone {
     /// A commander's own `if NAME is in the command zone [or on the
     /// battlefield]` (CR 113.6, 903.3d), declared by the guard atom.
     CommandZoneOrBattlefield,
+    /// A card's own `if NAME is in your graveyard or on the battlefield`
+    /// (CR 113.6), declared by the guard atom.
+    GraveyardOrBattlefield,
 }
 
 /// Lowered event kinds a card-zone observer (a card in a graveyard, a
@@ -438,6 +443,7 @@ impl TriggerZone {
             Self::Exile => Some("exile"),
             Self::Command => Some("command"),
             Self::CommandZoneOrBattlefield => Some("commandZoneOrBattlefield"),
+            Self::GraveyardOrBattlefield => Some("graveyardOrBattlefield"),
         }
     }
 
@@ -450,7 +456,9 @@ impl TriggerZone {
     fn observes(self, event: &Value) -> bool {
         match self {
             Self::Battlefield | Self::Stack => true,
-            Self::Graveyard => card_zone_observes(event),
+            // The battlefield observes every event; the graveyard half
+            // admits the card-zone publications only.
+            Self::Graveyard | Self::GraveyardOrBattlefield => card_zone_observes(event),
             // Exiled cards (`if this card is suspended`, CR 113.6k) and a
             // commander in the command zone (eminence) observe step
             // beginnings (`enqueue_step_triggers`) and every card-zone
@@ -636,6 +644,7 @@ fn guard_zone_atom(atom: &ConditionAtom) -> Option<TriggerZone> {
         SourceZoneOfFunction::Exile => TriggerZone::Exile,
         SourceZoneOfFunction::Hand => TriggerZone::Hand,
         SourceZoneOfFunction::CommandZoneOrBattlefield => TriggerZone::CommandZoneOrBattlefield,
+        SourceZoneOfFunction::GraveyardOrBattlefield => TriggerZone::GraveyardOrBattlefield,
     })
 }
 

@@ -214,6 +214,12 @@ pub(in crate::oracle::canonical) struct PerformerContext {
     /// performance a relative of this subject observes (`each player who
     /// does`, `player_antecedent::population_performance_producer`).
     pub performance_producer: Option<super::PopulationPerformanceProducer>,
+    /// The one player other than the controller who performed the previous
+    /// action of the same sentence (`an opponent creates two Treasure
+    /// tokens and they scry 2`), as its later verbs continue it
+    /// (`PerformerNode::continued`): the antecedent of a singular `they`
+    /// no program antecedent names (CR 608.2c). Only the sequence sets it.
+    pub sentence_performer: Option<PerformerNode>,
 }
 
 /// A performer subject at the cursor and the agreement its verb takes.
@@ -307,6 +313,13 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
             cursor, context, width, agreement,
         ));
     }
+    // `If the player does, they ...` (CR 608.2c): in the body of an outcome
+    // whose producing instruction another player performed, the singular
+    // player anaphor names that performer
+    // (`effect_program::with_prior_step_performer`).
+    if let Some(performed) = prior_step_performer_at(cursor, context) {
+        return Some(performed);
+    }
     if is(0, "they") && (context.player_antecedent.is_some() || context.event_player) {
         let player = context
             .player_antecedent
@@ -336,6 +349,17 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         if let Ok(performer) = recognize_singular_they(&mut trial, context) {
             *cursor = trial;
             return Some(Ok(performer));
+        }
+        // `then an opponent creates two Treasure tokens and they scry 2`
+        // (CR 608.2c): the one player who performed the previous action of
+        // the same sentence, when no program antecedent names another.
+        if let Some(performer) = context.sentence_performer.clone() {
+            cursor.enter("clause.performer.sentence-performer-they");
+            return Some(
+                cursor
+                    .consume("they")
+                    .map(|()| (performer, VerbAgreement::Base)),
+            );
         }
     }
     let single = |player: MachineResult<PlayerEffectSubject>| {
@@ -471,6 +495,25 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
                 )
             }));
         }
+        // `Whenever a source an opponent controls deals damage to you, that
+        // player sacrifices a permanent` (CR 109.4, 120.1): the other player
+        // the event's source relation named is the source's controller the
+        // damage record keeps, as `that source's controller` reads it.
+        if context.player_antecedent.is_none()
+            && !context.event_player
+            && anaphor == PlayerAnaphor::ThatPlayer
+        {
+            let frame = super::installed_binding_environment(cursor).frame;
+            if frame.damage_source && frame.damage_source_other_player {
+                cursor.enter("clause.performer.damage-source-player");
+                return Some(cursor.consume_phrase(anaphor.words()).map(|()| {
+                    (
+                        PerformerNode::DamageSourceController,
+                        VerbAgreement::ThirdPersonSingular,
+                    )
+                }));
+            }
+        }
         return Some(single(recognize_player_effect_subject(
             cursor,
             PlayerBinding(usize::MAX),
@@ -531,8 +574,38 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         )));
     }
     if object_related_player_head_length(cursor).is_some() {
+        let start = cursor.checkpoint();
         let subject =
-            recognize_object_related_player_subject(cursor, context.object_antecedent.clone());
+            recognize_object_related_player_subject(cursor, context.object_antecedent.clone())
+                .or_else(|failure| {
+                    // `you may exile target artifact. If you do, its
+                    // controller gains control of this enchantment` (CR
+                    // 608.2c): without a nearer antecedent in the outcome
+                    // body, the possessive names the one permanent target
+                    // the producing instruction declared
+                    // (`with_prior_step_target`), as the body's pronouns do.
+                    let prior = super::installed_binding_environment(cursor)
+                        .frame
+                        .prior_step_target
+                        .filter(|_| context.object_antecedent.is_none());
+                    let Some(prior) = prior else {
+                        return Err(failure);
+                    };
+                    let failed_at = cursor.checkpoint();
+                    cursor.rollback(start);
+                    cursor.enter("clause.performer.prior-step-target-relation");
+                    recognize_object_related_player_subject(
+                        cursor,
+                        Some(ObjectSubjectAntecedent {
+                            reference: super::PermanentEffectReference::Target(prior.binding),
+                            selector: Some(prior.selector),
+                        }),
+                    )
+                    .map_err(|_| {
+                        cursor.rollback(failed_at);
+                        failure
+                    })
+                });
         // `its owner shuffles it into their library`, `this creature's owner
         // shuffles it ...`: the possessor is the antecedent of the
         // performer's predicate. Only an effect program's performer slot
@@ -545,6 +618,81 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         return Some(single(subject));
     }
     None
+}
+
+/// `they` / `that player` / `the player` naming the other player who
+/// performed the producing instruction of the outcome being read (CR
+/// 608.2c), which the outcome parent publishes
+/// (`FrameBindings::prior_step_performer`). A player the body's own scope
+/// binds (a declared or inherited player target) stays the antecedent;
+/// without a published performer nothing is claimed here.
+fn prior_step_performer_at(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &PerformerContext,
+) -> Option<MachineResult<(PerformerNode, VerbAgreement)>> {
+    if context.player_antecedent.is_some() {
+        return None;
+    }
+    let they = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("they"))
+        && !cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("each"));
+    let anaphor = player_anaphor_at(cursor).filter(|anaphor| {
+        matches!(
+            anaphor,
+            PlayerAnaphor::ThatPlayer | PlayerAnaphor::ThePlayer
+        )
+    });
+    if !they && anaphor.is_none() {
+        return None;
+    }
+    let player = super::installed_binding_environment(cursor)
+        .frame
+        .prior_step_performer?;
+    cursor.enter("clause.performer.prior-step-performer");
+    let read = match anaphor {
+        Some(anaphor) if !they => cursor
+            .consume_phrase(anaphor.words())
+            .map(|()| VerbAgreement::ThirdPersonSingular),
+        _ => cursor.consume("they").map(|()| VerbAgreement::Base),
+    };
+    Some(read.map(|agreement| (PerformerNode::Player(player), agreement)))
+}
+
+/// The player a target set the immediately preceding action declared
+/// introduces through its set constraint: `Choose two target creatures
+/// controlled by the same player. That player ...` (CR 108.4, 115.1,
+/// 608.2c). Every declared permanent has that one controller, so `that
+/// player` is the controller of the declared set (read as one player by the
+/// runtime, which the constraint guarantees). Any other declaration
+/// introduces no player and the reader's diagnostic stands.
+pub(in crate::oracle::canonical) fn same_controller_set_player(
+    effects: &[super::LocalEffectNode],
+) -> Option<(ObjectPlayerRelation, super::PermanentEffectReference)> {
+    let effect_index = effects.len().checked_sub(1)?;
+    let super::LocalEffectNode::Choose(choice) = effects.last()? else {
+        return None;
+    };
+    let [slot] = choice.permanent_targets()?.slots.as_slice() else {
+        return None;
+    };
+    let predicate = match &slot.selector {
+        super::TargetSelector::Object(predicate)
+        | super::TargetSelector::ControlledObject { predicate, .. } => predicate,
+        _ => return None,
+    };
+    let (_, constraints) = predicate.split_set_constraints()?;
+    constraints
+        .contains(&super::ObjectQualifier::SameController)
+        .then_some((
+            ObjectPlayerRelation::Controller,
+            super::PermanentEffectReference::TargetSet(super::TargetBinding {
+                effect_index,
+                slot_index: 0,
+            }),
+        ))
 }
 
 /// Whether an unclosed quotation mark precedes the cursor in its tokens.
@@ -1303,6 +1451,10 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
         })
         .map(|(index, _)| index + 1)
         .collect::<Vec<_>>();
+    let written = tokens
+        .iter()
+        .map(|token| token.raw.clone())
+        .collect::<Vec<_>>();
     for (index, token) in tokens.iter_mut().enumerate().skip(verb + 1) {
         if chooser_marker.contains(&index) {
             continue;
@@ -1325,6 +1477,15 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
             // names every player `they`) is the object pronoun `it`, read
             // by the same object readers against the same antecedents.
             raw if depth == 0 && raw.eq_ignore_ascii_case("him") => replace_word(token, "it"),
+            // The objective `her` (`shuffles her into their library`) is
+            // read by the shared gendered-pronoun reading; the possessive
+            // determiner (`her hand`) is not an object pronoun and stays.
+            raw if depth == 0
+                && raw.eq_ignore_ascii_case("her")
+                && super::objective_her_before(written.get(index + 1).map(String::as_str)) =>
+            {
+                replace_word(token, "it")
+            }
             raw if depth == 0
                 && (raw.eq_ignore_ascii_case("and")
                     || raw.eq_ignore_ascii_case("then")

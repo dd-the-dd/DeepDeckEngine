@@ -181,10 +181,11 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
     }
     cursor.enter(object_state);
     let object = if super::definite_object_anaphor_starts(cursor) {
-        super::recognize_definite_object_reference(
-            cursor,
-            &super::BindingEnvironment::for_permanent_context(context),
-        )?
+        let mut environment = super::BindingEnvironment::for_permanent_context(context);
+        let installed = super::installed_binding_environment(cursor);
+        environment.branch_moved_object = installed.branch_moved_object;
+        environment.source_relocation = installed.source_relocation;
+        super::recognize_definite_object_reference(cursor, &environment)?
     } else {
         let operand = super::recognize_contextual_permanent_operand(
             cursor,

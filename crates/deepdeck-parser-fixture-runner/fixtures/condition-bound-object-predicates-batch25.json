@@ -1,0 +1,513 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch25/condition-bound-object-predicates",
+  "cases": [
+    {
+      "id": "exact-firemane-angel-graveyard-or-battlefield-guard",
+      "request": {
+        "cardName": "Firemane Angel",
+        "typeLine": "Creature — Angel",
+        "manaCost": "{3}{R}{W}{W}",
+        "oracleText": "Flying, first strike\nAt the beginning of your upkeep, if Firemane Angel is in your graveyard or on the battlefield, you may gain 1 life.\n{6}{R}{R}{W}{W}: Return this card from your graveyard to the battlefield. Activate only during your upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyardOrBattlefield"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "stepBegan"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "objectInZone"
+              },
+              {
+                "pointer": "/condition/object/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "graveyard",
+                  "battlefield"
+                ]
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-battlefield-or-graveyard-life-gain-event-guard",
+      "request": {
+        "cardName": "Probe Cinderwing",
+        "typeLine": "Creature — Phoenix",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever you gain life, if this creature is on the battlefield or in your graveyard, each opponent loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyardOrBattlefield"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "lifeGained"
+              },
+              {
+                "pointer": "/condition/zones",
+                "equals": [
+                  "battlefield",
+                  "graveyard"
+                ]
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-library-or-battlefield-guard-declares-no-zone",
+      "request": {
+        "cardName": "Probe Tidewing",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{1}{U}",
+        "oracleText": "At the beginning of your upkeep, if this creature is in your library or on the battlefield, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.zone-of-function"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-wild-pair-entering-creature-cast-from-hand",
+      "request": {
+        "cardName": "Wild Pair",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Whenever a creature enters, if you cast it from your hand, you may search your library for a creature card with the same total power and toughness, put it onto the battlefield, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.search-card.basic-land-type",
+            "found": "the"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-sibsig-ceremony-entering-creature-you-cast",
+      "request": {
+        "cardName": "The Sibsig Ceremony",
+        "typeLine": "Legendary Enchantment",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Creature spells you cast cost {2} less to cast.\nWhenever a creature you control enters, if you cast it, destroy that creature, then create a 2/2 black Zombie Druid creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition",
+                "contains": "objectWasCast"
+              },
+              {
+                "pointer": "/condition",
+                "notContains": "fromHand"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "playersEqual"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-mirror-of-life-trapping-it-was-cast",
+      "request": {
+        "cardName": "Mirror of Life Trapping",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "Whenever a creature enters, if it was cast, exile it, then return all other permanent cards exiled with this artifact to the battlefield under their owners' control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "verb-operand.query.domain",
+            "found": "exiled"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-preston-the-vanisher-it-wasnt-cast",
+      "request": {
+        "cardName": "Preston, the Vanisher",
+        "typeLine": "Legendary Creature — Rabbit Wizard",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever another nontoken creature you control enters, if it wasn't cast, create a token that's a copy of that creature, except it's a 0/1 white Illusion.\n{1}{W}, Sacrifice five Illusions: Exile target nonland permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/kind",
+                "equals": "not"
+              },
+              {
+                "pointer": "/condition/operand/kind",
+                "equals": "objectWasCast"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-creature-cast-from-anywhere-other-than-hand",
+      "request": {
+        "cardName": "Probe Salvager",
+        "typeLine": "Creature — Human Artificer",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an artifact creature you control enters, if you cast it from anywhere other than your hand, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/kind",
+                "equals": "and"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "objectWasCast"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "fromHand"
+              },
+              {
+                "pointer": "/condition",
+                "contains": "\"not\""
+              },
+              {
+                "pointer": "/condition",
+                "contains": "playersEqual"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entering-creature-cast-from-exile-is-not-recorded",
+      "request": {
+        "cardName": "Probe Exilewatch",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature enters, if you cast it from exile, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.cast.observed-permanent-zone"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entering-creature-negated-hand-cast-is-refused",
+      "request": {
+        "cardName": "Probe Handwatch",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature enters, if you didn't cast it from your hand, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.cast.negation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-encumbered-reejerey-while-it-has-a-counter",
+      "request": {
+        "cardName": "Encumbered Reejerey",
+        "typeLine": "Creature — Merfolk Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature enters with three -1/-1 counters on it.\nWhenever this creature becomes tapped while it has a -1/-1 counter on it, remove a -1/-1 counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition",
+                "contains": "self"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attacks-while-it-has-a-plus-counter",
+      "request": {
+        "cardName": "Probe Vanguard",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature attacks while it has a +1/+1 counter on it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/eventCondition",
+                "contains": "self"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-creature-attacks-while-it-has-names-no-source",
+      "request": {
+        "cardName": "Probe Marshal",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature you control attacks while it has a +1/+1 counter on it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-quest-for-ulas-temple-looked-at-card-is-a-creature-card",
+      "request": {
+        "cardName": "Quest for Ula's Temple",
+        "typeLine": "Enchantment",
+        "manaCost": "{U}",
+        "oracleText": "At the beginning of your upkeep, you may look at the top card of your library. If it's a creature card, you may reveal it and put a quest counter on this enchantment.\nAt the beginning of each end step, if there are three or more quest counters on this enchantment, you may put a Kraken, Leviathan, Octopus, or Serpent creature card from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-galvanoth-looked-at-card-read-as-a-spell",
+      "request": {
+        "cardName": "Galvanoth",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-card-shares-a-color-with-a-controlled-creature",
+      "request": {
+        "cardName": "Probe Prism Reading",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Reveal the top card of your library. If it shares a color with a creature you control, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "objectMatchesFilter"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-it-has-flying-without-a-producer",
+      "request": {
+        "cardName": "Probe Skywatch",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You gain 2 life. If it has flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent",
+            "expectedContains": "antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

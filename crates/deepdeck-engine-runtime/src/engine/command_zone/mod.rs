@@ -92,6 +92,7 @@ pub(in crate::engine) fn is_variant_deck_card(definition: &CardDefinition) -> bo
     variant_card_class(definition).is_some()
         || owned_cards::is_owned_command_card(definition)
         || super::attractions::is_attraction_card(definition)
+        || super::contraptions::is_contraption_card(definition)
 }
 
 /// `controllerOf(self)`: the ability's controller, the only acting player

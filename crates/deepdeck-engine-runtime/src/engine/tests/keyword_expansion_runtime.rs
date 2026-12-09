@@ -337,3 +337,72 @@ fn proliferate_skips_a_players_speed() {
     assert_eq!(engine.state.players[1].counters.get("speed"), Some(&3));
     assert_eq!(engine.state.players[1].counters.get("poison"), Some(&2));
 }
+
+/// Vorinclex, Monstrous Raider: `If you would put one or more counters on a
+/// permanent or player, put twice that many` (CR 614.1a). The proliferating
+/// player puts the poison counter, so a chosen player gets two, and an
+/// opponent's proliferate is not doubled.
+#[test]
+fn proliferating_a_player_applies_the_performers_counter_replacements() {
+    let doubling = json!({
+        "kind":"staticAbility","source":{"kind":"self"},
+        "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
+        "modifiers":[{
+            "kind":"replaceEventQuantity",
+            "event":{
+                "kind":"counterPlacement","origin":"any","minimum":1,
+                "player":{"kind":"eachPlayer"},
+                "recipientKind":"permanentOrPlayer",
+                "performer":{"kind":"controllerOf","object":{"kind":"self"}},
+            },
+            "quantity":{"kind":"multiply","left":{"kind":"integer","value":2},"right":{"kind":"eventQuantity"}},
+        }],
+    });
+    for (performer, expected) in [("player-0", 5), ("player-1", 4)] {
+        let mut spell = test_definition("proliferate-spell", "Sorcery");
+        spell.rules = compiled_rules(
+            "Proliferate Probe",
+            "Sorcery",
+            "Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+        );
+        let mut engine = test_engine(2);
+        let mut vorinclex = test_instance(
+            "vorinclex",
+            test_definition("vorinclex", "Legendary Creature"),
+            "player-0",
+        );
+        vorinclex.definition.rules = vec![doubling.clone()];
+        engine.state.players[0].battlefield = vec![vorinclex];
+        engine.state.players[1]
+            .counters
+            .insert("poison".to_string(), 3);
+        let stack_object = StackObject {
+            id: "stack:proliferate".to_string(),
+            controller: performer.to_string(),
+            card: test_instance("proliferate-spell", spell.clone(), performer),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: None,
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        };
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        engine
+            .execute_effects(
+                &spell.rules[0]["effects"],
+                &stack_object,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &mut ChooseEverything,
+            )
+            .expect("proliferate resolves");
+        assert_eq!(
+            engine.state.players[1].counters.get("poison"),
+            Some(&expected),
+            "performed by {performer}"
+        );
+    }
+}

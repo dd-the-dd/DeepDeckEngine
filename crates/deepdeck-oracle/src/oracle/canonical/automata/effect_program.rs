@@ -1364,33 +1364,48 @@ fn recognize_instruction_outcome_block(
         // target it declared (`with_prior_step_target`), unless declined.
         // `If you do|don't, that player ...`: a performed or declined outcome
         // sentence reads the player the producer declared (CR 608.2c).
-        &match outcome {
-            PerformanceOutcome::Reflexive => super::with_prior_step_amount(with_prior_step_result(
-                reflexive_body_context(context, reading.result.as_ref(), &action),
-                &action,
-            )),
-            PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
-                with_prior_step_result(
-                    inherit_sequence_antecedents(
-                        &inherit_producer_player_antecedent(context, &action),
+        // `If the player does, they ...`: the body's player anaphor names
+        // the other player who performed the instruction
+        // (`with_prior_step_performer`, CR 608.2c).
+        &with_prior_step_performer(
+            match outcome {
+                PerformanceOutcome::Reflexive => {
+                    super::with_prior_step_amount(with_prior_step_result(
+                        reflexive_body_context(context, reading.result.as_ref(), &action),
                         &action,
-                    ),
+                    ))
+                }
+                PerformanceOutcome::Performed => {
+                    super::with_prior_step_amount(with_prior_step_target(
+                        with_prior_step_result(
+                            inherit_sequence_antecedents(
+                                &inherit_producer_player_antecedent(context, &action),
+                                &action,
+                            ),
+                            &action,
+                        ),
+                        &action,
+                    ))
+                }
+                PerformanceOutcome::Declined => inherit_sequence_antecedents(
+                    &inherit_producer_player_antecedent(context, &action),
                     &action,
                 ),
-                &action,
-            )),
-            PerformanceOutcome::Declined => inherit_sequence_antecedents(
-                &inherit_producer_player_antecedent(context, &action),
-                &action,
-            ),
-        },
+            },
+            outcome,
+            &action,
+        ),
     )?;
     // Only a permission has a declined branch written `If you don't`; the
     // measured performance of a mandatory instruction has one written
     // `Otherwise` (`Exile a creature card from your graveyard. If you do,
     // ... Otherwise, sacrifice it.`, CR 608.2c).
     // The complementary sentence reads the producer's player too.
-    let complement_context = inherit_producer_player_antecedent(context, &action);
+    let complement_context = with_prior_step_performer(
+        inherit_producer_player_antecedent(context, &action),
+        PerformanceOutcome::Declined,
+        &action,
+    );
     let otherwise = if permits {
         recognize_complementary_outcome(
             cursor,
@@ -1422,6 +1437,68 @@ fn recognize_instruction_outcome_block(
         result: reading.result,
         guard,
     })
+}
+
+/// The context of an `If the player does` / `If they don't` body whose
+/// producing instruction another player performed (`that permanent's
+/// controller may sacrifice a land of their choice. If the player does, they
+/// may copy this spell`, CR 608.2c): the body's `they` / `that player` /
+/// `the player` name that performer (`FrameBindings::prior_step_performer`).
+/// The performer is the producer's last action's single player: the
+/// player the event records, or the controller or owner of the source or
+/// of the one permanent target the producer declared, named in the outcome
+/// index space (`with_prior_step_target`) because the body is a sequence of
+/// its own. A producer that declared a player keeps that declaration as the
+/// body's antecedent (`inherit_producer_player_antecedent`); a reflexive
+/// body resolves as its own ability (CR 603.12) and inherits nothing here.
+/// Any other performer publishes nothing and the reader's diagnostic stands.
+pub(in crate::oracle::canonical) fn with_prior_step_performer(
+    mut context: EffectRecognitionContext,
+    outcome: PerformanceOutcome,
+    producer: &EffectSequenceNode,
+) -> EffectRecognitionContext {
+    context.frame.prior_step_performer = None;
+    if outcome == PerformanceOutcome::Reflexive
+        || sequence_player_declaration(&producer.effects).is_some()
+    {
+        return context;
+    }
+    let Some(LocalEffectNode::Performed(node)) = producer.effects.last() else {
+        return context;
+    };
+    let PerformerNode::Player(player) = &node.performer else {
+        return context;
+    };
+    context.frame.prior_step_performer = match player {
+        PlayerEffectSubject::EventPlayer => Some(PlayerEffectSubject::EventPlayer),
+        PlayerEffectSubject::ObjectRelation {
+            relation,
+            object:
+                object @ (PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_)),
+        } => Some(PlayerEffectSubject::ObjectRelation {
+            relation: *relation,
+            object: *object,
+        }),
+        // The one permanent target the producer declared, as the body names
+        // it in the outcome index space.
+        PlayerEffectSubject::ObjectRelation {
+            relation,
+            object: PermanentEffectReference::Target(binding),
+        } => with_prior_step_target(EffectRecognitionContext::default(), producer)
+            .frame
+            .prior_step_target
+            .filter(|target| {
+                target.binding.slot_index == binding.slot_index
+                    && target.binding.effect_index
+                        == binding.effect_index + PRIOR_STEP_RESULT_OFFSET
+            })
+            .map(|target| PlayerEffectSubject::ObjectRelation {
+                relation: *relation,
+                object: PermanentEffectReference::Target(target.binding),
+            }),
+        _ => None,
+    };
+    context
 }
 
 /// An `If you do` / `If you don't` outcome governs its own sentence (and its

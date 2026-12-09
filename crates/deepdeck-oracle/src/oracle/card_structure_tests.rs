@@ -199,6 +199,29 @@ fn attraction_faces_are_typed_from_the_subtype_words() {
     }
 }
 
+/// Unstable Contraptions: the Contraption face class is the Artifact type
+/// with the Contraption subtype, the supplementary-deck profile shared with
+/// Attractions. The two classes are distinct; a word elsewhere on the type
+/// line is not the subtype.
+#[test]
+fn contraption_faces_are_typed_from_the_subtype_words() {
+    for (type_line, contraption, attraction) in [
+        ("Artifact \u{2014} Contraption", true, false),
+        ("Legendary Artifact \u{2014} Contraption", true, false),
+        ("Artifact \u{2014} Attraction", false, true),
+        ("Artifact", false, false),
+        ("Creature \u{2014} Contraption", false, false),
+        ("Artifact Creature \u{2014} Construct", false, false),
+    ] {
+        assert_eq!(contraption_face(type_line), contraption, "{type_line}");
+        let mut probe = request(None, &[]);
+        probe.type_line = type_line.to_string();
+        let plan = plan_card_structure(&probe).expect("a single-part plan");
+        assert_eq!(plan.contraption_face, contraption, "{type_line}");
+        assert_eq!(plan.attraction_face, attraction, "{type_line}");
+    }
+}
+
 /// A reversible card prints the same card on both sides, with one shared
 /// identity: one part is planned from its first side and its abilities are
 /// read once. Sides naming different cards (or differing in any printed

@@ -86,6 +86,10 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// antecedent: a shuffle of a library keeps an observation moved out of
     /// it (`search ..., exile it, then shuffle`).
     view_relocated: Option<CardZoneName>,
+    /// The chosen cards a shuffle of their library kept as the view (`search
+    /// ... and reveal it. Shuffle and put that card on top.`): still in that
+    /// library, so a later move back to it is proven (CR 400.7, 701.24a).
+    shuffled_choice: Option<Value>,
     /// The cards the most recent reveal of this scope revealed (`the
     /// revealed cards`).
     last_revealed: Option<(Value, Option<i64>)>,
@@ -182,6 +186,20 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// action of a later step still reads it (`You may put ... onto the
     /// battlefield. Sacrifice it at the beginning of the next end step.`).
     earlier_step_results: std::collections::BTreeSet<String>,
+    /// The runtime bindings whose cards were fixed when they were bound
+    /// (CR 608.2c): a look or reveal of library cards (`lookedCards`,
+    /// `topCards`) and the export of a resolution choice out of an optional
+    /// sentence (`optionalCards`, empty where the option was declined).
+    /// Whatever later happens to their cards, a reader names exactly them,
+    /// so a battlefield entry may move them (`fixed_identity_cards`).
+    fixed_bindings: std::collections::BTreeSet<String>,
+    /// A battlefield entry of this program was lowered without the one
+    /// moved-onto-battlefield binding, which an earlier entry already holds
+    /// (`Put all creature cards ... onto the battlefield ... . Exile this
+    /// Saga, then return it to the battlefield transformed`): a later reader
+    /// of that binding would name the earlier entry's permanents, so the
+    /// program refuses one (`refuse_shadowed_battlefield_reader`).
+    shadowed_battlefield_entry: bool,
 }
 
 /// One entry of the restated-producer registry: the collection a verb
@@ -1091,6 +1109,88 @@ impl CardCollectionMemory {
         }
     }
 
+    /// After a block whose paths all kept the same observation (`Look at
+    /// the top card of your library. If it's a creature card, you may reveal
+    /// it and put it into your hand. If you don't put the card into your
+    /// hand, put it on the bottom of your library.`): the observed cards,
+    /// their selections and their pronoun antecedents are common to every
+    /// path, so a later sentence still names them (CR 608.2c). What a path
+    /// recorded about its own performance (its latest reveal or resolution
+    /// cast) and where it moved the cards are facts of that path only: each
+    /// stays proved only when every path agrees on it, and is otherwise
+    /// unknown, so `the revealed card` or `that weren't cast` fails
+    /// explicitly afterwards instead of reading one path's action. Returns
+    /// `false`, changing nothing, when there is no observation or any path
+    /// changed it, its selections, its foci, its exile or its card copies.
+    pub(in crate::oracle::canonical) fn keep_common_observation(
+        &mut self,
+        others: &[&Self],
+    ) -> bool {
+        if self.view.is_none() {
+            return false;
+        }
+        let common = |other: &Self| {
+            self.view == other.view
+                && self.view_maximum == other.view_maximum
+                && self.view_verb == other.view_verb
+                && self.view_zone == other.view_zone
+                && self.view_zone_noun == other.view_zone_noun
+                && self.view_from_library_top == other.view_from_library_top
+                && self.last_exiled == other.last_exiled
+                && self.last_copies == other.last_copies
+                && self.selected == other.selected
+                && self.complement_basis == other.complement_basis
+                && self.complement_exclusions == other.complement_exclusions
+                && self.singular_focus == other.singular_focus
+                && self.plural_focus == other.plural_focus
+                && self.removed_up_to_size == other.removed_up_to_size
+        };
+        if !others.iter().all(|other| common(*other)) {
+            return false;
+        }
+        if others
+            .iter()
+            .any(|other| other.last_revealed != self.last_revealed)
+        {
+            self.last_revealed = None;
+        }
+        if others.iter().any(|other| other.last_cast != self.last_cast) {
+            self.last_cast = None;
+        }
+        self.keep_common_location_facts(others);
+        true
+    }
+
+    /// Refuses a reader of the moved-onto-battlefield binding in `effects`
+    /// once a battlefield entry of this program was lowered without that
+    /// binding (CR 608.2c): `it` or `that creature` after the later entry
+    /// would read the permanents of the earlier one. A program without a
+    /// shadowed entry reads it as before.
+    pub(in crate::oracle::canonical) fn refuse_shadowed_battlefield_reader(
+        &self,
+        cursor: &mut OracleTokenCursor<'_>,
+        effects: &[Value],
+    ) -> MachineResult<()> {
+        fn reads(value: &Value) -> bool {
+            match value {
+                Value::Array(items) => items.iter().any(reads),
+                Value::Object(map) => {
+                    map.get("binding").and_then(Value::as_str)
+                        == Some(MOVED_ONTO_BATTLEFIELD_BINDING)
+                        || map.values().any(reads)
+                }
+                _ => false,
+            }
+        }
+        if !self.shadowed_battlefield_entry || !effects.iter().any(reads) {
+            return Ok(());
+        }
+        cursor.enter("lower.card-action.battlefield-entry.shadowed-reader");
+        Err(cursor.fail(
+            "a reader of the permanents one battlefield entry put onto the battlefield, not a later entry's",
+        ))
+    }
+
     pub(in crate::oracle::canonical) fn clear_antecedent(&mut self) {
         self.view = None;
         self.selected.clear();
@@ -1520,6 +1620,11 @@ impl CardCollectionMemory {
             let original = self.selected[index].clone();
             let id = fresh("optionalCards", &mut self.next_export);
             self.allocated_ids.insert(id.clone());
+            // The export holds the choice's cards or nothing: fixed when
+            // the choice is (CR 608.2c).
+            if fixed_identity_cards(&original, &self.fixed_bindings) {
+                self.fixed_bindings.insert(id.clone());
+            }
             initialize.push(
                 json!({"kind":"bind", "id":id, "value":difference(view.clone(),view.clone())}),
             );
@@ -1542,6 +1647,9 @@ impl CardCollectionMemory {
             } else {
                 let id = fresh("optionalCards", &mut self.next_export);
                 self.allocated_ids.insert(id.clone());
+                if fixed_identity_cards(value, &self.fixed_bindings) {
+                    self.fixed_bindings.insert(id.clone());
+                }
                 initialize.push(
                     json!({"kind":"bind", "id":id, "value":difference(view.clone(),view.clone())}),
                 );
@@ -1746,6 +1854,29 @@ impl CardCollectionMemory {
             };
             return Ok((json!({"kind":"chosenTargets","id":id}), maximum));
         }
+        // `up to one target creature card and up to one target land card
+        // from your graveyard`: every slot is its own declaration with its
+        // own count (CR 601.2c); the action affects the declared cards of
+        // every slot together, a member that became illegal sparing the
+        // others (CR 608.2b).
+        if let CardOperandNode::TargetList(slots) = operand {
+            cursor.require(slots.len() > 1, "several coordinated card target slots")?;
+            let mut sets = Vec::with_capacity(slots.len());
+            let mut total = Some(0_i64);
+            for slot in slots {
+                let (set, maximum) = self.operand(
+                    cursor,
+                    &CardOperandNode::Targets(slot.clone()),
+                    declarations,
+                    effects,
+                    target_decisions,
+                )?;
+                sets.push(set);
+                total = total.zip(maximum).map(|(total, maximum)| total + maximum);
+            }
+            self.clear_antecedent();
+            return Ok((json!({"kind":"union","sets":sets}), total));
+        }
         if let CardOperandNode::LibraryTop(top) = operand {
             // `the top card of each player's library`: every library of the
             // population, read on resolution; the number of libraries is
@@ -1755,6 +1886,7 @@ impl CardCollectionMemory {
                     .map_err(|error| cursor.fail(error.expectation()))?;
                 let id = fresh("topCards", &mut self.next_view);
                 self.allocated_ids.insert(id.clone());
+                self.fixed_bindings.insert(id.clone());
                 self.observe(&id, None);
                 self.view_from_library_top = true;
                 effects.push(json!({"kind":"bind", "id":id,
@@ -1805,6 +1937,7 @@ impl CardCollectionMemory {
             };
             let id = fresh("topCards", &mut self.next_view);
             self.allocated_ids.insert(id.clone());
+            self.fixed_bindings.insert(id.clone());
             let controller_library = player == controller();
             self.observe(&id, maximum);
             self.view_from_library_top = true;
@@ -2870,6 +3003,7 @@ impl CardCollectionMemory {
                     .map_err(|error| cursor.fail(error.expectation()))?;
                 let id = fresh("lookedCards", &mut self.next_view);
                 self.allocated_ids.insert(id.clone());
+                self.fixed_bindings.insert(id.clone());
                 let maximum = match amount {
                     NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
                     _ => None,
@@ -3309,7 +3443,21 @@ impl CardCollectionMemory {
                     .view_relocated
                     .or(self.view_zone)
                     .is_some_and(|zone| zone != CardZoneName::Library);
-                if !moved_out {
+                // Cards a resolution choice found (`search ... and reveal
+                // it. Shuffle and put that card on top.`) are the same
+                // objects after their library is shuffled: a shuffle moves
+                // no card to another zone (CR 400.7, 701.24a), and the
+                // choice fixed their identities (CR 608.2c). Only their
+                // position is lost, so no remainder of the library
+                // collection stays an antecedent.
+                let chosen = self.view.as_ref().is_some_and(is_choice_result);
+                if chosen && !moved_out {
+                    self.shuffled_choice = self.view.clone();
+                    self.complement_basis = None;
+                    self.complement_exclusions.clear();
+                    self.removed_up_to_size = 0;
+                    self.view_library_of_controller = false;
+                } else if !moved_out {
                     self.clear_antecedent();
                 }
                 effects.push(json!({"kind":"shuffleZone",
@@ -3605,8 +3753,19 @@ impl CardCollectionMemory {
                     // cards this program observed in a library return to it
                     // (CR 400.3: their owner's library).
                     cursor.enter("lower.card-action.move.origin-library");
+                    // A card a resolution choice found in a library and that
+                    // library's shuffle kept (`search ... and reveal it.
+                    // Shuffle and put that card on top.`) is still in that
+                    // library (CR 400.7, 701.24a). Before the shuffle, the
+                    // search proves no library position to return to.
+                    let chosen_in_library = self.view.is_some()
+                        && self.shuffled_choice == self.view
+                        && self
+                            .view_relocated
+                            .or(self.view_zone)
+                            .is_none_or(|zone| zone == CardZoneName::Library);
                     cursor.require(
-                        self.view_from_library_top
+                        (self.view_from_library_top || chosen_in_library)
                             && matches!(
                                 operand,
                                 CardOperandNode::Reference(_)
@@ -3655,8 +3814,10 @@ impl CardCollectionMemory {
                         || destination.shuffle,
                     "a library placement on the top or bottom (no runtime places a card at an unstated library position)",
                 )?;
-                if matches!(operand, CardOperandNode::Targets(_))
-                    && destination.zone == CardZoneName::Library
+                if matches!(
+                    operand,
+                    CardOperandNode::Targets(_) | CardOperandNode::TargetList(_)
+                ) && destination.zone == CardZoneName::Library
                     && destination.position == Some(LibraryPosition::Top)
                     && destination.order == Some(CollectionOrder::Random)
                     && !maximum.is_some_and(|maximum| maximum <= 1)
@@ -3713,6 +3874,7 @@ impl CardCollectionMemory {
                     let proved_operand = match operand {
                         CardOperandNode::Selection(_)
                         | CardOperandNode::Targets(_)
+                        | CardOperandNode::TargetList(_)
                         | CardOperandNode::ZoneCollection(_) => true,
                         // The card a zone change put into a public zone, or
                         // the cards an earlier sentence declared as targets
@@ -3749,6 +3911,14 @@ impl CardCollectionMemory {
                                 || (self.view_from_library_top
                                     && value_kind_name(&cards) == Some("filterObjects")
                                     && self.view.as_ref() == Some(&cards["objects"]))
+                                // Cards a choice or an earlier binding of
+                                // the program fixed, their filter or their
+                                // remainder (`An opponent chooses two of
+                                // those cards. Put the chosen cards into your
+                                // graveyard and the rest onto the
+                                // battlefield`, `put the revealed cards onto
+                                // the battlefield` after an optional reveal).
+                                || fixed_identity_cards(&cards, &self.fixed_bindings)
                         }
                         // A card chosen (or chosen at random) from a hidden
                         // zone or from outside the game: the choice fixed
@@ -3768,7 +3938,16 @@ impl CardCollectionMemory {
                         | CardOperandNode::CommandZone { .. } => false,
                     };
                     cursor.require(
-                        proved_operand && self.moved_onto_battlefield_available(),
+                        proved_operand,
+                        "one battlefield entry of chosen, targeted, exiled or zone-queried cards",
+                    )?;
+                    // The program's one moved-onto-battlefield binding, when
+                    // no earlier entry holds it. A later entry is lowered
+                    // without it; only an attachment, which reads it, needs
+                    // it here.
+                    let binds = self.moved_onto_battlefield_available();
+                    cursor.require(
+                        binds || destination.attached_to.is_none(),
                         "one battlefield entry of chosen, targeted, exiled or zone-queried cards",
                     )?;
                     to["tapped"] = json!(destination.tapped);
@@ -3816,9 +3995,14 @@ impl CardCollectionMemory {
                         }
                         None => None,
                     };
-                    self.allocate_moved_onto_battlefield();
-                    effects.push(json!({"kind":"moveCards", "cards":cards, "to":to,
-                        "bind":MOVED_ONTO_BATTLEFIELD_BINDING}));
+                    if binds {
+                        self.allocate_moved_onto_battlefield();
+                        effects.push(json!({"kind":"moveCards", "cards":cards, "to":to,
+                            "bind":MOVED_ONTO_BATTLEFIELD_BINDING}));
+                    } else {
+                        self.shadowed_battlefield_entry = true;
+                        effects.push(json!({"kind":"moveCards", "cards":cards, "to":to}));
+                    }
                     if let Some(recipient) = attachment {
                         effects.push(json!({"kind":"attachPermanent",
                             "attachment":bound(MOVED_ONTO_BATTLEFIELD_BINDING),
@@ -3948,7 +4132,9 @@ impl CardCollectionMemory {
                     && value_kind_name(&cards) == Some("triggeringCard");
                 if (matches!(
                     operand,
-                    CardOperandNode::Targets(_) | CardOperandNode::ObjectAntecedent { .. }
+                    CardOperandNode::Targets(_)
+                        | CardOperandNode::TargetList(_)
+                        | CardOperandNode::ObjectAntecedent { .. }
                 ) || event_card)
                     && destination.zone == CardZoneName::Exile
                 {
@@ -4116,6 +4302,26 @@ fn require_lowerable_card_predicate(
     }
 }
 
+/// Whether every card `cards` names was fixed when an action of the
+/// program bound it (CR 608.2c): a resolution choice, a binding of
+/// `fixed` (a look at library cards, an exported optional choice), or a
+/// filter or remainder of such a set (`the rest`, `those land cards`). The
+/// identities a battlefield entry moves are then exactly these cards.
+fn fixed_identity_cards(cards: &Value, fixed: &std::collections::BTreeSet<String>) -> bool {
+    match value_kind_name(cards) {
+        Some("decisionResult") => true,
+        Some("union") => cards["sets"].as_array().is_some_and(|sets| {
+            !sets.is_empty() && sets.iter().all(|set| fixed_identity_cards(set, fixed))
+        }),
+        Some("setDifference") => fixed_identity_cards(&cards["left"], fixed),
+        Some("filterObjects") => fixed_identity_cards(&cards["objects"], fixed),
+        Some("boundObjects") => cards["binding"]
+            .as_str()
+            .is_some_and(|binding| fixed.contains(binding)),
+        _ => false,
+    }
+}
+
 /// A decision result, or a union of decision results: cards a resolution
 /// choice fixed (CR 608.2c).
 fn is_choice_result(cards: &Value) -> bool {
@@ -4148,6 +4354,9 @@ fn moved_cards_owned_by_controller(operand: &CardOperandNode) -> bool {
                     CardZoneName::Hand | CardZoneName::Graveyard | CardZoneName::Library
                 )
         }
+        CardOperandNode::TargetList(slots) => slots
+            .iter()
+            .all(|slot| moved_cards_owned_by_controller(&CardOperandNode::Targets(slot.clone()))),
         CardOperandNode::PermanentTargets(_) => false,
         // A card is only ever in its owner's graveyard (CR 400.3).
         CardOperandNode::GraveyardPosition(position) => {

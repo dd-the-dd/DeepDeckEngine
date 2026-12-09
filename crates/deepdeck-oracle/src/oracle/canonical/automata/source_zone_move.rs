@@ -257,36 +257,68 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                     origin_presupposed: false,
                 });
             }
+            // `return NAME to the battlefield [tapped] [transformed] [under
+            // POSSESSOR's control] [with COUNTERS]` (no written origin): the
+            // source returns from the exile an earlier effect of the same
+            // program moved it to; the lowering refuses the move without
+            // that exile (CR 400.7). Each modifier is an independent entry
+            // attribute read in Oracle order.
             cursor.consume_phrase(&["the", "battlefield"])?;
+            cursor.enter("effect.move-source.return.tapped");
+            let tapped = cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("tapped"));
+            if tapped {
+                cursor.consume("tapped")?;
+            }
             cursor.enter("effect.move-source.return.face-change");
-            cursor.consume("transformed")?;
+            let face_change = if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("transformed"))
+            {
+                cursor.consume("transformed")?;
+                SourceFaceChange::Transform
+            } else {
+                SourceFaceChange::Preserve
+            };
             cursor.enter("effect.move-source.return.controller");
-            cursor.consume("under")?;
-            let possessor = cursor.consume_type("referenceWord")?;
+            let controller = if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("under"))
+            {
+                recognize_source_return_controller(cursor)?
+            } else {
+                SourceMoveController::Preserve
+            };
+            let entering_counters = if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("with"))
+            {
+                cursor.enter("effect.move-source.return.entering-counters");
+                Some(super::recognize_entering_counters(cursor)?)
+            } else {
+                None
+            };
+            // `attached to OBJECT` after a return from exile names a new
+            // object (CR 400.7) the attach-on-entry lowering cannot bind:
+            // refused explicitly instead of attaching the exiled card.
+            cursor.enter("effect.move-source.return.from-exile.attachment");
             cursor.require(
-                possessor.raw.eq_ignore_ascii_case("her")
-                    || possessor.raw.eq_ignore_ascii_case("his")
-                    || possessor.raw.eq_ignore_ascii_case("its")
-                    || possessor.raw.eq_ignore_ascii_case("their"),
-                "a possessive source anaphor",
+                !cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("attached")),
+                "a source return from exile without an attachment",
             )?;
-            let owner = cursor.consume_type("possessivePlayerRoleWord")?;
-            cursor.require(
-                owner.raw.eq_ignore_ascii_case("owner's")
-                    || owner.raw.eq_ignore_ascii_case("owner’s"),
-                "the source owner's control",
-            )?;
-            cursor.consume("control")?;
             cursor.enter("effect.move-source.complete");
             Ok(MoveSourceEffectNode {
                 source,
                 from: SourceZone::Exile,
                 to: SourceZone::Battlefield,
-                face_change: SourceFaceChange::Transform,
-                controller: SourceMoveController::Owner,
-                tapped: false,
+                face_change,
+                controller,
+                tapped,
                 attached_to: None,
-                entering_counters: None,
+                entering_counters,
                 attacking: None,
                 origin_presupposed: false,
             })
@@ -375,3 +407,35 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
 #[cfg(test)]
 #[path = "source_zone_move_tests.rs"]
 mod tests;
+
+/// `under its|his|her|their owner's control` (the source's owner, CR 108.3)
+/// or `under your control` (the instruction's controller, CR 110.2). Any
+/// other controller is refused: no source-move controller represents it.
+fn recognize_source_return_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<SourceMoveController> {
+    cursor.consume("under")?;
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
+    {
+        cursor.consume_phrase(&["your", "control"])?;
+        return Ok(SourceMoveController::Preserve);
+    }
+    let possessor = cursor.consume_type("referenceWord")?;
+    cursor.require(
+        possessor.raw.eq_ignore_ascii_case("her")
+            || possessor.raw.eq_ignore_ascii_case("his")
+            || possessor.raw.eq_ignore_ascii_case("its")
+            || possessor.raw.eq_ignore_ascii_case("their"),
+        "a possessive source anaphor",
+    )?;
+    let owner = cursor.consume_type("possessivePlayerRoleWord")?;
+    cursor.require(
+        owner.raw.eq_ignore_ascii_case("owner's")
+            || owner.raw.eq_ignore_ascii_case("owner\u{2019}s"),
+        "the source owner's control",
+    )?;
+    cursor.consume("control")?;
+    Ok(SourceMoveController::Owner)
+}

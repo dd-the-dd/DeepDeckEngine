@@ -75,6 +75,7 @@ mod conditional_zone_change_amendment;
 mod connector;
 mod container_body;
 mod contextual_list;
+mod contraption;
 mod control_change;
 mod controlled_count_entry;
 mod copy_exception;
@@ -375,6 +376,7 @@ pub(super) use conditional_zone_change_amendment::*;
 pub(super) use connector::*;
 pub(super) use container_body::*;
 pub(super) use contextual_list::*;
+pub(super) use contraption::*;
 pub(super) use control_change::*;
 pub(super) use controlled_count_entry::*;
 pub(super) use copy_exception::*;
@@ -2554,6 +2556,10 @@ pub(super) enum PermanentKeywordAction {
     /// `unlock|lock [or unlock] a [locked|unlocked] door of ROOM` (CR
     /// 709.5f-g): the unlocked designation of one chosen door changes.
     RoomDoor(DoorChange),
+    /// `OBJECT assembles a Contraption` / `... N Contraptions` (Unstable,
+    /// `contraption.rs`): the permanent assembles for its controller; the
+    /// count is the quantity.
+    Assemble,
 }
 
 impl PermanentKeywordAction {
@@ -2564,6 +2570,9 @@ impl PermanentKeywordAction {
             "explores" => Some(Self::Explore),
             "connives" => Some(Self::Connive),
             "endures" => Some(Self::Endure),
+            raw if is_verb_form(raw, VerbLemma::Assemble, VerbForm::ThirdPersonSingular) => {
+                Some(Self::Assemble)
+            }
             _ => None,
         }
     }
@@ -2609,7 +2618,9 @@ impl PermanentKeywordAction {
                 KeywordQuantityPolicy::Required
             }
             Self::Connive => KeywordQuantityPolicy::Optional,
-            Self::Endure | Self::Adapt | Self::Monstrosity => KeywordQuantityPolicy::Required,
+            Self::Endure | Self::Adapt | Self::Monstrosity | Self::Assemble => {
+                KeywordQuantityPolicy::Required
+            }
         }
     }
 
@@ -2618,7 +2629,12 @@ impl PermanentKeywordAction {
     pub(super) fn requires_singular_object(self) -> bool {
         matches!(
             self,
-            Self::Explore | Self::Connive | Self::Endure | Self::Adapt | Self::Monstrosity
+            Self::Explore
+                | Self::Connive
+                | Self::Endure
+                | Self::Adapt
+                | Self::Monstrosity
+                | Self::Assemble
         )
     }
 
@@ -2642,6 +2658,7 @@ impl PermanentKeywordAction {
             Self::TurnFace(direction) => direction.action_name(),
             Self::Unattach => "unattach",
             Self::RoomDoor(change) => change.action_name(),
+            Self::Assemble => "assemble",
         }
     }
 }
@@ -2702,6 +2719,9 @@ pub(super) enum ControllerKeywordAction {
     /// `open an Attraction`, `roll to visit your Attractions`, `claim the
     /// prize` (CR 701.51, 701.52, 702.159b, `attraction.rs`).
     Attraction(AttractionKeywordAction),
+    /// `assemble a Contraption` / `assemble N Contraptions` (Unstable,
+    /// `contraption.rs`).
+    Contraption(ContraptionKeywordAction),
     /// `end the turn` (CR 723.1): the stack is exiled, combat ends and the
     /// turn proceeds to its cleanup step.
     EndTurn,
@@ -2721,6 +2741,9 @@ impl ControllerKeywordAction {
                     .map(Self::CommandZone)
                     .or_else(|| {
                         AttractionKeywordAction::from_imperative_verb(other).map(Self::Attraction)
+                    })
+                    .or_else(|| {
+                        ContraptionKeywordAction::from_imperative_verb(other).map(Self::Contraption)
                     })
             }),
         }
@@ -2912,7 +2935,7 @@ pub(in crate::oracle::canonical) use performer::{
     controller_reference_failure, damage_source_controller_at, object_relation_declaration_starts,
     performer_description, performer_modality, permission_sentence_end,
     person_shifted_permission_tokens, person_shifted_tokens, recognize_declaring_performer,
-    recognize_object_relation_declaration, recognize_performer,
+    recognize_object_relation_declaration, recognize_performer, same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,

@@ -48,10 +48,17 @@ fn a_replaced_draw_reads_its_exception_and_program() {
 
 #[test]
 fn an_unsupported_draw_program_or_condition_fails_after_the_event() {
-    for (text, state) in [(
-        "If you would draw a card while your library has no cards in it, you win the game instead.",
-        "replacement.event.separator",
-    )] {
+    for (text, state) in [
+        (
+            "If you would draw a card except the first, draw two cards instead.",
+            "replacement.event.draw.exception",
+        ),
+        // `while` is read for a replaced draw only.
+        (
+            "If you would lose the game while you have no cards in hand, instead you gain 1 life.",
+            "replacement.event.while",
+        ),
+    ] {
         match read(text) {
             ChildOutcome::Committed(failure) => assert_eq!(failure.state, state, "{text}"),
             _ => panic!("expected a committed failure: {text}"),
@@ -203,5 +210,56 @@ fn a_source_entry_without_its_cost_frame_fails_at_its_own_state() {
             ChildOutcome::Committed(failure) => assert_eq!(failure.state, state, "{text}"),
             _ => panic!("expected a committed failure: {text}"),
         }
+    }
+}
+
+#[test]
+fn a_replaced_draw_reads_its_while_condition() {
+    for text in [
+        "If you would draw a card while your library has no cards in it, you win the game instead.",
+        "If you would draw a card while you have no cards in hand, instead you draw two cards and you lose 1 life.",
+    ] {
+        let ChildOutcome::Matched(node) = read(text) else {
+            panic!("expected a conditional draw replacement: {text}");
+        };
+        assert!(node.condition.is_some(), "{text}");
+        assert_eq!(node.program, ReplacementProgramNode::SkipDraw, "{text}");
+        assert!(node.body.is_some(), "{text}");
+    }
+    // Without `while`, no condition is read.
+    let ChildOutcome::Matched(node) = read("If you would draw a card, draw two cards instead.")
+    else {
+        panic!("expected a draw-count replacement");
+    };
+    assert!(node.condition.is_none());
+}
+
+#[test]
+fn a_replaced_game_loss_performs_its_program_instead() {
+    for (text, player) in [
+        (
+            "If you would lose the game, instead exile this creature and your life total becomes equal to your starting life total.",
+            ReplacedEventPlayer::Controller,
+        ),
+        (
+            "If an opponent would lose the game, instead you gain 1 life.",
+            ReplacedEventPlayer::Opponent,
+        ),
+    ] {
+        let ChildOutcome::Matched(node) = read(text) else {
+            panic!("expected a game-loss replacement: {text}");
+        };
+        assert_eq!(node.event, ReplacedEventNode::LoseGame { player }, "{text}");
+        assert_eq!(
+            node.program,
+            ReplacementProgramNode::PerformInstead,
+            "{text}"
+        );
+        assert!(node.body.is_some() && node.condition.is_none(), "{text}");
+    }
+    // A game loss replaced by nothing names no program.
+    match read("If you would lose the game, instead.") {
+        ChildOutcome::Committed(_) => {}
+        _ => panic!("expected a committed game-loss failure"),
     }
 }

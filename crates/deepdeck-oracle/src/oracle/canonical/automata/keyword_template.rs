@@ -13,9 +13,19 @@
 //! ```text
 //! Line      := LEXEME Parameter [ "(" Reminder ")" ]
 //! Parameter := ε | N | MANA-COST | N "—" MANA-COST
+//!            | "—" COST-SEQUENCE [ "." ]       (cost keywords; see below)
 //!            | "X" "," WhereX [ "." ]          (count keywords only)
 //! WhereX    := "where" "X" "is" NUMERIC-DEFINITION
 //! ```
+//!
+//! A cost keyword whose definition pays `[cost]` as activation costs (the
+//! `$cost` placeholder is followed by `:` or `,`, as in `[Cost], Exile this
+//! card from your graveyard: ...`) may print a nonmana cost after an em
+//! dash (`Eternalize—{2}{W}{W}, Discard a card.`, CR 702.1). That cost is
+//! read by the shared activation-cost sequence, so an unsupported cost
+//! fails at its own cost item; the printed text then instantiates `$cost`
+//! like a printed mana cost. A definition paying `[cost]` inside a sentence
+//! (`you may pay [cost]`) takes no cost sequence and fails at the dash.
 //!
 //! A variable count (CR 107.3) instantiates the definition with the symbol
 //! `X` and attaches the printed `where X is ...` definition to the first
@@ -36,6 +46,10 @@
 //! $subtypeAlternatives  the face's subtypes joined by `and/or`  (reminders only)
 //! $threshold         a printed band threshold, captured from the reminder
 //!                    (reminders only; see `thresholdBand`)
+//! $phyrexian         a printed Phyrexian mana symbol, captured from the
+//!                    reminder (reminders only)                ({G/U/P})
+//! $phyrexianAlternatives  the colored payments of that symbol, joined as an
+//!                    Oracle alternative before `2 life` ({G}, {U}, or)
 //! ```
 //!
 //! A reminder may restate a definition with the card's own subtypes (Embalm's
@@ -162,6 +176,14 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// whose effect puts this card onto the battlefield tapped and attacking
     /// what the returned attacker was attacking.
     Ninjutsu,
+    /// CR 702.26a: a rule of the untap step: the phased-in permanents with
+    /// phasing the active player controls phase out (with their attached
+    /// permanents, CR 702.26g) as that player's phased-out ones phase in.
+    Phasing,
+    /// CR 702.150a: a planeswalker cast with life paid for Phyrexian mana
+    /// symbols of its cost enters with two fewer loyalty counters for each
+    /// of those symbols.
+    Compleated,
 }
 
 impl KeywordIntrinsic {
@@ -173,6 +195,8 @@ impl KeywordIntrinsic {
             Self::Storied => Some("storied"),
             Self::ReadAhead => Some("readAhead"),
             Self::StartYourEngines => Some("startYourEngines"),
+            Self::Phasing => Some("phasing"),
+            Self::Compleated => Some("compleated"),
             Self::Ninjutsu => None,
         }
     }
@@ -194,6 +218,8 @@ pub(in crate::oracle::canonical) enum KeywordThresholdBand {
 pub(in crate::oracle::canonical) enum KeywordFaceKind {
     /// A face with a permanent card type (CR 110.4).
     Permanent,
+    /// A planeswalker face (CR 306): a definition about its loyalty.
+    Planeswalker,
 }
 
 #[derive(Debug, Deserialize)]
@@ -256,6 +282,8 @@ pub(in crate::oracle::canonical) struct KeywordTemplateArguments {
     pub subtypes: Vec<String>,
     /// A band threshold the printed reminder names (`$threshold`).
     pub threshold: Option<i64>,
+    /// A Phyrexian mana symbol the printed reminder names (`$phyrexian`).
+    pub phyrexian: Option<String>,
 }
 
 /// The subtypes after the type line's dash (CR 205.3a), in printed order.
@@ -299,17 +327,50 @@ fn parameter_starts(kind: KeywordTemplateParameter, next: Option<&RecognizedEnti
     }
 }
 
+/// Whether the definition pays its `[cost]` as activation costs: every
+/// `$cost` of the definition is followed by `:` or `,` (`$cost: Return
+/// ...`, `$cost, Exile this card ...`). Only such a keyword prints a cost
+/// sequence after an em dash; a cost paid inside a sentence (`you may pay
+/// $cost`) is a mana cost.
+fn pays_cost_as_activation_costs(template: &KeywordTemplate) -> bool {
+    let mut occurrences = 0;
+    let every_activation = template
+        .abilities
+        .iter()
+        .chain(&template.activation_costs)
+        .all(|text| {
+            text.match_indices("$cost").all(|(index, placeholder)| {
+                occurrences += 1;
+                text[index + placeholder.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(|next| matches!(next, ':' | ','))
+            })
+        });
+    template.parameter == KeywordTemplateParameter::ManaCost && every_activation && occurrences > 0
+}
+
+/// `—` after the lexeme of a cost keyword (CR 702.1): its cost is written
+/// as a cost sequence instead of a mana cost.
+fn dash_cost_starts(template: &KeywordTemplate, next: Option<&RecognizedEntity>) -> bool {
+    template.parameter == KeywordTemplateParameter::ManaCost
+        && next.is_some_and(|token| token.raw == "\u{2014}")
+}
+
 /// Structural claim: the ability starts with a template keyword's lexeme
-/// immediately followed by the start of its parameter kind.
+/// immediately followed by the start of its parameter kind (or the em dash
+/// of a cost keyword's cost sequence).
 fn claimed_template(tokens: &[RecognizedEntity]) -> Option<&'static LoadedTemplate> {
     loaded().templates.iter().find(|loaded| {
+        let next = tokens.get(loaded.lexeme.len());
         tokens.len() >= loaded.lexeme.len()
             && loaded
                 .lexeme
                 .iter()
                 .zip(tokens)
                 .all(|(word, token)| token.raw.eq_ignore_ascii_case(word))
-            && parameter_starts(loaded.template.parameter, tokens.get(loaded.lexeme.len()))
+            && (parameter_starts(loaded.template.parameter, next)
+                || dash_cost_starts(&loaded.template, next))
     })
 }
 
@@ -451,6 +512,37 @@ fn read_mana_cost(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResu
         .ok_or_else(|| cursor.fail("a printed mana cost inside the ability text"))
 }
 
+/// `—` COST-SEQUENCE [`.`]: the shared activation-cost sequence, returned
+/// as printed (without its sentence period) to instantiate `$cost`.
+fn read_cost_sequence(
+    cursor: &mut OracleTokenCursor<'_>,
+    template: &KeywordTemplate,
+    text: &str,
+) -> MachineResult<String> {
+    cursor.enter("keyword.template.parameter.cost-sequence");
+    cursor.require(
+        pays_cost_as_activation_costs(template),
+        "a mana cost for a keyword whose definition pays its cost inside a sentence",
+    )?;
+    cursor.consume("\u{2014}")?;
+    let start = cursor.position();
+    recognize_activation_cost_sequence(cursor)?;
+    let printed = cursor.token_slice(start, cursor.position());
+    let (Some(first), Some(last)) = (printed.first(), printed.last()) else {
+        return Err(cursor.fail("a printed keyword cost"));
+    };
+    let cost = text
+        .get(first.span_start..last.span_end)
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("a printed keyword cost inside the ability text"))?;
+    // `Eternalize—[cost].` is a sentence: its period ends the cost.
+    cursor.enter("keyword.template.parameter.cost-sequence.end");
+    if cursor.peek() == Some(".") {
+        cursor.consume(".")?;
+    }
+    Ok(cost)
+}
+
 fn read_line(
     cursor: &mut OracleTokenCursor<'_>,
     loaded: &'static LoadedTemplate,
@@ -474,6 +566,9 @@ fn read_line(
             TemplateCount::Literal(count) => arguments.count = Some(count),
             TemplateCount::Variable(definition) => variable_count = Some(definition),
         },
+        KeywordTemplateParameter::ManaCost if cursor.peek() == Some("\u{2014}") => {
+            arguments.cost = Some(read_cost_sequence(cursor, template, text)?);
+        }
         KeywordTemplateParameter::ManaCost => arguments.cost = Some(read_mana_cost(cursor, text)?),
         KeywordTemplateParameter::CountThenManaCost => {
             arguments.count = Some(read_count(cursor)?);
@@ -485,8 +580,9 @@ fn read_line(
     cursor.enter("keyword.template.reminder-or-complete");
     let reminder = cursor.peek() == Some("(");
     if reminder {
-        arguments.threshold =
-            read_reminder(cursor, template, &arguments, variable_count.is_some())?;
+        let captured = read_reminder(cursor, template, &arguments, variable_count.is_some())?;
+        arguments.threshold = captured.threshold;
+        arguments.phyrexian = captured.phyrexian;
     }
     cursor.enter("keyword.template.complete");
     cursor.finish()?;
@@ -519,13 +615,26 @@ fn read_line(
             )?,
         }
     }
-    if let Some(KeywordFaceKind::Permanent) = template.face_kind {
+    match template.face_kind {
         // A static definition of a permanent has no meaning on a spell face.
-        cursor.enter("keyword.template.face-kind");
-        cursor.require(
-            type_line_has_permanent_card_type(face_type_line),
-            "a permanent face for this keyword's static definition",
-        )?;
+        Some(KeywordFaceKind::Permanent) => {
+            cursor.enter("keyword.template.face-kind");
+            cursor.require(
+                type_line_has_permanent_card_type(face_type_line),
+                "a permanent face for this keyword's static definition",
+            )?;
+        }
+        // A definition about loyalty counters needs a planeswalker (CR 306.5b).
+        Some(KeywordFaceKind::Planeswalker) => {
+            cursor.enter("keyword.template.face-kind");
+            cursor.require(
+                face_type_line
+                    .split(|character: char| !character.is_alphanumeric())
+                    .any(|word| word.eq_ignore_ascii_case("Planeswalker")),
+                "a planeswalker face for this keyword's loyalty definition",
+            )?;
+        }
+        None => {}
     }
     cursor.enter("keyword.template.instantiate");
     let abilities = template
@@ -571,14 +680,23 @@ fn read_line(
     })
 }
 
-/// Reads the reminder and returns the band threshold it names, if its
-/// matching rendering captures one (`$threshold`).
+/// The arguments a matched reminder rendering captured from the printed
+/// reminder.
+#[derive(Default)]
+struct ReminderCaptures {
+    threshold: Option<i64>,
+    phyrexian: Option<String>,
+}
+
+/// Reads the reminder and returns the band threshold and Phyrexian symbol
+/// it names, if its matching rendering captures them (`$threshold`,
+/// `$phyrexian`).
 fn read_reminder(
     cursor: &mut OracleTokenCursor<'_>,
     template: &KeywordTemplate,
     arguments: &KeywordTemplateArguments,
     variable_count: bool,
-) -> MachineResult<Option<i64>> {
+) -> MachineResult<ReminderCaptures> {
     cursor.enter("keyword.template.reminder.open");
     cursor.consume("(")?;
     let body_start = cursor.position();
@@ -610,10 +728,30 @@ fn read_reminder(
                 .map(Some)
         }))
         .collect::<Vec<_>>();
+    // A `$phyrexian` is one of the printed Phyrexian mana symbols.
+    let phyrexians = std::iter::once(None)
+        .chain(
+            printed
+                .iter()
+                .filter(|token| {
+                    token.token_type == "manaSymbol" && phyrexian_colors(&token.raw).is_some()
+                })
+                .map(|token| Some(token.raw.clone())),
+        )
+        .collect::<Vec<_>>();
+    let candidates = thresholds
+        .iter()
+        .flat_map(|threshold| {
+            phyrexians
+                .iter()
+                .map(move |phyrexian| (*threshold, phyrexian.clone()))
+        })
+        .collect::<Vec<_>>();
     let matched = template.reminders.iter().find_map(|reminder| {
-        thresholds.iter().copied().find(|threshold| {
+        candidates.iter().find(|(threshold, phyrexian)| {
             let candidate = KeywordTemplateArguments {
                 threshold: *threshold,
+                phyrexian: phyrexian.clone(),
                 ..arguments.clone()
             };
             let rendered = if variable_count {
@@ -640,7 +778,33 @@ fn read_reminder(
     cursor.advance_to(body_end)?;
     cursor.enter("keyword.template.reminder.close");
     cursor.consume(")")?;
-    Ok(matched.flatten())
+    Ok(matched
+        .map(|(threshold, phyrexian)| ReminderCaptures {
+            threshold: *threshold,
+            phyrexian: phyrexian.clone(),
+        })
+        .unwrap_or_default())
+}
+
+/// The colored mana a Phyrexian symbol can be paid with instead of life
+/// (CR 107.4f): `{G/U/P}` is `[G, U]`, `{B/P}` is `[B]`. `None` for any
+/// other symbol.
+fn phyrexian_colors(symbol: &str) -> Option<Vec<char>> {
+    let inner = symbol.strip_prefix('{')?.strip_suffix('}')?;
+    let parts = inner.split('/').collect::<Vec<_>>();
+    let (last, colors) = parts.split_last()?;
+    if !last.eq_ignore_ascii_case("P") || colors.is_empty() || colors.len() > 2 {
+        return None;
+    }
+    colors
+        .iter()
+        .map(|color| {
+            let mut letters = color.chars();
+            let letter = letters.next()?.to_ascii_uppercase();
+            (letters.next().is_none() && matches!(letter, 'W' | 'U' | 'B' | 'R' | 'G'))
+                .then_some(letter)
+        })
+        .collect()
 }
 
 /// Instantiates a definition or reminder with the printed parameter. Every
@@ -726,6 +890,27 @@ fn instantiate_with_count(
             .threshold
             .map(|threshold| threshold.to_string())
             .ok_or_else(|| "a printed band threshold for `$threshold`".to_string()),
+        Placeholder::Phyrexian => arguments
+            .phyrexian
+            .clone()
+            .ok_or_else(|| "a printed Phyrexian mana symbol for `$phyrexian`".to_string()),
+        Placeholder::PhyrexianAlternatives => {
+            let symbol = arguments.phyrexian.as_deref().ok_or_else(|| {
+                "a printed Phyrexian mana symbol for `$phyrexianAlternatives`".to_string()
+            })?;
+            let colors = phyrexian_colors(symbol)
+                .ok_or_else(|| format!("a Phyrexian mana symbol, got {symbol}"))?;
+            Ok(match colors.as_slice() {
+                [only] => format!("{{{only}}} or"),
+                many => format!(
+                    "{}, or",
+                    many.iter()
+                        .map(|color| format!("{{{color}}}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            })
+        }
         Placeholder::SubtypeAlternatives => match arguments.subtypes.as_slice() {
             [] => Err("a face subtype for `$subtypeAlternatives`".to_string()),
             [only] => Ok(only.clone()),
@@ -754,6 +939,9 @@ pub(in crate::oracle::canonical) fn render_rules_form(template: &str) -> Result<
             Placeholder::Threshold => {
                 return Err("no reminder threshold placeholder in a rules definition".to_string());
             }
+            Placeholder::Phyrexian | Placeholder::PhyrexianAlternatives => {
+                return Err("no reminder Phyrexian placeholder in a rules definition".to_string());
+            }
         })
     })
 }
@@ -778,6 +966,10 @@ enum Placeholder<'a> {
     SubtypeAlternatives,
     /// `$threshold`: a band threshold captured from the printed reminder.
     Threshold,
+    /// `$phyrexian`: a Phyrexian mana symbol captured from the reminder.
+    Phyrexian,
+    /// `$phyrexianAlternatives`: that symbol's colored payments (`{B} or`).
+    PhyrexianAlternatives,
 }
 
 fn render(
@@ -840,6 +1032,14 @@ fn render(
             }
             "threshold" => {
                 output.push_str(&resolve(Placeholder::Threshold)?);
+                tail
+            }
+            "phyrexian" => {
+                output.push_str(&resolve(Placeholder::Phyrexian)?);
+                tail
+            }
+            "phyrexianAlternatives" => {
+                output.push_str(&resolve(Placeholder::PhyrexianAlternatives)?);
                 tail
             }
             "cost" => {

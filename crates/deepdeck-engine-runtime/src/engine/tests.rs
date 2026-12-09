@@ -73,6 +73,8 @@ mod reference_anaphora_runtime;
 mod antecedent_continuation_runtime;
 #[path = "tests/binding_environment_runtime.rs"]
 mod binding_environment_runtime;
+#[path = "tests/condition_bound_object_predicates_b25_runtime.rs"]
+mod condition_bound_object_predicates_b25_runtime;
 #[path = "tests/condition_guards_runtime.rs"]
 mod condition_guards_runtime;
 #[path = "tests/condition_zone_of_function_runtime.rs"]
@@ -172,11 +174,16 @@ mod created_rules_lifetimes_b19_runtime;
 #[path = "tests/followed_object_triggers_b20_runtime.rs"]
 mod followed_object_triggers_b20_runtime;
 
+#[path = "tests/control_loss_created_triggers_b25_runtime.rs"]
+mod control_loss_created_triggers_b25_runtime;
+
 #[path = "tests/coin_flip_streak_b20_runtime.rs"]
 mod coin_flip_streak_b20_runtime;
 
 #[path = "tests/antecedent_producers_b21_runtime.rs"]
 mod antecedent_producers_b21_runtime;
+#[path = "tests/antecedent_registry_b25_runtime.rs"]
+mod antecedent_registry_b25_runtime;
 #[path = "tests/engine_gaps_lane_b23_runtime.rs"]
 mod engine_gaps_lane_b23_runtime;
 #[path = "tests/engine_gaps_lane_b24_runtime.rs"]
@@ -259,6 +266,8 @@ mod requiting_hex_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
+#[path = "tests/card_action_observation_outcomes_b25_runtime.rs"]
+mod card_action_observation_outcomes_b25_runtime;
 #[path = "tests/condition_action_outcomes_b23_runtime.rs"]
 mod condition_action_outcomes_b23_runtime;
 #[path = "tests/shared_group_action_result_runtime.rs"]
@@ -20889,3 +20898,9 @@ mod review_followups_b22_runtime;
 mod review_followups_b23_runtime;
 #[path = "tests/speed_and_rule_markers_b20_runtime.rs"]
 mod speed_and_rule_markers_b20_runtime;
+
+#[path = "tests/keyword_rows_emdash_costs_b25_runtime.rs"]
+mod keyword_rows_emdash_costs_b25_runtime;
+
+#[path = "tests/review_followups_b25_runtime.rs"]
+mod review_followups_b25_runtime;

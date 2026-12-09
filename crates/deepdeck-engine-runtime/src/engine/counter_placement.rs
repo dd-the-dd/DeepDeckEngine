@@ -41,7 +41,16 @@ impl GameEngine {
         count: i32,
         provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
-        self.counter_quantity(permanent, counter, count, QuantityOrigin::Effect, provider)
+        // CR 122.6: the controller of a permanent entering with counters
+        // puts them on it.
+        self.counter_quantity(
+            permanent,
+            counter,
+            count,
+            QuantityOrigin::Effect,
+            Some(&permanent.controller),
+            provider,
+        )
     }
 
     pub(super) fn counter_quantity(
@@ -50,6 +59,7 @@ impl GameEngine {
         counter: &str,
         count: i32,
         origin: QuantityOrigin,
+        performer: Option<&str>,
         provider: &mut dyn DecisionProvider,
     ) -> Result<i32, EngineError> {
         if count <= 0 || self.counter_placement_is_prohibited(permanent, counter) {
@@ -59,6 +69,7 @@ impl GameEngine {
             QuantityEvent {
                 amount: count,
                 origin,
+                performer,
                 recipient: QuantityRecipient::Permanent { permanent, counter },
             },
             provider,
@@ -103,7 +114,16 @@ impl GameEngine {
             return Ok(0);
         };
         let permanent = self.state.players[player_index].battlefield[card_index].clone();
-        let actual = self.counter_quantity(&permanent, counter, count, origin, provider)?;
+        // The placement's recorded performer: its controller when unstated.
+        let performer = placed_by.unwrap_or(permanent.controller.as_str());
+        let actual = self.counter_quantity(
+            &permanent,
+            counter,
+            count,
+            origin,
+            Some(performer),
+            provider,
+        )?;
         self.commit_counter_placement(instance_id, counter, actual, placed_by, saga_policy)
     }
 
@@ -506,7 +526,15 @@ impl GameEngine {
                     continue;
                 };
                 let permanent = self.state.players[p].battlefield[c].clone();
-                let actual = self.counter_quantity(&permanent, counter, count, origin, provider)?;
+                let performer = placed_by.unwrap_or(permanent.controller.as_str());
+                let actual = self.counter_quantity(
+                    &permanent,
+                    counter,
+                    count,
+                    origin,
+                    Some(performer),
+                    provider,
+                )?;
                 let old = permanent.counters.get(counter).copied().unwrap_or(0);
                 let new = old.checked_add(actual).ok_or_else(|| {
                     EngineError::new("counter placement exceeds its integer bound")

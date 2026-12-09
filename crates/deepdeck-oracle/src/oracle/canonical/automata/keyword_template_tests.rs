@@ -117,6 +117,7 @@ fn every_reminder_and_definition_instantiates_with_each_parameter_shape() {
             .then(|| "{1}{G}".to_string()),
             subtypes: vec!["Human".to_string(), "Warrior".to_string()],
             threshold: Some(6),
+            phyrexian: Some("{G/U/P}".to_string()),
         };
         for text in template
             .abilities

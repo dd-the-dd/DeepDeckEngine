@@ -1,0 +1,341 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/antecedent-registry-kind-dispatch-batch25",
+  "cases": [
+    {
+      "id": "exact-jace-vryns-prodigy-gendered-pronoun-after-source-exile",
+      "request": {
+        "cardName": "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+        "typeLine": "Legendary Creature — Human Wizard // Legendary Planeswalker — Jace",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "b25-jace:face-0",
+            "name": "Jace, Vryn's Prodigy",
+            "typeLine": "Legendary Creature — Human Wizard",
+            "manaCost": "{1}{U}",
+            "oracleText": "{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, then return him to the battlefield transformed under his owner's control.",
+            "power": "0",
+            "toughness": "2",
+            "loyalty": null
+          },
+          {
+            "id": "b25-jace:face-1",
+            "name": "Jace, Telepath Unbound",
+            "typeLine": "Legendary Planeswalker — Jace",
+            "manaCost": "",
+            "oracleText": "+1: Up to one target creature gets -2/-0 until your next turn.\n−3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.\n−9: You get an emblem with \"Whenever you cast a spell, target opponent mills five cards.\"",
+            "power": null,
+            "toughness": null,
+            "loyalty": "5"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-gendered-pronoun-after-source-exile-plain-return",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "{3}: Exile Test Warden, then return her to the battlefield under her owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-gendered-pronoun-after-another-object-moved",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "{3}: Exile target creature, then return him to the battlefield under his owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-killer-instinct-branch-moved-creature",
+      "request": {
+        "cardName": "Killer Instinct",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{R}{G}",
+        "oracleText": "At the beginning of your upkeep, reveal the top card of your library. If it's a creature card, put it onto the battlefield. That creature gains haste until end of turn. Sacrifice it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "haste"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-impromptu-raid-otherwise-branch-moved-creature",
+      "request": {
+        "cardName": "Impromptu Raid",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R/G}",
+        "oracleText": "{2}{R/G}: Reveal the top card of your library. If it isn't a creature card, put it into your graveyard. Otherwise, put that card onto the battlefield. That creature gains haste. Sacrifice it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-arbiter-of-the-ideal-branch-moved-permanent",
+      "request": {
+        "cardName": "Arbiter of the Ideal",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-branch-moved-artifact-tapped-unused-combination",
+      "request": {
+        "cardName": "Test Excavator",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Reveal the top card of your library. If it's an artifact card, put it onto the battlefield. Tap that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-branch-proves-no-creature-nominal",
+      "request": {
+        "cardName": "Test Diviner",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your upkeep, reveal the top card of your library. If it's a land card, put it onto the battlefield. That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0,
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-branches-do-not-pick-the-moved-creature",
+      "request": {
+        "cardName": "Test Diviner",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your upkeep, reveal the top card of your library. If it's a creature card, put it onto the battlefield. Otherwise, put it into your hand. That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-there-is-no-refuge-scheme-event-names-source",
+      "request": {
+        "cardName": "There Is No Refuge",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, it deals 3 damage to up to one target creature. Create a 3/3 black Horror creature token.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-know-naught-but-fire-scheme-pronoun-damage",
+      "request": {
+        "cardName": "Know Naught but Fire",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, it deals damage to each opponent equal to the number of cards in that player's hand.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-this-scheme-names-its-source",
+      "request": {
+        "cardName": "Test Scheme",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, this scheme deals 2 damage to each opponent.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-zhur-taa-druid-tapped-source-pronoun",
+      "request": {
+        "cardName": "Zhur-Taa Druid",
+        "typeLine": "Creature — Human Druid",
+        "manaCost": "{R}{G}",
+        "oracleText": "{T}: Add {G}.\nWhenever you tap this creature for mana, it deals 1 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-tapped-permanent-event-other-than-source",
+      "request": {
+        "cardName": "Test Grid",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever you tap a land for mana, it deals 1 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-it-with-only-a-player-antecedent",
+      "request": {
+        "cardName": "Test Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player reveals their hand. It deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0,
+            "traceContainsState": "reference.source-or-anaphor.kind-mismatch"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-power-sink-that-player-is-a-player-head",
+      "request": {
+        "cardName": "Power Sink",
+        "typeLine": "Instant",
+        "manaCost": "{X}{U}",
+        "oracleText": "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 0,
+            "state": "permanent.subject.nominal-anaphor.player-head"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hall-of-the-bandit-lord-that-mana-is-a-mana-head",
+      "request": {
+        "cardName": "Hall of the Bandit Lord",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "Hall of the Bandit Lord enters tapped.\n{T}, Pay 3 life: Add {C}. If that mana is spent on a creature spell, it gains haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "abilityIndex": 1,
+            "state": "permanent.subject.nominal-anaphor.mana-head"
+          }
+        ]
+      }
+    }
+  ]
+}

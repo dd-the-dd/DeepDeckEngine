@@ -1,8 +1,8 @@
 use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::{
-    EventNumericBinding, NumericAtom, NumericExpression, ObjectControllerScope,
-    QuantityEventDomain, QuantityEventNode, QuantityEventRecognition, QuantityEventVoice,
-    ReplacementObjectBinding, VerbAgreement, VerbLemma, consume_lemma,
+    CounterRecipientKind, EventNumericBinding, NumericAtom, NumericExpression, NumericRounding,
+    ObjectControllerScope, QuantityEventDomain, QuantityEventNode, QuantityEventRecognition,
+    QuantityEventVoice, ReplacementObjectBinding, VerbAgreement, VerbLemma, consume_lemma,
     recognize_event_bound_numeric_expression, recognize_event_counter_kind, recognize_numeric_atom,
     try_recognize_quantity_event,
 };
@@ -31,9 +31,14 @@ fn quantity_expression_has_runtime_binding(expression: &NumericExpression) -> bo
 fn recognize_event_object_reference(
     cursor: &mut OracleTokenCursor<'_>,
     binding: ReplacementObjectBinding,
+    recipient: CounterRecipientKind,
 ) -> MachineResult<ReplacementObjectBinding> {
     cursor.enter("quantity-replacement.object-anaphor");
-    if cursor
+    if recipient == CounterRecipientKind::PermanentOrPlayer {
+        // `that permanent or player`: the one permanent or player the
+        // event puts counters on (CR 122.1), named with both its kinds.
+        cursor.consume_phrase(&["that", "permanent", "or", "player"])?;
+    } else if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
     {
@@ -184,17 +189,24 @@ pub(in crate::oracle::canonical) fn try_recognize_quantity_replacement(
     }
 }
 
-/// The affected player restated as the subject of the replacing action:
-/// `you` for the controller, `they` or `that player` for an opponent or
-/// any player (CR 614.1a: the same player performs the modified event).
+/// The event's player restated as the subject of the replacing action:
+/// `you` (or the imperative) for the controller, `they` or `that player`
+/// for an opponent or any player (CR 614.1a: the same player performs the
+/// modified event).
 fn recognize_restated_player(
     cursor: &mut OracleTokenCursor<'_>,
-    affected: Option<ObjectControllerScope>,
+    player: Option<ObjectControllerScope>,
 ) -> MachineResult<VerbAgreement> {
     cursor.enter("quantity-replacement.player-subject");
-    let controller = affected == Some(ObjectControllerScope::AbilityController);
+    let controller = player == Some(ObjectControllerScope::AbilityController);
     if controller {
-        cursor.consume("you")?;
+        // `put twice that many ...`: the imperative names the controller.
+        if cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("you"))
+        {
+            cursor.consume("you")?;
+        }
         return Ok(VerbAgreement::Base);
     }
     if cursor
@@ -206,6 +218,48 @@ fn recognize_restated_player(
     }
     cursor.consume("they")?;
     Ok(VerbAgreement::Base)
+}
+
+/// The action a player-performed event names again in its replacement:
+/// the event's own verb (CR 614.1a).
+fn player_event_action(event: &QuantityEventNode) -> VerbLemma {
+    match (event.domain, event.recipient_kind) {
+        (QuantityEventDomain::Mill, _) => VerbLemma::Mill,
+        (QuantityEventDomain::TokenCreation, _) => VerbLemma::Create,
+        (QuantityEventDomain::CounterPlacement, CounterRecipientKind::Player) => VerbLemma::Get,
+        (QuantityEventDomain::CounterPlacement, _) => VerbLemma::Put,
+    }
+}
+
+/// The player who performs a player-voiced event: the performer of a
+/// counter placement, whose recipient keeps its own controller; the
+/// affected player of a mill, a token creation or counters a player gets.
+fn performing_player(event: &QuantityEventNode) -> Option<ObjectControllerScope> {
+    match player_event_action(event) {
+        VerbLemma::Put => event.performer,
+        _ => event.affected_controller,
+    }
+}
+
+/// `, rounded up|down` closing a `half that many ... instead` replacement
+/// (CR 107.1a): the rounding of the halved quantity is written after the
+/// replacing clause.
+fn recognize_postposed_half_rounding(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericRounding> {
+    cursor.enter("quantity-replacement.half-rounding");
+    cursor.consume_phrase(&[",", "rounded"])?;
+    match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+        Some("down") => {
+            cursor.consume("down")?;
+            Ok(NumericRounding::Down)
+        }
+        Some("up") => {
+            cursor.consume("up")?;
+            Ok(NumericRounding::Up)
+        }
+        _ => Err(cursor.fail("`rounded up` or `rounded down` after a halved quantity")),
+    }
 }
 
 /// `(To mill a card, a player puts the top card of their library into their
@@ -252,13 +306,27 @@ fn recognize_quantity_replacement_body(
     }
     if event.voice == QuantityEventVoice::Player {
         // The same player performs the replacing action.
-        let agreement = recognize_restated_player(cursor, event.affected_controller)?;
+        let agreement = recognize_restated_player(cursor, performing_player(&event))?;
         cursor.enter("quantity-replacement.player-action");
-        consume_lemma(cursor, VerbLemma::Mill, agreement)?;
+        consume_lemma(cursor, player_event_action(&event), agreement)?;
+    }
+    // `half that many ..., rounded down`: the halved event quantity, whose
+    // rounding closes the replacing clause.
+    let halved = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("half"));
+    if halved {
+        cursor.enter("quantity-replacement.half");
+        cursor.consume("half")?;
     }
     let quantity = recognize_event_bound_numeric_expression(cursor, event.quantity_binding)?;
     cursor.enter("quantity-replacement.numeric-binding");
     cursor.require(quantity_expression_has_runtime_binding(&quantity), "an i32 arithmetic expression over this replacement event's quantity, without external variables")?;
+    cursor.require(
+        !halved
+            || quantity == NumericExpression::EventValue(EventNumericBinding::ReplacementQuantity),
+        "`half` of the event's own quantity (`half that many`)",
+    )?;
     recognize_preserved_subject(cursor, &event)?;
     let quantity = recognize_postposed_quantity_offset(cursor, quantity)?;
     if event.domain == QuantityEventDomain::TokenCreation
@@ -268,16 +336,30 @@ fn recognize_quantity_replacement_body(
         cursor.enter("quantity-replacement.passive-tokens");
         cursor.consume_phrase(&["are", "created"])?;
     }
-    if event.domain == QuantityEventDomain::CounterPlacement {
+    if event.domain == QuantityEventDomain::CounterPlacement
+        && event.recipient_kind != CounterRecipientKind::Player
+    {
         if event.voice == QuantityEventVoice::Passive {
             cursor.consume_phrase(&["are", "put"])?;
         }
         cursor.consume("on")?;
-        let object = recognize_event_object_reference(cursor, event.object_binding)?;
+        let object =
+            recognize_event_object_reference(cursor, event.object_binding, event.recipient_kind)?;
         cursor.require(object == event.object_binding, "the same event object")?;
     }
     cursor.enter("quantity-replacement.instead");
     cursor.consume("instead")?;
+    let quantity = if halved {
+        let rounding = recognize_postposed_half_rounding(cursor)?;
+        NumericExpression::Divide {
+            left: Box::new(quantity),
+            right: Box::new(NumericExpression::from(2)),
+            rounding,
+        }
+    } else {
+        quantity
+    };
+    cursor.enter("quantity-replacement.instead");
     cursor.consume(".")?;
     if event.domain == QuantityEventDomain::Mill && cursor.peek().is_some_and(|raw| raw == "(") {
         recognize_mill_reminder(cursor)?;

@@ -776,7 +776,7 @@
       }
     },
     {
-      "id": "near-miss-laboratory-maniac-unsupported-draw-condition",
+      "id": "exact-laboratory-maniac-draw-while-condition",
       "request": {
         "cardName": "Laboratory Maniac",
         "typeLine": "Creature — Human Wizard",
@@ -786,12 +786,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "state": "replacement.event.separator"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/modifiers/0/kind", "equals": "replaceDraw" },
+              { "pointer": "/modifiers/0/player", "equals": { "kind": "controllerOf", "object": { "kind": "self" } } },
+              { "pointer": "/condition", "contains": "library" },
+              { "pointer": "/modifiers/0/effects", "contains": "winGame" }
+            ]
           }
         ]
       }

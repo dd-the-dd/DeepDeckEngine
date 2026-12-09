@@ -1,0 +1,342 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/effect-created-triggers-replacements-batch25",
+  "cases": [
+    {
+      "id": "exact-ray-of-command",
+      "request": {
+        "cardName": "Ray of Command",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Untap target creature an opponent controls and gain control of it until end of turn. That creature gains haste until end of turn. When you lose control of the creature, tap it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installCreatedTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "controlLost"
+              },
+              {
+                "pointer": "",
+                "contains": "whileFollowedObject"
+              },
+              {
+                "pointer": "",
+                "contains": "followedObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-magus-of-the-unseen",
+      "request": {
+        "cardName": "Magus of the Unseen",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "{1}{U}, {T}: Untap target artifact an opponent controls and gain control of it until end of turn. It gains haste until end of turn. When you lose control of the artifact, tap it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installCreatedTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "controlLost"
+              },
+              {
+                "pointer": "",
+                "contains": "whileFollowedObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-disintegrate",
+      "request": {
+        "cardName": "Disintegrate",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-carbonize",
+      "request": {
+        "cardName": "Carbonize",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Carbonize deals 3 damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-warhosts-frenzy",
+      "request": {
+        "cardName": "Warhost's Frenzy",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nCreatures you control get +2/+0 until end of turn. If this spell was kicked, whenever a creature you control dies this turn, draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installCreatedTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kumenas-awakening",
+      "request": {
+        "cardName": "Kumena's Awakening",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your upkeep, each player draws a card. If you have the city's blessing, instead only you draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-golden-demise",
+      "request": {
+        "cardName": "Golden Demise",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAll creatures get -2/-2 until end of turn. If you have the city's blessing, instead only creatures your opponents control get -2/-2 until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unstated-when-gains-life",
+      "request": {
+        "cardName": "Sibling Unstated When",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Scry 2. When a creature you control dies, you gain 2 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installCreatedTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "untilTriggered"
+              },
+              {
+                "pointer": "",
+                "contains": "\"oneShot\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coordinated-control-loss",
+      "request": {
+        "cardName": "Sibling Control Loss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Gain control of target artifact until end of turn. When you lose control of the artifact, you gain 2 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controlLost"
+              },
+              {
+                "pointer": "",
+                "contains": "whileFollowedObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-repeating-whenever-without-lifetime",
+      "request": {
+        "cardName": "Near Miss Whenever",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Scry 2. Whenever a creature you control dies, you gain 2 life."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-control-loss-of-a-new-target",
+      "request": {
+        "cardName": "Near Miss Control Loss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Draw a card. When you lose control of target creature, tap it."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-this-way-without-producer",
+      "request": {
+        "cardName": "Near Miss This Way",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Draw a card. When a creature dealt damage this way dies this turn, you gain 2 life."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

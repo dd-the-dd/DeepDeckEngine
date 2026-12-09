@@ -1,0 +1,465 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/contraptions-batch25",
+  "cases": [
+    {
+      "id": "exact-insufferable-syphon-contraption-face-crank-trigger",
+      "request": {
+        "cardName": "Insufferable Syphon",
+        "typeLine": "Artifact — Contraption",
+        "manaCost": "",
+        "oracleText": "Whenever you crank this Contraption, target player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionCranked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"contraption\":{\"kind\":\"self\"}"
+              }
+            ]
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/cardStructure/contraptionFace",
+            "equals": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rapid-prototyper-crank-trigger-token",
+      "request": {
+        "cardName": "Rapid Prototyper",
+        "typeLine": "Artifact — Contraption",
+        "manaCost": "",
+        "oracleText": "Whenever you crank this Contraption, create an X/X colorless Construct artifact creature token, where X is the number of artifacts you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionCranked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"contraption\":{\"kind\":\"self\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-widget-contraption-crank-then-anaphoric-assemble",
+      "request": {
+        "cardName": "Widget Contraption",
+        "typeLine": "Artifact — Contraption",
+        "manaCost": "",
+        "oracleText": "Whenever you crank this Contraption, it assembles a Contraption. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionCranked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"contraption\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"assembler\":{\"kind\":\"self\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-hard-hat-area-assemble-equal-to-difference",
+      "request": {
+        "cardName": "Hard Hat Area",
+        "typeLine": "Artifact — Contraption",
+        "manaCost": "",
+        "oracleText": "Whenever you crank this Contraption, roll two six-sided dice. This Contraption assembles a number of Contraptions equal to the difference between those results. (To assemble a Contraption, put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start",
+            "found": "those"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-steamflogger-temp-activated-subject-assemble",
+      "request": {
+        "cardName": "Steamflogger Temp",
+        "typeLine": "Creature — Goblin Rigger",
+        "manaCost": "{1}{R}",
+        "oracleText": "{6}, {T}: This creature assembles a Contraption. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"assembler\":{\"kind\":\"self\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-steamflogger-of-the-month-assemble-for-each",
+      "request": {
+        "cardName": "Steamflogger of the Month",
+        "typeLine": "Creature — Goblin Rigger",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "When this creature enters, it assembles a Contraption for each Contraption you control. (To assemble a Contraption, put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-work-a-double-assemble-two-repeat-reminder",
+      "request": {
+        "cardName": "Work a Double",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Assemble two Contraptions. (Put the top card of your Contraption deck face up onto one of your sprockets. Then repeat this process.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":2}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-first-pick-destroy-then-assemble",
+      "request": {
+        "cardName": "First Pick",
+        "typeLine": "Instant",
+        "manaCost": "{3}{G}",
+        "oracleText": "Destroy target artifact or enchantment. Assemble a Contraption. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-crank-this-contraption-may-assemble",
+      "request": {
+        "cardName": "Probe Sprocket Loom",
+        "typeLine": "Artifact — Contraption",
+        "manaCost": "",
+        "oracleText": "Whenever you crank this Contraption, you may assemble a Contraption.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionCranked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"contraption\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"assembleContraptions\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-whenever-you-assemble-a-contraption",
+      "request": {
+        "cardName": "Probe Assembly Line",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you assemble a Contraption, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionAssembled"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-whenever-you-crank-a-contraption-shared-object",
+      "request": {
+        "cardName": "Probe Crank Observer",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you crank a Contraption, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "contraptionCranked"
+              },
+              {
+                "pointer": "",
+                "contains": "\"where\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-crank-this-creature-is-no-contraption",
+      "request": {
+        "cardName": "Probe Crank Creature",
+        "typeLine": "Creature — Goblin Rigger",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever you crank this creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "messageContains": "only a Contraption is assigned to a sprocket and cranked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-crank-a-creature-is-no-contraption",
+      "request": {
+        "cardName": "Probe Crank Any",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you crank a creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "messageContains": "only a Contraption is assigned to a sprocket and cranked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-assemble-a-non-contraption",
+      "request": {
+        "cardName": "Probe Assemble Creature",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Assemble a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.contraption.count.noun"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-assemble-two-singular-noun",
+      "request": {
+        "cardName": "Probe Assemble Agreement",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Assemble two Contraption.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.contraption.count.noun"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-single-reminder-on-two-assembled",
+      "request": {
+        "cardName": "Probe Assemble Reminder",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Assemble two Contraptions. Activate only as a sorcery. (Put the top card of your Contraption deck face up onto one of your sprockets.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reminder.contraption.assemble.single"
+          }
+        ]
+      }
+    }
+  ]
+}

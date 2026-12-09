@@ -246,8 +246,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "event.player-attack.verb",
-            "found": "lose"
+            "state": "effect.start",
+            "found": "if"
           }
         ]
       }
