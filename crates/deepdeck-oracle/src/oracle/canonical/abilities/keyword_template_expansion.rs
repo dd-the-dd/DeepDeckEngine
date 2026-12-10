@@ -227,6 +227,159 @@ fn lower_ninjutsu(
     Ok(rule)
 }
 
+/// CR 720.3a: `To solve — [Condition]` means "At the beginning of your end
+/// step, if [condition] and this Case is not solved, this Case becomes
+/// solved." The definition quotes the rule with its one parameter.
+const TO_SOLVE_DEFINITION: &str = "At the beginning of your end step, if $condition and this Case is not solved, this Case becomes solved.";
+/// The reminder a Case prints after its `To solve` condition.
+const TO_SOLVE_REMINDER: &str = "If unsolved, solve at the beginning of your end step.";
+
+/// The `To solve` keyword of a Case (CR 720.3a). The printed condition is
+/// one sentence; it instantiates the CR definition, which the ordinary
+/// ability parser compiles in this face's context, so the condition is read
+/// by the shared intervening-if condition grammar (CR 603.4) and the solved
+/// designation by the shared designation registry (CR 720.3b). An optional
+/// reminder must be the printed reminder. `None` when the line is not a
+/// `To solve` line of a Case face.
+fn expand_case_to_solve_line(
+    input: &AbilityInput<'_>,
+    compile: &mut dyn FnMut(&str) -> CanonicalParseOutcome,
+) -> Option<CanonicalParseOutcome> {
+    let start = case_to_solve_condition_start(input.tokens, input.face_type_line)?;
+    let failed = |failure: MachineFailure| CanonicalParseOutcome::Failed {
+        failure,
+        recognizer: RecognizerProvenance::Native,
+    };
+    let mut cursor = OracleTokenCursor::new("keyword-to-solve", input.tokens);
+    cursor.enter("keyword.to-solve.label");
+    if let Err(failure) = cursor.advance_to(start) {
+        return Some(failed(failure));
+    }
+    let condition = match read_to_solve_condition(&mut cursor, &input.source.text) {
+        Ok(condition) => condition,
+        Err(failure) => return Some(failed(failure)),
+    };
+    let reminder = cursor.peek() == Some("(");
+    if reminder && let Err(failure) = read_to_solve_reminder(&mut cursor) {
+        return Some(failed(failure));
+    }
+    cursor.enter("keyword.to-solve.complete");
+    if let Err(failure) = cursor.finish() {
+        return Some(failed(failure));
+    }
+    let ability = TO_SOLVE_DEFINITION.replace("$condition", &condition);
+    let rule = match compile(&ability) {
+        CanonicalParseOutcome::Parsed { draft, .. } => draft.rule,
+        CanonicalParseOutcome::Failed { failure, .. }
+        | CanonicalParseOutcome::FailedWithCandidateEvidence { failure, .. } => {
+            cursor.enter("keyword.to-solve.expansion");
+            let expansion = cursor.fail(&format!(
+                "the To solve definition (CR 720.3a) compiled by the shared ability parser; \"{ability}\" stopped in {}",
+                failure.state
+            ));
+            return Some(CanonicalParseOutcome::FailedWithCandidateEvidence {
+                failure: expansion,
+                candidate_failure: failure,
+                recognizer: RecognizerProvenance::Native,
+            });
+        }
+        CanonicalParseOutcome::Unsupported => {
+            cursor.enter("keyword.to-solve.expansion");
+            return Some(failed(cursor.fail(
+                "the To solve definition (CR 720.3a) claimed by an ability reader",
+            )));
+        }
+    };
+    let document = keyword_template_document();
+    let trace = cursor
+        .transitions()
+        .iter()
+        .map(|transition| transition.state)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    Some(CanonicalParseOutcome::Parsed {
+        draft: draft(
+            json!({
+                "kind": KEYWORD_EXPANSION_KIND,
+                "source": self_ref(),
+                "keyword": "to-solve",
+                "parameters": { "condition": condition },
+                "definition": {
+                    "rulesSection": "720.3a",
+                    "rulesClause": "case.cr-720-3a",
+                    "templateVersion": 1,
+                    "catalogVersion": document.catalog_version,
+                    "rulesEffectiveDate": document.rules_effective_date,
+                },
+                "rules": [rule],
+            }),
+            &[
+                "Recognize the To solve keyword of a Case face (CR 720.3)",
+                "Read its one-sentence condition",
+                if reminder {
+                    "Validate the printed reminder"
+                } else {
+                    "No printed reminder"
+                },
+                "Instantiate the CR 720.3a definition with the printed condition",
+                "Compile it with the ordinary ability parser",
+                &trace,
+            ],
+        ),
+        recognizer: RecognizerProvenance::Native,
+    })
+}
+
+/// The condition sentence: every token up to its period, which must be the
+/// last token before the reminder or the end of the line. Returned as
+/// printed, without the period.
+fn read_to_solve_condition(
+    cursor: &mut OracleTokenCursor<'_>,
+    text: &str,
+) -> MachineResult<String> {
+    cursor.enter("keyword.to-solve.condition");
+    let remaining = cursor.token_slice(cursor.position(), usize::MAX);
+    let length = remaining
+        .iter()
+        .position(|token| token.raw == "(")
+        .unwrap_or(remaining.len());
+    let sentence = &remaining[..length];
+    let period = sentence.iter().position(|token| token.raw == ".");
+    cursor.require(
+        period.is_some_and(|period| period > 0 && period + 1 == sentence.len()),
+        "one condition sentence ended by its period",
+    )?;
+    let (Some(first), Some(last)) = (sentence.first(), sentence.get(length.saturating_sub(2)))
+    else {
+        return Err(cursor.fail("a To solve condition"));
+    };
+    let condition = text
+        .get(first.span_start..last.span_end)
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("a To solve condition inside the ability text"))?;
+    cursor.advance_to(cursor.position() + length)?;
+    Ok(condition)
+}
+
+/// `(If unsolved, solve at the beginning of your end step.)`, token by token.
+fn read_to_solve_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.enter("keyword.to-solve.reminder");
+    cursor.consume("(")?;
+    let expected = crate::oracle::syntax::recognize_entities(TO_SOLVE_REMINDER);
+    for word in &expected {
+        cursor.require(
+            cursor
+                .peek()
+                .is_some_and(|raw| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(&word.raw)),
+            "the To solve reminder (CR 720.3a)",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("keyword.to-solve.reminder.close");
+    cursor.consume(")")?;
+    Ok(())
+}
+
 /// Expands a template keyword line, or `None` when no template keyword owns
 /// it. `compile` runs the ordinary per-ability parser on one ability text in
 /// the face context of `input`.
@@ -234,6 +387,9 @@ pub(crate) fn expand_keyword_template_line(
     input: &AbilityInput<'_>,
     compile: &mut dyn FnMut(&str) -> CanonicalParseOutcome,
 ) -> Option<CanonicalParseOutcome> {
+    if let Some(outcome) = expand_case_to_solve_line(input, compile) {
+        return Some(outcome);
+    }
     let invocation = match recognize_keyword_template_line(
         input.tokens,
         &input.source.text,

@@ -143,3 +143,26 @@ pub(in crate::oracle::canonical) fn recognize_activation_label(
     }
     Ok(None)
 }
+
+/// The `To solve —` label of a Case (CR 720.3): a keyword ability, not a
+/// rules-free ability word (CR 207.2c), so its condition is never read as a
+/// static ability. Returns the token index where the condition starts, or
+/// `None` when the line is not a `To solve` line of a Case face. The label
+/// exists only on a Case (CR 720.3a), so a face without the Case subtype
+/// keeps its own reading of the same words.
+pub(in crate::oracle::canonical) fn case_to_solve_condition_start(
+    tokens: &[RecognizedEntity],
+    face_type_line: &str,
+) -> Option<usize> {
+    let case_face = face_type_line
+        .split_once('\u{2014}')
+        .is_some_and(|(_, subtypes)| {
+            subtypes
+                .split(|character: char| !character.is_alphanumeric())
+                .any(|word| word == "Case")
+        });
+    let label = tokens.first()?.raw.eq_ignore_ascii_case("to")
+        && tokens.get(1)?.raw.eq_ignore_ascii_case("solve")
+        && tokens.get(2)?.raw == "\u{2014}";
+    (case_face && label).then_some(3)
+}

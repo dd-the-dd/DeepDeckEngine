@@ -279,6 +279,279 @@
           }
         ]
       }
+    },
+    {
+      "id": "case-exact-gateway-express",
+      "request": {
+        "cardName": "Case of the Gateway Express",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"to-solve\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"flag\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"designation\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"step\":\"endStep\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "case-exact-ransacked-lab",
+      "request": {
+        "cardName": "Case of the Ransacked Lab",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{U}{U}",
+        "oracleText": "Instant and sorcery spells you cast cost {1} less to cast.\nTo solve — You've cast four or more instant and sorcery spells this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Whenever you cast an instant or sorcery spell, draw a card.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"to-solve\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"flag\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"designation\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"step\":\"endStep\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "case-exact-locked-hothouse",
+      "request": {
+        "cardName": "Case of the Locked Hothouse",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{3}{G}",
+        "oracleText": "You may play an additional land on each of your turns.\nTo solve — You control seven or more lands. (If unsolved, solve at the beginning of your end step.)\nSolved — You may look at the top card of your library any time, and you may play lands and cast creature and enchantment spells from the top of your library.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"to-solve\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"flag\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"designation\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"step\":\"endStep\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "case-sibling-unused-life-condition-without-reminder",
+      "request": {
+        "cardName": "Generic Case of the Long Vigil",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{W}",
+        "oracleText": "To solve — You have 25 or more life.\nSolved — Creatures you control get +1/+1.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"to-solve\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"flag\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"designation\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"step\":\"endStep\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "case-sibling-opponent-life-condition",
+      "request": {
+        "cardName": "Generic Case of the Fading Rival",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{B}",
+        "oracleText": "To solve — An opponent has 10 or less life. (If unsolved, solve at the beginning of your end step.)\nSolved — At the beginning of your upkeep, each opponent loses 1 life.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"to-solve\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"flag\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"designation\":\"solved\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"step\":\"endStep\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "case-near-miss-label-without-dash",
+      "request": {
+        "cardName": "Generic Undashed Case",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{W}",
+        "oracleText": "To solve three or more creatures attacked this turn.\nSolved — Creatures you control get +1/+0.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "case-near-miss-wrong-reminder",
+      "request": {
+        "cardName": "Generic Misreminded Case",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{W}",
+        "oracleText": "To solve — You have 25 or more life. (If unsolved, solve at the beginning of your upkeep.)\nSolved — Creatures you control get +1/+1.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.to-solve.reminder"
+          }
+        ]
+      }
+    },
+    {
+      "id": "case-near-miss-two-sentence-condition",
+      "request": {
+        "cardName": "Generic Rambling Case",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{W}",
+        "oracleText": "To solve — You have 25 or more life. You control a creature.\nSolved — Creatures you control get +1/+1.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.to-solve.condition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "case-near-miss-unsupported-condition-fails-in-expansion",
+      "request": {
+        "cardName": "Generic Empty Library Case",
+        "typeLine": "Enchantment — Case",
+        "manaCost": "{1}{U}",
+        "oracleText": "To solve — There are no cards in your library.\nSolved — Creatures you control get +1/+1.",
+        "layout": "case",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.to-solve.expansion"
+          }
+        ]
+      }
     }
   ]
 }
