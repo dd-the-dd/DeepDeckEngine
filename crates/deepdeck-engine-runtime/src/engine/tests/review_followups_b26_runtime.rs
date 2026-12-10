@@ -340,6 +340,12 @@ fn flashback_tap_cost_taps_an_untapped_white_creature_of_the_caster() {
             .iter()
             .any(|object| object.card.instance_id == "strands")
     );
+    // The tapped creature paid the cost; it is no target of the spell.
+    engine
+        .resolve_top_stack(&mut RandomAi::seeded(27))
+        .expect("the flashback spell resolves");
+    assert_eq!(engine.state.players[0].life, 22);
+    assert!(in_zone(&engine.state.players[0].exile, "strands"));
 }
 
 /// `Equip—Pay 3 life.` The equip activation pays 3 life (CR 702.6a, 119.4).

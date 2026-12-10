@@ -348,6 +348,26 @@
           }
         ]
       }
+    },
+    {
+      "id": "near-miss-that-player-search-without-a-player-or-object-antecedent",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "You gain 3 life. That player may search their library for a basic land card, put it onto the battlefield, then shuffle."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

@@ -595,9 +595,17 @@ impl GameEngine {
                 self.remove_member_counters(effect, stack_object, bindings, decisions)?;
             }
             Some("removeCounters") => {
+                // A removal from an object that is gone removed no counters:
+                // a later `that many` restates 0 (CR 608.2c).
+                let bind_none_removed = |bindings: &mut BTreeMap<String, RuntimeBinding>| {
+                    if let Some(binding) = effect["bindCountAs"].as_str() {
+                        bindings.insert(binding.to_string(), RuntimeBinding::Integer(0));
+                    }
+                };
                 let Some(instance_id) =
                     self.counter_removal_instance(effect, stack_object, bindings)
                 else {
+                    bind_none_removed(bindings);
                     return Ok(());
                 };
                 // The ability's own object: a permanent, or a card whose
@@ -610,6 +618,7 @@ impl GameEngine {
                     None => None,
                 };
                 let Some((zone, (player_index, card_index))) = location else {
+                    bind_none_removed(bindings);
                     return Ok(());
                 };
                 let counter = effect["counter"].as_str().unwrap_or_default();

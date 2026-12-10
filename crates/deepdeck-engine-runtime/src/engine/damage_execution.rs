@@ -18,28 +18,43 @@ pub(super) fn attacked_recipient_reference_supported(reference: &Value) -> bool 
         ) || target_reference_supported(&reference["object"]))
 }
 impl GameEngine {
-    /// The printed type line and commander status of a damage source as it
-    /// deals damage: the resolved profile's card, else the source on the
-    /// battlefield or the stack. `None` when the source cannot be found, so
-    /// the record states nothing instead of a guess.
+    /// The type line, commander status and types of a damage source as it
+    /// deals damage (CR 603.10a): a source on the battlefield answers with its
+    /// effective characteristics (changeling, type-setting effects), a
+    /// departed source with its departure snapshot, and a source off the
+    /// battlefield with its printed types. `None` when the source cannot be
+    /// found, so the record states nothing instead of a guess.
     fn damage_source_record(
         &self,
         source: &str,
         profile: Option<&super::source_lki::ResolvedDamageSource>,
-    ) -> Option<(String, bool)> {
-        let card = match profile {
-            Some(profile) => Some(&profile.card),
-            None => self
+    ) -> Option<(String, bool, Value)> {
+        let live = self
+            .permanent_position(source)
+            .map(|(player, index)| &self.state.players[player].battlefield[index]);
+        let card = match (live, profile) {
+            (Some(permanent), _) => permanent,
+            (None, Some(profile)) => &profile.card,
+            (None, None) => self
                 .state
-                .players
+                .stack
                 .iter()
-                .flat_map(|player| player.battlefield.iter())
-                .chain(self.state.stack.iter().map(|object| &object.card))
-                .find(|card| card.instance_id == source),
-        }?;
+                .map(|object| &object.card)
+                .find(|card| card.instance_id == source)?,
+        };
+        let characteristics = match live {
+            Some(permanent) => self.effective_characteristics(permanent),
+            None => self
+                .departed_characteristics(card)
+                .cloned()
+                .unwrap_or_else(|| {
+                    super::object_snapshot::EffectiveCharacteristics::printed_types(card)
+                }),
+        };
         Some((
             card.definition.type_line.clone(),
             card.definition.is_commander,
+            super::object_snapshot::type_record(&characteristics),
         ))
     }
 
@@ -347,11 +362,12 @@ impl GameEngine {
                 });
                 // CR 603.10a: the characteristics the source had as it dealt
                 // the damage, for a later history condition (CR 702.76a).
-                if let Some((type_line, commander)) =
+                if let Some((type_line, commander, types)) =
                     self.damage_source_record(source, source_profile)
                 {
                     dealt_detail["typeLine"] = Value::String(type_line);
                     dealt_detail["sourceIsCommander"] = Value::Bool(commander);
+                    dealt_detail["sourceTypes"] = types;
                 }
                 self.record_event("damageDealt", Some(player_id.clone()), None, dealt_detail);
                 self.enqueue_source_damage_observers(

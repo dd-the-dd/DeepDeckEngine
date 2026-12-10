@@ -475,6 +475,7 @@ impl GameEngine {
             &action.decisions,
         ));
         cost_target_ids.extend(self.splice_cost_target_ids(action));
+        let mut paid_cost_object_ids = Vec::new();
         if action
             .decisions
             .get("useFlashback")
@@ -499,6 +500,17 @@ impl GameEngine {
                 } else if matches!(value_kind(cost), Some("sacrificePermanent" | "discardCard")) {
                     cost_target_ids.push("flashbackCost".to_string());
                 }
+                // Every object a part of the cost chose (a return to hand, a
+                // tapped creature as well) was paid as a cost (CR 601.2h):
+                // none of them is a target of the spell.
+                let parts = if value_kind(cost) == Some("compositeCost") {
+                    cost["costs"].as_array().map_or(0, Vec::len)
+                } else {
+                    0
+                };
+                paid_cost_object_ids.push("flashbackCost".to_string());
+                paid_cost_object_ids
+                    .extend((0..parts).map(|index| format!("flashbackCost{index}")));
             }
         }
         let sacrificed_mana_values = cost_target_ids
@@ -542,7 +554,9 @@ impl GameEngine {
         let stack_targets: BTreeMap<String, TargetRef> = action
             .targets
             .iter()
-            .filter(|(target_id, _)| !cost_target_ids.contains(target_id))
+            .filter(|(target_id, _)| {
+                !cost_target_ids.contains(target_id) && !paid_cost_object_ids.contains(target_id)
+            })
             .map(|(target_id, target)| (target_id.clone(), target.clone()))
             .collect();
         self.commit_card_zone_transition(

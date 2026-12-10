@@ -95,7 +95,8 @@ impl GameEngine {
                     .player_index(controller_id)
                     .ok()
                     .map(|player_index| self.state.players[player_index].life)?;
-                (amount >= 0 && life > amount).then_some(assignments)
+                // CR 119.4: a player can pay life up to their life total.
+                (amount >= 0 && life >= amount).then_some(assignments)
             }
             // A sacrifice or a return to hand: one chosen permanent the payer
             // controls (CR 601.2b); a permanent that cannot be beamed up

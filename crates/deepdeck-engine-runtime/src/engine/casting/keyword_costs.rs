@@ -8,7 +8,7 @@ use super::super::*;
 const INSTANT_TIMING: &str = "instant";
 
 /// The decision naming the creature a harmonize declaration taps.
-const HARMONIZE_TAP_DECISION: &str = "harmonizeTap";
+pub(in crate::engine) const HARMONIZE_TAP_DECISION: &str = "harmonizeTap";
 
 impl GameEngine {
     /// Whether a printed alternative cost of the card grants instant timing

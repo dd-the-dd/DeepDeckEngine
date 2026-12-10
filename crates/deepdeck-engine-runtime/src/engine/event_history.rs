@@ -389,29 +389,37 @@ pub(super) fn type_line_filter(
     }
 }
 
-/// The filter of a damage record that keeps its source's type line and
-/// commander status (CR 603.10a): type atoms read the recorded type line and
-/// `isCommander` the recorded status, composed by the same boolean atoms.
-/// `None` for any atom the record cannot answer.
-fn recorded_source_filter(type_line: &str, commander: bool, filter: &Value) -> Option<bool> {
+/// The filter of a damage record that keeps its source's characteristics as
+/// it dealt the damage (CR 603.10a): card types and subtypes read the
+/// recorded effective types, `isCommander` the recorded status, other type
+/// atoms the recorded type line, composed by the same boolean atoms. `None`
+/// for any atom the record cannot answer.
+fn recorded_source_filter(
+    type_line: &str,
+    commander: bool,
+    types: &Value,
+    filter: &Value,
+) -> Option<bool> {
     match value_kind(filter) {
         Some("isCommander") => Some(commander),
-        Some("not") => {
-            recorded_source_filter(type_line, commander, &filter["operand"]).map(|value| !value)
-        }
+        Some("not") => recorded_source_filter(type_line, commander, types, &filter["operand"])
+            .map(|value| !value),
         Some("and") => {
             let mut all = true;
             for operand in filter["operands"].as_array()? {
-                all &= recorded_source_filter(type_line, commander, operand)?;
+                all &= recorded_source_filter(type_line, commander, types, operand)?;
             }
             Some(all)
         }
         Some("or") => {
             let mut any = false;
             for operand in filter["operands"].as_array()? {
-                any |= recorded_source_filter(type_line, commander, operand)?;
+                any |= recorded_source_filter(type_line, commander, types, operand)?;
             }
             Some(any)
+        }
+        Some("cardTypeContains" | "subtypeContains") => {
+            super::object_snapshot::type_record_atom(types, filter)
         }
         _ => type_line_filter(type_line, None, None, filter),
     }
@@ -445,7 +453,12 @@ impl GameEngine {
         {
             // A damage record: its source's characteristics as it dealt the
             // damage. The record has no object to fall back on.
-            return recorded_source_filter(type_line, commander, filter);
+            return recorded_source_filter(
+                type_line,
+                commander,
+                &event.detail["sourceTypes"],
+                filter,
+            );
         }
         if let Some(type_line) = event.detail["typeLine"].as_str()
             && let Some(matched) = type_line_filter(
