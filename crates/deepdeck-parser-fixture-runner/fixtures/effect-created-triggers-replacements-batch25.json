@@ -81,7 +81,7 @@
       }
     },
     {
-      "id": "known-gap-exact-disintegrate",
+      "id": "exact-disintegrate",
       "request": {
         "cardName": "Disintegrate",
         "typeLine": "Sorcery",
@@ -91,19 +91,30 @@
         "oracleText": "Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.bindings"
+            "pointer": "",
+            "contains": "\"kind\":\"dealDamage\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Creature\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"cantBeRegenerated\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"installDeathExileReplacement\",\"object\":{\"id\":\"targetDamageable\",\"kind\":\"chosenTarget\"}"
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-carbonize",
+      "id": "exact-carbonize",
       "request": {
         "cardName": "Carbonize",
         "typeLine": "Instant",
@@ -113,13 +124,24 @@
         "oracleText": "Carbonize deals 3 damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead."
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "lower.card-action.bindings"
+            "pointer": "",
+            "contains": "\"kind\":\"dealDamage\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Creature\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"cantBeRegenerated\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"installDeathExileReplacement\",\"object\":{\"id\":\"targetDamageable\",\"kind\":\"chosenTarget\"}"
           }
         ]
       }

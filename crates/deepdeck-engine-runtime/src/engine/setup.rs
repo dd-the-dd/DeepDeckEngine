@@ -651,89 +651,9 @@ impl GameEngine {
             }
         }
         self.record_opening_hands();
-        for player_index in 0..self.state.players.len() {
-            let player_id = self.state.players[player_index].id.clone();
-            let opening_cards = self.state.players[player_index]
-                .hand
-                .iter()
-                .filter(|card| {
-                    card.definition.printed_rules().iter().any(|rule| {
-                        value_kind(rule) == Some("keywordAbility")
-                            && value_kind(&rule["ability"]) == Some("openingHandBattlefield")
-                    })
-                })
-                .map(|card| card.instance_id.clone())
-                .collect::<Vec<_>>();
-            for instance_id in opening_cards {
-                let card_index = self.hand_position(player_index, &instance_id)?;
-                let card = self.state.players[player_index].hand[card_index].clone();
-                let choice = self.choose_action(
-                    provider,
-                    EngineDecisionRequest {
-                        id: format!("openingBattlefield:{instance_id}"),
-                        kind: DecisionKind::ReplacementChoice,
-                        player_id: player_id.clone(),
-                        source_card: Some(card.clone()),
-                        source_card_instance_id: Some(instance_id.clone()),
-                        choice: None,
-                        options: vec![
-                            LegalAction {
-                                id: format!("beginOnBattlefield:{instance_id}"),
-                                kind: ActionKind::ChooseResolution,
-                                player_id: player_id.clone(),
-                                label: format!(
-                                    "Begin with {} on the battlefield",
-                                    card.definition.name
-                                ),
-                                card_instance_id: Some(instance_id.clone()),
-                                payment_sources: Vec::new(),
-                                decisions: BTreeMap::from([(
-                                    "beginOnBattlefield".to_string(),
-                                    Value::Bool(true),
-                                )]),
-                                targets: BTreeMap::new(),
-                                target_order: Vec::new(),
-                                attacker_id: None,
-                                blocker_id: None,
-                            },
-                            LegalAction {
-                                id: format!("keepInHand:{instance_id}"),
-                                kind: ActionKind::ChooseResolution,
-                                player_id: player_id.clone(),
-                                label: format!("Keep {} in hand", card.definition.name),
-                                card_instance_id: Some(instance_id.clone()),
-                                payment_sources: Vec::new(),
-                                decisions: BTreeMap::from([(
-                                    "beginOnBattlefield".to_string(),
-                                    Value::Bool(false),
-                                )]),
-                                targets: BTreeMap::new(),
-                                target_order: Vec::new(),
-                                attacker_id: None,
-                                blocker_id: None,
-                            },
-                        ],
-                    },
-                )?;
-                if choice.decisions["beginOnBattlefield"].as_bool() == Some(true) {
-                    let card_index = self.hand_position(player_index, &instance_id)?;
-                    let mut card = self.state.players[player_index].hand.remove(card_index);
-                    card.summoning_sick = true;
-                    self.apply_enter_replacements(&mut card, provider)?;
-                    self.prepare_battlefield_entry_identity(&mut card);
-                    let trigger_source = card.clone();
-                    self.state.players[player_index].battlefield.push(card);
-                    self.enqueue_enter_battlefield_triggers(&trigger_source);
-                    self.record_event(
-                        "openingHandPermanentEntered",
-                        Some(player_id.clone()),
-                        Some(instance_id),
-                        json!({}),
-                    );
-                }
-            }
-        }
-        Ok(())
+        // CR 103.6: pregame actions with opening-hand cards, in turn order
+        // from the starting player, before the first turn begins.
+        self.run_pregame_actions(provider)
     }
 
     pub fn record_opening_hands(&mut self) {

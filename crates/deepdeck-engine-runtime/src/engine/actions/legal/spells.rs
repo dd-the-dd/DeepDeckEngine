@@ -221,11 +221,8 @@ impl GameEngine {
                             TargetRef::Card { instance_id }
                                 if instance_id == &card.instance_id
                         )
-                    }) || declaration
-                        .decisions
-                        .get("alternativeExileCard")
-                        .and_then(Value::as_str)
-                        == Some(card.instance_id.as_str()))
+                    }) || casting_cost::alternative_exile_ids(&declaration.decisions)
+                        .contains(&card.instance_id.as_str()))
                 {
                     continue;
                 }

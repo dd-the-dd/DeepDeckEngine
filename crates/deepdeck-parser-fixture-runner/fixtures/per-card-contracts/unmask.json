@@ -27,7 +27,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "black"
+                      "value": "Black"
                     },
                     "zone": {
                       "kind": "hand",

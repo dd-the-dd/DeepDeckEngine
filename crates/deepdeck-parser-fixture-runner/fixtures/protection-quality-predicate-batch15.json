@@ -898,7 +898,7 @@
       }
     },
     {
-      "id": "near-miss-quality-domain-noun-is-not-a-characteristic",
+      "id": "sibling-quality-source-domain-instant-spells",
       "request": {
         "cardName": "Generic Quality Probe",
         "typeLine": "Creature — Spirit",
@@ -908,13 +908,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.protection.quality.source-characteristic"
+            "pointer": "",
+            "contains": "\"from\":[{\"domain\":\"spell\",\"kind\":\"sourceInDomain\",\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Instant\"}}]"
           }
         ]
       }
@@ -936,7 +936,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "keyword.protection.quality"
+            "state": "keyword.protection.quality.source-kind.characteristics"
           }
         ]
       }

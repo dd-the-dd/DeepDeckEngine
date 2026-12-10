@@ -180,7 +180,17 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         }
     }
     cursor.enter(object_state);
-    let object = if super::definite_object_anaphor_starts(cursor) {
+    let object = if action == ReferencedPermanentAction::ReturnToOwnerHand
+        && let Some(declared) = declared_nonpermanent_pronoun_target(cursor)
+    {
+        // `Copy target instant or sorcery spell, then return it to its
+        // owner's hand`: `it` names the program's one declared target that
+        // need not be a permanent (a spell on the stack, CR 115.1, 608.2c);
+        // the zone action moves that object, never a card it became.
+        cursor.enter("effect.referenced-permanent.declared-target");
+        cursor.consume("it")?;
+        super::PermanentEffectReference::Target(declared)
+    } else if super::definite_object_anaphor_starts(cursor) {
         let mut environment = super::BindingEnvironment::for_permanent_context(context);
         let installed = super::installed_binding_environment(cursor);
         environment.branch_moved_object = installed.branch_moved_object;
@@ -247,6 +257,42 @@ pub(in crate::oracle::canonical) fn recognize_referenced_permanent_action(
         action,
         until: None,
     })
+}
+
+/// The binding of the program's one declared target that need not be a
+/// permanent (`target instant or sorcery spell`), when a bare `it` at the
+/// cursor can name nothing nearer: no singular object antecedent, no event
+/// card and no object an action moved or selected on resolution. Pure
+/// lookahead.
+pub(in crate::oracle::canonical) fn declared_nonpermanent_pronoun_target(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<super::TargetBinding> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
+    {
+        return None;
+    }
+    let environment = cursor.binding_environment()?;
+    if environment.frame.event_card.is_some() || environment.result_object.is_some() {
+        return None;
+    }
+    let declared = environment.declared_target.as_ref()?;
+    // An ability on the stack is no card a zone action could move (CR
+    // 113.7a), and a player is no object.
+    if matches!(
+        declared.selector,
+        super::TargetSelector::StackItem(_) | super::TargetSelector::Player(_)
+    ) {
+        return None;
+    }
+    let declared = declared.binding;
+    // The singular object antecedent, when any, is that same target.
+    environment
+        .object
+        .as_ref()
+        .is_none_or(|object| object.reference == super::PermanentEffectReference::Target(declared))
+        .then_some(declared)
 }
 
 /// `on top of LIBRARY` | `on the bottom of LIBRARY` | `on your|its owner's

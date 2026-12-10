@@ -197,18 +197,26 @@ fn lower_cast_choice(node: &CastChoiceNode) -> Lowered {
     Ok(if node.negated { not(atom) } else { atom })
 }
 
-/// `spellCastOrdinal { spell, ordinal, where? }`: the observed spell is its
-/// caster's ORDINAL spell of the query this turn (CR 601.2i), counted up to
-/// its own cast record.
+/// `spellCastOrdinal { spell, ordinal, where?, period? }`: the spell is its
+/// caster's ORDINAL spell of the query this turn (or, with `period: game`,
+/// this game; CR 601.2i), counted up to its own cast record. The spell is
+/// the one a cast event observed (`triggeringSpell`) or the ability's own
+/// source (`self`): the resolving spell, the permanent it became, or the
+/// spell being cast, whose position is the next one.
 fn lower_spell_cast_ordinal(node: &SpellCastOrdinalNode) -> Lowered {
-    if node.spell != CastSpellReference::EventSpell {
-        return Err("the spell a cast event observed");
-    }
+    let spell = match node.spell {
+        CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
+        CastSpellReference::Source(LocalObjectReference::SourceSelf) => self_ref(),
+        _ => return Err("the spell a cast event observed or the ability's own source"),
+    };
     let mut atom = json!({
         "kind": "spellCastOrdinal",
-        "spell": { "kind": "triggeringSpell" },
+        "spell": spell,
         "ordinal": node.ordinal,
     });
+    if node.period == CastHistoryPeriod::Game {
+        atom["period"] = json!("game");
+    }
     if let Some(predicate) = &node.predicate {
         atom["where"] = lower_spell_object_predicate(predicate)
             .ok_or("a spell predicate the cast record can evaluate")?;
@@ -734,6 +742,7 @@ fn history_event_kind(event: HistoryEvent) -> Value {
         HistoryEvent::CombatPhaseStarted => "combatPhaseStarted",
         HistoryEvent::CrimeCommitted => "crimeCommitted",
         HistoryEvent::CardLeftGraveyard => "cardLeftGraveyard",
+        HistoryEvent::SpellCountered => "spellCountered",
     };
     json!(kind)
 }
@@ -798,6 +807,9 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
         "kind": match scope {
             HistoryScope::ThisTurn | HistoryScope::ThisCombat => "countEventsThisTurn",
             HistoryScope::LastTurn => "countEventsPreviousTurn",
+            // Every record of the game (CR 103.8: the game's records start
+            // with its first turn).
+            HistoryScope::ThisGame => "countEvents",
         },
         "event": history_event_kind(pattern.event),
     });
@@ -814,6 +826,23 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
             .and_then(|recipient| history_player_relation(recipient, pattern.event))
         {
             count["player"] = recipient;
+        }
+    } else if pattern.event == HistoryEvent::SpellCountered {
+        // The countered spell's recorded caster (CR 601.2a), not its
+        // controller as it was countered; the countering object's
+        // controller is a second related player.
+        let mut related = serde_json::Map::new();
+        if let Some(caster) = player {
+            related.insert("casterId".to_string(), caster);
+        }
+        if let Some(counterer) = qualifiers
+            .counterer_controller
+            .and_then(|counterer| history_player_relation(counterer, pattern.event))
+        {
+            related.insert("counterSourceControllerId".to_string(), counterer);
+        }
+        if !related.is_empty() {
+            count["relatedPlayers"] = Value::Object(related);
         }
     } else if let Some(player) = player {
         count["player"] = player;
@@ -834,7 +863,7 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
         .object
         .as_ref()
         .map(|predicate| match pattern.event {
-            HistoryEvent::SpellCast => {
+            HistoryEvent::SpellCast | HistoryEvent::SpellCountered => {
                 lower_spell_object_predicate(predicate).unwrap_or(Value::Null)
             }
             HistoryEvent::CardDiscarded
@@ -849,7 +878,7 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
         HistoryScope::ThisTurn | HistoryScope::ThisCombat => {
             count["where"] = filter.unwrap_or(Value::Null);
         }
-        HistoryScope::LastTurn => {
+        HistoryScope::LastTurn | HistoryScope::ThisGame => {
             if let Some(filter) = filter {
                 count["where"] = filter;
             }

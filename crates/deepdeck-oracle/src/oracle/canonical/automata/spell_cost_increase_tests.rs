@@ -85,3 +85,51 @@ fn unbound_x_is_rejected_at_the_cost_slot() {
     assert_eq!(failure.actual.as_deref(), Some("more"));
     assert!(failure.expected.contains("without {X}"));
 }
+
+fn population(text: &str) -> MachineResult<SpellPopulationCostNode> {
+    let tokens = recognize_entities(text);
+    let mut cursor = OracleTokenCursor::new("spell-population-cost-test", &tokens);
+    let mut commit = crate::oracle::canonical::CommitPoint::default();
+    recognize_spell_population_cost_frame(&mut cursor, &mut commit)
+}
+
+#[test]
+fn each_spell_increase_reads_the_caster_turn_exception() {
+    // Defense Grid.
+    let node = population("Each spell costs {3} more to cast except during its controller's turn.")
+        .expect("spell-population increase parses");
+    assert!(matches!(
+        node.adjustment,
+        SpellPopulationCostAdjustment::Increase(_)
+    ));
+    assert_eq!(node.during_caster_turn, Some(false));
+    // Sibling: the positive turn clause.
+    let during = population("Each spell costs {1} more to cast during its controller's turn.")
+        .expect("positive turn clause parses");
+    assert_eq!(during.during_caster_turn, Some(true));
+}
+
+#[test]
+fn a_total_cost_floor_reads_its_threshold_and_reminder() {
+    // Trinisphere, after its leading static gate.
+    let node = population(
+        "each spell that would cost less than three mana to cast costs three mana to cast. (Additional mana in the cost may be paid with any color of mana or colorless mana. For example, a spell that would cost {1}{B} to cast costs {2}{B} to cast instead.)",
+    )
+    .expect("total-cost floor parses");
+    assert_eq!(node.adjustment, SpellPopulationCostAdjustment::Floor(3));
+    assert_eq!(node.during_caster_turn, None);
+    // Near-miss: a floor whose threshold names another amount.
+    population("each spell that would cost less than two mana to cast costs three mana to cast.")
+        .expect_err("a mismatched floor is refused");
+}
+
+#[test]
+fn population_near_misses_are_refused() {
+    // A battlefield subject is not claimed by this frame.
+    population("Each creature you control gets +1/+1.").expect_err("battlefield subject");
+    // A per-spell history amount (Damping Sphere) is not a fixed increase.
+    population(
+        "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
+    )
+    .expect_err("history-scaled increase is refused explicitly");
+}

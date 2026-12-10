@@ -589,8 +589,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -601,24 +601,37 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"libraryCardsExceptEnd\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"end\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":6}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"faceDown\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"forEachPlayer\""
+              }
+            ]
           },
           {
             "index": 2,
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "but"
           }
         ]
       }
@@ -764,24 +777,29 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-continuous-effect",
-            "state": "numeric.atom.complete",
-            "found": "number"
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"+1/+1\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"toughnessOf\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"integer\",\"value\":0"
+              }
+            ]
           }
         ]
       }
@@ -4257,8 +4275,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "other"
+            "state": "lower.become-types.copy",
+            "found": null
           }
         ]
       }
@@ -4302,8 +4320,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "other"
+            "state": "lower.become-types.copy",
+            "found": null
           }
         ]
       }
@@ -4347,8 +4365,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "other"
+            "state": "lower.become-types.copy",
+            "found": null
           }
         ]
       }

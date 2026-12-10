@@ -47,7 +47,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_tap_scoped_mana(
         ManaChoiceDomain::CommanderColorIdentity => "chooseCommanderColor",
         ManaChoiceDomain::LandColorsControlledBy(_)
         | ManaChoiceDomain::LandTypesControlledByAbilityController
-        | ManaChoiceDomain::EventProducedTypes => {
+        | ManaChoiceDomain::EventProducedTypes
+        | ManaChoiceDomain::ObjectColors(_) => {
             unreachable!("the commander-domain automaton cannot emit a land-color domain")
         }
     };

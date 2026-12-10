@@ -1,0 +1,189 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "variable-count-cost/discard-two-cards-pays-two-hand-cards",
+  "seed": 2805,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "tryPayCost",
+        "id": "resolutionPayment0",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "cost": {
+          "kind": "payChosenObjects",
+          "action": "discard",
+          "minimum": 2,
+          "maximum": 2,
+          "where": null,
+          "zone": "hand"
+        }
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "costWasPaid",
+          "decisionId": "resolutionPayment0",
+          "value": false,
+          "required": true
+        },
+        "then": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 5
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "hand": [
+          {
+            "id": "toll",
+            "name": "Toll",
+            "typeLine": "Sorcery",
+            "manaCost": "",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": [
+                  {
+                    "kind": "tryPayCost",
+                    "id": "resolutionPayment0",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "cost": {
+                      "kind": "payChosenObjects",
+                      "action": "discard",
+                      "minimum": 2,
+                      "maximum": 2,
+                      "where": null,
+                      "zone": "hand"
+                    }
+                  },
+                  {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "costWasPaid",
+                      "decisionId": "resolutionPayment0",
+                      "value": false,
+                      "required": true
+                    },
+                    "then": [
+                      {
+                        "kind": "loseLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "amount": {
+                          "kind": "integer",
+                          "value": 5
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "c1",
+            "name": "c1",
+            "typeLine": "Sorcery",
+            "manaCost": "{9}",
+            "rules": []
+          },
+          {
+            "id": "c2",
+            "name": "c2",
+            "typeLine": "Sorcery",
+            "manaCost": "{9}",
+            "rules": []
+          },
+          {
+            "id": "c3",
+            "name": "c3",
+            "typeLine": "Sorcery",
+            "manaCost": "{9}",
+            "rules": []
+          }
+        ],
+        "battlefield": [],
+        "graveyard": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "toll"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 20
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "c3",
+      "equals": true
+    }
+  ]
+}

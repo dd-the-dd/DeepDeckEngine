@@ -170,8 +170,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "other"
+            "state": "lower.become-types.copy",
+            "found": null
           }
         ]
       }
@@ -209,8 +209,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "found": "other"
+            "state": "lower.become-types.copy",
+            "found": null
           }
         ]
       }

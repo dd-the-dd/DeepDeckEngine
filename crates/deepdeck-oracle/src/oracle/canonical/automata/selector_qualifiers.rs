@@ -397,30 +397,60 @@ fn recognize_set_constraint(
                 !word_at(cursor, 0, "and"),
                 "one property summed over the chosen set",
             )?;
-            cursor.enter("selector.set-constraint.total.maximum");
-            let maximum = recognize_query_numeric_expression(cursor)?;
+            cursor.enter("selector.set-constraint.total.bound");
+            let bound = recognize_query_numeric_expression(cursor)?;
             cursor.require(
                 matches!(
-                    maximum,
+                    bound,
                     NumericExpression::Atom(NumericAtom::Integer(_) | NumericAtom::VariableX)
                 ),
                 "a literal or declared-X total",
             )?;
+            // The direction word is the bound's comparison over the set:
+            // `or less|fewer` an upper bound, `or greater|more` a lower one
+            // (`with total power 12 or greater`, CR 107.1).
             cursor.enter("selector.set-constraint.total.direction");
             cursor.consume("or")?;
-            cursor.require(
-                word_at(cursor, 0, "less") || word_at(cursor, 0, "fewer"),
-                "`or less` after the total",
-            )?;
-            let direction = cursor.peek().expect("checked direction").to_string();
-            cursor.consume(&direction)?;
-            ObjectQualifier::TotalAtMost {
-                property,
-                maximum: Box::new(maximum),
+            let direction = cursor
+                .peek()
+                .and_then(TotalDirection::from_word)
+                .ok_or_else(|| cursor.fail("`or less` or `or greater` after the total"))?;
+            let word = cursor.peek().expect("checked direction").to_string();
+            cursor.consume(&word)?;
+            match direction {
+                TotalDirection::AtMost => ObjectQualifier::TotalAtMost {
+                    property,
+                    maximum: Box::new(bound),
+                },
+                TotalDirection::AtLeast => ObjectQualifier::TotalAtLeast {
+                    property,
+                    minimum: Box::new(bound),
+                },
             }
         }
         _ => return Err(cursor.fail("a set constraint (`different`, `total`)")),
     })
+}
+
+/// The comparison a set total states against its bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TotalDirection {
+    /// `N or less|fewer`.
+    AtMost,
+    /// `N or greater|more`.
+    AtLeast,
+}
+
+impl TotalDirection {
+    fn from_word(raw: &str) -> Option<Self> {
+        if raw.eq_ignore_ascii_case("less") || raw.eq_ignore_ascii_case("fewer") {
+            Some(Self::AtMost)
+        } else if raw.eq_ignore_ascii_case("greater") || raw.eq_ignore_ascii_case("more") {
+            Some(Self::AtLeast)
+        } else {
+            None
+        }
+    }
 }
 
 fn recognize_distinct_property(
@@ -625,6 +655,9 @@ pub(super) enum ComparativeForm {
     Possessive,
     /// `with the same name|mana value as ANCHOR`.
     SameCharacteristic,
+    /// `with the same name|mana value`: the anchor is elided and is the
+    /// implicit comparison object (`implicit_comparison_anchor`).
+    ElidedSameCharacteristic,
     /// `with mana value 2 or 3`, `with mana value 4, 5, or 6`, `with power
     /// 1 or 2`: the candidate's property equals one of the literal values of
     /// a closed `or` series (CR 202.3), a disjunction of the shared equality
@@ -740,6 +773,9 @@ pub(super) fn comparative_with_form(cursor: &OracleTokenCursor<'_>) -> Option<Co
     if super::super::same_characteristic_at(cursor, 1).is_some() {
         return Some(ComparativeForm::SameCharacteristic);
     }
+    if super::super::elided_same_characteristic_at(cursor, 1).is_some() {
+        return Some(ComparativeForm::ElidedSameCharacteristic);
+    }
     let mut lookahead = cursor.clone();
     (lookahead.consume("with").is_ok() && bound_object_property_starts(&lookahead))
         .then_some(ComparativeForm::Possessive)
@@ -797,6 +833,26 @@ pub(super) fn recognize_comparative_with(
     let (property, operator, right) = match form {
         ComparativeForm::SameCharacteristic => {
             return super::super::recognize_same_characteristic_relation(cursor);
+        }
+        ComparativeForm::ElidedSameCharacteristic => {
+            // The elided anchor is the one object the comparison can name
+            // at resolution: a declared target or a bound object.
+            cursor.enter("selector.comparative.elided-anchor");
+            let anchor = cursor.require_value(
+                implicit_comparison_anchor(cursor).filter(|anchor| {
+                    matches!(
+                        anchor,
+                        PermanentEffectReference::Target(_)
+                            | PermanentEffectReference::TargetSet(_)
+                    ) || crate::oracle::canonical::effects::bound_permanent_reference_value(
+                        *anchor,
+                        &[],
+                    )
+                    .is_some()
+                }),
+                "a bound object the elided `the same name` compares with",
+            )?;
+            return super::super::recognize_elided_same_characteristic_relation(cursor, anchor);
         }
         ComparativeForm::LiteralAlternatives => {
             return recognize_literal_alternatives(cursor, admission);

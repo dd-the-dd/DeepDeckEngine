@@ -291,6 +291,7 @@ mod evaluation;
 mod filters;
 mod game_engine;
 mod players;
+mod pregame_actions;
 mod priority;
 mod references;
 mod replacements;

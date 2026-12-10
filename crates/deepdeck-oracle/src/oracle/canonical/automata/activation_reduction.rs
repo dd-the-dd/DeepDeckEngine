@@ -524,7 +524,10 @@ fn recognize_activation_cost_tail(
     let condition = recognize_cost_adjustment_condition(cursor)?;
     cursor.enter("activation-cost.condition");
     cursor.require(
-        !matches!(condition, Some(CostAdjustmentCondition::Targets(_))),
+        !matches!(
+            condition,
+            Some(CostAdjustmentCondition::Targets(_) | CostAdjustmentCondition::TargetsSelector(_))
+        ),
         "a sentence condition (a targeted object belongs to the population)",
     )?;
     cursor.enter("activation-cost.terminator");

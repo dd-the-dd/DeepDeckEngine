@@ -44,6 +44,12 @@ pub(in crate::oracle::canonical) fn recognize_ordinal_filtered_spell_cast_event(
     let ordinal = event
         .ordinal
         .ok_or_else(|| cursor.fail("a spell-cast ordinal for this tax consumer"))?;
+    // The tax counts the caster's spells this turn; a game ordinal is
+    // another period this consumer does not represent.
+    cursor.require(
+        ordinal.period == super::CastHistoryPeriod::Turn,
+        "a spell-cast ordinal counted each turn for this tax consumer",
+    )?;
     cursor.require(
         match ordinal.basis {
             SpellCastOrdinalBasis::AllSpellsByCasterThisTurn => {

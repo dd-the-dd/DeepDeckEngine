@@ -74,6 +74,18 @@ pub(in crate::oracle::canonical) fn lower_add_mana_effect(effect: &AddManaEffect
             ManaChoiceDomain::EventProducedTypes => {
                 json!({"kind":"manaTypesProducedByEvent","amount":effect.amount})
             }
+            // CR 607.2a: the card composition pairs this reader with the
+            // face's one exiling ability (`linkToSource`).
+            ManaChoiceDomain::ObjectColors(ManaColorObject::LinkedExile) => json!({
+                "kind": "linkedExiledCardColors",
+                "object": {"kind": "cardExiledWithSource", "link": "pair"},
+                "amount": effect.amount,
+            }),
+            ManaChoiceDomain::ObjectColors(ManaColorObject::Source) => json!({
+                "kind": "objectColors",
+                "object": {"kind": "self"},
+                "amount": effect.amount,
+            }),
             ManaChoiceDomain::LandColorsControlledBy(
                 ObjectControllerScope::OpponentOfAbilityController,
             ) => json!({

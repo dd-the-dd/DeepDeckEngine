@@ -17,7 +17,7 @@ pub(in crate::oracle::canonical) enum CardLibraryOwnerNode {
 
 /// `each player's` / `each opponent's` before a library: the population
 /// whose libraries the operand reads. `None` consumes nothing.
-fn recognize_library_owner_population(
+pub(in crate::oracle::canonical) fn recognize_library_owner_population(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<PlayerSetReferenceNode>> {
     if !cursor
@@ -91,7 +91,11 @@ fn counted_from_top_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         return false;
     }
     let mut trial = cursor.clone();
-    if recognize_numeric_expression(&mut trial, None).is_err() {
+    // `a number of cards from the top of LIBRARY equal to AMOUNT`: the
+    // shared deferred quantity, closed after the library.
+    let deferred =
+        deferred_quantity_starts(&trial) && trial.advance_to(trial.position() + 3).is_ok();
+    if !deferred && recognize_numeric_expression(&mut trial, None).is_err() {
         return false;
     }
     ["cards", "from", "the", "top", "of"]
@@ -291,6 +295,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_library_position(
     }
     let mut trial = cursor.clone();
     let mut committed = false;
+    let mut deferred = None;
     let result = (|| -> MachineResult<CardLibraryTopNode> {
         let count = if the_top {
             trial.enter("collection.library-top.head");
@@ -314,7 +319,15 @@ pub(in crate::oracle::canonical) fn try_recognize_card_library_position(
             } else {
                 trial.consume("cards")?;
             }
-            count
+            Some(count)
+        } else if let Some(opened) = recognize_deferred_quantity(&mut trial)? {
+            // The lookahead proved `cards from the top of` after `a number
+            // of`; the amount is stated after the library.
+            committed = true;
+            trial.enter("collection.library-top.counted-position");
+            trial.consume_phrase(&["cards", "from", "the", "top"])?;
+            deferred = Some(opened);
+            None
         } else {
             // The lookahead proved `cards from the top of` after the amount.
             trial.enter("collection.library-top.counted-quantity");
@@ -328,7 +341,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_library_position(
             }
             trial.enter("collection.library-top.counted-position");
             trial.consume_phrase(&["cards", "from", "the", "top"])?;
-            count
+            Some(count)
         };
         trial.enter("collection.library-top.owner");
         if the_top
@@ -338,6 +351,10 @@ pub(in crate::oracle::canonical) fn try_recognize_card_library_position(
         {
             // `Shuffle your library, then exile the top card.`: the library
             // is elided after the one the same sentence named.
+            let count = trial.require_value(
+                count,
+                "a library-top count written before the elided library",
+            )?;
             return recognize_elided_library_owner(&trial)
                 .map(|owner| CardLibraryTopNode { count, owner });
         }
@@ -369,6 +386,13 @@ pub(in crate::oracle::canonical) fn try_recognize_card_library_position(
         };
         trial.enter("collection.library-top.zone");
         trial.consume("library")?;
+        // The written count, or the deferred `a number of` amount stated
+        // after the library.
+        let count = match (count, deferred.take()) {
+            (Some(count), _) => count,
+            (None, Some(opened)) => opened.close(&mut trial, None)?,
+            (None, None) => return Err(trial.fail("a library-top count")),
+        };
         Ok(CardLibraryTopNode { count, owner })
     })();
     match result {

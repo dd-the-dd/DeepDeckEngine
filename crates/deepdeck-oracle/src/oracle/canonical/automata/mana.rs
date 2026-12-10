@@ -4,8 +4,8 @@ use super::{
     AddFixedManaEffectNode, AddManaChoiceEffectNode, AddManaEffectNode, AddScopedManaEffectNode,
     AddStoredColorManaEffectNode, ManaChoiceDomain, ManaColorDistribution, ManaCostNode,
     ManaTypeNode, NumericAtom, NumericExpression, ObjectCardType, ObjectControllerScope,
-    ObjectPredicate, PermanentCountMeasure, recognize_fixed_mana_sequence, recognize_numeric_atom,
-    recognize_object_query,
+    ObjectKind, ObjectPredicate, PermanentCountMeasure, recognize_fixed_mana_sequence,
+    recognize_numeric_atom, recognize_object_query,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1156,6 +1156,9 @@ fn recognize_add_mana_output(
     if constrained_production_starts(cursor, head) {
         return recognize_constrained_production(cursor);
     }
+    if object_color_domain_starts(cursor, head) {
+        return recognize_object_color_domain(cursor).map(AddManaEffectNode::ScopedColor);
+    }
     let (amount, output_domain, distribution) = recognize_add_any_mana_head(cursor, true)?;
     if produced_mana_domain_starts(cursor) {
         return recognize_produced_mana_domain(cursor, amount, output_domain)
@@ -1185,6 +1188,101 @@ fn recognize_add_mana_output(
         }));
     }
     recognize_expression_amount_any_color(cursor, amount, distribution)
+}
+
+/// The object whose colors bound a color choice (`any of OBJECT's colors`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ManaColorObject {
+    /// `this creature's colors`: the ability's own source (for a granted
+    /// ability, the permanent that has it, CR 113.1a), read as it is when
+    /// the mana is produced.
+    Source,
+    /// `the exiled card's colors`, `the exiled cards' colors`: the cards a
+    /// linked exile of the source exiled (CR 607.2a). Card composition pairs
+    /// the reader with exactly one exiling ability of the face.
+    LinkedExile,
+}
+
+/// The possessive object of a color domain written `offset` tokens ahead,
+/// with its width: `this NOUN's` or `the exiled card's` / `the exiled
+/// cards'`. Lexical lookahead only.
+fn color_object_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(ManaColorObject, usize)> {
+    if word_is(cursor, offset, "this")
+        && cursor
+            .token_slice(
+                cursor.position() + offset + 1,
+                cursor.position() + offset + 2,
+            )
+            .first()
+            .is_some_and(|token| {
+                token.token_type == "possessiveTypeWord"
+                    && super::possessive_nominal(&token.raw).is_some()
+            })
+    {
+        return Some((ManaColorObject::Source, 2));
+    }
+    let linked_card = cursor.peek_ahead(offset + 2).is_some_and(|raw| {
+        let raw = raw.replace('\u{2019}', "'").to_ascii_lowercase();
+        raw == "card's" || raw == "cards'"
+    });
+    (word_is(cursor, offset, "the") && word_is(cursor, offset + 1, "exiled") && linked_card)
+        .then_some((ManaColorObject::LinkedExile, 3))
+}
+
+/// `add AMOUNT mana of any of OBJECT's colors` at the cursor (`head` is the
+/// width of the production verb). Lexical lookahead only.
+fn object_color_domain_starts(cursor: &OracleTokenCursor<'_>, head: usize) -> bool {
+    let Some(noun) = group_mana_noun(cursor, head) else {
+        return false;
+    };
+    word_is(cursor, noun + 1, "of")
+        && word_is(cursor, noun + 2, "any")
+        && word_is(cursor, noun + 3, "of")
+        && color_object_at(cursor, noun + 4)
+            .is_some_and(|(_, width)| word_is(cursor, noun + 4 + width, "colors"))
+}
+
+/// `Add AMOUNT mana of any of OBJECT's colors` (CR 105.2, 106.5): a choice
+/// of one color among the colors of one object, read when the mana is
+/// produced. The object is the source (`this creature's`) or the card a
+/// linked exile of the source exiled (`the exiled card's`, CR 607.2a). A
+/// card an earlier action of the program exiled is no such linked card: its
+/// colors have no reader here and the production fails explicitly.
+fn recognize_object_color_domain(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<AddScopedManaEffectNode> {
+    cursor.enter("effect.add-object-color-mana.action");
+    consume_add_head(cursor)?;
+    cursor.enter("effect.add-object-color-mana.amount");
+    let amount = recognize_mana_amount(cursor)?;
+    let amount = literal_mana_amount(&amount)
+        .ok_or_else(|| cursor.fail("a positive literal amount for an object color domain"))?;
+    cursor.enter("effect.add-object-color-mana.domain");
+    cursor.consume_phrase(&["mana", "of", "any", "of"])?;
+    let (object, width) = cursor.require_value(
+        color_object_at(cursor, 0),
+        "`this NOUN's` or `the exiled card's` before `colors`",
+    )?;
+    if object == ManaColorObject::LinkedExile {
+        cursor.enter("effect.add-object-color-mana.linked-exile");
+        let card = super::TargetNominal::Domain(ObjectKind::Card);
+        let program_exiled = cursor.binding_environment().is_some_and(|environment| {
+            super::participle_producer(environment, super::ActionResultVerb::Exiled, card).is_some()
+        });
+        cursor.require(
+            !program_exiled,
+            "the card a linked exile of the source exiled, not a card an earlier action of this program exiled",
+        )?;
+    }
+    cursor.advance_to(cursor.position() + width)?;
+    cursor.consume("colors")?;
+    Ok(AddScopedManaEffectNode {
+        amount,
+        domain: ManaChoiceDomain::ObjectColors(object),
+    })
 }
 
 /// `Add X mana of any one color, where X is EXPR` / `add that much mana of

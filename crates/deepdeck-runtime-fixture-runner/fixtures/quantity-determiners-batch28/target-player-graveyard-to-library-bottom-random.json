@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "target-player-all-the-graveyard-cards-to-library-bottom-batch28",
+  "seed": 280103,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "players"
+          },
+          "id": "targetPlayer",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 0
+        }
+      ]
+    },
+    "effects": [
+      {
+        "bind": "performer0",
+        "kind": "forEachPlayer",
+        "players": {
+          "id": "targetPlayer",
+          "kind": "chosenTargets"
+        },
+        "effects": [
+          {
+            "cards": {
+              "kind": "cardsInZone",
+              "where": null,
+              "zone": {
+                "kind": "graveyard",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            },
+            "kind": "moveCards",
+            "order": {
+              "kind": "random"
+            },
+            "performer": {
+              "id": "performer0",
+              "kind": "boundValue"
+            },
+            "to": {
+              "kind": "library",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "position": "bottom"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [
+          {
+            "id": "endurance-spell",
+            "name": "Endurance Fixture",
+            "typeLine": "Instant",
+            "manaCost": "{G}"
+          }
+        ],
+        "manaPool": [
+          "G"
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "player-1-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          }
+        ],
+        "orderedLibrary": true,
+        "graveyard": [
+          {
+            "id": "player-1-graveyard-0",
+            "name": "Graveyard Card 0",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "player-1-graveyard-1",
+            "name": "Graveyard Card 1",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "player-1-graveyard-2",
+            "name": "Graveyard Card 2",
+            "typeLine": "Sorcery"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "endurance-spell",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 5
+    },
+    {
+      "kind": "libraryTopIs",
+      "playerId": "player-1",
+      "definitionId": "player-1-library-1"
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "library",
+      "definitionId": "player-1-graveyard-0",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "library",
+      "definitionId": "player-1-graveyard-2",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -248,6 +248,33 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
     antecedent: Option<PlayerBinding>,
     event_player: bool,
 ) -> MachineResult<PlayerEffectSubject> {
+    recognize_player_reference_subject(
+        cursor,
+        declared_target_binding,
+        antecedent,
+        event_player,
+        false,
+    )
+}
+
+/// The same player reader inside an operand (`search that player's
+/// library`): no clause-layer performer slot reads the lexical object
+/// antecedent there, so `that player` keeps it and names the controller
+/// another player's declared permanent names (`Destroy target creature an
+/// opponent controls. Search that player's library ...`, CR 109.4).
+pub(in crate::oracle::canonical::automata) fn recognize_operand_player_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<PlayerEffectSubject> {
+    recognize_player_reference_subject(cursor, PlayerBinding(usize::MAX), None, false, true)
+}
+
+fn recognize_player_reference_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    declared_target_binding: PlayerBinding,
+    antecedent: Option<PlayerBinding>,
+    event_player: bool,
+    keeps_object_antecedent: bool,
+) -> MachineResult<PlayerEffectSubject> {
     cursor.enter("player-subject.start");
     let Some(first) = cursor.peek_token().cloned() else {
         return Err(cursor.fail("`you`, a player target, or bound `that player`"));
@@ -287,7 +314,9 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
         // caller proved. A lexical object antecedent stays with the clause
         // layer's performer slot.
         let mut environment = installed_binding_environment(cursor);
-        environment.object = None;
+        if !keeps_object_antecedent {
+            environment.object = None;
+        }
         // The subject names the acting player; it is never its own operand.
         environment.acting_player = false;
         environment.frame.event_player |= event_player;

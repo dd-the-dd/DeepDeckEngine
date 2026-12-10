@@ -1022,6 +1022,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         subject: None,
                         effect_index: Some(effect_index),
                         objects: iterated_object_set(&memory),
+                        source_attachment: action_context.source_attachment,
                         ..super::BindingEnvironment::default()
                     },
                 )));
@@ -1071,6 +1072,21 @@ fn recognize_effect_sequence_attempt_scoped(
                             }
                             None => pending,
                         };
+                    }
+                    // `Creatures dealt damage this way can't block this
+                    // turn.` (CR 608.2c): the subject restates what an
+                    // earlier action of this program affected; this frame
+                    // owns the earlier actions, so it resolves which.
+                    if super::restated_result_subject_starts(cursor) {
+                        attempt_frame.commit();
+                        causative = false;
+                        break super::recognize_restated_result_clause(
+                            cursor,
+                            &memory.effects,
+                            name_links,
+                            name_failure,
+                            &base_action_context,
+                        )?;
                     }
                     // `creatures of the creature type of your choice get
                     // +2/+2`: the controller chooses first (CR 608.2d); the
@@ -3465,6 +3481,10 @@ fn recognize_effect_sequence_attempt_scoped(
                                 environment,
                             )));
                         }
+                        // `deals X damage to target opponent, where X is the
+                        // number of cards in that player's hand`: the player
+                        // the sentence's damage declared (CR 608.2c).
+                        super::publish_installed_player_target(cursor, &memory.effects);
                         let expression = super::with_object_antecedent(
                             cursor,
                             antecedent,
@@ -3702,6 +3722,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::recognize_program_copy_new_targets_amendment(
                                 cursor,
                                 &mut memory.effects,
+                                memory.sentence_start,
                             )?;
                             cursor.enter("sequence.copy-new-targets.terminator");
                             cursor.consume(".")?;
@@ -3829,6 +3850,17 @@ fn recognize_effect_sequence_attempt_scoped(
                             attempt_frame.commit();
                             super::recognize_mana_retention_amendment(cursor, &mut memory.effects)?;
                             cursor.enter("sequence.mana-retention.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        while super::next_spell_rider_starts(cursor, memory.effects.last()) {
+                            // CR 611.2a: the sentence restates the spell the
+                            // next-spell rule just closed names; each rider
+                            // is one more change of that one matched cast.
+                            attempt_frame.commit();
+                            super::recognize_next_spell_rider(cursor, memory.effects.last_mut())?;
+                            cursor.enter("sequence.next-spell-rider.terminator");
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }
@@ -4050,7 +4082,14 @@ fn recognize_effect_sequence_attempt_scoped(
                             acting_player: single.is_some_and(|effect| {
                                 super::names_one_acting_player(effect, &memory.effects)
                             }),
-                            event_player: context.frame.event_player || memory.event_player_named,
+                            // Inside a created trigger's body, the event
+                            // is that trigger's own (`scope_created_rule_body`).
+                            event_player: memory
+                                .sentence_delay
+                                .as_ref()
+                                .and_then(|(_, rule)| rule.body_frame())
+                                .map_or(context.frame.event_player, |frame| frame.event_player)
+                                || memory.event_player_named,
                             event_object,
                             // The singular target of a guarded counter is
                             // the spell (`guarded_singular_target`).
@@ -4058,6 +4097,12 @@ fn recognize_effect_sequence_attempt_scoped(
                                 matches!(single, Some(LocalEffectNode::CounterSpell(_)))
                             }),
                             event_stack_object,
+                            // The frame guards the body of an open `For each
+                            // PLAYER` iteration: its member is the payer.
+                            iterated_player: memory.open_iteration.as_ref().is_some_and(|open| {
+                                open.first_effect <= first_effect
+                                    && matches!(open.domain, super::IterationDomain::Players(_))
+                            }),
                         };
                         let clause = super::recognize_guarded_unless_clause(cursor, &guarded)?;
                         memory.unless.push(super::UnlessFrameNode {
@@ -5317,8 +5362,14 @@ fn recognize_return_frame(
         | TargetCardZoneChangeParseAttempt::RejectedCandidate(_) => {}
     }
     // `return enchanted creature to its owner's hand`: the one permanent the
-    // source is attached to (CR 303.4e), the shared bound-reference action.
-    if super::attached_object_operand_follows_verb(cursor) {
+    // source is attached to (CR 303.4e), the shared bound-reference action;
+    // `return it to its owner's hand` after a declared spell target names
+    // that target (`declared_nonpermanent_pronoun_target`).
+    let mut operand = cursor.clone();
+    if super::attached_object_operand_follows_verb(cursor)
+        || (operand.advance_to(operand.position() + 1).is_ok()
+            && super::declared_nonpermanent_pronoun_target(&operand).is_some())
+    {
         return super::referenced_permanent_action::recognize_referenced_permanent_action(
             cursor,
             super::ReferencedPermanentAction::ReturnToOwnerHand,

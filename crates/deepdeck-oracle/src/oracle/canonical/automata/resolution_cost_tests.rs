@@ -105,8 +105,8 @@ fn outcome_scope_and_unsupported_costs_fail_explicitly() {
             "cost.payment.quantity",
         ),
         (
-            "you may discard two cards. If you do, draw a card.",
-            "cost.resolution.discard.quantity",
+            "you may discard X cards. If you do, draw a card.",
+            "cost.resolution.object-set.quantity",
         ),
         // Old Man Willow: `another` scopes only the first branch.
         (

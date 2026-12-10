@@ -419,6 +419,15 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
     let nominal = cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("that"));
+    // `Copy target spell, then return it to its owner's hand`: a bare `it`
+    // naming the program's declared target that need not be a permanent
+    // names no card (CR 400.7); the zone action on that object reads it.
+    if super::declared_nonpermanent_pronoun_target(cursor).is_some() {
+        cursor.enter("collection.reference.declared-nonpermanent-target");
+        return Err(
+            cursor.fail("a card antecedent, not the declared target that need not be a permanent")
+        );
+    }
     match try_recognize_card_collection_reference(cursor) {
         CardCollectionReferenceAttempt::Recognized(fragment) => {
             // `the exiled cards not cast this way`: every member of the
@@ -1107,6 +1116,7 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                except_end: None,
             },
         )));
     }
@@ -2819,6 +2829,7 @@ fn try_recognize_permitted_card_query(
                     other => Some(other),
                 },
                 additional_zones: additional,
+                except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
                 return Err(trial.fail("`your commander` as the card cast from the command zone"));
@@ -3352,6 +3363,7 @@ fn recognize_card_permission_frame(
                 predicate: None,
                 quantity: None,
                 additional_zones: additional,
+                except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
                 return Err(cursor.fail("lands and spells from a hand, graveyard or exile"));
@@ -3607,11 +3619,18 @@ pub(in crate::oracle::canonical) fn recognize_optional_sequence(
         .collect::<Vec<_>>();
     let body_failure =
         name_failure.and_then(|failure| super::rebase_name_failure(failure, start, end + 1));
+    // The window omits the ability's earlier sentences: a `defending
+    // player` written there stays the antecedent `that player` restates.
+    let mut body_context = context.clone();
+    if let Some(first) = cursor.peek_token() {
+        body_context.frame.defending_player_written |=
+            super::defending_player_written_before(cursor, first.index);
+    }
     let body = recognize_effect_sequence_with_context(
         &mut body_cursor,
         &body_links,
         body_failure.as_ref(),
-        context,
+        &body_context,
     )?;
     cursor.advance_to(end)?;
     Ok(body)

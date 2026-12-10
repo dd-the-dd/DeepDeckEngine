@@ -891,6 +891,11 @@ impl GameEngine {
 
         let owner_index = self.player_index(&stack_object.card.owner)?;
         let countered_definition = stack_object.card.definition.clone();
+        // The player who cast the countered spell (CR 601.2a), from its cast
+        // record; a copy that was not cast has none.
+        let caster_id = self
+            .stack_object_cast_record(stack_id)
+            .and_then(|record| record.player_id.clone());
         let mut card = stack_object.card;
         let graveyard_owner = card.owner.clone();
         let spell_copy = is_spell_copy(&card);
@@ -948,6 +953,8 @@ impl GameEngine {
                 "source": source,
                 "counterSourceControllerId": source_controller,
                 "stackId": stack_id,
+                "casterId": caster_id,
+                "typeLine": countered_definition.type_line.clone(),
             }),
         );
         self.publish_spell_countered(source_controller, &countered_definition);

@@ -27,3 +27,30 @@ fn conditional_free_cast_keeps_condition_and_zero_cost_independent() {
     assert!(!exclude_source);
     assert_eq!(cursor.position(), tokens.len());
 }
+
+fn exile_cost(
+    text: &str,
+) -> crate::oracle::canonical::MachineResult<ExileQualifiedCardFromHandCostNode> {
+    let tokens = recognize_entities(text);
+    let mut cursor = OracleTokenCursor::new("test.exile-card", &tokens);
+    recognize_exile_qualified_card_from_hand_cost(&mut cursor)
+}
+
+#[test]
+fn a_mana_value_x_exile_declares_x_from_the_exiled_card() {
+    // Blazing Shoal.
+    let pitch = exile_cost("exile a red card with mana value X from your hand")
+        .expect("pitch with declared X parses");
+    assert_eq!(pitch.count, 1);
+    assert!(pitch.declares_x_from_mana_value);
+    // Near-miss: a colored exile without `mana value X` declares nothing.
+    let plain = exile_cost("exile a red card from your hand").expect("plain exile parses");
+    assert!(!plain.declares_x_from_mana_value);
+    // Sibling: a fixed quantity of cards (Allosaurus Rider).
+    let two = exile_cost("exile two green cards from your hand").expect("two cards parse");
+    assert_eq!(two.count, 2);
+    assert!(!two.declares_x_from_mana_value);
+    // Near-miss: X declared by several cards is ambiguous.
+    exile_cost("exile two red cards with mana value X from your hand")
+        .expect_err("X from several cards is refused");
+}

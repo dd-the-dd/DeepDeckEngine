@@ -2153,6 +2153,50 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
             "where": lower_card_object_predicate(filter),
             "position": position.engine_position(),
         }),
+        // Several objects chosen while paying, acted on together (CR
+        // 118.3): the candidate filter, the chosen count bounds and the
+        // constraints the whole chosen set satisfies.
+        ResolutionCostNode::ChosenObjects(set) => {
+            let (filter, zone) = match &set.candidates {
+                ResolutionSetCandidates::Permanents(predicate) => {
+                    (lower_permanent_object_predicate(predicate), None)
+                }
+                ResolutionSetCandidates::Cards { filter, zone } => {
+                    (lower_card_object_predicate(filter), Some(*zone))
+                }
+            };
+            let mut value = json!({
+                "kind": "payChosenObjects",
+                "action": set.action.engine_action(),
+                // Count bounds are plain integers, as the bounds of every
+                // chosen set the runtime enumerates (`chooseTargets`).
+                "minimum": set.minimum,
+                "maximum": set.maximum.map_or(Value::Null, |maximum| json!(maximum)),
+                "where": filter,
+            });
+            if let Some(zone) = zone {
+                value["zone"] = json!(match zone {
+                    PaymentOriginZone::Hand => "hand",
+                    PaymentOriginZone::Graveyard => "graveyard",
+                });
+            }
+            if !set.constraints.is_empty() {
+                value["setConstraints"] = Value::Array(
+                    set.constraints
+                        .iter()
+                        .map(|constraint| {
+                            lower_permanent_object_predicate(&ObjectPredicate::Qualifier(
+                                constraint.clone(),
+                            ))
+                        })
+                        .collect(),
+                );
+            }
+            if set.exclude_source {
+                value["excludeSource"] = json!(true);
+            }
+            value
+        }
         ResolutionCostNode::Sequence(parts) => json!({
             "kind": "costSequence",
             "costs": parts

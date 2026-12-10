@@ -104,6 +104,12 @@ impl GameEngine {
             stack_object,
             decisions,
         )?);
+        options.extend(self.prepare_chosen_set_cost_options(
+            cost,
+            &player_id,
+            stack_object,
+            decisions,
+        )?);
         if value_kind(cost) == Some("payPlayerCounters") {
             let counter = cost["counter"].as_str().unwrap_or_default();
             let count = self
@@ -426,10 +432,19 @@ impl GameEngine {
                 PaymentOutcome::Unavailable
             });
         }
-        if self.commit_card_cost_payment(cost, &payment, stack_object, provider)? {
+        if self.commit_card_cost_payment(
+            cost,
+            &payment,
+            stack_object,
+            &prepared_decisions,
+            provider,
+        )? {
             return Ok(PaymentOutcome::Paid);
         }
         if self.commit_zone_card_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {
+            return Ok(PaymentOutcome::Paid);
+        }
+        if self.commit_chosen_set_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {
             return Ok(PaymentOutcome::Paid);
         }
         if let Some(counter_payment) = payment.decisions.get("playerCounterPayment") {

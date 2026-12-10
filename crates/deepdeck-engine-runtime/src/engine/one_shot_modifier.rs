@@ -14,7 +14,62 @@ const PENDING_KIND: &str = "oneShotEventModifier";
 
 /// Stack-object modifiers an `apply` operation may set.
 fn stack_object_modifier_supported(modifier: &Value) -> bool {
-    matches!(value_kind(modifier), Some("cantBeCountered"))
+    match value_kind(modifier) {
+        Some("cantBeCountered") => true,
+        // CR 614.1c, 400.7: the permanent the matched spell becomes enters
+        // with more counters, recorded on the spell while it is on the
+        // stack (`spell_entry_counter_grants`).
+        Some(ENTERS_WITH_COUNTERS) => {
+            modifier["counter"]
+                .as_str()
+                .is_some_and(|counter| !counter.is_empty())
+                && integer_value(&modifier["count"]).is_some_and(|count| count > 0)
+        }
+        _ => false,
+    }
+}
+
+/// The stack-object modifier recording counters the matched spell's
+/// permanent enters with.
+const ENTERS_WITH_COUNTERS: &str = "entersWithCounters";
+
+/// Records on the matched spell's stack decisions the entry-counter grants
+/// (`{counter, count}`) consumed operations give it: the record the entry
+/// replacement reads (`replacements/entering`, `SPELL_ENTRY_COUNTERS`), so
+/// the counters reach exactly the permanent that spell becomes, and a
+/// countered spell takes them away.
+pub(super) fn record_spell_entry_counter_grants(
+    operations: &[Value],
+    decisions: &mut BTreeMap<String, Value>,
+) {
+    let grants = spell_entry_counter_grants(operations);
+    if grants.is_empty() {
+        return;
+    }
+    if let Some(recorded) = decisions
+        .entry("spellEntryCounters".to_string())
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+    {
+        recorded.extend(grants);
+    }
+}
+
+fn spell_entry_counter_grants(operations: &[Value]) -> Vec<Value> {
+    operations
+        .iter()
+        .filter(|operation| {
+            value_kind(operation) == Some("modifyStackObject")
+                && value_kind(&operation["object"]) == Some("eventSpell")
+                && value_kind(&operation["modifier"]) == Some(ENTERS_WITH_COUNTERS)
+        })
+        .filter_map(|operation| {
+            let counter = operation["modifier"]["counter"].as_str()?;
+            let count =
+                integer_value(&operation["modifier"]["count"]).filter(|count| *count > 0)?;
+            Some(json!({ "counter": counter, "count": count }))
+        })
+        .collect()
 }
 
 fn apply_operation_supported(operation: &Value) -> bool {

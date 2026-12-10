@@ -798,6 +798,15 @@ fn lower_delayed_trigger(
                     install["turnOf"] = controller();
                     install["nextTurn"] = json!(true);
                 }
+                // `the first upkeep` (CR 500.1): the step of the game's
+                // first turn; it never waits for a later one.
+                DelayedStepTurnNode::FirstTurnOfGame => install["gameTurnOrdinal"] = json!(1),
+                // `your first upkeep`: the step of the controller's first
+                // turn of the game.
+                DelayedStepTurnNode::ControllerFirstTurnOfGame => {
+                    install["turnOf"] = controller();
+                    install["gameTurnOrdinal"] = json!(1);
+                }
             }
             install
         }
@@ -976,6 +985,22 @@ fn lower_created_event_trigger(
     )
 }
 
+/// Whether a created trigger's event occurs at most once for each member
+/// of its distributive caster (`each opponent casts their first spell of
+/// the game`).
+fn once_per_caster_event(trigger: &EmbeddedDelayedTriggerNode) -> bool {
+    matches!(
+        &trigger.event,
+        DelayedTriggerEventNode::Event {
+            event: GenericTriggerEventNode::SpellCast(cast),
+            ..
+        } if cast
+            .ordinal
+            .as_ref()
+            .is_some_and(SpellCastEventOrdinal::once_per_caster)
+    )
+}
+
 /// The `installCreatedTrigger` of one lowered event: its lifetime, its
 /// event-time condition, its own declarations, its followed object and its
 /// captures (CR 603.7).
@@ -991,7 +1016,17 @@ fn install_created_trigger(
     captures: &mut Captures,
 ) -> Result<Value, EffectSequenceLoweringFailure> {
     cursor.enter("lower.created-rule.lifetime");
+    let mut one_shot = !trigger.repeats;
     let duration = match trigger.lifetime {
+        // `When each opponent casts their first spell of the game,` (CR
+        // 603.7c): the event is written for each member of a distributive
+        // caster, whose own ordinal spell of the game is cast at most once.
+        // The created trigger observes each member's one occurrence, so it
+        // lasts for the game without ever triggering twice for a member.
+        CreatedRuleLifetime::Unstated if !trigger.repeats && once_per_caster_event(trigger) => {
+            one_shot = false;
+            json!({"kind": "restOfGame"})
+        }
         CreatedRuleLifetime::ThisTurn => json!({"kind": "untilEndOfCurrentTurn"}),
         CreatedRuleLifetime::UntilYourNextTurn => {
             json!({"kind": "untilNextTurn", "player": controller()})
@@ -1021,7 +1056,7 @@ fn install_created_trigger(
         "kind": "installCreatedTrigger",
         "controller": controller(),
         "event": lowered_event,
-        "oneShot": !trigger.repeats,
+        "oneShot": one_shot,
         "duration": duration,
         "effects": delayed,
     });

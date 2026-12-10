@@ -1,8 +1,8 @@
 use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::{
-    CardZoneName, ObjectKind, ObjectQueryNode, PlayerSetReferenceNode, SpellCastQueryNode,
-    recognize_card_zone_list, recognize_object_query, recognize_player_set_reference,
-    recognize_spell_cast_collection,
+    CardZoneName, CardZoneSetNode, ObjectKind, ObjectQueryNode, PlayerSetReferenceNode,
+    SpellCastQueryNode, recognize_card_zone_list, recognize_card_zone_set, recognize_object_query,
+    recognize_player_set_reference, recognize_spell_cast_collection,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,7 +10,9 @@ pub(in crate::oracle::canonical) enum ZoneProhibitionNode {
     Cast {
         players: PlayerSetReferenceNode,
         spells: SpellCastQueryNode,
-        zones: Vec<CardZoneName>,
+        /// The zones casting from is prohibited: listed, or every zone but
+        /// the excluded ones (`anywhere other than their hands`).
+        zones: CardZoneSetNode,
     },
     Enter {
         cards: ObjectQueryNode,
@@ -39,6 +41,7 @@ struct Frame {
     cards: Option<ObjectQueryNode>,
     spells: Option<SpellCastQueryNode>,
     zones: Option<Vec<CardZoneName>>,
+    cast_zones: Option<CardZoneSetNode>,
     committed: bool,
 }
 
@@ -100,7 +103,7 @@ pub(in crate::oracle::canonical) fn try_recognize_zone_prohibition(
                 }
             }
             State::Zones => {
-                frame.zones = Some(recognize_card_zone_list(cursor)?);
+                frame.cast_zones = Some(recognize_card_zone_set(cursor)?);
                 State::Terminator
             }
             State::Entry => {
@@ -114,17 +117,16 @@ pub(in crate::oracle::canonical) fn try_recognize_zone_prohibition(
                 State::Complete
             }
             State::Complete => {
-                let zones = cursor.require_value(frame.zones.take(), "source zones")?;
                 return if let Some(players) = frame.players {
                     Ok(ZoneProhibitionNode::Cast {
                         players,
                         spells: cursor.require_value(frame.spells.take(), "spell query")?,
-                        zones,
+                        zones: cursor.require_value(frame.cast_zones.take(), "source zones")?,
                     })
                 } else {
                     Ok(ZoneProhibitionNode::Enter {
                         cards: cursor.require_value(frame.cards.take(), "card query")?,
-                        zones,
+                        zones: cursor.require_value(frame.zones.take(), "source zones")?,
                     })
                 };
             }

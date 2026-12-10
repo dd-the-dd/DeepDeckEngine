@@ -102,7 +102,13 @@ fn return_cost_offers_the_payers_matching_permanents_and_returns_the_choice() {
     assert_eq!(options[0].decisions["costReturnPermanent"], json!(mine_id));
     assert!(options[0].targets.is_empty());
     let paid = engine
-        .commit_card_cost_payment(&cost, &options[0], &source, &mut NoChoices)
+        .commit_card_cost_payment(
+            &cost,
+            &options[0],
+            &source,
+            &BTreeMap::new(),
+            &mut NoChoices,
+        )
         .unwrap();
     assert!(paid);
     assert!(engine.permanent_position(&mine_id).is_none());

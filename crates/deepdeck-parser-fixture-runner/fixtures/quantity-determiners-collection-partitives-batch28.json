@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "quantity-determiners-collection-partitives-batch28",
+  "cases": [
+    {
+      "id": "exact-doomsday-excruciator-all-but-the-bottom-six-cards",
+      "request": {
+        "cardName": "Doomsday Excruciator",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{B}{B}{B}{B}{B}{B}",
+        "oracleText": "Flying\nWhen this creature enters, if it was cast, each player exiles all but the bottom six cards of their library face down.\nAt the beginning of your upkeep, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"libraryCardsExceptEnd\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"end\":\"bottom\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"count\":{\"kind\":\"integer\",\"value\":6}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"faceDown\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"forEachPlayer\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-endurance-all-the-cards-from-their-graveyard",
+      "request": {
+        "cardName": "Endurance",
+        "typeLine": "Creature — Elemental Incarnation",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Flash\nReach\nWhen this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\nEvoke—Exile a green card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsInZone\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"graveyard\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"position\":\"bottom\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"order\":{\"kind\":\"random\"}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-slumbering-trudge-second-sentence-enters-tapped",
+      "request": {
+        "cardName": "Slumbering Trudge",
+        "typeLine": "Creature — Plant Beast",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "source-entry-counters",
+            "state": "replacement.entry-counters.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-end-blaze-epiphany-delayed-departed-object-power",
+      "request": {
+        "cardName": "End-Blaze Epiphany",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "End-Blaze Epiphany deals X damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deferred-entry-counters-three-minus-x",
+      "request": {
+        "cardName": "Deferred Stun Fixture",
+        "typeLine": "Creature — Plant Beast",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with a number of stun counters on it equal to three minus X.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"putEnteringCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"stun\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"subtract\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-dakkon-deferred-loyalty-on-him",
+      "request": {
+        "cardName": "Dakkon, Shadow Slayer",
+        "typeLine": "Legendary Planeswalker — Dakkon",
+        "manaCost": "{W}{U}{B}",
+        "oracleText": "Dakkon enters with a number of loyalty counters on him equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"putEnteringCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countPermanents\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-boss-chauffeur-deferred-one-plus-count",
+      "request": {
+        "cardName": "Boss's Chauffeur",
+        "typeLine": "Creature — Elf Citizen",
+        "manaCost": "{4}{W}",
+        "oracleText": "This creature enters with a number of +1/+1 counters on it equal to one plus the number of other creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"putEnteringCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"+1/+1\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"add\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-marath-deferred-mana-spent-to-cast-it",
+      "request": {
+        "cardName": "Marath, Will of the Wild",
+        "typeLine": "Legendary Creature — Elemental Beast",
+        "manaCost": "{R}{G}{W}",
+        "oracleText": "Marath enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"putEnteringCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"+1/+1\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-investigators-journal-greatest-count-a-player-controls",
+      "request": {
+        "cardName": "Investigator's Journal",
+        "typeLine": "Artifact — Book Clue",
+        "manaCost": "{2}",
+        "oracleText": "This artifact enters with a number of suspect counters on it equal to the greatest number of creatures a player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.most-common.collection"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-arwen-deferred-additional-counters-static",
+      "request": {
+        "cardName": "Arwen, Weaver of Hope",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Each other creature you control enters with a number of additional +1/+1 counters on it equal to Arwen's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"addEnteringCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"+1/+1\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"toughness\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-sibling-master-biomancer-as-a-mutant",
+      "request": {
+        "cardName": "Master Biomancer",
+        "typeLine": "Creature — Elf Wizard",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "Each other creature you control enters with a number of additional +1/+1 counters on it equal to this creature's power and as a Mutant in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-feral-ghoul-deferred-player-counters",
+      "request": {
+        "cardName": "Feral Ghoul",
+        "typeLine": "Creature — Zombie Mutant",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature dies, each opponent gets a number of rad counters equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"rad\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-tormented-thoughts-deferred-discard",
+      "request": {
+        "cardName": "Tormented Thoughts",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nTarget player discards a number of cards equal to the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"discardCards\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deferred-draw-count",
+      "request": {
+        "cardName": "Deferred Draw Fixture",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a number of cards equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"drawCards\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countPermanents\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deferred-mill-count",
+      "request": {
+        "cardName": "Deferred Mill Fixture",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Target player mills a number of cards equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"mill\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countPermanents\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-deferred-library-top-exile",
+      "request": {
+        "cardName": "Deferred Library Fixture",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Exile a number of cards from the top of your library equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"libraryTopCards\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countPermanents\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-hex-magic-all-the-cards-from-your-hand",
+      "request": {
+        "cardName": "Hex Magic",
+        "typeLine": "Sorcery — Arcane",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsInZone\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"hand\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-jace-reality-sculptor",
+      "request": {
+        "cardName": "Jace, Reality Sculptor",
+        "typeLine": "Legendary Planeswalker — Jace",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "+1: Empower Jace X, where X is the number of Islands you control.\n−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.\n0: Exile all but the bottom card of each opponent's library. Activate only if there are twenty-five or more loyalty counters among Jaces you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "loyalty-ability.complete",
+            "found": "Activate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-sibling-jace-zero-loyalty-without-activation-restriction",
+      "request": {
+        "cardName": "Jace Partition Probe",
+        "typeLine": "Legendary Planeswalker — Jace",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "0: Exile all but the bottom card of each opponent's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"libraryCardsExceptEnd\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"end\":\"bottom\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"count\":{\"kind\":\"integer\",\"value\":1}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"players\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-nicol-bolas-the-arisen-all-but-the-bottom-card",
+      "request": {
+        "cardName": "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
+        "typeLine": "Legendary Creature — Elder Dragon // Legendary Planeswalker — Bolas",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "0a77fabf-481d-4fff-be8f-faf35af9160b:face-0",
+            "name": "Nicol Bolas, the Ravager",
+            "typeLine": "Legendary Creature — Elder Dragon",
+            "manaCost": "{1}{U}{B}{R}",
+            "oracleText": "Flying\nWhen Nicol Bolas enters, each opponent discards a card.\n{4}{U}{B}{R}: Exile Nicol Bolas, then return him to the battlefield transformed under his owner's control. Activate only as a sorcery.",
+            "power": "4",
+            "toughness": "4",
+            "loyalty": null
+          },
+          {
+            "id": "0a77fabf-481d-4fff-be8f-faf35af9160b:face-1",
+            "name": "Nicol Bolas, the Arisen",
+            "typeLine": "Legendary Planeswalker — Bolas",
+            "manaCost": "",
+            "oracleText": "+2: Draw two cards.\n−3: Nicol Bolas deals 10 damage to target creature or planeswalker.\n−4: Put target creature or planeswalker card from a graveyard onto the battlefield under your control.\n−12: Exile all but the bottom card of target player's library.",
+            "power": null,
+            "toughness": null,
+            "loyalty": "7"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"libraryCardsExceptEnd\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"end\":\"bottom\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseTargets\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-all-but-the-top-n-cards-of-target-players-library",
+      "request": {
+        "cardName": "All But Top Fixture",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile all but the top three cards of target player's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"libraryCardsExceptEnd\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"end\":\"top\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"count\":{\"kind\":\"integer\",\"value\":3}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-deferred-discard-without-equal-to",
+      "request": {
+        "cardName": "Deferred Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player discards a number of cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.postposed-amount.equal-to"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-deferred-entry-counters-without-equal-to",
+      "request": {
+        "cardName": "Deferred Entry Near Miss",
+        "typeLine": "Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "This creature enters with a number of +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.postposed-amount.equal-to"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-number-of-creatures-you-control-unchanged",
+      "request": {
+        "cardName": "Count Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain life equal to the number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"gainLife\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countPermanents\""
+          },
+          {
+            "pointer": "",
+            "notContains": "libraryCardsExceptEnd"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-bottom-card-of-your-library-unchanged",
+      "request": {
+        "cardName": "Bottom Card Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile the bottom card of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "the"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-all-cards-from-your-graveyard-unchanged",
+      "request": {
+        "cardName": "All Cards Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile all cards from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsInZone\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"graveyard\""
+          },
+          {
+            "pointer": "",
+            "notContains": "libraryCardsExceptEnd"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-all-but-the-bottom-card-of-a-graveyard",
+      "request": {
+        "cardName": "All But Graveyard Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile all but the bottom card of your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-all-but-the-bottom-matching-cards-of-your-library",
+      "request": {
+        "cardName": "All But Query Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile all but the bottom six creature cards of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    }
+  ]
+}

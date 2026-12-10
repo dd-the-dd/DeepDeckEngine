@@ -147,3 +147,91 @@ fn linked_exile_count_is_a_count_cards_zone() {
         None
     );
 }
+
+/// `The next creature spell you cast this turn can be cast as though it had
+/// flash. That spell can't be countered. That creature enters with an
+/// additional +1/+1 counter on it.`: one consumed rule, three operations.
+fn next_creature_spell_with_riders() -> Value {
+    json!({
+        "kind": "installOneShotModifier",
+        "expires": { "kind": "endOfCurrentTurn" },
+        "match": {
+            "kind": "spellCast",
+            "player": { "kind": "abilityController" },
+            "where": { "kind": "cardTypeContains", "value": "Creature" }
+        },
+        "apply": [
+            { "kind": "castAsThoughItHadFlash" },
+            {
+                "kind": "modifyStackObject",
+                "object": { "kind": "eventSpell" },
+                "modifier": { "kind": "cantBeCountered" }
+            },
+            {
+                "kind": "modifyStackObject",
+                "object": { "kind": "eventSpell" },
+                "modifier": {
+                    "kind": "entersWithCounters",
+                    "counter": "+1/+1",
+                    "count": { "kind": "integer", "value": 1 }
+                }
+            }
+        ],
+        "consume": { "kind": "firstMatchingEvent" }
+    })
+}
+
+#[test]
+fn next_spell_riders_reach_only_the_matched_cast() {
+    let effect = next_creature_spell_with_riders();
+    assert!(install_one_shot_modifier_supported(&effect));
+    // Near misses: no counter kind, and a quantity that adds nothing.
+    let mut unnamed = effect.clone();
+    unnamed["apply"][2]["modifier"]["counter"] = json!("");
+    assert!(!install_one_shot_modifier_supported(&unnamed));
+    let mut empty = effect.clone();
+    empty["apply"][2]["modifier"]["count"] = json!({ "kind": "integer", "value": 0 });
+    assert!(!install_one_shot_modifier_supported(&empty));
+
+    let mut e = engine();
+    let source = card_instance("player-0", &definition("summoning", "Instant"), 330);
+    e.install_one_shot_modifier(&effect, &stack_object(&source), &BTreeMap::new())
+        .expect("the one-shot modifier is installed");
+    let creature = definition("bear", "Creature — Bear");
+    let instant = definition("shock", "Instant");
+    // CR 601.3e: only the matched spell may be cast with flash.
+    assert!(e.one_shot_flash_permission("player-0", &creature));
+    assert!(!e.one_shot_flash_permission("player-0", &instant));
+    // A noncreature cast neither matches nor consumes the rule.
+    assert!(
+        e.consume_one_shot_spell_cast_modifier("player-0", &instant)
+            .is_empty()
+    );
+    let operations = e.consume_one_shot_spell_cast_modifier("player-0", &creature);
+    assert!(operations_set_stack_modifier(
+        &operations,
+        "cantBeCountered"
+    ));
+    // CR 614.1c, 400.7: the counters ride on the stack object's record the
+    // entry replacement reads, added to any record already there.
+    let mut decisions = BTreeMap::new();
+    decisions.insert(
+        "spellEntryCounters".to_string(),
+        json!([{ "counter": "-1/-1", "count": 2 }]),
+    );
+    record_spell_entry_counter_grants(&operations, &mut decisions);
+    assert_eq!(
+        decisions["spellEntryCounters"],
+        json!([
+            { "counter": "-1/-1", "count": 2 },
+            { "counter": "+1/+1", "count": 1 }
+        ])
+    );
+    // The second creature spell gets nothing: the rule was consumed.
+    let second = e.consume_one_shot_spell_cast_modifier("player-0", &creature);
+    assert!(second.is_empty());
+    assert!(!e.one_shot_flash_permission("player-0", &creature));
+    let mut untouched = BTreeMap::new();
+    record_spell_entry_counter_grants(&second, &mut untouched);
+    assert!(untouched.is_empty());
+}

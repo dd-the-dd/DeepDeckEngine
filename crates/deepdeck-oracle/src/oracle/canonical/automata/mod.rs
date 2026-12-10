@@ -228,6 +228,7 @@ mod replacing_conditional;
 mod replicate;
 mod resolution_cost;
 mod resource_payment;
+mod restated_result_subject;
 mod restricted_mana;
 mod retarget_action;
 mod riot;
@@ -523,6 +524,7 @@ pub(super) use replacing_conditional::*;
 pub(super) use replicate::*;
 pub(super) use resolution_cost::*;
 pub(super) use resource_payment::*;
+pub(super) use restated_result_subject::*;
 pub(super) use restricted_mana::*;
 pub(super) use retarget_action::*;
 pub(super) use riot::*;
@@ -1837,8 +1839,9 @@ pub(super) struct CastingCostReductionNode {
     /// Shared sentence condition program gating the adjustment (`if you
     /// control ...`, `if an opponent has ...`), read without antecedents.
     pub condition: Option<SentenceConditionNode>,
-    /// Object query matched against the spell's chosen targets (`if it targets ...`).
-    pub target_query: Option<ObjectQueryNode>,
+    /// The targeted object matched against the spell's chosen targets (`if
+    /// it targets ...`).
+    pub target_query: Option<ReductionTargetCondition>,
     /// The colored part of the delta (`{W}{B} less`, `{G} less for each`),
     /// applied `times` times (CR 118.7b-c); `amount` keeps the generic part.
     pub colored: Option<ColoredReductionNode>,
@@ -2069,9 +2072,14 @@ pub(super) use crate::oracle::characteristic_vocabulary::CardColor;
 pub(super) use crate::oracle::characteristic_vocabulary::ColorQuantity;
 pub(super) use crate::oracle::characteristic_vocabulary::LandwalkWord;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ExileQualifiedCardFromHandCostNode {
-    pub color: CardColor,
+    /// How many cards are exiled (`a`, `two`).
+    pub count: u32,
+    /// The shared card predicate of the exiled cards (`red card`).
+    pub predicate: ObjectPredicate,
+    /// `with mana value X`: the exiled card's mana value is X (CR 107.3).
+    pub declares_x_from_mana_value: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2959,8 +2967,8 @@ pub(in crate::oracle::canonical) use performer::{
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,
-    ReferencedPermanentActionNode, recognize_destroy_reference_effect,
-    recognize_referenced_permanent_zone_action,
+    ReferencedPermanentActionNode, declared_nonpermanent_pronoun_target,
+    recognize_destroy_reference_effect, recognize_referenced_permanent_zone_action,
 };
 pub(in crate::oracle::canonical) use untap_restriction::{
     SubjectNumber, UntapRestrictionDuration, UntapRestrictionNode, UntapStepOwner,

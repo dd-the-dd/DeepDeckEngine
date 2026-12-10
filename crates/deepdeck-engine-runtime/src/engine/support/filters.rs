@@ -184,7 +184,10 @@ pub(in crate::engine) fn bound_stack_filter_supported(filter: &Value) -> bool {
 
 pub(in crate::engine) fn stack_item_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
-        Some("cardTypeContains") => filter["value"].is_string(),
+        Some("cardTypeContains" | "subtypeContains" | "colorContains") => {
+            filter["value"].is_string()
+        }
+        Some("not") => stack_item_filter_supported(&filter["operand"]),
         Some("compare") => {
             value_kind(&filter["left"]) == Some("targetCountOf")
                 && value_kind(&filter["left"]["object"]) == Some("candidate")

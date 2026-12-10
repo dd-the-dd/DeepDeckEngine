@@ -99,11 +99,7 @@ impl RuleChangeNode {
 pub(in crate::oracle::canonical) fn counter_prohibition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    prohibition_word_at(cursor, 0)
-        && word_at(cursor, 1, "be")
-        && cursor
-            .peek_ahead(2)
-            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+    counter_prohibition_at(cursor, 0)
 }
 
 /// `can't be countered [DURATION]` after a subject the parent read: a
@@ -895,6 +891,234 @@ pub(in crate::oracle::canonical) fn recognize_remove_from_combat(
         targets,
         quantity: None,
     })
+}
+
+/// A sentence restating the spell a next-spell rule just named (`The next
+/// creature spell you cast this turn can be cast as though it had flash.
+/// That spell can't be countered. That creature enters with an additional
+/// +1/+1 counter on it.`): one more modification of the same matched cast,
+/// applied by the one rule when it is consumed (CR 611.2a). The spell is
+/// not on the stack when the rule is made, so no ordinary object operand
+/// can reach it; the rider belongs to the rule that names it.
+///
+/// ```text
+/// Rider   := "that" Nominal (CounterProhibition | Entry)
+/// Nominal := a singular nominal the rule's spell query implies
+/// CounterProhibition := "can't" "be" "countered"            -- CR 701.6
+/// Entry   := "enters" EntryCounters (shared, one counter kind)
+///                                         -- CR 614.1c, 400.7
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum NextSpellRider {
+    /// `That spell can't be countered.`
+    CantBeCountered,
+    /// `That creature enters with an additional +1/+1 counter on it.`: the
+    /// permanent the matched spell becomes enters with `count` more
+    /// `counter` counters (a positive literal; the rule is made before the
+    /// spell exists, so no quantity is read from it).
+    EntersWithCounters {
+        counter: crate::oracle::counter_name::CounterName,
+        count: i64,
+    },
+}
+
+/// `can't be countered` at `offset`: the prohibition, the passive auxiliary
+/// and the `counter` lemma's past participle.
+fn counter_prohibition_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    prohibition_word_at(cursor, offset)
+        && word_at(cursor, offset + 1, "be")
+        && cursor
+            .peek_ahead(offset + 2)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+}
+
+/// The spell query of the next-spell rule `effect` makes, if it makes one.
+fn next_spell_antecedent(effect: &LocalEffectNode) -> Option<&super::ObjectPredicate> {
+    match effect {
+        LocalEffectNode::TemporaryPlayerPermission(node) => match &node.rule {
+            super::TemporaryRuleNode::NextSpell { spells, .. } => Some(spells),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The singular nominal after a demonstrative `that` at the cursor.
+fn demonstrative_nominal(cursor: &OracleTokenCursor<'_>) -> Option<super::TargetNominal> {
+    if !word_at(cursor, 0, "that") {
+        return None;
+    }
+    let (nominal, number) = super::nominal_number(cursor.peek_ahead(1)?)?;
+    (number == super::GrammaticalNumber::Singular).then_some(nominal)
+}
+
+/// Whether `nominal` names the spell a next-spell rule over `spells`
+/// matches: `spell` itself, or a nominal the query implies (`creature`
+/// after `the next creature spell`).
+fn nominal_names_next_spell(
+    spells: &super::ObjectPredicate,
+    nominal: super::TargetNominal,
+) -> bool {
+    nominal == super::TargetNominal::Domain(super::ObjectKind::Spell)
+        || super::predicate_names_nominal(spells, nominal)
+}
+
+/// Lexical lookahead for a rider: the sentence just closed made a
+/// next-spell rule, a demonstrative names its spell, and one rider
+/// predicate head follows. Without that antecedent the sentence stays with
+/// the ordinary subject frames, which keep their own diagnostics.
+pub(in crate::oracle::canonical) fn next_spell_rider_starts(
+    cursor: &OracleTokenCursor<'_>,
+    antecedent: Option<&LocalEffectNode>,
+) -> bool {
+    let (Some(spells), Some(nominal)) = (
+        antecedent.and_then(next_spell_antecedent),
+        demonstrative_nominal(cursor),
+    ) else {
+        return false;
+    };
+    nominal_names_next_spell(spells, nominal)
+        && (counter_prohibition_at(cursor, 2)
+            || (word_at(cursor, 2, "enters") && word_at(cursor, 3, "with")))
+}
+
+/// Reads one rider and records it on the next-spell rule it restates. A
+/// quantity, counter or nominal the rule cannot apply fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_next_spell_rider(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut LocalEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("effect.next-spell-rider.antecedent");
+    let Some(LocalEffectNode::TemporaryPlayerPermission(node)) = antecedent else {
+        return Err(cursor.fail("a next-spell rule the sentence restates"));
+    };
+    let super::TemporaryRuleNode::NextSpell { spells, riders, .. } = &mut node.rule else {
+        return Err(cursor.fail("a next-spell rule the sentence restates"));
+    };
+    cursor.enter("effect.next-spell-rider.subject");
+    let nominal = demonstrative_nominal(cursor);
+    let nominal = cursor.require_value(nominal, "`that` and a singular nominal")?;
+    cursor.require(
+        nominal_names_next_spell(spells, nominal),
+        "a nominal the next spell's query implies",
+    )?;
+    let noun = cursor
+        .peek_ahead(1)
+        .ok_or_else(|| cursor.fail("the restated spell's nominal"))?
+        .to_owned();
+    cursor.consume("that")?;
+    cursor.consume(&noun)?;
+    if counter_prohibition_at(cursor, 0) {
+        cursor.enter("effect.next-spell-rider.counter-prohibition");
+        let prohibition = cursor
+            .peek()
+            .ok_or_else(|| cursor.fail("`can't`"))?
+            .to_owned();
+        cursor.consume(&prohibition)?;
+        cursor.consume("be")?;
+        let participle = cursor
+            .peek()
+            .ok_or_else(|| cursor.fail("`countered`"))?
+            .to_owned();
+        cursor.consume(&participle)?;
+        riders.push(NextSpellRider::CantBeCountered);
+        return Ok(());
+    }
+    // The permanent the spell becomes is a new object (CR 400.7): only a
+    // permanent nominal names it.
+    cursor.enter("effect.next-spell-rider.entry");
+    cursor.require(
+        matches!(nominal, super::TargetNominal::CardType(card_type) if card_type.is_permanent_type()),
+        "a permanent nominal for the permanent the next spell becomes",
+    )?;
+    cursor.consume("enters")?;
+    let counters = super::recognize_scaled_entry_counters(cursor)?;
+    cursor.enter("effect.next-spell-rider.entry.counter");
+    let [super::EntryCounterNode { counter, count }] =
+        <[super::EntryCounterNode; 1]>::try_from(counters)
+            .map_err(|_| cursor.fail("one counter kind the next spell's permanent enters with"))?;
+    let count = match count {
+        super::NumericExpression::Atom(super::NumericAtom::Integer(count)) if count > 0 => count,
+        _ => {
+            return Err(cursor.fail("a positive literal counter quantity"));
+        }
+    };
+    riders.push(NextSpellRider::EntersWithCounters { counter, count });
+    Ok(())
+}
+
+/// Whether a predicate of a subject its parent already read starts at the
+/// cursor: an object-rule predicate of this frame, a combat requirement, or
+/// a shared predicate of a permanent subject (the combat clause, a stat
+/// change, a keyword grant, a characteristic change, the negated untap
+/// clause). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn read_subject_predicate_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    predicate_at(cursor).is_some()
+        || super::combat_requirement_starts(cursor)
+        || coordinated_predicate_starts(cursor)
+        || cursor.peek().is_some_and(|raw| {
+            is_verb_form(raw, VerbLemma::Get, VerbForm::ThirdPersonSingular)
+                || is_verb_form(raw, VerbLemma::Gain, VerbForm::ThirdPersonSingular)
+        })
+        || super::become_types::characteristic_change_verb_starts(
+            cursor,
+            VerbAgreement::ThirdPersonSingular,
+            super::TypeChangeNumber::Singular,
+        )
+}
+
+/// The predicate of a subject its parent already read and proved (a
+/// restated result, `restated_result_subject.rs`): the object-rule
+/// predicates and combat requirement of this frame, then every shared
+/// predicate of a permanent subject (`recognize_verb_chain_action`). The
+/// subject's number selects the agreement; no predicate is specific to the
+/// subject's kind.
+pub(in crate::oracle::canonical) fn recognize_read_subject_predicate(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: PermanentOperandNode,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<LocalEffectNode> {
+    let agreement = requirement_agreement(&subject, false, context);
+    if super::combat_requirement_starts(cursor) {
+        return super::recognize_combat_requirement(
+            cursor,
+            subject,
+            agreement,
+            name_links,
+            name_failure,
+            context,
+        )
+        .map(|node| LocalEffectNode::RuleChange(RuleChangeNode::CombatRequirement(node)));
+    }
+    if let Some((predicate, forms)) = predicate_at(cursor) {
+        return recognize_object_rule_predicate(cursor, predicate, &forms, subject, false, context);
+    }
+    let number = if agreement == VerbAgreement::Base && permanent_operand_is_plural(&subject) {
+        super::TypeChangeNumber::Plural
+    } else {
+        super::TypeChangeNumber::Singular
+    };
+    match super::permanent_action::recognize_verb_chain_action(
+        cursor,
+        subject,
+        agreement,
+        number,
+        name_links,
+        name_failure,
+        context,
+    ) {
+        PermanentActionAttempt::Parsed(node) => Ok(node),
+        PermanentActionAttempt::FailedCommitted(failure)
+        | PermanentActionAttempt::RejectedCandidate(failure) => Err(failure),
+        PermanentActionAttempt::NotClaimed => {
+            cursor.enter("object-rule.read-subject.predicate");
+            Err(cursor.fail("a predicate of the read subject"))
+        }
+    }
 }
 
 #[cfg(test)]

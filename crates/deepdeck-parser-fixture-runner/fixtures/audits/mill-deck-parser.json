@@ -242,15 +242,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
+            "abilityType": "keywordAbility"
           },
           {
             "index": 1,
@@ -263,15 +263,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "ability-frame",
-            "state": "ability-frame.permission.action",
-            "found": "reveal"
           }
         ]
       }
@@ -450,8 +441,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -462,24 +453,37 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"libraryCardsExceptEnd\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"end\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":6}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"faceDown\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"forEachPlayer\""
+              }
+            ]
           },
           {
             "index": 2,
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "but"
           }
         ]
       }
@@ -2261,30 +2265,21 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
+            "abilityType": "keywordAbility"
           },
           {
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "alternative-cast",
-            "state": "condition.static.atom-kind",
-            "found": "a"
           }
         ]
       }

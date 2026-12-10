@@ -347,6 +347,7 @@ fn read_spell_ordinal_exclusion(
                 spell: super::CastSpellReference::EventSpell,
                 ordinal,
                 predicate,
+                period: super::CastHistoryPeriod::Turn,
             },
         )),
     ))))

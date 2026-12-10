@@ -54,6 +54,15 @@ pub(in crate::oracle::canonical) fn lower_targeting_stack_selector(
         .copied()
         .map(lower_targeting_stack_kind)
         .collect::<Vec<_>>();
+    // `an instant or sorcery spell`: the spell kind and its characteristics.
+    if let Some(filter) = selector
+        .spell_filter
+        .as_ref()
+        .and_then(lower_spell_object_predicate)
+        && let [spell] = source_kinds.as_mut_slice()
+    {
+        *spell = json!({"kind": "and", "operands": [spell.clone(), filter]});
+    }
     let source_where = if source_kinds.len() == 1 {
         source_kinds.pop().expect("one stack-source kind")
     } else {

@@ -408,6 +408,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && static_card_filter_supported(&modifier["where"])
                 && cost_supported(&modifier["cost"])
                 && modifier.get("condition").is_none_or(condition_supported)
+                && modifier
+                    .get("duringCasterTurn")
+                    .is_none_or(Value::is_boolean)
         }
         Some("additionalLandPlay") => {
             player_static_modifiers::static_player_population_supported(&modifier["player"])
@@ -701,13 +704,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && player_reference_supported(&modifier["players"]["player"])
         }
         Some("prohibitCastFromZones") => {
-            player_reference_supported(&modifier["players"])
-                && modifier["zones"].as_array().is_some_and(|zones| {
-                    !zones.is_empty()
-                        && zones.iter().all(|zone| {
-                            matches!(zone.as_str(), Some("graveyard" | "library" | "exile"))
-                        })
-                })
+            player_static_modifiers::static_player_population_supported(&modifier["players"])
+                && cast_zone_set_supported(&modifier["zones"])
                 && card_filter_supported(&modifier["where"])
         }
         Some("prohibitEnterBattlefieldFromZones") => {
@@ -847,6 +845,9 @@ pub(in crate::engine) fn casting_static_rule_supported(rule: &Value) -> bool {
                             && modifier
                                 .get("targetWhere")
                                 .is_none_or(card_filter_supported)
+                            && modifier
+                                .get("targetCandidates")
+                                .is_none_or(target_candidates_supported)
                             && modifier.get("condition").is_none_or(condition_supported))
                 })
         })

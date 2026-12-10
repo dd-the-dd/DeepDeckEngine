@@ -47,10 +47,14 @@ mod card_collections_lowering_batch13_runtime;
 #[path = "tests/card_zone_operands_runtime.rs"]
 mod card_zone_operands_runtime;
 
+#[path = "tests/cast_history_current_object_runtime.rs"]
+mod cast_history_current_object_runtime;
 #[path = "tests/graveyard_exile_payment_runtime.rs"]
 mod graveyard_exile_payment_runtime;
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
+#[path = "tests/restated_result_subject_runtime.rs"]
+mod restated_result_subject_runtime;
 #[path = "tests/staged_spell_targets_runtime.rs"]
 mod staged_spell_targets_runtime;
 
@@ -213,6 +217,9 @@ mod condition_atom_language_runtime;
 #[path = "tests/state_condition_atoms_runtime.rs"]
 mod state_condition_atoms_runtime;
 
+#[path = "tests/cast_history_outcome_runtime.rs"]
+mod cast_history_outcome_runtime;
+
 #[path = "tests/bound_object_condition_atoms_runtime.rs"]
 mod bound_object_condition_atoms_runtime;
 
@@ -353,6 +360,9 @@ mod conditional_casting_reduction_runtime;
 
 #[path = "tests/target_conditional_casting_reduction_runtime.rs"]
 mod target_conditional_casting_reduction_runtime;
+
+#[path = "tests/spell_cost_frames_runtime.rs"]
+mod spell_cost_frames_runtime;
 
 #[path = "tests/eddymurk_crab_runtime.rs"]
 mod eddymurk_crab_runtime;
@@ -20927,3 +20937,8 @@ mod casting_keyword_rows_b26_runtime;
 
 #[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
 mod event_slots_and_matchers_b27_runtime;
+
+#[path = "tests/legacy_residual_clusters_b28_runtime.rs"]
+mod legacy_residual_clusters_b28_runtime;
+#[path = "tests/pregame_opening_hand_b28_runtime.rs"]
+mod pregame_opening_hand_b28_runtime;

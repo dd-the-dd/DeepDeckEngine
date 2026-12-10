@@ -79,6 +79,10 @@ pub struct FixturePlayer {
     pub graveyard: Vec<FixtureCard>,
     #[serde(default)]
     pub command_zone: Vec<FixtureCard>,
+    /// The `library` array is the library's order, bottom card first and
+    /// top card last, instead of the seeded opening shuffle.
+    #[serde(default)]
+    pub ordered_library: bool,
     #[serde(default)]
     pub mana_pool: Vec<String>,
 }
@@ -1037,6 +1041,16 @@ fn build_engine(
                 .map(|card| card.id.clone())
                 .collect::<Vec<_>>(),
         )?;
+        if player.ordered_library {
+            engine.configure_deterministic_library_order(
+                &player.id,
+                &player
+                    .library
+                    .iter()
+                    .map(|card| card.id.clone())
+                    .collect::<Vec<_>>(),
+            )?;
+        }
     }
     for player in &state.players {
         for (battlefield_index, card) in player.battlefield.iter().enumerate() {

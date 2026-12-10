@@ -85,6 +85,11 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 if ordinal.scope == SpellCastOrdinalScope::Turn {
                     lowered["spellCastOrdinalScope"] = json!("turn");
                 }
+                // `their first spell of the game`: the caster's spells since
+                // the game began, read by the game-scoped cast ordinal.
+                if ordinal.period == CastHistoryPeriod::Game {
+                    lowered["spellCastOrdinalPeriod"] = json!("game");
+                }
             }
             if event.source_spell {
                 // CR 601.2i: the cast spell's own ability, from the stack.

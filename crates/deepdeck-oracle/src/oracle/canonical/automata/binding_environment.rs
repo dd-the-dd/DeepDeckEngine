@@ -63,6 +63,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub event_player: bool,
     /// The event is an attack that records the attacked player (CR 506.2).
     pub defending_player: bool,
+    /// The ability wrote `defending player` before the window this frame
+    /// reads (a permission body bounded to its own sentence): the lexical
+    /// antecedent a later `that player` restates. Set only by a parent that
+    /// windows the ability's tokens, from the tokens the window omits.
+    pub defending_player_written: bool,
     /// The event is an attack declaration (CR 508.1): its attacking player
     /// is the active player (CR 506.2), whom `that attacking player` names.
     pub attack_event: bool,
@@ -214,6 +219,16 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// source's controller the event records (`performer.rs`). Only the
     /// trigger parent sets it.
     pub damage_source_other_player: bool,
+    /// The event put its one object into the graveyard of a player it wrote
+    /// as `a player's` / `an opponent's` (or `a graveyard`), never `your`
+    /// (`Whenever a card is put into an opponent's graveyard from anywhere,
+    /// ... that player loses 2 life`, CR 400.3, 404.1): that graveyard is
+    /// its owner's, so `that player` names the owner. A departed permanent
+    /// answers it as last known information (`ownerOf` the event permanent,
+    /// CR 603.10a); an arriving card's record names its owner as the
+    /// triggering player. Only the trigger parent sets it, and only for a
+    /// per-object occurrence.
+    pub graveyard_holder: bool,
 }
 
 /// The index space of a producer result read across an outcome connector:
@@ -581,6 +596,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// characteristics (`a copy of that card`, CR 707.2) names it. The
     /// program parent publishes it (`publish_program_antecedents`).
     pub card_target: Option<DeclaredTargetAntecedent>,
+    /// Every target the program's actions declared and then VERBed
+    /// (`Exile target creature`, `Return target creature card ... to your
+    /// hand`, CR 608.2c): the producers a definite description (`the
+    /// creature exiled this way`, `the card returned this way`) restates.
+    /// The program parent publishes it (`publish_program_antecedents`).
+    pub verbed_targets: Vec<super::VerbedTarget>,
     /// The player who could pay the cost of the latest `unless` frame of the
     /// program (CR 118.12): `that player` of a later sentence names that
     /// payer, whether the cost was paid or refused. The program parent
@@ -658,6 +679,13 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// predicate implies, never by a pronoun. The program parent publishes
     /// it (`publish_installed_branch_moved_object`).
     pub branch_moved_object: Option<ObjectSubjectAntecedent>,
+    /// How the ability's source is attached, read from its face (an Aura
+    /// enchants, an Equipment equips; CR 301.5a, 303.4a): the one permanent
+    /// `enchanted creature` / `equipped creature` names inside a query
+    /// relation (`blocking enchanted creature`, `other than equipped
+    /// creature`). `None` when the frame did not prove the source's role, so
+    /// such a phrase keeps its failure.
+    pub source_attachment: Option<AttachedObjectRole>,
 }
 
 /// The diagnostic of an object anaphor inside a later target slot of the
@@ -788,6 +816,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
     environment.card_target = program_card_target(effects);
+    environment.verbed_targets = super::program_verbed_targets(effects);
     environment.declared_objects = program_declared_objects(effects);
     environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
@@ -1204,6 +1233,9 @@ fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayer
         super::UnlessPayerNode::BoundPlayer(binding) => {
             BoundPlayerReference::Bound(PlayerBinding(binding.effect_index))
         }
+        // The member of a `For each PLAYER` frame is no antecedent once the
+        // frame closes: each pass bound a different player (CR 608.2c).
+        super::UnlessPayerNode::Bound(BoundPlayerReference::ActingPlayer) => return None,
         super::UnlessPayerNode::Bound(reference) => *reference,
         super::UnlessPayerNode::Controller
         | super::UnlessPayerNode::QuantifiedPlayer
@@ -1735,6 +1767,9 @@ pub(in crate::oracle::canonical) fn inherit_installed_action_result(
     if environment.result_object.is_none() {
         environment.result_object = installed.result_object;
     }
+    if environment.verbed_targets.is_empty() {
+        environment.verbed_targets = installed.verbed_targets.clone();
+    }
     // The program parent's lexical publications that no context field
     // carries: the permanent a closed conditional branch put onto the
     // battlefield and the zone the program just moved its source to.
@@ -2171,6 +2206,24 @@ pub(in crate::oracle::canonical) fn publish_installed_program_antecedents(
     cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
 }
 
+/// Publishes, on the installed environment, the latest player target the
+/// program's actions declared (`program_player_target`), for a reader that
+/// follows every action of its sentence (`where X is the number of cards in
+/// that player's hand`, CR 107.3, 608.2c). The environment installed before
+/// the sentence's last action predates that declaration. Without such a
+/// declaration the environment is left unchanged.
+pub(in crate::oracle::canonical) fn publish_installed_player_target(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[super::LocalEffectNode],
+) {
+    let Some(declared) = program_player_target(effects) else {
+        return;
+    };
+    let mut environment = installed_binding_environment(cursor);
+    environment.player_target = Some(declared);
+    cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+}
+
 /// True when a target selector admits a player as one of its alternatives.
 fn selector_admits_player(selector: &TargetSelector) -> bool {
     match selector {
@@ -2530,6 +2583,7 @@ impl BindingEnvironment {
             declared_target: None,
             restated_damage_recipient: None,
             card_target: None,
+            verbed_targets: Vec::new(),
             unless_payer: None,
             declared_objects: Vec::new(),
             chosen_objects: Vec::new(),
@@ -2540,6 +2594,7 @@ impl BindingEnvironment {
             sibling_target_slot: false,
             source_relocation: None,
             branch_moved_object: None,
+            source_attachment: context.source_attachment,
         }
     }
 }
@@ -3086,19 +3141,27 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::EventPlayer);
     }
+    if let Some(holder) = graveyard_holder_player(environment) {
+        cursor.enter("player-subject.graveyard-holder");
+        cursor.enter("player-subject.complete");
+        return Ok(holder);
+    }
     // `Destroy target creature an opponent controls. That player loses 3
     // life.` / `Whenever a creature an opponent controls dies, that player
     // ...`: the other player the object's controller relation named.
-    if let Some(object) = controlled_object_player(environment).or_else(|| {
-        // `Target creature an opponent controls deals damage equal to its
-        // power to that player.`: the clause subject this action declared
-        // among another player's permanents names its controller.
-        environment
-            .subject_declaration
-            .as_ref()
-            .filter(|declared| environment.subject == Some(declared.reference))
-            .and_then(other_player_controlled_antecedent)
-    }) {
+    if let Some(object) = controlled_object_player(environment)
+        .or_else(|| {
+            // `Target creature an opponent controls deals damage equal to its
+            // power to that player.`: the clause subject this action declared
+            // among another player's permanents names its controller.
+            environment
+                .subject_declaration
+                .as_ref()
+                .filter(|declared| environment.subject == Some(declared.reference))
+                .and_then(other_player_controlled_antecedent)
+        })
+        .or_else(|| other_player_declared_target(environment))
+    {
         cursor.enter("player-subject.object-controller");
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::ObjectRelation {
@@ -3113,6 +3176,18 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::ActingPlayer);
     }
+    // `if defending player controls no Walls, it deals 2 damage to each
+    // creature without flying that player controls`: the defending player
+    // the attack record binds, restated after the ability wrote it
+    // (CR 506.2, 608.2c).
+    if environment.frame.defending_player
+        && (environment.frame.defending_player_written
+            || defending_player_written_before(cursor, first.index))
+    {
+        cursor.enter("player-subject.defending-player-restated");
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::EventPlayer);
+    }
     Err(cursor.fail_with_span(
         "a prior player binding for `that player`",
         first.index,
@@ -3120,6 +3195,71 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         first.span_end,
         first.raw,
     ))
+}
+
+/// The player whose graveyard the triggering event put its one object into
+/// (`FrameBindings::graveyard_holder`, CR 400.3, 404.1): the owner of the
+/// departed event permanent, read as last known information (CR 603.10a),
+/// else the owner of the arriving card, whom its record names as the
+/// triggering player. An event object with a controller relation of its own
+/// (`a creature an opponent controls`) is named by that relation instead.
+fn graveyard_holder_player(environment: &BindingEnvironment) -> Option<BoundPlayerReference> {
+    if !environment.frame.graveyard_holder {
+        return None;
+    }
+    match environment.frame.event_object.as_ref() {
+        Some(slot) if slot.controller.is_some() => None,
+        Some(slot)
+            if slot.departed
+                && slot.reference
+                    == PermanentEffectReference::Observed(
+                        TypedObservedEventObject::EventPermanent,
+                    ) =>
+        {
+            Some(BoundPlayerReference::ObjectRelation {
+                relation: ObjectPlayerRelation::Owner,
+                object: slot.reference,
+            })
+        }
+        Some(_) => None,
+        None => (environment.frame.event_card == Some(CardZoneName::Graveyard))
+            .then_some(BoundPlayerReference::EventPlayer),
+    }
+}
+
+/// True when the ability wrote `defending player` (or its possessive)
+/// outside a quoted ability before the token `end`: the lexical antecedent
+/// a later `that player` restates. It proves no binding; the caller checks
+/// that the frame records the defending player. `end` is an ability token
+/// index; a windowed cursor keeps those indices on its tokens.
+pub(in crate::oracle::canonical) fn defending_player_written_before(
+    cursor: &OracleTokenCursor<'_>,
+    end: usize,
+) -> bool {
+    let mut quoted = false;
+    let mut previous_defending = false;
+    for token in cursor
+        .token_slice(0, usize::MAX)
+        .iter()
+        .take_while(|token| token.index < end)
+    {
+        let raw = token.raw.as_str();
+        match raw {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            _ => {}
+        }
+        if !quoted
+            && previous_defending
+            && (raw.eq_ignore_ascii_case("player")
+                || possessive_base(raw).is_some_and(|base| base.eq_ignore_ascii_case("player")))
+        {
+            return true;
+        }
+        previous_defending = !quoted && raw.eq_ignore_ascii_case("defending");
+    }
+    false
 }
 
 /// Lexical lookahead after `that player`: `or that NOUN's controller`.
@@ -3222,6 +3362,26 @@ fn controlled_object_player(environment: &BindingEnvironment) -> Option<Permanen
         // land an opponent controls enters`).
         event.filter(|reference| *reference == antecedent.reference)
     })
+}
+
+/// The program's singular declared target that is no battlefield permanent
+/// (`Choose target noncreature spell an opponent controls. That player may
+/// exile it.`, CR 115.1, 110.2), when its selector names another player as
+/// its controller: that controller is the player `that player` names. Read
+/// only without a singular permanent antecedent, which is nearer.
+fn other_player_declared_target(
+    environment: &BindingEnvironment,
+) -> Option<PermanentEffectReference> {
+    if environment.object.is_some() {
+        return None;
+    }
+    let declared = environment.declared_target.as_ref()?;
+    match &declared.selector {
+        TargetSelector::ControlledObject { controller, .. } if names_other_player(*controller) => {
+            Some(PermanentEffectReference::Target(declared.binding))
+        }
+        _ => None,
+    }
 }
 
 /// The one reader of a singular object antecedent declared among the
@@ -5648,13 +5808,10 @@ fn recognize_participle_object_property(
     cursor.enter("numeric.participle.property");
     let property = super::recognize_selector_numeric_property(cursor)?;
     cursor.enter("numeric.participle.antecedent");
-    let result = environment
-        .result_object
-        .as_ref()
-        .filter(|result| result.verb == Some(verb) && result.names(&[nominal]));
-    match result {
-        Some(result) => {
-            let reference = result.permanent_reference();
+    // The one producer order of a participle (`participle_producer`): an
+    // action of this program, else an outcome's producing instruction.
+    match super::participle_producer(environment, verb, nominal) {
+        Some(reference) => {
             bound_object_numeric_property(reference, property, nominal.as_predicate())
                 .map_err(|expected| cursor.fail(expected))
         }

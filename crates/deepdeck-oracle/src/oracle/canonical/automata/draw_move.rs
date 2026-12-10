@@ -126,6 +126,32 @@ fn recognize_draw_action_attempt(
         super::VerbAgreement::Base => "draw",
         super::VerbAgreement::ThirdPersonSingular => "draws",
     };
+    // `draw a number of cards equal to EXPR`: the shared deferred quantity,
+    // closed after the plural noun by the same `equal to` amount (CR 107.1).
+    let deferred_count = {
+        let mut probe = cursor.clone();
+        probe.advance_to(probe.position() + 1).is_ok()
+            && super::deferred_quantity_starts(&probe)
+            && probe
+                .peek_ahead(3)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("cards"))
+    };
+    if deferred_count {
+        cursor.enter("effect.draw-cards.deferred-quantity.action");
+        cursor.consume(verb)?;
+        let opened = super::recognize_deferred_quantity(cursor)?
+            .ok_or_else(|| cursor.fail("the deferred `a number of` determiner"))?;
+        cursor.enter("effect.draw-cards.deferred-quantity.cards");
+        cursor.consume("cards")?;
+        let count = opened
+            .close(cursor, None)
+            .map_err(DrawCardsEffectParseFailure::UnsupportedGrammar)?;
+        cursor.enter("effect.draw-cards.equal-expression.complete");
+        return Ok(DrawCardsEffectNode {
+            player: LocalPlayerReference::Controller,
+            count,
+        });
+    }
     if cursor
         .peek_ahead(1)
         .is_some_and(|raw| raw.eq_ignore_ascii_case("cards"))

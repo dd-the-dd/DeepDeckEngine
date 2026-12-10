@@ -1,0 +1,677 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "pregame-opening-hand-frame-batch28",
+  "cardName": "Chancellor of the Annex",
+  "cases": [
+    {
+      "id": "exact-chancellor-of-the-annex-pregame-ability",
+      "request": {
+        "cardName": "Chancellor of the Annex",
+        "typeLine": "Creature - Phyrexian Angel",
+        "manaCost": "{4}{W}{W}{W}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, when each opponent casts their first spell of the game, counter that spell unless that player pays {1}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/action",
+                "equals": "reveal"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installCreatedTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/ability/effects/0/event/spellCastOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/ability/effects/0/event/spellCastOrdinalPeriod",
+                "equals": "game"
+              },
+              {
+                "pointer": "/ability/effects/0/duration/kind",
+                "equals": "restOfGame"
+              },
+              {
+                "pointer": "/ability/effects/0/oneShot",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chancellor-of-the-spires-pregame-ability",
+      "request": {
+        "cardName": "Chancellor of the Spires",
+        "typeLine": "Creature - Phyrexian Sphinx",
+        "manaCost": "{4}{U}{U}{U}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, each opponent mills seven cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/action",
+                "equals": "reveal"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/step",
+                "equals": "upkeep"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/ability/effects/0/turnOf",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chancellor-of-the-tangle",
+      "request": {
+        "cardName": "Chancellor of the Tangle",
+        "typeLine": "Creature - Phyrexian Beast",
+        "manaCost": "{4}{G}{G}{G}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of your first main phase of the game, add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/action",
+                "equals": "reveal"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/step",
+                "equals": "precombatMain"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/ability/effects/0/turnOf/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chancellor-of-the-forge-token",
+      "request": {
+        "cardName": "Chancellor of the Forge",
+        "typeLine": "Creature - Phyrexian Giant",
+        "manaCost": "{4}{R}{R}{R}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, create a 1/1 red Phyrexian Goblin creature token with haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chancellor-of-the-dross-life-drain",
+      "request": {
+        "cardName": "Chancellor of the Dross",
+        "typeLine": "Creature - Phyrexian Vampire",
+        "manaCost": "{4}{B}{B}{B}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, each opponent loses 3 life, then you gain life equal to the life lost this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sphinx-of-foresight-trailing-timing",
+      "request": {
+        "cardName": "Sphinx of Foresight",
+        "typeLine": "Creature - Sphinx",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, scry 3 at the beginning of your first upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/step",
+                "equals": "upkeep"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/ability/effects/0/turnOf/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-providence-on-a-sorcery-face",
+      "request": {
+        "cardName": "Providence",
+        "typeLine": "Sorcery",
+        "manaCost": "{5}{W}{W}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, your life total becomes 26.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-conditional-exile-first-end-step",
+      "request": {
+        "cardName": "Generic Pregame Exiler",
+        "typeLine": "Creature - Spirit",
+        "manaCost": "{3}",
+        "oracleText": "If this card is in your opening hand, you may exile it. If you do, at the beginning of the first end step of the game, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandAction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "/ability/action",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/ability/effects/0/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/ability/effects/0/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/ability/effects/0/gameTurnOrdinal",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-leyline-text-keeps-its-primitive",
+      "request": {
+        "cardName": "Leyline of the Void",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "If this card is in your opening hand, you may begin the game with it on the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "openingHandBattlefield"
+              },
+              {
+                "pointer": "/ability/effects",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hand-reveal-is-no-pregame-action",
+      "request": {
+        "cardName": "Generic Hand Revealer",
+        "typeLine": "Creature - Human",
+        "manaCost": "{2}",
+        "oracleText": "You may reveal this card from your hand. If you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "",
+            "notContains": "opening-hand-battlefield"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reveal-without-if-you-do",
+      "request": {
+        "cardName": "Generic Bare Revealer",
+        "typeLine": "Creature - Human",
+        "manaCost": "{2}",
+        "oracleText": "If this card is in your opening hand, you may reveal it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "opening-hand-battlefield",
+            "state": "pregame.opening-hand.outcome-required"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-turn-main-phase-is-no-game-ordinal",
+      "request": {
+        "cardName": "Generic Pregame Ramp",
+        "typeLine": "Creature - Beast",
+        "manaCost": "{3}",
+        "oracleText": "You may reveal this card from your opening hand. If you do, at the beginning of your first main phase, add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "opening-hand-battlefield",
+            "state": "delayed-step.timing.next",
+            "found": "first"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-non-ordinal-upkeep-trigger-unchanged",
+      "request": {
+        "cardName": "Generic Upkeep Seer",
+        "typeLine": "Creature - Sphinx",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "",
+                "notContains": "gameTurnOrdinal"
+              },
+              {
+                "pointer": "",
+                "notContains": "openingHand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "partial-gemstone-caverns-conjoined-condition",
+      "request": {
+        "cardName": "Gemstone Caverns",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "opening-hand-battlefield",
+            "state": "pregame.opening-hand.separator",
+            "found": "and"
+          }
+        ]
+      }
+    }
+  ]
+}

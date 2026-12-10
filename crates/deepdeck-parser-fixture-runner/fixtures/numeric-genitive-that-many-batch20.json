@@ -230,7 +230,7 @@
       }
     },
     {
-      "id": "known-gap-unused-combo-gain-life-equal-to-exiled-cards-toughness",
+      "id": "sibling-unused-combo-gain-life-equal-to-exiled-cards-toughness",
       "request": {
         "cardName": "Genitive Probe A",
         "typeLine": "Sorcery",
@@ -240,12 +240,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "numeric.participle.antecedent"
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\",\"object\":{\"id\":\"targetCard\",\"kind\":\"chosenTarget\"}"
           }
         ]
       }

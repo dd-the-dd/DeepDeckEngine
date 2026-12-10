@@ -23,8 +23,10 @@
 //! creature deals combat damage to a player`): every such occurrence happens
 //! while the source object exists and is observed by its rule, so the first
 //! occurrence of the turn is the first one this rule observes for that
-//! object. A marker record per source object, rule and turn keeps it; a card
-//! that changed zones is a new object with a new history (CR 400.7).
+//! object. A marker record per source object, ability and occurrence keeps
+//! it: each instance of the ability triggers once for the first occurrence
+//! (CR 113.2c), none for a later one; a card that changed zones is a new
+//! object with a new history (CR 400.7).
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
@@ -36,6 +38,10 @@ use super::{CardInstance, GameEngine, GameEvent, value_kind};
 
 /// The record a source-scoped first occurrence leaves in the action log.
 const SOURCE_FIRST_OCCURRENCE: &str = "sourceFirstOccurrenceObserved";
+/// The event that starts a new battlefield object (CR 400.7).
+const SOURCE_ENTRY_EVENT: &str = "permanentEnteredBattlefield";
+/// A priority pass: records on either side of it are different events.
+const PRIORITY_PASSED_EVENT: &str = "priorityPassed";
 
 /// Whether `event` observes an occurrence only its own source undergoes or
 /// performs: damage dealt to the source, counters put on the source, combat
@@ -242,11 +248,17 @@ impl GameEngine {
         })
     }
 
-    /// `firstTimeEachTurn` on a source-scoped event: `Some(true)` when this
-    /// rule already observed an occurrence for this source object this turn
-    /// (the publication is suppressed), `Some(false)` for the first one,
-    /// whose marker is recorded. `None` when the rule's event is not
+    /// `firstTimeEachTurn` on a source-scoped event: `Some(true)` when the
+    /// occurrence observed now is not the first of the turn for this source
+    /// object (the publication is suppressed), `Some(false)` for the first
+    /// one, whose marker is recorded. `None` when the rule's event is not
     /// source-scoped (another history decides).
+    ///
+    /// The marker names the occurrence (the latest log record of its event
+    /// family for this source) and the ability instance that observed it.
+    /// Every instance of the ability on the object triggers once for the
+    /// first occurrence (CR 113.2c: two identical abilities each trigger),
+    /// and none triggers for a later occurrence of the turn.
     pub(super) fn source_first_occurrence_suppresses(
         &mut self,
         rule: &Value,
@@ -263,23 +275,109 @@ impl GameEngine {
             .filter(|incarnation| !incarnation.is_empty())
             .map(str::to_owned);
         let turn = self.state.turn_number;
-        let observed = self.state.events.iter().any(|logged| {
-            logged.turn_number == turn
-                && logged.kind == SOURCE_FIRST_OCCURRENCE
-                && logged.card_instance_id.as_deref() == Some(source.instance_id.as_str())
-                && logged.detail["rule"].as_str() == Some(identity.as_str())
-                && logged.detail["sourceIncarnation"].as_str() == incarnation.as_deref()
-        });
-        if observed {
+        let occurrence = self.source_occurrence_record(event, source);
+        let markers = self
+            .state
+            .events
+            .iter()
+            .filter(|logged| {
+                logged.turn_number == turn
+                    && logged.kind == SOURCE_FIRST_OCCURRENCE
+                    && logged.card_instance_id.as_deref() == Some(source.instance_id.as_str())
+                    && logged.detail["rule"].as_str() == Some(identity.as_str())
+                    && logged.detail["sourceIncarnation"].as_str() == incarnation.as_deref()
+            })
+            .map(|logged| {
+                logged.detail["occurrence"]
+                    .as_u64()
+                    .map(|index| index as usize)
+            })
+            .collect::<Vec<_>>();
+        // An earlier occurrence of the turn was the first one: one this
+        // ability observed (its marker), or one the event log records for
+        // this object before the ability existed (an ability gained mid-turn
+        // never observed it).
+        if markers.iter().any(|marked| *marked != occurrence)
+            || self.earlier_source_occurrence_logged(event, source, occurrence)
+        {
+            return Some(true);
+        }
+        // The same occurrence observed by another instance of this ability:
+        // each instance the object has triggers once for it.
+        let instances = self
+            .effective_rules(source)
+            .iter()
+            .filter(|candidate| *candidate == rule)
+            .count()
+            .max(1);
+        if markers.len() >= instances {
             return Some(true);
         }
         self.record_event(
             SOURCE_FIRST_OCCURRENCE,
             Some(source.controller.clone()),
             Some(source.instance_id.clone()),
-            json!({ "rule": identity, "sourceIncarnation": incarnation }),
+            json!({
+                "rule": identity,
+                "sourceIncarnation": incarnation,
+                "occurrence": occurrence,
+            }),
         );
         Some(false)
+    }
+
+    /// The log index of the latest record of the occurrence a source-scoped
+    /// event observes: counters put on the source, damage dealt to it, or
+    /// combat damage it dealt to a player. Simultaneous records of one
+    /// occurrence (several sources' combat damage) share the latest index.
+    fn source_occurrence_record(&self, event: &Value, source: &CardInstance) -> Option<usize> {
+        let turn = self.state.turn_number;
+        self.state
+            .events
+            .iter()
+            .enumerate()
+            .rev()
+            .take_while(|(_, logged)| logged.turn_number == turn)
+            .find(|(_, logged)| source_occurrence_matches(event, source, logged))
+            .map(|(index, _)| index)
+    }
+
+    /// Whether the event log records an earlier occurrence of this event
+    /// family for this object this turn, independently of any marker: the
+    /// first occurrence is an attribute of the object's history, not of the
+    /// ability observing it. Only the object's current battlefield
+    /// incarnation counts (CR 400.7), and a record counts as earlier only
+    /// when a priority pass separates it from the current occurrence, so the
+    /// records of one simultaneous event (several damage assignments) stay
+    /// one occurrence.
+    fn earlier_source_occurrence_logged(
+        &self,
+        event: &Value,
+        source: &CardInstance,
+        occurrence: Option<usize>,
+    ) -> bool {
+        let Some(current) = occurrence else {
+            return false;
+        };
+        let turn = self.state.turn_number;
+        let instance = source.instance_id.as_str();
+        let since = self.state.events[..current]
+            .iter()
+            .rposition(|logged| {
+                logged.kind == SOURCE_ENTRY_EVENT
+                    && logged.card_instance_id.as_deref() == Some(instance)
+            })
+            .map_or(0, |index| index + 1);
+        let Some(boundary) = self.state.events[since..current]
+            .iter()
+            .rposition(|logged| logged.kind == PRIORITY_PASSED_EVENT)
+            .map(|offset| since + offset)
+        else {
+            return false;
+        };
+        self.state.events[since..boundary].iter().any(|logged| {
+            logged.turn_number == turn && source_occurrence_matches(event, source, logged)
+        })
     }
 
     /// `countPermanents` with `excludeEventObject` (`Whenever a Mountain you
@@ -388,3 +486,29 @@ impl GameEngine {
 #[cfg(test)]
 #[path = "object_event_history_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "object_controller_relations_tests.rs"]
+mod object_controller_relations_tests;
+
+/// Whether `logged` records an occurrence of the source-scoped `event` for
+/// `source`: counters put on it, damage dealt to it, or combat damage it
+/// dealt to a player.
+fn source_occurrence_matches(event: &Value, source: &CardInstance, logged: &GameEvent) -> bool {
+    let instance = source.instance_id.as_str();
+    match value_kind(event) {
+        Some("countersPlaced") => {
+            logged.kind == "countersPlaced" && logged.card_instance_id.as_deref() == Some(instance)
+        }
+        Some("permanentDealtDamage") => {
+            logged.kind == "damageDealt" && logged.card_instance_id.as_deref() == Some(instance)
+        }
+        Some("combatDamageToPlayer") => {
+            logged.kind == "damageDealt"
+                && logged.card_instance_id.is_none()
+                && logged.detail["combat"].as_bool() == Some(true)
+                && logged.detail["source"].as_str() == Some(instance)
+        }
+        _ => false,
+    }
+}

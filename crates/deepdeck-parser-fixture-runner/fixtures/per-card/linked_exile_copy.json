@@ -52,35 +52,35 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
           },
           {
             "abilityIndex": 1,
             "code": "oracle_candidate_machine_failure",
             "automaton": "source-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
           },
           {
             "code": "oracle_candidate_machine_failure",
             "automaton": "source-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
           }
         ],
         "resultAssertions": [
@@ -141,35 +141,35 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
           },
           {
             "abilityIndex": 1,
             "code": "oracle_candidate_machine_failure",
             "automaton": "source-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
           },
           {
             "code": "oracle_candidate_machine_failure",
             "automaton": "source-trigger-program",
-            "state": "sequence.connector-or-end",
-            "expected": "`and`, `then`, or sentence terminator",
-            "found": "other",
-            "tokenIndex": 8
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
           }
         ],
         "resultAssertions": [

@@ -117,13 +117,12 @@ impl GameEngine {
         }) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
-        if self.event_condition_suppresses(&rule, source, &decisions) {
-            return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
-        }
         // The first occurrence is an attribute of the event: it is consumed
-        // even when the intervening `if` below then fails (CR 603.4), so a
-        // later occurrence of the turn is never the first one.
-        if self.first_occurrence_suppresses(&rule, source, &decisions) {
+        // even when the event's own `while` condition or the intervening `if`
+        // below then suppresses the publication (CR 603.2, 603.4), so a later
+        // occurrence of the turn is never the first one.
+        let not_first = self.first_occurrence_suppresses(&rule, source, &decisions);
+        if self.event_condition_suppresses(&rule, source, &decisions) || not_first {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
         if rule.get("condition").is_some_and(|condition| {

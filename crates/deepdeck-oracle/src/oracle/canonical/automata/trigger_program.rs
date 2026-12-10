@@ -937,6 +937,7 @@ pub(in crate::oracle::canonical) fn event_frame(
     super::FrameBindings {
         event_player: event_names_player(event),
         defending_player: event_names_defending_player(event),
+        defending_player_written: false,
         attack_event: event_declares_attack(event),
         combat_counterpart: event_names_combat_counterpart(event),
         combat_counterpart_role: super::counterpart_combat_role(event),
@@ -980,6 +981,30 @@ pub(in crate::oracle::canonical) fn event_frame(
         // Only an outcome body names the performer of its producer.
         prior_step_performer: None,
         damage_source_other_player: event_damage_source_names_other_player(event),
+        graveyard_holder: event_names_graveyard_holder(event),
+    }
+}
+
+/// `a card is put into an opponent's graveyard`, `a nontoken permanent is
+/// put into a player's graveyard from the battlefield` (CR 400.3, 404.1):
+/// one object per occurrence, put into a graveyard the event did not write
+/// as the controller's own. Its owner is the player `that player` names
+/// (`FrameBindings::graveyard_holder`).
+fn event_names_graveyard_holder(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::Conditioned { event, .. } => event_names_graveyard_holder(event),
+        GenericTriggerEventNode::Object(ObjectEventNode { subject, verb, .. }) => {
+            subject.multiplicity == EventMultiplicity::PerObject
+                && matches!(
+                    verb,
+                    ObjectEventVerb::PutIntoGraveyardFromBattlefield
+                        | ObjectEventVerb::PutIntoGraveyard(
+                            GraveyardOwner::Any | GraveyardOwner::Opponent,
+                            _
+                        )
+                )
+        }
+        _ => false,
     }
 }
 

@@ -107,11 +107,11 @@ fn doubled_object_reference(
                 slot_index: 0,
             }))
         }
-        PermanentOperandNode::Collection { .. } | PermanentOperandNode::Chosen(_) => {
-            Err(cursor.fail(
-                "a single object; doubling each member of a collection reads each member's own value",
-            ))
-        }
+        PermanentOperandNode::Collection { .. }
+        | PermanentOperandNode::Chosen(_)
+        | PermanentOperandNode::RestatedResult { .. } => Err(cursor.fail(
+            "a single object; doubling each member of a collection reads each member's own value",
+        )),
     }
 }
 

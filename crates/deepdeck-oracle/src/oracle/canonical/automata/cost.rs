@@ -330,7 +330,10 @@ pub(in crate::oracle::canonical) struct TotalPowerTapCostNode {
     pub minimum_power: i64,
 }
 
-/// Lookahead only: the `any number of` quantity of a total-power tap cost.
+/// Lookahead only: the `any number of` quantity of a total-power tap cost,
+/// whose sentence states the `with total power` bound. Without that bound
+/// (`tap any number of untapped creatures you control`) the quantity is an
+/// ordinary chosen number of the shared payment operand.
 pub(in crate::oracle::canonical) fn total_power_tap_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     cursor
         .peek()
@@ -341,13 +344,18 @@ pub(in crate::oracle::canonical) fn total_power_tap_starts(cursor: &OracleTokenC
         && cursor
             .peek_ahead(2)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("of"))
+        && total_power_boundary(cursor).is_some()
 }
 
-/// The first `with total power` after the cursor, which ends the shared
-/// object query of a total-power tap cost.
+/// The first `with total power` after the cursor and before the end of its
+/// sentence, which ends the shared object query of a total-power tap cost.
 fn total_power_boundary(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
     let tokens = cursor.token_slice(cursor.position(), usize::MAX);
-    tokens
+    let sentence = tokens
+        .iter()
+        .position(|token| token.raw == ".")
+        .unwrap_or(tokens.len());
+    tokens[..sentence]
         .windows(3)
         .position(|window| {
             window[0].raw.eq_ignore_ascii_case("with")

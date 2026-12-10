@@ -197,21 +197,73 @@ fn in_effect_program(environment: &BindingEnvironment) -> bool {
 }
 
 /// The earlier action of the program that VERBed exactly one object of the
-/// nominal, as the environment publishes it.
-fn action_result(
+/// nominal (CR 608.2c), in the producer order a participle restates:
+///
+/// 1. the nearest action of this program, whether it selected the object
+///    on resolution (`sacrifices a creature`, the published action result)
+///    or declared it as its one target (`Exile target creature`, `Return
+///    target creature card from your graveyard to your hand`); two
+///    candidates of the same action (two declared slots) name no single
+///    object;
+/// 2. else the object the producing instruction of an outcome selected or
+///    moved (`Sacrifice a creature. When you do, ... the sacrificed
+///    creature's toughness`, `you may sacrifice another creature. If you
+///    do, ...`, CR 603.12): the outcome lowering binds that producer
+///    (`resolve_prior_step_result_readers`).
+///
+/// `None` leaves the description to its farther producers (a cost of this
+/// ability, a linked exile), which card composition proves.
+pub(in crate::oracle::canonical) fn participle_producer(
     environment: &BindingEnvironment,
     verb: ActionResultVerb,
     nominal: TargetNominal,
 ) -> Option<PermanentEffectReference> {
-    environment
+    let names =
+        |selector: &super::TargetSelector| super::selector_names_nominals(selector, &[nominal]);
+    let mut candidates = environment
         .result_object
         .as_ref()
         .filter(|result| {
             result.verb == Some(verb)
                 && result.number == GrammaticalNumber::Singular
-                && super::selector_names_nominals(&result.selector, &[nominal])
+                && names(&result.selector)
+        })
+        .map(|result| (result.reference.effect_index, result.permanent_reference()))
+        .into_iter()
+        .chain(
+            environment
+                .verbed_targets
+                .iter()
+                .filter(|target| target.verb == verb && names(&target.selector))
+                .map(|target| (target.effect_index, target.reference)),
+        )
+        .collect::<Vec<_>>();
+    if let Some(nearest) = candidates.iter().map(|(index, _)| *index).max() {
+        candidates.retain(|(index, _)| *index == nearest);
+        candidates.dedup_by(|left, right| left.1 == right.1);
+        return match candidates.as_slice() {
+            [(_, reference)] => Some(*reference),
+            _ => None,
+        };
+    }
+    environment
+        .frame
+        .prior_step_result
+        .as_ref()
+        .filter(|result| {
+            result.verb == Some(verb)
+                && result.number == GrammaticalNumber::Singular
+                && names(&result.selector)
         })
         .map(|result| result.permanent_reference())
+}
+
+fn action_result(
+    environment: &BindingEnvironment,
+    verb: ActionResultVerb,
+    nominal: TargetNominal,
+) -> Option<PermanentEffectReference> {
+    participle_producer(environment, verb, nominal)
 }
 
 /// The cost-paid object a participle names when a cost records that object
@@ -419,6 +471,16 @@ pub(in crate::oracle::canonical) fn recognize_described_object_property(
     }
     let description = recognize_definite_object_description(cursor, environment)?;
     cursor.enter("numeric.definite-description.object");
+    // `X is the mana value of the exiled card` outside an effect program (an
+    // activation's X declaration, a static ability): the card a cost of
+    // this ability exiled or, without such a cost, the card a linked exile
+    // of the face exiled (CR 607.2a). Both are the one symbolic read card
+    // composition binds (`contextual_binding.rs`), never a borrowed card of
+    // another face.
+    if description.object == DescribedObject::LinkedExile {
+        return super::cost_paid_participle_property(ActionResultVerb::Exiled, property)
+            .ok_or_else(|| cursor.fail(DESCRIPTION_WITHOUT_PRODUCER));
+    }
     let DescribedObject::Bound(reference) = description.object else {
         return Err(cursor.fail(
             "a described object whose characteristics this numeric read records (an earlier action's result or the event's object)",

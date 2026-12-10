@@ -61,9 +61,10 @@ enum State {
     Complete,
 }
 
-/// Recognizes the entry-counter replacement for the current source. A
-/// quantity that is not a literal, an article or `X` (for example `a number
-/// of ... equal to ...`) and any trailing condition fail at their own state.
+/// Recognizes the entry-counter replacement for the current source. The
+/// quantity is a literal, an article, `X`, a multiplier, or the shared
+/// deferred `a number of ... on it equal to AMOUNT`; any other quantity and
+/// any unsupported trailing condition fail at their own state.
 pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     cursor: &mut OracleTokenCursor<'_>,
     name_links: &[ResolvedNameLink],
@@ -77,6 +78,9 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     let mut optional = false;
     let mut alternatives = Vec::new();
     let mut escapes = false;
+    // `a number of KIND counters on it equal to AMOUNT`: the shared deferred
+    // quantity, closed after the recipient (CR 107.1).
+    let mut deferred = None;
     loop {
         state = match state {
             State::LeadingCondition => {
@@ -184,6 +188,17 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                     counter = Some(first.counter);
                     count = Some(first.count);
                     State::Recipient
+                } else if let Some(opened) = super::recognize_deferred_quantity(cursor)? {
+                    deferred = Some(opened);
+                    // `a number of additional +1/+1 counters`: the same
+                    // placement as a written count's (CR 122.6).
+                    if cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
+                    {
+                        cursor.consume("additional")?;
+                    }
+                    State::CounterKind
                 } else if cursor.peek().is_some_and(|raw| {
                     raw.eq_ignore_ascii_case("twice") || raw.eq_ignore_ascii_case("thrice")
                 }) {
@@ -238,6 +253,17 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                 State::Scale
             }
             State::Scale => {
+                if let Some(opened) = deferred.take() {
+                    // `... on it equal to AMOUNT`: the entering source is the
+                    // antecedent of `it` in the amount (`the amount of mana
+                    // spent to cast it`).
+                    count = Some(opened.close(cursor, Some(LocalObjectReference::SourceSelf))?);
+                    cursor.enter("replacement.entry-counters.deferred-scale");
+                    cursor.require(
+                        !for_each_count_starts(cursor),
+                        "one stated amount, not also scaled by `for each`",
+                    )?;
+                }
                 cursor.enter("replacement.entry-counters.scale");
                 if !alternatives.is_empty() && for_each_count_starts(cursor) {
                     // One count would scale only the first option.

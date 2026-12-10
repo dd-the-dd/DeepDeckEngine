@@ -1,0 +1,833 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/legacy-residual-sibling-clusters-batch28",
+  "cases": [
+    {
+      "id": "drannith-magistrate-exact-anywhere-other-than-their-hands",
+      "request": {
+        "cardName": "Drannith Magistrate",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Your opponents can't cast spells from anywhere other than their hands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitCastFromZones"
+              },
+              {
+                "pointer": "",
+                "contains": "allZonesExcept"
+              },
+              {
+                "pointer": "",
+                "contains": "\"holder\":\"caster\""
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-player-cant-cast-from-anywhere-other-than-their-hands",
+      "request": {
+        "cardName": "Zone Complement Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Players can't cast spells from anywhere other than their hands."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "allZonesExcept"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponents-cant-cast-creature-spells-from-graveyards",
+      "request": {
+        "cardName": "Listed Zone Opponents Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Your opponents can't cast creature spells from graveyards or libraries."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitCastFromZones"
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              },
+              {
+                "pointer": "",
+                "contains": "graveyard"
+              },
+              {
+                "pointer": "",
+                "contains": "library"
+              },
+              {
+                "pointer": "",
+                "notContains": "allZonesExcept"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyards-or-exile-listed-zones-unchanged",
+      "request": {
+        "cardName": "Listed Zone Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Players can't cast spells from graveyards or exile."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitCastFromZones"
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"exile\""
+              },
+              {
+                "pointer": "",
+                "notContains": "allZonesExcept"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-anywhere-other-than-your-hand-under-an-opponent-subject",
+      "request": {
+        "cardName": "Wrong Holder Probe",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Your opponents can't cast spells from anywhere other than your hand."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "static.zone-prohibition.cast.zone-complement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "loki-exact-player-or-permanent-shared-article",
+      "request": {
+        "cardName": "Loki, God of Mischief",
+        "typeLine": "Legendary Creature — God",
+        "manaCost": "{2}{U}{B}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becameTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "",
+                "contains": "eachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "isActivatedAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-a-player-or-creature-shared-article",
+      "request": {
+        "cardName": "Shared Article Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever a player or creature an opponent controls becomes the target of a spell you control, you gain 1 life."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becameTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"union\""
+              },
+              {
+                "pointer": "",
+                "contains": "isSpell"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creature-becomes-target-of-instant-or-sorcery-spell",
+      "request": {
+        "cardName": "Wild Defiance",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever a creature you control becomes the target of an instant or sorcery spell, that creature gets +3/+3 until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becameTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "isSpell"
+              },
+              {
+                "pointer": "",
+                "contains": "Instant"
+              },
+              {
+                "pointer": "",
+                "contains": "Sorcery"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-becomes-target-of-an-aura-spell",
+      "request": {
+        "cardName": "Fugitive Druid",
+        "typeLine": "Creature — Human Druid",
+        "manaCost": "{3}{G}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever this creature becomes the target of an Aura spell, you draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becameTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "isSpell"
+              },
+              {
+                "pointer": "",
+                "contains": "subtypeContains"
+              },
+              {
+                "pointer": "",
+                "contains": "Aura"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-becomes-the-target-of-a-spell-unchanged",
+      "request": {
+        "cardName": "Spell Target Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever this creature becomes the target of a spell, sacrifice it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "becameTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "isSpell"
+              },
+              {
+                "pointer": "",
+                "notContains": "subtypeContains"
+              },
+              {
+                "pointer": "",
+                "notContains": "cardTypeContains"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-you-or-permanent-without-indefinite-antecedent",
+      "request": {
+        "cardName": "No Shared Article Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever you or permanent you control becomes the target of a spell, draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "event.became-target.subject.article"
+          }
+        ]
+      }
+    },
+    {
+      "id": "emrakul-exact-protection-from-spells-that-are-one-or-more-colors",
+      "request": {
+        "cardName": "Emrakul, the Aeons Torn",
+        "typeLine": "Legendary Creature — Eldrazi",
+        "manaCost": "{15}",
+        "oracleText": "This spell can't be countered.\nWhen you cast this spell, take an extra turn after this one.\nFlying, protection from spells that are one or more colors, annihilator 6\nWhen Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceInDomain"
+              },
+              {
+                "pointer": "",
+                "contains": "\"domain\":\"spell\""
+              },
+              {
+                "pointer": "",
+                "contains": "colorCountOf"
+              },
+              {
+                "pointer": "",
+                "contains": "annihilator"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-protection-from-instant-spells",
+      "request": {
+        "cardName": "Spell Kind Probe",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Defender, protection from instant spells"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceInDomain"
+              },
+              {
+                "pointer": "",
+                "contains": "\"domain\":\"spell\""
+              },
+              {
+                "pointer": "",
+                "contains": "Instant"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-protection-from-artifact-permanents",
+      "request": {
+        "cardName": "Permanent Kind Probe",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Protection from artifact permanents"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sourceInDomain"
+              },
+              {
+                "pointer": "",
+                "contains": "\"domain\":\"permanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "Artifact"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mistmeadow-protection-from-mana-value-3-or-greater",
+      "request": {
+        "cardName": "Mistmeadow Skulk",
+        "typeLine": "Creature — Kithkin Rogue",
+        "manaCost": "{1}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Lifelink, protection from mana value 3 or greater"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": ">="
+              },
+              {
+                "pointer": "",
+                "notContains": "sourceInDomain"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-protection-from-red-unchanged",
+      "request": {
+        "cardName": "Red Protection Probe",
+        "typeLine": "Creature — Knight",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Protection from red"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"red\""
+              },
+              {
+                "pointer": "",
+                "notContains": "sourceInDomain"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-protection-from-spells-you-control-relation-refused",
+      "request": {
+        "cardName": "Controlled Spell Probe",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Protection from spells you control"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "keyword.protection.quality.source-kind.relations"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-token-base-power-and-toughness-each-equal-to-cards-in-hand",
+      "request": {
+        "cardName": "Token Stat Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Create a green Elemental creature token with base power and toughness each equal to the number of cards in your hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "",
+                "contains": "\"power\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"toughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-token-power-and-toughness-each-equal-to-lands-you-control",
+      "request": {
+        "cardName": "Token Stat Lands Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Create a green Elemental creature token with power and toughness each equal to the number of lands you control."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "",
+                "contains": "\"power\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"toughness\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-fixed-3-3-token-unchanged",
+      "request": {
+        "cardName": "Fixed Token Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Create a 3/3 green Elemental creature token."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createTokens"
+              },
+              {
+                "pointer": "",
+                "contains": "\"power\":{\"kind\":\"integer\",\"value\":3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-stated-statistics-on-a-noncreature-token",
+      "request": {
+        "cardName": "Noncreature Token Stat Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Create a colorless artifact token named Relic with base power and toughness each equal to the number of cards in your hand."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "narsets-reversal-exact-copy-then-return-new-targets",
+      "request": {
+        "cardName": "Narset's Reversal",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-copy-then-draw-new-targets",
+      "request": {
+        "cardName": "Gapped Copy Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Copy target instant or sorcery spell you control, then draw a card. You may choose new targets for the copy."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "\"mayChooseNewTargets\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-without-new-targets-sentence-unchanged",
+      "request": {
+        "cardName": "Plain Copy Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Copy target instant or sorcery spell, then return it to its owner's hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-new-targets-after-a-sentence-without-a-copy",
+      "request": {
+        "cardName": "Copy Gap Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Copy target instant or sorcery spell. Draw a card. You may choose new targets for the copy."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "effect.copy-stack-object.new-targets"
+          }
+        ]
+      }
+    }
+  ]
+}

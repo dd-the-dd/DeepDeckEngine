@@ -208,9 +208,52 @@ fn sacrifice_commitment_revalidates_control_before_mutation() {
     let before = serde_json::to_value(&engine.state).unwrap();
     let mut provider = NoChoices { calls: 0 };
     let error = engine
-        .commit_card_cost_payment(&cost, &payment, &source, &mut provider)
+        .commit_card_cost_payment(&cost, &payment, &source, &BTreeMap::new(), &mut provider)
         .unwrap_err();
     assert!(error.message().contains("no longer payable"));
     assert_eq!(serde_json::to_value(&engine.state).unwrap(), before);
     assert_eq!(provider.calls, 0);
+}
+
+/// One matcher for an `exileControlledPermanent` cost: a decision-relative
+/// query (`with mana value X`) offers and pays the same permanents, read
+/// with the resolving object's decisions both times.
+#[test]
+fn controlled_exile_cost_offers_and_pays_with_the_same_decision_relative_matcher() {
+    let cost = json!({
+        "kind": "exileControlledPermanent",
+        "where": {
+            "kind": "compare",
+            "left": {"kind": "manaValueOf", "object": {"kind": "candidate"}},
+            "operator": "==",
+            "right": {"kind": "decisionResult", "decisionId": "chosenValue"}
+        }
+    });
+    let pay = |chosen: i64| {
+        let (mut engine, source) = position();
+        engine.state.players[0]
+            .battlefield
+            .push(card_instance("p0", &creature("exiled"), 506));
+        engine.admit_explicit_test_fixture_objects().unwrap();
+        let decisions = BTreeMap::from([("chosenValue".to_string(), json!(chosen))]);
+        let options = engine
+            .prepare_card_cost_options(&cost, "p0", &source, &BTreeMap::new(), &decisions)
+            .unwrap();
+        let paid = options.first().map(|option| {
+            engine
+                .commit_card_cost_payment(
+                    &cost,
+                    option,
+                    &source,
+                    &decisions,
+                    &mut NoChoices { calls: 0 },
+                )
+                .unwrap()
+        });
+        (options.len(), paid, engine.state.players[0].exile.len())
+    };
+    // Mana value 0 matches X = 0: offered, then paid into exile.
+    assert_eq!(pay(0), (1, Some(true), 1));
+    // Near miss: X = 1 offers nothing and exiles nothing.
+    assert_eq!(pay(1), (0, None, 0));
 }

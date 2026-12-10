@@ -40,7 +40,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "blue"
+                      "value": "Blue"
                     },
                     "zone": {
                       "kind": "hand",
@@ -185,7 +185,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "blue"
+                      "value": "Blue"
                     },
                     "zone": {
                       "kind": "hand",
@@ -356,16 +356,16 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "alternative-mana-cost",
-            "state": "cost.exile-card.selector.color",
-            "expected": "colorWord",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
             "found": "purple",
             "tokenIndex": 8
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "alternative-mana-cost",
-            "state": "cost.exile-card.selector.color",
-            "expected": "colorWord",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
             "found": "purple",
             "tokenIndex": 8
           }
@@ -560,7 +560,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "red"
+                      "value": "Red"
                     },
                     "zone": {
                       "kind": "hand",

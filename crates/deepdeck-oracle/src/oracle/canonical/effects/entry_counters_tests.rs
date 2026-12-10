@@ -107,15 +107,39 @@ fn for_each_multiplies_a_literal_quantity_and_names_the_counter() {
     assert_eq!(replacement(&draft)["counter"], "charge");
 }
 
+/// Dakkon / Centaur Vinecrasher: the deferred `a number of` quantity is
+/// stated after the recipient and is the same shared count a `for each`
+/// scale reads, never a guessed literal.
 #[test]
-fn near_miss_quantity_equal_to_fails_at_the_counter_name() {
+fn deferred_quantity_is_the_postposed_equal_to_amount() {
+    let deferred = parse(
+        "Creature - Construct",
+        "This creature enters with a number of +1/+1 counters on it equal to the number of lands you control.",
+    )
+    .expect("a deferred entry quantity");
+    let scaled = parse(
+        "Artifact",
+        "This artifact enters with two charge counters on it for each land you control.",
+    )
+    .expect("entry counter");
+    assert_eq!(replacement(&deferred)["counter"], "+1/+1");
+    assert_eq!(
+        replacement(&deferred)["count"],
+        replacement(&scaled)["count"]["right"]
+    );
+}
+
+#[test]
+fn near_miss_deferred_quantity_without_equal_to_fails_at_its_closer() {
     let failure = parse(
         "Creature - Construct",
-        "This creature enters with a number of +1/+1 counters on it equal to its mana value.",
+        "This creature enters with a number of +1/+1 counters on it.",
     )
-    .expect_err("an equality quantity is not a supported entry quantity");
+    .expect_err("`a number of` states no amount without `equal to`");
     assert!(
-        failure.to_string().contains("counter-name.first-part"),
+        failure
+            .to_string()
+            .contains("numeric.postposed-amount.equal-to"),
         "{failure}"
     );
 }

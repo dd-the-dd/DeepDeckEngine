@@ -646,7 +646,10 @@ pub(in crate::oracle::canonical) fn subject_after_operand(
         }
         PermanentOperandNode::BoundReference(reference) => Some(*reference),
         PermanentOperandNode::Reference(source) => Some(PermanentEffectReference::Source(*source)),
-        PermanentOperandNode::Collection { .. } => None,
+        // A restated set is plural: no singular subject names it.
+        PermanentOperandNode::Collection { .. } | PermanentOperandNode::RestatedResult { .. } => {
+            None
+        }
         // The one permanent the action chose on resolution (CR 608.2d) is
         // published as the action's result (`chosen_operand.rs`).
         PermanentOperandNode::Chosen(choice) => choice

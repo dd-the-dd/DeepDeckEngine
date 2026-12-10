@@ -396,6 +396,22 @@ fn parse_existing_native_rule(
             },
         };
     }
+    // CR 103.6: a pregame action with a card of the opening hand, whatever
+    // the face (a sorcery's `You may reveal this card from your opening
+    // hand` is no spell instruction) and whatever its `If you do` program
+    // contains (`at the beginning of`, `scry`, `when`).
+    if claims_promoted_opening_hand_battlefield_family(input) {
+        return match parse_promoted_opening_hand_battlefield(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
     if ability_kind == "staticAbility" && claims_promoted_attack_tax_family(input) {
         return match parse_promoted_attack_tax(input) {
             Ok(draft) => CanonicalParseOutcome::Parsed {
@@ -1023,19 +1039,6 @@ fn parse_existing_native_rule(
         && claims_promoted_permanent_died_effect_sequence_family(input)
     {
         return match parse_promoted_permanent_died_effect_sequence(input) {
-            Ok(draft) => CanonicalParseOutcome::Parsed {
-                draft,
-                recognizer: RecognizerProvenance::Native,
-            },
-            Err(failure) => CanonicalParseOutcome::Failed {
-                failure,
-                recognizer: RecognizerProvenance::Native,
-            },
-        };
-    }
-
-    if ability_kind == "staticAbility" && claims_promoted_opening_hand_battlefield_family(input) {
-        return match parse_promoted_opening_hand_battlefield(input) {
             Ok(draft) => CanonicalParseOutcome::Parsed {
                 draft,
                 recognizer: RecognizerProvenance::Native,

@@ -339,6 +339,16 @@ impl GameEngine {
             engine.configure_deterministic_graveyard_body(owner_id, definition_ids)
         })
     }
+    /// Orders the retained deterministic library as listed, bottom first.
+    pub fn configure_deterministic_library_order(
+        &mut self,
+        owner_id: &str,
+        definition_ids: &[String],
+    ) -> Result<(), EngineError> {
+        self.with_setup_identity_update(|engine| {
+            engine.configure_deterministic_library_order_body(owner_id, definition_ids)
+        })
+    }
     pub fn configure_deterministic_command_zone(
         &mut self,
         owner_id: &str,

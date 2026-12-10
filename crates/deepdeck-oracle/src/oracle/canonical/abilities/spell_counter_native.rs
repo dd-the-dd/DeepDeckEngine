@@ -1,10 +1,48 @@
 use super::super::*;
 use crate::oracle::syntax::AbilityInput;
 
+/// The single sentence of an atomic stack-object prohibition: the tokens
+/// up to its period, when that period ends the ability or only a
+/// parenthesized reminder follows it (`(This includes by the ward
+/// ability.)`). A second sentence (`Spells you control can't be countered
+/// this turn. You and permanents ...`) is a program another parent reads,
+/// so the atomic claim yields it (CR 608.2c reads such a spell's text as a
+/// sequence of instructions).
+fn single_prohibition_sentence<'t>(
+    tokens: &'t [crate::oracle::model::RecognizedEntity],
+) -> Option<&'t [crate::oracle::model::RecognizedEntity]> {
+    let period = tokens.iter().position(|token| token.raw == ".")?;
+    let rest = &tokens[period + 1..];
+    let reminder_only = rest.is_empty()
+        || (rest.first().is_some_and(|token| token.raw == "(")
+            && rest.last().is_some_and(|token| token.raw == ")")
+            && rest[1..rest.len() - 1]
+                .iter()
+                .all(|token| token.raw != "(" && token.raw != ")"));
+    reminder_only.then_some(&tokens[..=period])
+}
+
 pub(in crate::oracle::canonical) fn claims_promoted_counter_prohibition_family(
     input: &AbilityInput<'_>,
 ) -> bool {
-    let tokens = input.tokens;
+    // The prohibition is the ability's only sentence; a malformed tail of
+    // that sentence (`can't be countered twice`) stays this family's
+    // explicit failure.
+    let Some(tokens) = single_prohibition_sentence(input.tokens) else {
+        return false;
+    };
+    // `SPELLS can't be countered this turn|until ...`: a lifetime makes the
+    // prohibition a temporary rule the effect program creates (CR 611.2a),
+    // not a static ability.
+    let temporary = tokens.windows(2).any(|window| {
+        (window[0].raw.eq_ignore_ascii_case("countered")
+            || window[0].raw.eq_ignore_ascii_case("copied"))
+            && (window[1].raw.eq_ignore_ascii_case("this")
+                || window[1].raw.eq_ignore_ascii_case("until"))
+    });
+    if temporary {
+        return false;
+    }
     let self_spell = tokens
         .first()
         .is_some_and(|token| token.raw.eq_ignore_ascii_case("this"))
@@ -93,66 +131,11 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
                 "object": self_ref(),
             }),
         ),
-        CounterProhibitionSubjectNode::ObjectSet(subject) => {
-            cursor.enter("counter-prohibition.subject.validation");
-            // `Creature spells can't be countered`: every controller.
-            let controller = match subject.controller {
-                Some(ObjectControllerScope::AbilityController) => controller(),
-                None => json!({ "kind": "eachPlayer" }),
-                Some(_) => {
-                    return Err(cursor.fail(
-                        "a spell set controlled by the ability controller or by any player",
-                    ));
-                }
-            };
-            cursor.require(
-                subject.predicate.is_in_domain(ObjectKind::Spell),
-                "a selector in the spell object domain",
-            )?;
-            let mut objects = json!({
-                "kind": "spells",
-                "controller": controller,
-            });
-            if let Some(filter) = lower_spell_object_predicate(&subject.predicate) {
-                objects["where"] = filter;
-            }
-            (
-                active_while_battlefield(),
-                json!({
-                    "kind": "cantBeCountered",
-                    "objects": objects,
-                }),
-            )
-        }
-        // The caster of a spell controls it as it is cast (CR 601.2a); a
-        // spell's controller is the player the prohibition protects.
-        CounterProhibitionSubjectNode::CastSpells(spells) => {
-            cursor.enter("counter-prohibition.subject.caster");
-            let controller = match spells.caster {
-                None => json!({ "kind": "eachPlayer" }),
-                Some(SpellCasterScope::AbilityController) => controller(),
-                Some(SpellCasterScope::OpponentOfAbilityController) => {
-                    json!({ "kind": "opponentsOf", "player": controller() })
-                }
-                Some(SpellCasterScope::NotAbilityController | SpellCasterScope::EventPlayer) => {
-                    return Err(cursor.fail(
-                        "spells cast by every player, the ability controller or its opponents",
-                    ));
-                }
-            };
-            cursor.require(
-                domain_filter_is_representable(&spells.predicate),
-                "a spell filter preserving Boolean domain identities",
-            )?;
-            let mut objects = json!({ "kind": "spells", "controller": controller });
-            if let Some(filter) = lower_spell_object_predicate(&spells.predicate) {
-                objects["where"] = filter;
-            }
-            (
-                active_while_battlefield(),
-                json!({ "kind": "cantBeCountered", "objects": objects }),
-            )
-        }
+        subject @ (CounterProhibitionSubjectNode::ObjectSet(_)
+        | CounterProhibitionSubjectNode::CastSpells(_)) => (
+            active_while_battlefield(),
+            lower_spell_set_counter_prohibition(&cursor, &subject)?,
+        ),
     };
     let trace = cursor
         .transitions()
@@ -175,4 +158,62 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
             &trace,
         ],
     ))
+}
+
+/// The static `cantBeCountered` modifier over a spell set (CR 701.6): the
+/// spells of its controller relation and shared spell filter. A printed
+/// static ability and a temporary rule a resolving spell creates (CR
+/// 611.2a) lower the same set; only their lifetime differs.
+pub(in crate::oracle::canonical) fn lower_spell_set_counter_prohibition(
+    cursor: &OracleTokenCursor<'_>,
+    subject: &CounterProhibitionSubjectNode,
+) -> MachineResult<Value> {
+    let (controller, predicate) = match subject {
+        CounterProhibitionSubjectNode::ObjectSet(subject) => {
+            // `Creature spells can't be countered`: every controller.
+            let controller = match subject.controller {
+                Some(ObjectControllerScope::AbilityController) => controller(),
+                None => json!({ "kind": "eachPlayer" }),
+                Some(_) => {
+                    return Err(cursor.fail(
+                        "a spell set controlled by the ability controller or by any player",
+                    ));
+                }
+            };
+            cursor.require(
+                subject.predicate.is_in_domain(ObjectKind::Spell),
+                "a selector in the spell object domain",
+            )?;
+            (controller, &subject.predicate)
+        }
+        // The caster of a spell controls it as it is cast (CR 601.2a); a
+        // spell's controller is the player the prohibition protects.
+        CounterProhibitionSubjectNode::CastSpells(spells) => {
+            let controller = match spells.caster {
+                None => json!({ "kind": "eachPlayer" }),
+                Some(SpellCasterScope::AbilityController) => controller(),
+                Some(SpellCasterScope::OpponentOfAbilityController) => {
+                    json!({ "kind": "opponentsOf", "player": controller() })
+                }
+                Some(SpellCasterScope::NotAbilityController | SpellCasterScope::EventPlayer) => {
+                    return Err(cursor.fail(
+                        "spells cast by every player, the ability controller or its opponents",
+                    ));
+                }
+            };
+            cursor.require(
+                domain_filter_is_representable(&spells.predicate),
+                "a spell filter preserving Boolean domain identities",
+            )?;
+            (controller, &spells.predicate)
+        }
+        CounterProhibitionSubjectNode::SourceSelf(_) => {
+            return Err(cursor.fail("a spell set rather than the source spell"));
+        }
+    };
+    let mut objects = json!({ "kind": "spells", "controller": controller });
+    if let Some(filter) = lower_spell_object_predicate(predicate) {
+        objects["where"] = filter;
+    }
+    Ok(json!({ "kind": "cantBeCountered", "objects": objects }))
 }

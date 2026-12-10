@@ -230,6 +230,14 @@ fn reject_command_zone(
 /// ambiguous and the reader fails explicitly; a reader lowered from `the
 /// exiled card(s)` without any producer fails too. An exile of another kind
 /// on a reader's face records no source relation and is rejected.
+/// The same pairing, run again after contextual binding rewrote a
+/// cost-object read into a linked-exile read (`the exiled card's power` in
+/// an ability without an exiling cost, CR 607.2a). Pairing is idempotent:
+/// an exile already linked stays linked.
+pub(crate) fn relink_linked_exile_readers(abilities: &mut [ParsedOracleAbility]) {
+    link_exiles_to_linked_readers(abilities);
+}
+
 fn link_exiles_to_linked_readers(abilities: &mut [ParsedOracleAbility]) {
     let mentions = |rule: &Value, needle: &str| rule.to_string().contains(needle);
     // The linked set, or the one linked card a singular reader names

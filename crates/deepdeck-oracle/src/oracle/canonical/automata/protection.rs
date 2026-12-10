@@ -32,11 +32,24 @@
 //!   `chooseColor` step and the chosen-color predicate. Every other consumer
 //!   leaves the marker, which the engine refuses explicitly;
 //! - `each of its colors` relates the source to the protected object itself:
-//!   the source shares a color with it ([`PROTECTED_OBJECT_COLORS`]).
+//!   the source shares a color with it ([`PROTECTED_OBJECT_COLORS`]);
+//! - `mana value N or greater` is the shared numeric property comparison of
+//!   the source (CR 202.3), with a literal bound;
+//! - on the protection keyword only, `spells that are one or more colors`,
+//!   `instant spells` or `artifact permanents` is the shared object query:
+//!   the source must be of that kind (CR 702.16b-e) and match the remaining
+//!   characteristics ([`SOURCE_IN_DOMAIN`]). A controller, an exclusion or a
+//!   non-characteristic relation is an explicit failure. `hexproof from`
+//!   never reads a kind.
 use super::super::{MachineResult, OracleTokenCursor};
-use super::{ObjectPredicate, object_predicate_atom_starts, recognize_object_predicate_atom};
+use super::{
+    ObjectKind, ObjectPredicate, SelectorNumericProperty, numeric_property_starts_at,
+    object_predicate_atom_starts, recognize_numeric_property_comparison_tail,
+    recognize_object_predicate_atom, recognize_object_query, recognize_selector_numeric_property,
+};
 use crate::oracle::characteristic_vocabulary::{
-    AcceptedForms, CardColor, CardType, lookup_card_color, lookup_card_type, lookup_object_domain,
+    AcceptedForms, CardColor, CardType, ObjectDomain, lookup_card_color, lookup_card_type,
+    lookup_object_domain,
 };
 use serde_json::{Value, json};
 
@@ -48,6 +61,10 @@ pub(in crate::oracle::canonical) const RESOLUTION_COLOR_CHOICE: &str = "resoluti
 /// `each of its colors` (CR 702.16a, 105.2): a source that shares a color
 /// with the protected object itself.
 pub(in crate::oracle::canonical) const PROTECTED_OBJECT_COLORS: &str = "sharesColorWithProtected";
+
+/// A quality naming the kind of its source (`spells ...`, `permanents
+/// ...`, CR 702.16a): the engine checks the kind where protection applies.
+pub(in crate::oracle::canonical) const SOURCE_IN_DOMAIN: &str = "sourceInDomain";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ProtectionQuality {
@@ -65,6 +82,13 @@ pub(in crate::oracle::canonical) enum ProtectionQuality {
     ResolutionColorChoice,
     /// `each of its colors`: the colors of the protected object.
     ProtectedObjectColors,
+    /// `spells that are one or more colors`: a source of one kind (`Spell`
+    /// or `Permanent`) whose characteristics match the query predicate,
+    /// which still holds its kind noun.
+    SourceInDomain {
+        kind: ObjectKind,
+        predicate: ObjectPredicate,
+    },
 }
 
 const COLORS: [CardColor; 5] = [
@@ -122,12 +146,87 @@ fn source_characteristic(predicate: &ObjectPredicate) -> bool {
         | ObjectPredicate::CharacteristicBatch(_)
         | ObjectPredicate::ChosenColor
         | ObjectPredicate::ChosenCreatureType => true,
+        // `mana value 3 or greater` (CR 202.3): a printed number of the
+        // source, compared with a literal bound.
+        ObjectPredicate::NumericComparison {
+            left: SelectorNumericProperty::ManaValue,
+            ..
+        } => true,
         ObjectPredicate::Not(operand) => source_characteristic(operand),
         ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {
             !operands.is_empty() && operands.iter().all(source_characteristic)
         }
         _ => false,
     }
+}
+
+/// A source characteristic in which the kind noun `kind` may also appear
+/// (`spells`, `instant or sorcery spells`). A negated kind is refused.
+fn source_characteristic_of_kind(predicate: &ObjectPredicate, kind: ObjectKind) -> bool {
+    match predicate {
+        ObjectPredicate::ObjectKind(actual) => *actual == kind,
+        ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {
+            !operands.is_empty()
+                && operands
+                    .iter()
+                    .all(|operand| source_characteristic_of_kind(operand, kind))
+        }
+        other => source_characteristic(other),
+    }
+}
+
+/// Whether the quality at the cursor names a source kind: its predicate
+/// atoms run into `spell(s)` or `permanent(s)`. Lexical lookahead only.
+fn source_kind_quality_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut offset = 0;
+    loop {
+        let Some(raw) = cursor.peek_ahead(offset) else {
+            return false;
+        };
+        if matches!(
+            lookup_object_domain(raw, AcceptedForms::SingularOrPlural),
+            Some(ObjectDomain::Spell | ObjectDomain::Permanent)
+        ) {
+            return true;
+        }
+        let mut trial = cursor.clone();
+        let atom_or_connector = raw.eq_ignore_ascii_case("or")
+            || raw.eq_ignore_ascii_case("and")
+            || (trial.advance_to(trial.position() + offset).is_ok()
+                && object_predicate_atom_starts(&trial, AcceptedForms::SingularOrPlural));
+        if !atom_or_connector {
+            return false;
+        }
+        offset += 1;
+    }
+}
+
+/// `QUERY` of kind spell or permanent, read by the shared object query
+/// (`spells that are one or more colors`). The query states no controller,
+/// no exclusion and only characteristics of its source.
+fn recognize_source_kind_quality(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ProtectionQuality> {
+    cursor.enter("keyword.protection.quality.source-kind");
+    let query = recognize_object_query(cursor)?;
+    cursor.enter("keyword.protection.quality.source-kind.relations");
+    cursor.require(
+        query.controller.is_none() && !query.exclude_source,
+        "a source kind without a controller or an exclusion",
+    )?;
+    let kind = [ObjectKind::Spell, ObjectKind::Permanent]
+        .into_iter()
+        .find(|kind| query.predicate.has_explicit_domain(*kind));
+    let kind = cursor.require_value(kind, "spells or permanents as the source kind")?;
+    cursor.enter("keyword.protection.quality.source-kind.characteristics");
+    cursor.require(
+        source_characteristic_of_kind(&query.predicate, kind),
+        "characteristics of a source of that kind (a type, subtype, supertype, color, number of colors or mana value)",
+    )?;
+    Ok(ProtectionQuality::SourceInDomain {
+        kind,
+        predicate: query.predicate,
+    })
 }
 
 /// `ObjectPredicateAtom+` up to the end of the quality: a domain noun
@@ -201,6 +300,16 @@ fn recognize_quality(
         cursor.consume_phrase(&["each", "of", "its", "colors"])?;
         return Ok(ProtectionQuality::ProtectedObjectColors);
     }
+    if words_are(cursor, &["mana", "value"]) && numeric_property_starts_at(cursor, 0) {
+        cursor.enter("keyword.protection.quality.mana-value");
+        let property = recognize_selector_numeric_property(cursor)?;
+        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        cursor.require(
+            source_characteristic(&predicate),
+            "a mana value compared with a number",
+        )?;
+        return Ok(ProtectionQuality::Predicate(predicate));
+    }
     let raw = cursor
         .peek()
         .ok_or_else(|| cursor.fail("a protection quality"))?;
@@ -243,6 +352,17 @@ pub(in crate::oracle::canonical) fn recognize_protection_quality_before_noun(
     recognize_quality(cursor, true)
 }
 
+/// One quality of the protection keyword: a source kind (`spells that are
+/// one or more colors`), else an ordinary quality.
+fn recognize_protection_keyword_quality(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ProtectionQuality> {
+    if source_kind_quality_starts(cursor) {
+        return recognize_source_kind_quality(cursor);
+    }
+    recognize_protection_quality(cursor)
+}
+
 /// Reads `protection from QUALITY [and from QUALITY]…`. A list separator that
 /// is not followed by `from` belongs to the enclosing keyword list.
 pub(in crate::oracle::canonical) fn recognize_protection_keyword(
@@ -250,7 +370,7 @@ pub(in crate::oracle::canonical) fn recognize_protection_keyword(
 ) -> MachineResult<Vec<ProtectionQuality>> {
     cursor.enter("keyword.protection.keyword");
     cursor.consume_phrase(&["protection", "from"])?;
-    let mut qualities = vec![recognize_protection_quality(cursor)?];
+    let mut qualities = vec![recognize_protection_keyword_quality(cursor)?];
     loop {
         cursor.enter("keyword.protection.separator");
         let width = if word_is(cursor, 0, "and") && word_is(cursor, 1, "from") {
@@ -267,7 +387,7 @@ pub(in crate::oracle::canonical) fn recognize_protection_keyword(
         };
         cursor.advance_to(cursor.position() + width)?;
         cursor.consume("from")?;
-        qualities.push(recognize_protection_quality(cursor)?);
+        qualities.push(recognize_protection_keyword_quality(cursor)?);
     }
     cursor.enter("keyword.protection.complete");
     cursor.require(
@@ -308,6 +428,24 @@ pub(in crate::oracle::canonical) fn lower_protection_qualities(
             }
             ProtectionQuality::ProtectedObjectColors => {
                 push(json!({ "kind": PROTECTED_OBJECT_COLORS }))
+            }
+            ProtectionQuality::SourceInDomain { kind, predicate } => {
+                let (domain, filter) = match kind {
+                    ObjectKind::Spell => (
+                        "spell",
+                        super::super::lower_spell_object_predicate(predicate),
+                    ),
+                    _ => (
+                        "permanent",
+                        Some(super::super::lower_permanent_object_predicate(predicate))
+                            .filter(|value| !value.is_null()),
+                    ),
+                };
+                let mut quality = json!({ "kind": SOURCE_IN_DOMAIN, "domain": domain });
+                if let Some(filter) = filter {
+                    quality["where"] = filter;
+                }
+                push(quality)
             }
         }
     }

@@ -2089,24 +2089,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-zone-prohibition",
-            "state": "zone-list.zone",
-            "found": "anywhere"
           }
         ]
       }
@@ -5346,8 +5337,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "source-entry-counters",
-            "state": "counter-name.first-part",
-            "found": "number"
+            "state": "replacement.entry-counters.complete"
           }
         ]
       }
@@ -6908,24 +6898,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.start",
-            "found": "That"
           }
         ]
       }

@@ -701,6 +701,70 @@ fn recognize_whose_power_toughness_equality(
     })
 }
 
+/// A relation of the candidate's controller (CR 108.4), written after
+/// `whose controller`:
+///
+/// ```text
+/// WhoseController := "whose" "controller" "controls" Anchor
+///                  | "whose" "controller" "was" "dealt" ["combat"] "damage"
+///                    "by" Anchor "this" "turn"
+/// ```
+///
+/// The first relates the candidate to a permanent its controller controls
+/// (`target creature whose controller controls an Island`): some anchor
+/// shares the candidate's controller. The second reads this turn's damage
+/// records of the anchor as the source and the candidate's controller as
+/// the damaged player (CR 120.1, 510.2). Returns the relation kind and the
+/// width up to the anchor. Pure lookahead; any other `whose controller`
+/// clause is not claimed.
+pub(in crate::oracle::canonical) fn whose_controller_relation_at(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(ObjectRelationKind, usize)> {
+    if !(word_at(cursor, 0, "whose") && word_at(cursor, 1, "controller")) {
+        return None;
+    }
+    if word_at(cursor, 2, "controls") {
+        return Some((ObjectRelationKind::ControllerControlsAnchor, 3));
+    }
+    if !(word_at(cursor, 2, "was") && word_at(cursor, 3, "dealt")) {
+        return None;
+    }
+    let combat = word_at(cursor, 4, "combat");
+    let damage = 4 + usize::from(combat);
+    (word_at(cursor, damage, "damage") && word_at(cursor, damage + 1, "by")).then_some((
+        if combat {
+            ObjectRelationKind::ControllerDealtCombatDamageByAnchorThisTurn
+        } else {
+            ObjectRelationKind::ControllerDealtDamageByAnchorThisTurn
+        },
+        damage + 2,
+    ))
+}
+
+/// Reads a `whose controller` relation (`whose_controller_relation_at`).
+/// The control relation's anchor is some permanent of a query (`an
+/// Island`) or a bound object; the damage history's anchor is the definite
+/// object that dealt the damage (`this creature`), closed by `this turn`.
+fn recognize_whose_controller_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("selector.relative-clause.whose-controller");
+    let (kind, width) = cursor.require_value(
+        whose_controller_relation_at(cursor),
+        "`whose controller controls` or `whose controller was dealt damage by`",
+    )?;
+    consume_words(cursor, width)?;
+    let history = kind != ObjectRelationKind::ControllerControlsAnchor;
+    let anchor = recognize_relation_anchor(cursor, history)?;
+    if history {
+        cursor.enter("selector.relative-clause.whose-controller.this-turn");
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
+    Ok(ObjectPredicate::Relation(ObjectRelation::Related(
+        RelatedObject { kind, anchor },
+    )))
+}
+
 /// True when a relative clause of every query starts at the cursor.
 pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     if participial_relation_starts(cursor)
@@ -708,6 +772,7 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
         || distinct_controllers_at(cursor, 0).is_some()
         || combat_subject_relative_at(cursor).is_some()
         || whose_power_toughness_equality_at(cursor).is_some()
+        || whose_controller_relation_at(cursor).is_some()
     {
         return true;
     }
@@ -912,6 +977,48 @@ pub(in crate::oracle::canonical) fn same_characteristic_at(
         return None;
     };
     word_at(cursor, offset + 2 + width, "as").then_some((characteristic, 3 + width))
+}
+
+/// `the same name` / `the same mana value` at `offset` with no `as ANCHOR`
+/// after it (`search that player's library for a card with the same name`):
+/// the elided comparison whose anchor is the clause's implicit comparison
+/// object. The compared characteristic and the phrase width.
+pub(in crate::oracle::canonical) fn elided_same_characteristic_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(SharedCharacteristic, usize)> {
+    if !(word_at(cursor, offset, "the") && word_at(cursor, offset + 1, "same")) {
+        return None;
+    }
+    let (characteristic, width) = if word_at(cursor, offset + 2, "name") {
+        (SharedCharacteristic::Name, 1)
+    } else if word_at(cursor, offset + 2, "mana") && word_at(cursor, offset + 3, "value") {
+        (SharedCharacteristic::ManaValue, 2)
+    } else {
+        return None;
+    };
+    (!word_at(cursor, offset + 2 + width, "as")).then_some((characteristic, 2 + width))
+}
+
+/// `the same name` with its anchor elided (the caller read `with`): the
+/// shared characteristic relation with the implicit comparison object the
+/// caller proved (CR 201.2).
+pub(in crate::oracle::canonical) fn recognize_elided_same_characteristic_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+    anchor: PermanentEffectReference,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("selector.relation.same-characteristic.elided");
+    let (characteristic, width) = cursor.require_value(
+        elided_same_characteristic_at(cursor, 0),
+        "`the same name` or `the same mana value` with an elided anchor",
+    )?;
+    consume_words(cursor, width)?;
+    Ok(ObjectPredicate::Relation(ObjectRelation::Related(
+        RelatedObject {
+            kind: ObjectRelationKind::Shares(characteristic),
+            anchor: super::RelationAnchor::Object(anchor),
+        },
+    )))
 }
 
 /// `has|have the same NAME as` and its negation `doesn't|don't have the same
@@ -1233,6 +1340,10 @@ pub(in crate::oracle::canonical) fn recognize_relative_clause(
     if whose_power_toughness_equality_at(cursor).is_some() {
         // `target non-Elf creature whose power and toughness aren't equal`.
         return recognize_whose_power_toughness_equality(cursor);
+    }
+    if whose_controller_relation_at(cursor).is_some() {
+        // `target creature whose controller controls an Island`.
+        return recognize_whose_controller_relation(cursor);
     }
     if participial_relation_at(cursor, 0).is_some() {
         // `Equipment attached to that creature`, `each creature blocking
@@ -2027,6 +2138,17 @@ pub(in crate::oracle::canonical) enum ObjectRelationKind {
     /// of any domain: only the counted entry action that excludes those
     /// cards from its choice consumes it.
     EnteringBattlefieldWith,
+    /// The candidate's controller controls the anchor (`whose controller
+    /// controls an Island`, CR 108.4): the candidate and an anchor
+    /// permanent have the same controller.
+    ControllerControlsAnchor,
+    /// The anchor dealt damage to the candidate's controller this turn
+    /// (`whose controller was dealt damage by this creature this turn`, CR
+    /// 120.1): a damage record of this turn names the anchor as the source
+    /// and that player as the damaged player.
+    ControllerDealtDamageByAnchorThisTurn,
+    /// The same record restricted to combat damage (CR 510.2).
+    ControllerDealtCombatDamageByAnchorThisTurn,
 }
 
 impl ObjectRelationKind {
@@ -2046,6 +2168,11 @@ impl ObjectRelationKind {
             Self::CrewedThisTurn => "crewedAnchorThisTurn",
             Self::SaddledThisTurn => "saddledAnchorThisTurn",
             Self::EnteringBattlefieldWith => "enteringBattlefieldWithAnchor",
+            Self::ControllerControlsAnchor => "controllerControlsAnchor",
+            Self::ControllerDealtDamageByAnchorThisTurn => "controllerDealtDamageByAnchorThisTurn",
+            Self::ControllerDealtCombatDamageByAnchorThisTurn => {
+                "controllerDealtCombatDamageByAnchorThisTurn"
+            }
         }
     }
 }
@@ -2073,6 +2200,11 @@ impl RelatedObject {
             | ObjectRelationKind::DealtCombatDamageToThisTurn
             | ObjectRelationKind::CrewedThisTurn
             | ObjectRelationKind::SaddledThisTurn
+            // A controller is a permanent's (CR 108.4): a card in a zone
+            // has none, so neither controller relation reads it.
+            | ObjectRelationKind::ControllerControlsAnchor
+            | ObjectRelationKind::ControllerDealtDamageByAnchorThisTurn
+            | ObjectRelationKind::ControllerDealtCombatDamageByAnchorThisTurn
             // The identity of a battlefield permanent; a card in a zone has
             // no identity this relation reads.
             | ObjectRelationKind::IsAnchor => domain == ObjectKind::Permanent,
@@ -2178,7 +2310,7 @@ fn cursor_after<'a>(
 /// Lexical lookahead of a bound-object anchor: `it`, `that NOUN`, `this
 /// NOUN` or the source's name. It proves no binding.
 fn definite_anchor_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    if super::bound_object_reference_starts(cursor) {
+    if super::bound_object_reference_starts(cursor) || attached_object_anchor_starts(cursor) {
         return true;
     }
     let names = cursor.source_names().to_vec();
@@ -2527,6 +2659,22 @@ fn anchor_reference_lowerable(reference: PermanentEffectReference) -> bool {
         .is_some()
 }
 
+/// `enchanted creature` / `equipped creature` at the cursor naming the one
+/// permanent the ability's source is attached to (CR 301.5a, 303.4a), when
+/// the frame proved the source's attachment role
+/// (`BindingEnvironment::source_attachment`). Without that proof the words
+/// are not claimed as an anchor. Pure lookahead.
+pub(in crate::oracle::canonical) fn attached_object_anchor_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    if !super::attached_object_reference_starts(cursor) {
+        return false;
+    }
+    let role = super::installed_binding_environment(cursor).source_attachment;
+    let mut trial = cursor.clone();
+    role.is_some() && super::recognize_attached_object_reference(&mut trial, role).is_ok()
+}
+
 /// Reads the anchor of a relation. A bound object is resolved through the
 /// installed binding environment; an absent antecedent is a committed
 /// diagnostic. Otherwise, unless the relation takes a bound object only,
@@ -2538,6 +2686,17 @@ pub(in crate::oracle::canonical) fn recognize_relation_anchor(
     cursor.enter("selector.relation.anchor");
     if let Some(anchor) = super::recognize_described_relation_anchor(cursor)? {
         return Ok(anchor);
+    }
+    // `blocking enchanted creature`, `other than equipped creature`: the
+    // permanent the source is attached to, a bound object the runtime
+    // resolves from the source's attachment (CR 301.5a, 303.4a).
+    if attached_object_anchor_starts(cursor) {
+        cursor.enter("selector.relation.anchor.attached-object");
+        let role = super::installed_binding_environment(cursor).source_attachment;
+        let role = super::recognize_attached_object_reference(cursor, role)?;
+        return Ok(RelationAnchor::Object(PermanentEffectReference::Attached(
+            role,
+        )));
     }
     if super::bound_object_reference_starts(cursor) {
         let environment = super::installed_binding_environment(cursor);

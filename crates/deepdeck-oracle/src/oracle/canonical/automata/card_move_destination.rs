@@ -207,7 +207,14 @@ pub(in crate::oracle::canonical) fn recognize_entering_counters(
 ) -> MachineResult<EnteringCountersNode> {
     cursor.enter("collection.destination.entering-counters");
     cursor.consume("with")?;
-    let count = if cursor
+    // `with a number of KIND counters on it equal to AMOUNT`: the shared
+    // deferred quantity, closed after the holder (CR 107.1).
+    let deferred = super::recognize_deferred_quantity(cursor)?;
+    // The written count before the noun; `None` under the deferred
+    // determiner, whose amount is read once the holder is.
+    let count = if deferred.is_some() {
+        None
+    } else if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
     {
@@ -222,14 +229,14 @@ pub(in crate::oracle::canonical) fn recognize_entering_counters(
         {
             cursor.consume("additional")?;
         }
-        super::NumericExpression::from(1)
+        Some(super::NumericExpression::from(1))
     } else {
-        super::recognize_numeric_expression(cursor, None)?
+        Some(super::recognize_numeric_expression(cursor, None)?)
     };
     cursor.enter("collection.destination.entering-counter-kind");
     let counter = super::recognize_counter_name(cursor)?;
     cursor.enter("collection.destination.entering-counter-noun");
-    let singular = count == super::NumericExpression::from(1);
+    let singular = count == Some(super::NumericExpression::from(1));
     cursor.consume(if singular { "counter" } else { "counters" })?;
     cursor.enter("collection.destination.entering-counter-holder");
     cursor.consume("on")?;
@@ -241,6 +248,11 @@ pub(in crate::oracle::canonical) fn recognize_entering_counters(
     } else {
         cursor.consume("it")?;
     }
+    let count = match (count, deferred) {
+        (Some(count), _) => count,
+        (None, Some(opened)) => opened.close(cursor, None)?,
+        (None, None) => unreachable!("a written count is read without the deferred determiner"),
+    };
     Ok(EnteringCountersNode { counter, count })
 }
 

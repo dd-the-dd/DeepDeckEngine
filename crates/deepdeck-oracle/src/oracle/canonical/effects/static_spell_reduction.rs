@@ -17,8 +17,19 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_static_spell_reduction(
     }
     let mut cursor = OracleTokenCursor::new("static-spell-reduction", input.tokens);
     match try_recognize_casting_cost_reduction(&mut cursor) {
-        // The activated-ability subject of the same cost-adjustment frame.
         CastingReductionReadAttempt::NotClaimed => {
+            // The increase and floor directions of the same frame over a
+            // spell population (`Each spell costs {3} more ...`).
+            match try_parse_spell_population_cost_frame(input) {
+                SpellPopulationCostParseAttempt::Parsed(draft) => {
+                    return StaticSpellReductionParseAttempt::Parsed(draft);
+                }
+                SpellPopulationCostParseAttempt::Failed(failure) => {
+                    return StaticSpellReductionParseAttempt::Failed(failure);
+                }
+                SpellPopulationCostParseAttempt::NotClaimed => {}
+            }
+            // The activated-ability subject of the same cost-adjustment frame.
             let mut cursor = OracleTokenCursor::new("static-activation-cost", input.tokens);
             match try_recognize_activation_cost_modification(
                 &mut cursor,

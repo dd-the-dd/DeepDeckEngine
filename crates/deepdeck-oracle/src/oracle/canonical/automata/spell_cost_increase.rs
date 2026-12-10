@@ -1,8 +1,8 @@
 use super::super::{CommitPoint, MachineResult, OracleTokenCursor};
 use super::{
-    AbilityTargetCondition, ManaCostNode, SpellCastQueryNode, SpellCasterScope,
-    recognize_mana_cost, recognize_spell_cast_collection, recognize_target_relative,
-    target_relative_follows,
+    AbilityTargetCondition, ManaCostNode, NumericAtom, SpellCastQueryNode, SpellCasterScope,
+    recognize_mana_cost, recognize_numeric_atom, recognize_spell_cast_collection,
+    recognize_target_relative, target_relative_follows,
 };
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
@@ -188,6 +188,236 @@ pub(in crate::oracle::canonical) fn recognize_spell_cost_increase_with_names(
             }
         };
     }
+}
+
+/// What a spell-population cost frame does to each spell's total cost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpellPopulationCostAdjustment {
+    /// `cost(s) COST more to cast`: an increase added to the total cost
+    /// (CR 601.2f).
+    Increase(ManaCostNode),
+    /// `that would cost less than N mana to cast cost(s) N mana to cast`: a
+    /// floor of the total cost, applied after every increase and reduction
+    /// and before payment substitutions (CR 601.2f).
+    Floor(i64),
+}
+
+/// A cost frame over a population of spells (CR 601.2f): `Each spell
+/// costs {3} more to cast except during its controller's turn.`, `each
+/// spell that would cost less than three mana to cast costs three mana to
+/// cast.` The spell population is the shared spell-cast query; the frame
+/// owns only its adjustment and the spell-relative turn clause.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct SpellPopulationCostNode {
+    pub spells: SpellCastQueryNode,
+    pub adjustment: SpellPopulationCostAdjustment,
+    /// `[except] during its controller's turn`: whether it is the turn of
+    /// the spell's controller, the player casting it (CR 601.2a); `None`
+    /// when the frame applies on every turn.
+    pub during_caster_turn: Option<bool>,
+}
+
+/// The frame grammar (one sentence; a trailing reminder of a floor is
+/// read with it):
+///
+/// ```text
+/// Frame     := Subject Verb Body "." [FloorReminder]
+/// Subject   := "each" SPELL-SET [Threshold]          (singular, `costs`)
+///            | SPELL-SET [Threshold]                 (plural, `cost`)
+/// Threshold := "that" "would" "cost" "less" "than" N "mana" "to" "cast"
+/// Body      := COST "more" "to" "cast" [TurnClause]
+///            | N "mana" "to" "cast"                  (with its Threshold)
+/// TurnClause:= ["except"] "during" "its" "controller's" "turn"
+/// ```
+///
+/// The frame is committed once its adjustment (`more`, `N mana to cast`)
+/// follows a spell population; before that nothing is claimed, so a
+/// battlefield subject or a reduction keeps its own frame.
+pub(in crate::oracle::canonical) fn recognize_spell_population_cost_frame(
+    cursor: &mut OracleTokenCursor<'_>,
+    commit: &mut CommitPoint,
+) -> MachineResult<SpellPopulationCostNode> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    cursor.enter("spell-population-cost.subject");
+    let each = word(cursor, 0, "each");
+    if each {
+        cursor.consume("each")?;
+    }
+    // `that would cost less than N mana to cast` closes the spell noun
+    // phrase; the shared spell query reads the words before it.
+    let threshold_at = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .take_while(|(_, raw)| *raw != "." && *raw != ",")
+        .find(|(offset, _)| {
+            word(cursor, *offset, "that")
+                && word(cursor, offset + 1, "would")
+                && word(cursor, offset + 2, "cost")
+        })
+        .map(|(offset, _)| cursor.position() + offset);
+    let spells = match threshold_at {
+        Some(end) => cursor.bounded(end, recognize_spell_cast_collection)?,
+        None => recognize_spell_cast_collection(cursor)?,
+    };
+    cursor.enter("spell-population-cost.caster-scope");
+    cursor.require(
+        !matches!(
+            spells.caster,
+            Some(SpellCasterScope::NotAbilityController | SpellCasterScope::EventPlayer)
+        ),
+        "spells cast by every player, the ability controller, or its opponents",
+    )?;
+    let threshold = if threshold_at.is_some() {
+        cursor.enter("spell-population-cost.threshold");
+        cursor.consume_phrase(&["that", "would", "cost", "less", "than"])?;
+        let amount = recognize_fixed_mana_amount(cursor)?;
+        cursor.consume_phrase(&["mana", "to", "cast"])?;
+        Some(amount)
+    } else {
+        None
+    };
+    cursor.enter("spell-population-cost.verb");
+    cursor.consume(if each { "costs" } else { "cost" })?;
+    cursor.enter("spell-population-cost.body");
+    let (adjustment, during_caster_turn) = if cursor
+        .peek_token()
+        .is_some_and(|token| token.token_type == "manaSymbol")
+    {
+        let cost = recognize_mana_cost(cursor)?;
+        cursor.require(
+            !cost.contains_variable_x(),
+            "a fixed additional mana cost without {X}",
+        )?;
+        cursor.enter("spell-population-cost.increase");
+        // A reduction (`less`) belongs to the reduction frame.
+        cursor.consume("more")?;
+        commit.commit();
+        cursor.consume_phrase(&["to", "cast"])?;
+        cursor.require(
+            threshold.is_none(),
+            "an increase without a total-cost threshold",
+        )?;
+        let turn = recognize_optional_caster_turn_clause(cursor)?;
+        (SpellPopulationCostAdjustment::Increase(cost), turn)
+    } else {
+        cursor.enter("spell-population-cost.floor");
+        let amount = recognize_fixed_mana_amount(cursor)?;
+        cursor.consume_phrase(&["mana", "to", "cast"])?;
+        commit.commit();
+        // CR 601.2f: `costs N mana` is a floor only for the spells that
+        // would cost less than N; it never sets a greater total lower.
+        cursor.require(
+            threshold == Some(amount),
+            "`that would cost less than N mana to cast` naming the same floor",
+        )?;
+        (SpellPopulationCostAdjustment::Floor(amount), None)
+    };
+    cursor.enter("spell-population-cost.terminator");
+    cursor.consume(".")?;
+    if let SpellPopulationCostAdjustment::Floor(amount) = adjustment {
+        recognize_optional_floor_reminder(cursor, amount)?;
+    }
+    cursor.enter("spell-population-cost.complete");
+    cursor.finish()?;
+    Ok(SpellPopulationCostNode {
+        spells,
+        adjustment,
+        during_caster_turn,
+    })
+}
+
+/// A positive fixed amount of mana (`three`, `3`).
+fn recognize_fixed_mana_amount(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<i64> {
+    match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(amount) if amount > 0 => Ok(amount),
+        _ => Err(cursor.fail("a positive fixed amount of mana")),
+    }
+}
+
+/// `[except] during its controller's turn` after a spell-population
+/// adjustment: whether it is the turn of the player casting the spell.
+fn recognize_optional_caster_turn_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<bool>> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    let except = word(cursor, 0, "except");
+    if !(except || word(cursor, 0, "during")) {
+        return Ok(None);
+    }
+    cursor.enter("spell-population-cost.caster-turn");
+    if except {
+        cursor.consume("except")?;
+    }
+    cursor.consume_phrase(&["during", "its"])?;
+    cursor.require(
+        cursor.peek().is_some_and(|raw| {
+            raw.replace('\u{2019}', "'")
+                .eq_ignore_ascii_case("controller's")
+        }),
+        "`its controller's turn` naming the spell's controller",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.consume("turn")?;
+    Ok(Some(!except))
+}
+
+/// The reminder of a total-cost floor (CR 601.2f): `(Additional mana in the
+/// cost may be paid with any color of mana or colorless mana. For example, a
+/// spell that would cost COST to cast costs COST' to cast instead.)`. The
+/// example restates the floor: COST is below it and COST' reaches it.
+fn recognize_optional_floor_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    floor: i64,
+) -> MachineResult<()> {
+    if cursor.peek() != Some("(") {
+        return Ok(());
+    }
+    cursor.enter("reminder.cost-floor");
+    cursor.consume_phrase(&[
+        "(",
+        "additional",
+        "mana",
+        "in",
+        "the",
+        "cost",
+        "may",
+        "be",
+        "paid",
+        "with",
+        "any",
+        "color",
+        "of",
+        "mana",
+        "or",
+        "colorless",
+        "mana",
+        ".",
+        "for",
+        "example",
+        ",",
+        "a",
+        "spell",
+        "that",
+        "would",
+        "cost",
+    ])?;
+    let before = recognize_mana_cost(cursor)?;
+    cursor.consume_phrase(&["to", "cast", "costs"])?;
+    let after = recognize_mana_cost(cursor)?;
+    cursor.enter("reminder.cost-floor.example");
+    let value = |cost: &ManaCostNode| cost.fixed_runtime_mana_value().ok().map(i64::from);
+    cursor.require(
+        value(&before).is_some_and(|before| before < floor) && value(&after) == Some(floor),
+        "an example spell raised to the floor",
+    )?;
+    cursor.consume_phrase(&["to", "cast", "instead", ".", ")"])
 }
 
 #[cfg(test)]

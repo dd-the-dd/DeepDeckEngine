@@ -87,7 +87,9 @@ fn reminder_object_phrase(operand: &PermanentOperandNode) -> Option<[&'static st
         }
         // A collection, or an object chosen on resolution, has no singular
         // reminder object this reader restates.
-        PermanentOperandNode::Collection { .. } | PermanentOperandNode::Chosen(_) => None,
+        PermanentOperandNode::Collection { .. }
+        | PermanentOperandNode::Chosen(_)
+        | PermanentOperandNode::RestatedResult { .. } => None,
     }
 }
 

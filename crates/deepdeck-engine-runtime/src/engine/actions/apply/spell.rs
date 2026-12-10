@@ -77,6 +77,7 @@ impl GameEngine {
         if self.spell_cast_from_zone_prohibited(
             &action.player_id,
             cast_source_zone,
+            cast_source_owner.as_deref(),
             &source_definition,
         ) {
             return Err(EngineError::new(
@@ -549,6 +550,13 @@ impl GameEngine {
         self.record_casting_cost_paid_objects(
             &spell_definition,
             &action.targets,
+            &mut stack_decisions,
+        );
+        // CR 614.1c, 400.7: a consumed next-spell rule's entry counters
+        // (`That creature enters with an additional +1/+1 counter on it.`)
+        // ride on this stack object to the permanent it becomes.
+        one_shot_modifier::record_spell_entry_counter_grants(
+            &one_shot_operations,
             &mut stack_decisions,
         );
         let stack_targets: BTreeMap<String, TargetRef> = action

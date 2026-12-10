@@ -30,7 +30,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "blue"
+                      "value": "Blue"
                     },
                     "zone": {
                       "kind": "hand",
@@ -223,7 +223,7 @@
                     "kind": "exileCard",
                     "where": {
                       "kind": "colorContains",
-                      "value": "red"
+                      "value": "Red"
                     },
                     "zone": {
                       "kind": "hand",
