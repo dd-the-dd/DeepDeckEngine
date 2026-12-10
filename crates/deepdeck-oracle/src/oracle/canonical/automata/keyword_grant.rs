@@ -224,6 +224,7 @@ fn require_ward_cost_bounds(
         Cost::Sacrifice { .. }
         | Cost::SacrificeSource
         | Cost::ReturnToHand { .. }
+        | Cost::ExilePermanent { .. }
         | Cost::DiscardCard { .. }
         | Cost::Blight { .. }
         | Cost::TapObjects(_)
