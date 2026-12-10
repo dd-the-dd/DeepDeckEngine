@@ -2403,16 +2403,32 @@ pub(in crate::oracle::canonical) fn event_object_set_reference() -> PermanentEff
 }
 
 /// The object set a batch event records, as the frame's plural antecedent
-/// (`FrameBindings::event_objects`): the attackers of one attack
-/// declaration a `one or more` / `N or more` subject matched (`Whenever one
-/// or more creatures you control attack`, `Whenever one or more creatures
-/// attack you`, `Whenever you attack with two or more non-Gideon
-/// creatures`, CR 508.1, 603.2c). The set is the event's own predicate, so
-/// `those creatures` must follow from it. The source coordinated into the
-/// attackers (`SOURCE and at least two other creatures attack`), a source
-/// exclusion, `alone`, and an attacked recipient other than one player
-/// relation are not one recorded set here and publish nothing; any other
-/// event records no object set.
+/// (`FrameBindings::event_objects`, CR 603.2c): every object a `one or
+/// more` / `N or more` subject matched in one simultaneous event, published
+/// from the start of the effect program. The set is the event's own
+/// predicate, so `those creatures` must follow from it. The event families
+/// whose runtime matcher records its members:
+///
+/// - the attackers of one attack declaration (`Whenever one or more
+///   creatures you control attack`, `Whenever you attack with one or more
+///   other creatures`, CR 508.1); the runtime never counts the observing
+///   source among `other` attackers;
+/// - the permanents that died together (`Whenever one or more nontoken
+///   creatures you control die`, CR 700.4), read with their last known
+///   information once they left the battlefield (CR 603.10a, 608.2h);
+/// - the sources of one combat damage step to a player (`Whenever one or
+///   more creatures you control deal combat damage to a player`, `... deal
+///   combat damage to you`, CR 510.2);
+/// - the permanents tapped together (`become tapped`, CR 701.26a);
+/// - the cards that left the controller's graveyard together, and the
+///   cards put into a graveyard together (CR 400.7: each is read where it
+///   now is).
+///
+/// A per-object event (`Whenever a creature dies`) records one object, the
+/// singular event object, and publishes no set. The source coordinated into
+/// the attackers, `alone`, an attacked recipient other than one player
+/// relation, a source exclusion the matcher does not apply, and any other
+/// event publish nothing.
 pub(in crate::oracle::canonical) fn event_object_set(
     event: &super::GenericTriggerEventNode,
 ) -> Option<ObjectSetAntecedent> {
@@ -2423,19 +2439,12 @@ pub(in crate::oracle::canonical) fn event_object_set(
         tokens: false,
     };
     match event {
+        super::GenericTriggerEventNode::Conditioned { event, .. } => event_object_set(event),
         super::GenericTriggerEventNode::Object(node)
-            if node.verb == super::ObjectEventVerb::Attack
-                && matches!(
-                    node.subject.multiplicity,
-                    super::EventMultiplicity::PerEvent { .. }
-                )
-                && !node.subject.exclude_source
-                && !node.subject.query.exclude_source
-                && !node.alone
-                && matches!(
-                    node.attacked.as_slice(),
-                    [] | [super::AttackedRecipientNode::Player(_)]
-                ) =>
+            if matches!(
+                node.subject.multiplicity,
+                super::EventMultiplicity::PerEvent { .. }
+            ) && object_event_records_member_set(node) =>
         {
             Some(set(&node.subject.query.predicate))
         }
@@ -2447,12 +2456,52 @@ pub(in crate::oracle::canonical) fn event_object_set(
                 node.attackers.multiplicity,
                 super::EventMultiplicity::PerEvent { .. }
             )
-            && !node.attackers.exclude_source
+            // `attack with one or more other creatures`: the matcher keeps
+            // the observing source out of the recorded attackers.
             && !node.attackers.query.exclude_source =>
         {
             Some(set(&node.attackers.query.predicate))
         }
         _ => None,
+    }
+}
+
+/// Whether the runtime matcher of one `one or more` object event records
+/// the members it matched (`event_object_set`). The verb, not the subject
+/// noun, decides; a source exclusion is refused by every batch matcher
+/// below, so it never publishes a set either.
+fn object_event_records_member_set(node: &super::ObjectEventNode) -> bool {
+    if node.subject.exclude_source || node.subject.query.exclude_source {
+        return false;
+    }
+    match node.verb {
+        super::ObjectEventVerb::Attack => {
+            !node.alone
+                && matches!(
+                    node.attacked.as_slice(),
+                    [] | [super::AttackedRecipientNode::Player(_)]
+                )
+        }
+        // The combat-damage batch to a player (CR 510.2): one trigger per
+        // damaged player and step, its sources gathered.
+        super::ObjectEventVerb::DealCombatDamageToPlayer => node.attacked.is_empty(),
+        // `deal combat damage to you`: the received-combat observer.
+        super::ObjectEventVerb::DealDamage => node.damage.as_ref().is_some_and(|damage| {
+            damage.kind == super::DamageKind::Combat
+                && damage.recipient
+                    == Some(super::DamageRecipient::Player(
+                        super::EventActorScope::Controller,
+                    ))
+                && damage.alternatives.is_empty()
+                && damage.amount.is_none()
+                && node.subject.query.controller.is_none()
+        }),
+        super::ObjectEventVerb::Die
+        | super::ObjectEventVerb::BecomeTapped
+        | super::ObjectEventVerb::LeaveControllerGraveyard => true,
+        // A card arriving in a graveyard, not a permanent's departure.
+        super::ObjectEventVerb::PutIntoGraveyard(..) => !node.arrival_departs_battlefield(),
+        _ => false,
     }
 }
 
@@ -5484,6 +5533,22 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
             return Err(cursor.fail("an object set the preceding action declared or produced"));
         }
     };
+    // A stated noun the nearer produced set cannot answer (`create a 1/1
+    // Insect token, then put ... counters on it equal to the greatest mana
+    // value among those cards`) names the batch the event recorded when
+    // that set answers it in number and noun (CR 603.2c, 608.2c). A pronoun
+    // states no noun and keeps the nearest antecedent.
+    let set = match (head.nominal, environment.frame.event_objects.as_ref()) {
+        (Some(nominal), Some(event_set))
+            if !head.tokens
+                && !head.chosen
+                && !object_set_answers_nominal(set, head.number, nominal)
+                && object_set_answers_nominal(event_set, head.number, nominal) =>
+        {
+            event_set
+        }
+        _ => set,
+    };
     cursor.require(
         set.number == head.number,
         match head.number {
@@ -5514,6 +5579,20 @@ pub(in crate::oracle::canonical) fn recognize_object_set_reference(
     }
     cursor.advance_to(cursor.position() + head.width)?;
     Ok(set.denotes.operand())
+}
+
+/// Whether an object set answers a nominal head of the stated number: the
+/// same number, and a noun its selector implies (`selector_names_nominals`).
+fn object_set_answers_nominal(
+    set: &ObjectSetAntecedent,
+    number: GrammaticalNumber,
+    nominal: TargetNominal,
+) -> bool {
+    set.number == number
+        && set
+            .selector
+            .as_ref()
+            .is_some_and(|selector| selector_names_nominals(selector, &[nominal]))
 }
 
 /// The token width of a plural object-set head that a reciprocal predicate

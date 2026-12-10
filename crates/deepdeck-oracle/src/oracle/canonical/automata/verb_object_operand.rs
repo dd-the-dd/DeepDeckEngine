@@ -88,6 +88,15 @@ pub(in crate::oracle::canonical) fn recognize_verb_object_operand(
     expectation: VerbObjectOperandExpectation,
 ) -> MachineResult<VerbObjectOperandNode> {
     cursor.enter("verb-operand.head");
+    // (0) `the creature with the least power`: a definite superlative is a
+    // resolution selection of the one permanent ranked first within its own
+    // head query (CR 608.2d), never an anaphor; `the creature` alone stays
+    // the anaphor below.
+    if definite_superlative_starts(cursor) {
+        cursor.enter("verb-operand.definite-superlative");
+        return recognize_definite_superlative_selection(cursor)
+            .map(VerbObjectOperandNode::Selection);
+    }
     // (1) A determined or anaphoric reference, through the shared binding
     // environment the enclosing program installed.
     if definite_object_anaphor_starts(cursor) {
