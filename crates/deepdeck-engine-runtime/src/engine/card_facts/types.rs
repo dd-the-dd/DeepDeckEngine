@@ -1,6 +1,16 @@
 use super::super::*;
 
 pub(in crate::engine) fn type_line_contains(type_line: &str, value: &str) -> bool {
+    // A subtype written with punctuation (`Urza's`, `Power-Plant`, CR
+    // 205.3i) is one whitespace-separated word of the type line; either
+    // apostrophe spells it.
+    if value.contains(|character: char| !character.is_alphanumeric()) {
+        let normalize = |word: &str| word.replace('\u{2019}', "'").to_lowercase();
+        let value = normalize(value);
+        return type_line
+            .split_whitespace()
+            .any(|word| normalize(word) == value);
+    }
     type_line
         .split(|character: char| !character.is_alphanumeric())
         .any(|part| part.eq_ignore_ascii_case(value))
