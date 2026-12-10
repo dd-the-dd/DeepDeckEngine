@@ -1270,3 +1270,283 @@ impl GameEngine {
         Ok(())
     }
 }
+
+/// `fixedSetCost` (CR 601.2h): an additional cost paid with every payable
+/// object when it is paid (`sacrifice all creatures you control`, `discard
+/// your hand`, `exile all cards from your graveyard`). Nothing is announced
+/// (CR 601.2b); an empty set pays it.
+const FIXED_SET_COST: &str = "fixedSetCost";
+
+/// The objects a cost recorded under `bindPaidObjectsAs` (`the total power
+/// of the sacrificed creatures`, CR 608.2h) are written on the stack object
+/// under that name, their last known information beside it.
+const PAID_OBJECTS_FIELD: &str = "bindPaidObjectsAs";
+
+/// The action/zone pairs a fixed-set cost pays here; anything else (a
+/// revealed hand, a permanent exiled for a cost) is refused, not ignored.
+pub(in crate::engine) fn fixed_set_cost_supported(cost: &Value) -> bool {
+    value_kind(cost) == Some(FIXED_SET_COST)
+        && matches!(
+            (cost["action"].as_str(), cost["zone"].as_str()),
+            (
+                Some("sacrifice" | "tap" | "returnToOwnersHand"),
+                Some("battlefield")
+            ) | (Some("discard"), Some("hand"))
+                | (Some("exile"), Some("hand" | "graveyard"))
+        )
+        && cost
+            .get(PAID_OBJECTS_FIELD)
+            .is_none_or(|binding| binding.as_str().is_some_and(|name| !name.is_empty()))
+}
+
+/// The printed value of a card characteristic outside the battlefield; a
+/// missing or non-numeric value (`*`) is zero (CR 208.2a).
+fn printed_number(value: Option<&str>) -> i64 {
+    value
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+impl GameEngine {
+    /// The additional costs of `kind` the cast selected, the branches of
+    /// its conditional costs included.
+    fn selected_additional_costs_of_kind(
+        &self,
+        card: &CardDefinition,
+        controller_id: &str,
+        decisions: &BTreeMap<String, Value>,
+        kind: &str,
+    ) -> Vec<Value> {
+        fn collect(
+            engine: &GameEngine,
+            costs: &Value,
+            controller_id: &str,
+            decisions: &BTreeMap<String, Value>,
+            kind: &str,
+            selected: &mut Vec<Value>,
+        ) {
+            for cost in costs.as_array().into_iter().flatten() {
+                match value_kind(cost) {
+                    Some("conditional") => {
+                        let branch =
+                            if engine.condition_value(&cost["condition"], controller_id, decisions)
+                            {
+                                &cost["then"]
+                            } else {
+                                &cost["else"]
+                            };
+                        collect(engine, branch, controller_id, decisions, kind, selected);
+                    }
+                    Some(found) if found == kind => selected.push(cost.clone()),
+                    _ => {}
+                }
+            }
+        }
+        let mut selected = Vec::new();
+        for rule in card
+            .printed_rules()
+            .iter()
+            .filter(|rule| value_kind(rule) == Some("spellAbility"))
+        {
+            collect(
+                self,
+                &rule["declaration"]["additionalCosts"],
+                controller_id,
+                decisions,
+                kind,
+                &mut selected,
+            );
+        }
+        selected
+    }
+
+    /// The last known information of each object (CR 608.2h), read before
+    /// the cost moves it: current values of a permanent, printed values of
+    /// a card in another zone. The format of `bound_object_lki_key`.
+    fn cost_paid_objects_lki(&self, instance_ids: &[String]) -> Value {
+        let mut records = serde_json::Map::new();
+        for instance_id in instance_ids {
+            let record = if let Some((player, index)) = self.permanent_position(instance_id) {
+                let permanent = &self.state.players[player].battlefield[index];
+                json!({
+                    "power": self.current_power(permanent),
+                    "toughness": self.current_toughness(permanent),
+                    "manaValue": mana_value(&permanent.definition),
+                    "controller": permanent.controller,
+                    "owner": permanent.owner,
+                })
+            } else if let Some(card) = self.card_outside_battlefield(instance_id) {
+                json!({
+                    "power": printed_number(card.definition.power.as_deref()),
+                    "toughness": printed_number(card.definition.toughness.as_deref()),
+                    "manaValue": mana_value(&card.definition),
+                    "owner": card.owner,
+                })
+            } else {
+                continue;
+            };
+            records.insert(instance_id.clone(), record);
+        }
+        Value::Object(records)
+    }
+
+    /// Records the paid set of every recorded additional cost on the
+    /// spell's decisions: the object ids under the cost's
+    /// `bindPaidObjectsAs`, their last known information beside them.
+    fn record_paid_object_set(
+        &self,
+        binding: &str,
+        instance_ids: &[String],
+        decisions: &mut BTreeMap<String, Value>,
+    ) {
+        decisions.insert(
+            binding.to_owned(),
+            Value::Array(instance_ids.iter().cloned().map(Value::String).collect()),
+        );
+        decisions.insert(
+            effect_domains::bound_object_lki_key(binding),
+            self.cost_paid_objects_lki(instance_ids),
+        );
+    }
+
+    /// Before the costs are paid: the declared objects of each recorded
+    /// chosen-objects additional cost (`sacrifice any number of
+    /// creatures`), with their last known information, for the spell's
+    /// effects (`the total power of the sacrificed creatures`, CR 608.2h).
+    pub(in crate::engine) fn record_casting_chosen_cost_paid_sets(
+        &self,
+        card: &CardDefinition,
+        action: &LegalAction,
+        decisions: &mut BTreeMap<String, Value>,
+    ) {
+        for cost in self.selected_additional_costs_of_kind(
+            card,
+            &action.player_id,
+            &action.decisions,
+            "chosenObjectsCost",
+        ) {
+            let (Some(binding), Some(choice)) =
+                (cost[PAID_OBJECTS_FIELD].as_str(), cost["choice"].as_str())
+            else {
+                continue;
+            };
+            let prefix = format!("{choice}:");
+            let mut instance_ids = action
+                .targets
+                .iter()
+                .filter(|(id, _)| id.as_str() == choice || id.starts_with(&prefix))
+                .filter_map(|(_, target)| match target {
+                    TargetRef::Permanent { instance_id } | TargetRef::Card { instance_id } => {
+                        Some(instance_id.clone())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            instance_ids.sort();
+            instance_ids.dedup();
+            self.record_paid_object_set(binding, &instance_ids, decisions);
+        }
+    }
+
+    /// The objects a fixed-set cost pays with now (CR 601.2h): every
+    /// permanent the caster controls, or every card in the caster's hand
+    /// or graveyard, that matches the cost's `where`. The spell itself is
+    /// on the stack already and never one of them (CR 601.2a). A tap cost
+    /// pays only with untapped permanents.
+    fn fixed_set_cost_objects(
+        &self,
+        cost: &Value,
+        player_index: usize,
+    ) -> Result<Vec<String>, EngineError> {
+        let filter = cost.get("where").filter(|filter| !filter.is_null());
+        let player = &self.state.players[player_index];
+        let objects = match cost["zone"].as_str() {
+            Some("battlefield") => self
+                .state
+                .players
+                .iter()
+                .flat_map(|owner| owner.battlefield.iter())
+                .filter(|permanent| permanent.controller == player.id)
+                .filter(|permanent| !permanent.flags.get("phasedOut").copied().unwrap_or(false))
+                .filter(|permanent| cost["action"].as_str() != Some("tap") || !permanent.tapped)
+                .filter(|permanent| {
+                    filter.is_none_or(|filter| {
+                        self.permanent_matches_effective_filter(permanent, filter)
+                    })
+                })
+                .map(|permanent| permanent.instance_id.clone())
+                .collect(),
+            Some(zone @ ("hand" | "graveyard")) => {
+                let cards = if zone == "hand" {
+                    &player.hand
+                } else {
+                    &player.graveyard
+                };
+                cards
+                    .iter()
+                    .filter(|card| {
+                        filter.is_none_or(|filter| matches_card_filter(&card.definition, filter))
+                    })
+                    .map(|card| card.instance_id.clone())
+                    .collect()
+            }
+            _ => return Err(EngineError::new("a fixed-set cost has no payable zone")),
+        };
+        Ok(objects)
+    }
+
+    /// Pays every fixed-set additional cost of the spell just put on the
+    /// stack (CR 601.2h): the set is evaluated now, its last known
+    /// information is recorded on the stack object when the cost records
+    /// its objects, then each object is sacrificed, tapped, returned,
+    /// discarded or exiled.
+    pub(in crate::engine) fn apply_casting_fixed_set_costs(
+        &mut self,
+        action: &LegalAction,
+        card: &CardDefinition,
+        stack_id: &str,
+    ) -> Result<(), EngineError> {
+        let costs = self.selected_additional_costs_of_kind(
+            card,
+            &action.player_id,
+            &action.decisions,
+            FIXED_SET_COST,
+        );
+        let player_index = self.player_index(&action.player_id)?;
+        for cost in &costs {
+            if !fixed_set_cost_supported(cost) {
+                return Err(EngineError::new(
+                    "a fixed-set additional cost names an unsupported action or zone",
+                ));
+            }
+            let objects = self.fixed_set_cost_objects(cost, player_index)?;
+            if let Some(binding) = cost[PAID_OBJECTS_FIELD].as_str() {
+                let mut recorded = BTreeMap::new();
+                self.record_paid_object_set(binding, &objects, &mut recorded);
+                let stack_object = self
+                    .state
+                    .stack
+                    .iter_mut()
+                    .find(|object| object.id == stack_id)
+                    .ok_or_else(|| {
+                        EngineError::new("the spell paying a fixed set left the stack")
+                    })?;
+                stack_object.decisions.extend(recorded);
+            }
+            for instance_id in &objects {
+                match cost["action"].as_str().unwrap_or_default() {
+                    "sacrifice" => self.move_permanent_to_graveyard(instance_id, "sacrificed")?,
+                    "tap" => {
+                        if let Some(tapped) = self.tap_permanent(instance_id)? {
+                            self.enqueue_permanent_tapped_triggers(&tapped);
+                        }
+                    }
+                    "returnToOwnersHand" => self.return_permanent_to_hand(instance_id)?,
+                    "discard" => self.discard_card_as_cost(&action.player_id, instance_id)?,
+                    _ => self.exile_chosen_card_as_cost(&action.player_id, instance_id)?,
+                }
+            }
+        }
+        Ok(())
+    }
+}

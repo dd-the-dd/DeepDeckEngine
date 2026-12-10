@@ -216,6 +216,9 @@ pub(crate) fn validate_native_contextual_bindings(
         crate::oracle::canonical::relink_linked_exile_readers(abilities);
     }
     bind_additional_cost_paid_reads(abilities);
+    // CR 601.2h, 608.2h: a spell's effect restating the objects one of its
+    // additional costs paid with (`cost_paid_set_binding.rs`).
+    crate::oracle::cost_paid_set_binding::bind_cost_paid_set_reads(abilities);
     // CR 601.2b: an X a spell's casting declaration announces (an
     // additional cost's `exile X cards`) is the X of that whole spell face;
     // its other spell abilities read the same announcement.

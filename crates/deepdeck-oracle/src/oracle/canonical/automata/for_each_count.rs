@@ -351,6 +351,14 @@ fn recognize_counted_collection(
     if partitive_count_starts(cursor) {
         return recognize_partitive_count(cursor);
     }
+    // `cards discarded this way` read by a program's first action, where no
+    // earlier action exists: the set a cost of the spell paid (CR 601.2h).
+    if !distinct_measure_among_starts(cursor)
+        && action_result_reference_starts(cursor)
+        && cost_paid_set_reader(cursor)
+    {
+        return recognize_cost_paid_set_count(cursor);
+    }
     // `cards revealed this way`: the objects an earlier action affected.
     if !distinct_measure_among_starts(cursor) && action_result_reference_starts(cursor) {
         return recognize_action_result_count(cursor);
@@ -1487,6 +1495,12 @@ fn recognize_partitive_count(
         "an object set reference, a restated action result or `your opponents` after `of`",
     )?;
     let reference = recognize_restated_result(cursor)?;
+    // `the number of the creatures sacrificed this way` read by a
+    // program's first action: the set a casting cost paid (CR 601.2h).
+    if cost_paid_set_reader(cursor) {
+        super::require_no_result_adjuncts(cursor, &reference)?;
+        return cost_paid_set(cursor, reference, CostPaidSetMeasure::Count);
+    }
     cursor.enter("numeric.for-each.partitive.reader");
     let reader = cursor
         .binding_environment()
@@ -1963,6 +1977,12 @@ pub(in crate::oracle::canonical) fn recognize_property_total(
         )?;
         let reference = recognize_restated_result(cursor)?;
         super::require_no_result_adjuncts(cursor, &reference)?;
+        // `the total power of the sacrificed creatures` read by a program's
+        // first action: no earlier action exists, so only a cost the spell
+        // paid can be the antecedent (CR 601.2h, 608.2h).
+        if cost_paid_set_reader(cursor) {
+            return cost_paid_set(cursor, reference, CostPaidSetMeasure::Total(property));
+        }
         cursor.enter("numeric.property-total.reader");
         let reader = cursor
             .binding_environment()
@@ -2285,3 +2305,84 @@ mod player_population_count_tests;
 #[cfg(test)]
 #[path = "history_count_relation_tests.rs"]
 mod history_count_relation_tests;
+
+/// What a restated cost-paid set measures (`CostPaidSetNode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CostPaidSetMeasure {
+    /// `the number of cards discarded this way`: its members.
+    Count,
+    /// `the total power of the sacrificed creatures`: one characteristic
+    /// summed over its members as they last existed (CR 608.2h).
+    Total(SelectorNumericProperty),
+}
+
+/// The objects a cost of the spell paid with, restated by the spell's
+/// effect (`the total power of the sacrificed creatures`, `the number of
+/// cards discarded this way`, CR 601.2h, 608.2c, 608.2h). The cost is an
+/// additional cost of another rule of the same spell face (a fixed set,
+/// `sacrifice all creatures you control`, or a chosen number of objects):
+/// the reference is symbolic while the ability is parsed and card
+/// composition binds it to the one same-face cost of the restated verb
+/// whose objects it names (`cost_paid_set_binding.rs`), or rejects it. A
+/// set nothing paid is never read as empty.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CostPaidSetNode {
+    pub reference: ActionResultReferenceNode,
+    pub measure: CostPaidSetMeasure,
+}
+
+/// The restated verbs a casting cost can pay with (`chosenObjectsCost`
+/// and `fixedSetCost` actions): a cost never mills, destroys or draws.
+const fn cost_paid_verb(verb: ActionResultVerb) -> bool {
+    matches!(
+        verb,
+        ActionResultVerb::Sacrificed
+            | ActionResultVerb::Discarded
+            | ActionResultVerb::Exiled
+            | ActionResultVerb::Tapped
+            | ActionResultVerb::Returned
+            | ActionResultVerb::Revealed
+    )
+}
+
+/// The reader is the first action of its program (or an action read
+/// outside any program) and its frame publishes no other antecedent of a
+/// restated result: no earlier action, no activation cost number, no
+/// outcome's producing step, no member step. Only then can a restated
+/// `OBJECTS VERBed this way` name a casting cost; card composition proves
+/// that cost or rejects the read.
+fn cost_paid_set_reader(cursor: &OracleTokenCursor<'_>) -> bool {
+    let Some(environment) = cursor.binding_environment() else {
+        return true;
+    };
+    environment.effect_index.is_none_or(|index| index == 0)
+        && environment.frame.cost_chosen_amount.is_none()
+        && environment.frame.prior_step_result.is_none()
+        && !environment.frame.prior_step_amount
+        && !environment.frame.member_step_amount
+}
+
+/// `OBJECTS VERBed this way` counted by a program's first action: the
+/// members of the set a casting cost paid with.
+fn recognize_cost_paid_set_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    let reference = recognize_action_result_reference(cursor)?;
+    super::require_no_result_adjuncts(cursor, &reference)?;
+    cost_paid_set(cursor, reference, CostPaidSetMeasure::Count)
+}
+
+fn cost_paid_set(
+    cursor: &mut OracleTokenCursor<'_>,
+    reference: ActionResultReferenceNode,
+    measure: CostPaidSetMeasure,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.cost-paid-set.verb");
+    cursor.require(
+        cost_paid_verb(reference.verb) && reference.sharing.is_none(),
+        "a restated verb a casting cost pays with (sacrificed, discarded, exiled, tapped, returned, revealed)",
+    )?;
+    Ok(NumericExpression::Quantity(Box::new(
+        NumericQuantity::CostPaidSet(CostPaidSetNode { reference, measure }),
+    )))
+}

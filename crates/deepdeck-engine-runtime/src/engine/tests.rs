@@ -20934,6 +20934,8 @@ mod event_slots_and_matchers_b27_runtime;
 
 #[path = "tests/batch_set_superlative_b29_runtime.rs"]
 mod batch_set_superlative_b29_runtime;
+#[path = "tests/fixed_set_cost_b29_runtime.rs"]
+mod fixed_set_cost_b29_runtime;
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]
 mod legacy_residual_clusters_b28_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]

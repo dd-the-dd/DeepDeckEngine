@@ -1,0 +1,502 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "cast-ordinal-fixed-set-costs-batch29",
+  "cardName": "Soulblast",
+  "cases": [
+    {
+      "id": "exact-soulblast-fixed-sacrifice-set-total-power",
+      "request": {
+        "cardName": "Soulblast",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}{R}{R}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice all creatures you control.\nSoulblast deals damage to any target equal to the total power of the sacrificed creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "fixedSetCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "sacrifice"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/zone",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/bindPaidObjectsAs",
+                "equals": "costPaidObjects:sacrifice"
+              },
+              {
+                "pointer": "",
+                "notContains": "chooseNumber"
+              },
+              {
+                "pointer": "",
+                "notContains": "chooseObjects"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sumBoundObjectProperty"
+              },
+              {
+                "pointer": "",
+                "contains": "costPaidObjects:sacrifice"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"power\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingCostPaidSet"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-kaerveks-spite-two-fixed-sets",
+      "request": {
+        "cardName": "Kaervek's Spite",
+        "typeLine": "Instant",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice all permanents you control and discard your hand.\nTarget player loses 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "fixedSetCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "sacrifice"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/zone",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/1/kind",
+                "equals": "fixedSetCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/1/action",
+                "equals": "discard"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/1/zone",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/bindPaidObjectsAs",
+                "absent": true
+              },
+              {
+                "pointer": "",
+                "notContains": "discardHand"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "costPaidObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-new-code-discarded-hand-counted-by-draw",
+      "request": {
+        "cardName": "Hand Recycling Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "As an additional cost to cast this spell, discard your hand.\nDraw cards equal to the number of cards discarded this way plus one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "fixedSetCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "discard"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/zone",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/bindPaidObjectsAs",
+                "equals": "costPaidObjects:discard"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "costPaidObjects:discard"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingCostPaidSet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-burn-at-the-stake-chosen-tap-set-count",
+      "request": {
+        "cardName": "Burn at the Stake",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}{R}{R}",
+        "oracleText": "As an additional cost to cast this spell, tap any number of untapped creatures you control.\nBurn at the Stake deals damage to any target equal to three times the number of creatures tapped this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "chosenObjectsCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "tap"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/bindPaidObjectsAs",
+                "equals": "costPaidObjects:tap"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "costPaidObjects:tap"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingCostPaidSet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-corpse-cobble-chosen-sacrifice-set-total-power",
+      "request": {
+        "cardName": "Corpse Cobble",
+        "typeLine": "Instant",
+        "manaCost": "{U}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice any number of creatures.\nCreate an X/X blue and black Zombie creature token with menace, where X is the total power of the sacrificed creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/kind",
+                "equals": "chosenObjectsCost"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "sacrifice"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/bindPaidObjectsAs",
+                "equals": "costPaidObjects:sacrifice"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sumBoundObjectProperty"
+              },
+              {
+                "pointer": "",
+                "contains": "costPaidObjects:sacrifice"
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingCostPaidSet"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-first-spell-each-turn-keeps-turn-ordinal",
+      "request": {
+        "cardName": "Turn Ordinal Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever an opponent casts their first spell each turn, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/event/spellCastOrdinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/event/spellCastOrdinalPeriod",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-all-creatures-as-an-effect",
+      "request": {
+        "cardName": "Sacrifice Effect Probe",
+        "typeLine": "Creature - Eldrazi",
+        "manaCost": "{5}",
+        "oracleText": "When this creature enters, sacrifice all creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "fixedSetCost"
+              },
+              {
+                "pointer": "",
+                "notContains": "costPaidObjects"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-total-over-a-set-no-cost-paid",
+      "request": {
+        "cardName": "Unpaid Total Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target player loses life equal to the total power of the sacrificed creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.cost-paid-set.source"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restated-verb-no-cost-of-that-action",
+      "request": {
+        "cardName": "Mismatched Verb Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "As an additional cost to cast this spell, discard your hand.\nDraw cards equal to the number of creatures sacrificed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.cost-paid-set.source"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restated-noun-not-guaranteed-by-the-cost",
+      "request": {
+        "cardName": "Unguaranteed Noun Probe",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice all creatures you control.\nThis spell deals damage to any target equal to the total power of the sacrificed artifacts.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.cost-paid-set.source"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}
