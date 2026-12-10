@@ -507,6 +507,15 @@ pub(in crate::oracle::canonical) fn recognize_player_counters_fragment(
             count: NumericExpression::Atom(super::NumericAtom::Integer(symbols)),
         });
     }
+    // `a number of KIND counters equal to AMOUNT`: the shared deferred
+    // quantity, closed after the counter noun (CR 107.1, 122.1).
+    if let Some(opened) = super::recognize_deferred_quantity(cursor)? {
+        cursor.enter("player-action.counters.deferred-name");
+        let counter = recognize_counter_name(cursor)?;
+        cursor.consume("counters")?;
+        let count = opened.close(cursor, None)?;
+        return Ok(PlayerCountersNode { counter, count });
+    }
     cursor.enter("player-action.counters.count");
     let count = recognize_numeric_expression(cursor, None)?;
     // `that many {E} (energy counters)`: a written amount of one symbol.
@@ -1233,6 +1242,12 @@ pub(in crate::oracle::canonical) fn recognize_mill_action_fragment(
         cursor.enter("player-action.mill.equal-amount");
         cursor.consume_phrase(&["cards", "equal", "to"])?;
         return super::recognize_equal_to_amount_expression(cursor, None);
+    }
+    // `mills a number of cards equal to EXPR`: the shared deferred quantity.
+    if let Some(opened) = super::recognize_deferred_quantity(cursor)? {
+        cursor.enter("player-action.mill.deferred-cards");
+        cursor.consume("cards")?;
+        return opened.close(cursor, None);
     }
     cursor.enter("player-action.mill.count");
     let count = recognize_numeric_expression(cursor, None)?;

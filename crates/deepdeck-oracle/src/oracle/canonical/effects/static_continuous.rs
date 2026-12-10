@@ -3069,12 +3069,20 @@ fn read_collection_entry_modification(
     }
     cursor.enter("static.continuous.entry-counters");
     cursor.consume("with")?;
-    let atom = recognize_numeric_atom(cursor)?;
-    cursor.require(
-        !matches!(atom, NumericAtom::Integer(value) if value <= 0),
-        "a positive counter quantity",
-    )?;
-    let singular = matches!(atom, NumericAtom::Integer(1));
+    // `with a number of additional COUNTER counters on them equal to AMOUNT`:
+    // the shared deferred quantity, closed after the recipient (CR 107.1).
+    let deferred = recognize_deferred_quantity(cursor)?;
+    let atom = if deferred.is_some() {
+        None
+    } else {
+        let atom = recognize_numeric_atom(cursor)?;
+        cursor.require(
+            !matches!(atom, NumericAtom::Integer(value) if value <= 0),
+            "a positive counter quantity",
+        )?;
+        Some(atom)
+    };
+    let singular = matches!(atom, Some(NumericAtom::Integer(1)));
     cursor.consume("additional")?;
     let counter = recognize_counter_name(cursor)?;
     cursor.consume(if singular { "counter" } else { "counters" })?;
@@ -3085,8 +3093,16 @@ fn read_collection_entry_modification(
         .map(str::to_string);
     let pronoun = cursor.require_value(pronoun, "`them` or `it` for each entering permanent")?;
     cursor.consume(&pronoun)?;
-    let base = NumericExpression::Atom(atom);
-    let count = if for_each_count_starts(cursor) {
+    let written = atom.is_some();
+    let base = match (atom, deferred) {
+        (Some(atom), _) => NumericExpression::Atom(atom),
+        // The amount is the static ability's own (`equal to this creature's
+        // power`, `equal to Arwen's toughness`); the entering permanent is
+        // no antecedent of the amount.
+        (None, Some(opened)) => opened.close(cursor, None)?,
+        (None, None) => unreachable!("a counter quantity is read above"),
+    };
+    let count = if written && for_each_count_starts(cursor) {
         let counted = recognize_for_each_count(cursor)?;
         cursor.require(
             !count_excludes_source(&counted),

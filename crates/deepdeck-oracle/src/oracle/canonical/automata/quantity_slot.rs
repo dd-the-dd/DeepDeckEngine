@@ -140,6 +140,76 @@ pub(in crate::oracle::canonical) fn recognize_chosen_quantity_range(
     Ok(Some(ChosenQuantityRange::UpTo(maximum)))
 }
 
+/// The deferred quantity determiner `a number of` (CR 107.1): it opens the
+/// count of a counted operand whose amount is stated only after the operand
+/// and its tails, by a postposed `equal to AMOUNT` (`exile a number of cards
+/// from the top of your library equal to its power`, `enters with a number
+/// of stun counters on it equal to three minus X`).
+///
+/// ```text
+/// Deferred := "a" "number" "of" NOUN TAILS* PostposedAmount
+/// PostposedAmount := "equal" "to" NumericExpression   (numeric.rs)
+/// ```
+///
+/// The opener reads only the determiner; the counting parent reads its own
+/// noun and tails, then closes the quantity with [`DeferredQuantity::close`]
+/// at the position its operand continuation reaches. The amount is never
+/// read by the object predicate, and a parent that cannot close it fails
+/// instead of guessing a count (`a number of cards` with no `equal to`).
+#[must_use = "a deferred `a number of` quantity is closed by its parent's `equal to` amount"]
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct DeferredQuantity {
+    /// Token index of the determiner, for the closing diagnostic.
+    opened_at: usize,
+}
+
+impl DeferredQuantity {
+    /// Reads the postposed `equal to AMOUNT` that states this quantity. The
+    /// amount is the shared definition grammar of every `equal to` frame;
+    /// `subject` is the parent's own object, the antecedent of a possessive
+    /// `its` in the amount when the environment names none (an entering
+    /// source's `the amount of mana spent to cast it`).
+    pub(in crate::oracle::canonical) fn close(
+        self,
+        cursor: &mut OracleTokenCursor<'_>,
+        subject: Option<super::LocalObjectReference>,
+    ) -> MachineResult<NumericExpression> {
+        debug_assert!(self.opened_at <= cursor.position());
+        super::recognize_postposed_equal_amount(cursor, subject)
+    }
+}
+
+/// Lookahead only: the deferred determiner `a number of` heads a counted
+/// noun. `a number of times` (a repetition), `a number of your choice` (a
+/// chosen number) and `a number of the NOUNs` (a partitive of a known
+/// collection) are other constructions and stay with their own readers.
+pub(in crate::oracle::canonical) fn deferred_quantity_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_at(cursor, 0, "a")
+        && word_at(cursor, 1, "number")
+        && word_at(cursor, 2, "of")
+        && cursor.peek_ahead(3).is_some_and(|raw| {
+            !["times", "your", "the", "those", "them"]
+                .iter()
+                .any(|other| raw.eq_ignore_ascii_case(other))
+        })
+}
+
+/// Reads the deferred determiner `a number of`; `None` consumes nothing
+/// when it does not begin at the cursor.
+pub(in crate::oracle::canonical) fn recognize_deferred_quantity(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<DeferredQuantity>> {
+    if !deferred_quantity_starts(cursor) {
+        return Ok(None);
+    }
+    cursor.enter("quantity-slot.deferred.determiner");
+    let opened_at = cursor.position();
+    cursor.consume_phrase(&["a", "number", "of"])?;
+    Ok(Some(DeferredQuantity { opened_at }))
+}
+
 /// How many members a resolution selection takes: a stated count of the
 /// shared numeric grammar, or a range the acting player picks a member of
 /// while the effect resolves (CR 608.2d).

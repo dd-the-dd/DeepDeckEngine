@@ -5346,8 +5346,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "source-entry-counters",
-            "state": "counter-name.first-part",
-            "found": "number"
+            "state": "replacement.entry-counters.complete"
           }
         ]
       }

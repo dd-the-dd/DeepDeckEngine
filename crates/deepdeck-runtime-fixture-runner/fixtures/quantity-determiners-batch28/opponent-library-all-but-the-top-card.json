@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "opponent-library-all-but-the-top-card-batch28",
+  "seed": 280102,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "moveCards",
+        "cards": {
+          "kind": "libraryCardsExceptEnd",
+          "zone": {
+            "kind": "library",
+            "players": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          },
+          "end": "top",
+          "count": {
+            "kind": "integer",
+            "value": 1
+          }
+        },
+        "to": {
+          "faceDown": false,
+          "kind": "exile",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "candidate"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [
+          {
+            "id": "all-but-top-spell",
+            "name": "All But Top Fixture",
+            "typeLine": "Sorcery",
+            "manaCost": "{U}"
+          }
+        ],
+        "manaPool": [
+          "U"
+        ],
+        "library": [
+          {
+            "id": "player-0-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "player-1-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "all-but-top-spell",
+    "targets": {}
+  },
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "libraryTopIs",
+      "playerId": "player-1",
+      "definitionId": "player-1-library-3"
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "player-1-library-0",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

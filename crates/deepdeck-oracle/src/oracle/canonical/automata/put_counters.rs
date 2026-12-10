@@ -29,19 +29,6 @@ struct PutCountersMemory {
     equal_amount: bool,
 }
 
-/// True at `a number of`: the quantity of a counter action whose amount is
-/// a later `equal to` phrase.
-fn equal_amount_count_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    ["a", "number", "of"]
-        .iter()
-        .enumerate()
-        .all(|(offset, word)| {
-            cursor
-                .peek_ahead(offset)
-                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
-        })
-}
-
 /// True at a bare plural `KIND counters` with no count of its own (`put
 /// +1/+1 counters on it equal to its power`): the elided `a number of`, whose
 /// amount is the later `equal to` phrase (the same quantity, CR 122.1).
@@ -51,15 +38,6 @@ fn bare_plural_counters_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         && probe
             .peek()
             .is_some_and(|raw| raw.eq_ignore_ascii_case("counters"))
-}
-
-/// `equal to AMOUNT`: the shared definition amount of the counter count.
-fn recognize_equal_counter_amount(
-    cursor: &mut OracleTokenCursor<'_>,
-) -> MachineResult<NumericExpression> {
-    cursor.enter("effect.put-counters.equal-amount");
-    cursor.consume_phrase(&["equal", "to"])?;
-    super::recognize_equal_to_amount_expression(cursor, None)
 }
 
 /// One `COUNT KIND counter(s)` placement of a counter action.
@@ -300,7 +278,7 @@ pub(in crate::oracle::canonical) fn claims_put_counters_effect(
     // `put your choice of COUNT KIND ...`: a choice among counter kinds;
     // `put a number of KIND counters ... equal to AMOUNT`.
     if counter_kind_choice_starts(&probe)
-        || equal_amount_count_starts(&probe)
+        || super::deferred_quantity_starts(&probe)
         || bare_plural_counters_starts(&probe)
     {
         return true;
@@ -440,8 +418,11 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                     memory.count = Some(first.count);
                     memory.kinds = CounterKindsNode::ChosenAmong(options.collect());
                     PutCountersState::Relation
-                } else if equal_amount_count_starts(cursor) {
-                    // `a number of KIND counters`: the amount follows later.
+                } else if super::deferred_quantity_starts(cursor) {
+                    // `a number of KIND counters`: the shared deferred
+                    // quantity; the amount follows after the noun or the
+                    // recipient.
+                    cursor.enter("quantity-slot.deferred.determiner");
                     cursor.consume_phrase(&["a", "number", "of"])?;
                     memory.equal_amount = true;
                     PutCountersState::CounterKind
@@ -476,7 +457,7 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                         .is_some_and(|raw| raw.eq_ignore_ascii_case("equal"))
                 {
                     // `a number of KIND counters equal to AMOUNT on X`.
-                    memory.count = Some(recognize_equal_counter_amount(cursor)?);
+                    memory.count = Some(super::recognize_postposed_equal_amount(cursor, None)?);
                 }
                 PutCountersState::Relation
             }
@@ -507,7 +488,7 @@ pub(in crate::oracle::canonical) fn recognize_put_counter_placements_effect(
                 )?);
                 if memory.equal_amount && memory.count.is_none() {
                     // `a number of KIND counters on X equal to AMOUNT`.
-                    memory.count = Some(recognize_equal_counter_amount(cursor)?);
+                    memory.count = Some(super::recognize_postposed_equal_amount(cursor, None)?);
                 }
                 PutCountersState::Complete
             }
@@ -1066,15 +1047,28 @@ pub(in crate::oracle::canonical) fn recognize_distribute_counters_effect(
         crate::oracle::canonical::automata::VerbAgreement::Base,
     )?;
     cursor.enter("effect.distribute-counters.count");
-    let count = recognize_counter_count(cursor, context)?;
-    cursor.require(
-        !matches!(count, NumericExpression::Atom(NumericAtom::Integer(1))),
-        "several counters to distribute",
-    )?;
+    // `distribute a number of KIND counters equal to AMOUNT among ...`: the
+    // shared deferred quantity, closed after the counter noun (CR 107.1).
+    let deferred = super::recognize_deferred_quantity(cursor)?;
+    let count = if deferred.is_some() {
+        None
+    } else {
+        let count = recognize_counter_count(cursor, context)?;
+        cursor.require(
+            !matches!(count, NumericExpression::Atom(NumericAtom::Integer(1))),
+            "several counters to distribute",
+        )?;
+        Some(count)
+    };
     cursor.enter("effect.distribute-counters.kind");
     let counter = recognize_counter_name(cursor)?;
     cursor.enter("effect.distribute-counters.noun");
     cursor.consume("counters")?;
+    let count = match (count, deferred) {
+        (Some(count), _) => count,
+        (None, Some(opened)) => opened.close(cursor, None)?,
+        (None, None) => unreachable!("a distributed counter count is read above"),
+    };
     cursor.enter("effect.distribute-counters.among");
     cursor.consume("among")?;
     cursor.enter("effect.distribute-counters.cardinals");

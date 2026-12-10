@@ -79,6 +79,7 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_zones_into_library(
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                except_end: None,
             }),
             // The library is shuffled next: the placement order is not
             // observable, and each card goes to its owner's library.

@@ -72,6 +72,7 @@ pub(in crate::engine) fn battlefield_object_operand_supported(object: &Value) ->
             | "triggeringCard"
             | "triggeringStackObject"
             | "libraryTopCards"
+            | "libraryCardsExceptEnd"
             | "cardsDrawnThisTurn"
             | "opponentsOf",
         ) => false,

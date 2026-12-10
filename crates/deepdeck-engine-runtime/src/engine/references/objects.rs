@@ -188,6 +188,10 @@ impl GameEngine {
             Some("graveyardEndCards") => {
                 self.graveyard_end_card_ids(expression, stack_object, bindings, decisions)
             }
+            // Every card of a library but those at one end (CR 401.2).
+            Some("libraryCardsExceptEnd") => {
+                self.library_cards_except_end_ids(expression, stack_object, bindings, decisions)
+            }
             Some("attachedObject") if value_kind(&expression["attachment"]) == Some("self") => {
                 stack_object
                     .card
