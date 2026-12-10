@@ -415,7 +415,7 @@
         "cardName": "Malformed Passage",
         "typeLine": "Land",
         "manaCost": "",
-        "oracleText": "{4}, {T}: Target creature can't be blocked this combat.",
+        "oracleText": "{4}, {T}: Target creature can't be blocked this upkeep.",
         "layout": "normal",
         "faces": []
       },
@@ -437,7 +437,7 @@
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
             "state": "duration.until-end-of-turn.unit",
-            "found": "combat"
+            "found": "upkeep"
           }
         ]
       }

@@ -1591,6 +1591,17 @@ pub(super) enum EffectDurationNode {
     UntilEndOfNextTurn {
         player: LocalPlayerReference,
     },
+    /// `until end of combat` / `this combat` (CR 506.4, 511.3): ends as the
+    /// combat phase of the current turn ends. Read by
+    /// `duration::recognize_effect_duration`; the engine watches the turn
+    /// structure (`engine/condition_durations.rs`).
+    UntilEndOfCombat,
+    /// `until [the beginning of] your next upkeep` (CR 503.1): ends as that
+    /// player's next upkeep step begins. Read by
+    /// `duration::recognize_effect_duration`.
+    UntilNextUpkeep {
+        player: LocalPlayerReference,
+    },
     /// `for as long as you control SOURCE` (CR 611.2b): ends when the
     /// ability's controller no longer controls that source object. Produced
     /// only by `recognize_source_control_duration` for consumers opting in.

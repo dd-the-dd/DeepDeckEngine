@@ -1103,10 +1103,10 @@
     {
       "id": "near-miss-source-subject-become-names-its-lemma",
       "request": {
-        "cardName": "Jade Statue",
+        "cardName": "Jade Statue Sibling",
         "typeLine": "Artifact",
         "manaCost": "{4}",
-        "oracleText": "{2}: This artifact becomes a 3/6 Golem artifact creature until end of combat. Activate only during combat.",
+        "oracleText": "{2}: This artifact becomes a 3/6 Golem artifact creature until end of upkeep. Activate only during combat.",
         "layout": "normal",
         "faces": []
       },
@@ -1118,7 +1118,7 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "state": "duration.until-end-of-turn.unit",
-            "found": "combat"
+            "found": "upkeep"
           }
         ]
       }

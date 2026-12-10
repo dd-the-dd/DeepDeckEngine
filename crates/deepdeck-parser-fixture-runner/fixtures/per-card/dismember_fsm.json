@@ -441,7 +441,7 @@
         "cardName": "Test Modifier",
         "typeLine": "Instant",
         "manaCost": "{1}{B/P}{B/P}",
-        "oracleText": "Target creature gets -2/-2 until end of combat.",
+        "oracleText": "Target creature gets -2/-2 until end of upkeep.",
         "layout": "normal"
       },
       "expect": {
@@ -463,16 +463,14 @@
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
             "state": "duration.until-end-of-turn.unit",
-            "expected": "turn",
-            "found": "combat",
+            "found": "upkeep",
             "tokenIndex": 7
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
             "state": "duration.until-end-of-turn.unit",
-            "expected": "turn",
-            "found": "combat",
+            "found": "upkeep",
             "tokenIndex": 7
           }
         ],

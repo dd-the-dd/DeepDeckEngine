@@ -50,6 +50,8 @@ fn lower_duration(duration: &EffectDurationNode) -> Value {
             json!({ "kind": "untilEndOfCurrentTurn" })
         }
         EffectDurationNode::UntilEndOfNextTurn { .. }
+        | EffectDurationNode::UntilEndOfCombat
+        | EffectDurationNode::UntilNextUpkeep { .. }
         | EffectDurationNode::WhileSourceControlled
         | EffectDurationNode::WhileSourceTapped
         | EffectDurationNode::WhileSourceOnBattlefield

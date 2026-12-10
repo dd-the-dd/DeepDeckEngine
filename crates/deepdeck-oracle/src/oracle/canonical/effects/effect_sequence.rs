@@ -77,6 +77,13 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         } => return None,
         // No continuous-effect primitive reads the end-of-next-turn window.
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // CR 511.3, 503.1: turn-structure windows the engine watches
+        // (`engine/condition_durations.rs`).
+        EffectDurationNode::UntilEndOfCombat => json!({ "kind": "untilEndOfCombat" }),
+        EffectDurationNode::UntilNextUpkeep {
+            player: LocalPlayerReference::Controller,
+        } => json!({ "kind": "untilNextUpkeep", "player": controller() }),
+        EffectDurationNode::UntilNextUpkeep { .. } => return None,
         // Only the keyword grant has an indefinite primitive so far.
         EffectDurationNode::Indefinite => return None,
         EffectDurationNode::WhileSourceControlled => json!({ "kind": "whileSourceControlled" }),

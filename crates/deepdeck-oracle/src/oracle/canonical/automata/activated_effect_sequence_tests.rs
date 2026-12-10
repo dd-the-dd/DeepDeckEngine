@@ -144,7 +144,7 @@ fn typed_activation_rolls_back_unsupported_costs_and_independent_suffixes() {
 
 #[test]
 fn typed_activation_retains_a_childs_explicit_commit_without_position_heuristics() {
-    let tokens = recognize_entities("{T}: Target creature can't be blocked this combat.");
+    let tokens = recognize_entities("{T}: Target creature can't be blocked this upkeep.");
     let mut cursor = OracleTokenCursor::new("activation-committed", &tokens);
     let ActivatedEffectSequenceParseAttempt::FailedCommitted(failure) =
         try_recognize_activated_effect_sequence_with_context(

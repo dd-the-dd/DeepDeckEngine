@@ -3,7 +3,7 @@ use crate::oracle::characteristic_vocabulary::{AcceptedForms, CardType, lookup_c
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     EffectDurationNode, LocalPlayerReference, ObjectControllerScope, ObjectPredicate,
-    recognize_effect_duration, recognize_signed_power_toughness_delta,
+    recognize_signed_power_toughness_delta, recognize_whole_turn_duration,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +191,7 @@ pub(in crate::oracle::canonical) fn recognize_triggering_power_toughness_modifie
             }
             ModifyStatsState::Duration => {
                 cursor.enter("effect.modify-power-toughness.duration");
-                duration = Some(recognize_effect_duration(cursor)?);
+                duration = Some(recognize_whole_turn_duration(cursor)?);
                 ModifyStatsState::Terminator
             }
             ModifyStatsState::Terminator => {
@@ -221,7 +221,7 @@ pub(in crate::oracle::canonical) fn recognize_temporary_protected_attack_trigger
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<TemporaryProtectedAttackTriggerNode> {
     cursor.enter("temporary-trigger.duration");
-    let duration = recognize_effect_duration(cursor)?;
+    let duration = recognize_whole_turn_duration(cursor)?;
     cursor.enter("temporary-trigger.duration-separator");
     cursor.consume(",")?;
     let event = recognize_protected_attack_event(cursor)?;
