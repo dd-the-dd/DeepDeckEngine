@@ -75,7 +75,14 @@ pub(in crate::oracle::canonical) fn lower_player_effect_subject(
             };
             let (_, candidates) = lower_target_selector_candidates(&slot.selector)
                 .ok_or(PlayerDiscardLoweringError::InvalidDeclaredPlayerTarget)?;
-            decisions.push(target_decision(target_id, candidates, 1, 1));
+            // The slot's own bounds: one player, or the exact pair of a
+            // reciprocal exchange (`two target players`, CR 701.12c).
+            decisions.push(target_decision(
+                target_id,
+                candidates,
+                i64::from(slot.cardinality.minimum),
+                i64::from(slot.cardinality.maximum),
+            ));
             declared_player = Some((*binding, target_id.to_string()));
             chosen_target(target_id)
         }

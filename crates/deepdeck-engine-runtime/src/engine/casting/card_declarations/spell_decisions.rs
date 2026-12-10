@@ -135,6 +135,9 @@ impl GameEngine {
                 maximum,
                 decision["allowRepeated"].as_bool().unwrap_or(false),
             );
+            // CR 700.2i: pawprint modes total at most the budget's symbols.
+            let selections =
+                within_mode_weight_budget(decision, selections).ok_or(Failure::GrammarRejected)?;
             for selection in &selections {
                 let mut expanded = assignment.clone();
                 expanded.decisions.insert(id.clone(), selection.clone());
@@ -465,6 +468,45 @@ impl GameEngine {
         }
         Ok(assignments)
     }
+}
+
+/// The selections whose modes' weights (`optionWeights`, one per option)
+/// total at most `maximumWeight` (CR 700.2i); every selection when the
+/// decision weighs no option. `None` for a malformed weighting.
+fn within_mode_weight_budget(decision: &Value, selections: Vec<Value>) -> Option<Vec<Value>> {
+    let Some(weights) = decision.get("optionWeights") else {
+        return Some(selections);
+    };
+    let options = decision["options"].as_array()?;
+    let weights = weights
+        .as_array()?
+        .iter()
+        .map(|weight| weight.as_u64().filter(|weight| *weight >= 1))
+        .collect::<Option<Vec<_>>>()?;
+    let budget = decision["maximumWeight"]
+        .as_u64()
+        .filter(|budget| *budget >= 1)?;
+    if weights.len() != options.len() {
+        return None;
+    }
+    let weight_of = |mode: &Value| {
+        options
+            .iter()
+            .position(|option| option == mode)
+            .map(|index| weights[index])
+    };
+    let mut kept = Vec::new();
+    for selection in selections {
+        let total = selection
+            .as_array()?
+            .iter()
+            .map(weight_of)
+            .try_fold(0_u64, |total, weight| total.checked_add(weight?))?;
+        if total <= budget {
+            kept.push(selection);
+        }
+    }
+    Some(kept)
 }
 
 fn mode_selections(

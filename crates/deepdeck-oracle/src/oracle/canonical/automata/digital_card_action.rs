@@ -617,9 +617,15 @@ fn recognize_seek(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<LocalEffe
     cursor.enter("effect.seek");
     consume_verb(cursor, VerbLemma::Seek)?;
     cursor.enter("effect.seek.cards");
+    // The sought cards are chosen while the seek resolves, from a library
+    // where they keep their printed characteristics (CR 109.3): their
+    // comparisons read what a library search's do.
     let phrase = recognize_object_noun_phrase(
         cursor,
-        ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
+        ObjectNounPhraseExpectation {
+            context: ObjectQueryContext::CARD_RESOLUTION,
+            ..ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card])
+        },
     )?;
     let quantity = match &phrase.determiner {
         Some(ObjectDeterminer::Chosen {

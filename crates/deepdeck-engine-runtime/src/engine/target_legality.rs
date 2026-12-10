@@ -258,6 +258,9 @@ fn contextualize_candidates(
     candidates: &mut Value,
     source: &CardInstance,
 ) -> Option<()> {
+    // The amounts the declaration read from this stack object (its event,
+    // its committed decisions), read again for the recheck (CR 608.2b).
+    engine.bind_stack_candidate_amounts(candidates, stack, &BTreeMap::new(), &stack.decisions);
     engine.bind_source_candidates(candidates, source)?;
     if let Some(reference) = candidates.get("controller") {
         let players = match value_kind(reference) {
@@ -373,26 +376,44 @@ impl GameEngine {
                 controller_id,
                 decisions,
             ),
+            // A threshold the declaration committed (a decision, or an amount
+            // `bind_stack_candidate_amounts` already read for this stack
+            // object) compared with the candidate's current characteristic
+            // (CR 613.4), never its printed one.
             Some("compare")
                 if matches!(
                     value_kind(&filter["right"]),
                     Some("sourceCastXValue" | "decisionResult")
-                ) =>
+                ) || (super::integer_value(&filter["right"]).is_some()
+                    && value_kind(&filter["left"]["object"]) == Some("candidate")
+                    && matches!(
+                        value_kind(&filter["left"]),
+                        Some("manaValueOf" | "powerOf" | "toughnessOf" | "colorCountOf")
+                    )) =>
             {
-                let decision_id = if value_kind(&filter["right"]) == Some("sourceCastXValue") {
-                    Some("xValue")
-                } else {
-                    filter["right"]["decisionId"].as_str()
+                let decision_id = match value_kind(&filter["right"]) {
+                    Some("sourceCastXValue") => Some("xValue"),
+                    Some("decisionResult") => filter["right"]["decisionId"].as_str(),
+                    _ => None,
                 };
-                let Some(right) = decision_id
-                    .and_then(|id| decisions.get(id))
-                    .and_then(Value::as_i64)
-                    .and_then(|value| i32::try_from(value).ok())
-                else {
+                let right = match decision_id {
+                    Some(id) => decisions
+                        .get(id)
+                        .and_then(Value::as_i64)
+                        .and_then(|value| i32::try_from(value).ok()),
+                    None => super::integer_value(&filter["right"]),
+                };
+                let Some(right) = right else {
                     return false;
                 };
+                // CR 208.3: a noncreature permanent (an uncrewed Vehicle)
+                // has no power or toughness to compare, as in
+                // `permanent_characteristic_comparison`.
                 let left = match value_kind(&filter["left"]) {
                     Some("manaValueOf") => mana_value(&permanent.definition),
+                    Some("powerOf" | "toughnessOf") if !self.permanent_is_creature(permanent) => {
+                        return false;
+                    }
                     Some("powerOf") => self.current_power(permanent),
                     Some("toughnessOf") => self.current_toughness(permanent),
                     Some("colorCountOf") => self.permanent_color_symbols(permanent).len() as i32,

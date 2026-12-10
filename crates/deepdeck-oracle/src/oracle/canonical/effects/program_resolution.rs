@@ -416,8 +416,17 @@ fn resolve_sequence(
                                 "a valid declared or previously bound singular player subject",
                             ));
                         };
+                        // One player, or the exact pair of a reciprocal
+                        // exchange (`two target players`, CR 701.12c).
+                        let pair = matches!(
+                            action.action,
+                            SingularPlayerAction::Resource(
+                                PlayerResourceAction::ExchangeLifeTotalsWithinDeclaredPair
+                            )
+                        ) && slot.cardinality.minimum == 2
+                            && slot.cardinality.maximum == 2;
                         if !matches!(slot.selector, TargetSelector::Player(_))
-                            || slot.cardinality != TargetCardinality::EXACTLY_ONE
+                            || (slot.cardinality != TargetCardinality::EXACTLY_ONE && !pair)
                         {
                             return Err(error(
                                 "lower.player-action.subject",

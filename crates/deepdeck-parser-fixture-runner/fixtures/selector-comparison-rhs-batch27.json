@@ -1,0 +1,408 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "selector-comparison-rhs-batch27",
+  "cases": [
+    {
+      "id": "exact-hammerhead-tyrant-trigger-event-rhs",
+      "request": {
+        "cardName": "Hammerhead Tyrant",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Flying\nWhenever you cast a spell, return up to one target nonland permanent an opponent controls with mana value less than or equal to that spell's mana value to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringSpellManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-skyfire-kirin-trigger-event-rhs",
+      "request": {
+        "cardName": "Skyfire Kirin",
+        "typeLine": "Legendary Creature — Kirin Spirit",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Flying\nWhenever you cast a Spirit or Arcane spell, you may gain control of target creature with that spell's mana value until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-orah-skyclave-hierophant-elliptical-lesser-mana-value",
+      "request": {
+        "cardName": "Orah, Skyclave Hierophant",
+        "typeLine": "Legendary Creature — Kor Cleric",
+        "manaCost": "{2}{W}{B}",
+        "oracleText": "Lifelink\nWhenever Orah or another Cleric you control dies, return target Cleric card with lesser mana value from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.target.domain-support"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-geistpack-alpha-seek-controller-count-rhs",
+      "request": {
+        "cardName": "Geistpack Alpha",
+        "typeLine": "Creature — Wolf",
+        "manaCost": "{3}{G}",
+        "oracleText": "Trample\nWhen Geistpack Alpha dies, seek a permanent card with mana value equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-spawning-pod-type-grant-on-sought-card",
+      "request": {
+        "cardName": "Spawning Pod",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{G}",
+        "oracleText": "{1}, {T}, Sacrifice a creature: Seek a creature card with mana value equal to 1 plus the sacrificed creature's mana value and put that card onto the battlefield. That creature is a Phyrexian in addition to its other types. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-seek-sacrificed-arithmetic-rhs-without-type-grant",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{G}",
+        "oracleText": "{1}, {T}, Sacrifice a creature: Seek a creature card with mana value equal to 1 plus the sacrificed creature's mana value and put that card onto the battlefield. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-settle-the-wilds-seek-land-count-rhs",
+      "request": {
+        "cardName": "Settle the Wilds",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Seek a basic land card and put it onto the battlefield tapped. Then seek a permanent card with mana value equal to the number of lands you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-noetic-scales-their-hand-candidate-possessive",
+      "request": {
+        "cardName": "Noetic Scales",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "At the beginning of each player's upkeep, return to its owner's hand each creature that player controls with power greater than the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.candidate-possessive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-resolution-permanent-power-against-your-hand",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "At the beginning of each player's upkeep, return to its owner's hand each creature that player controls with power greater than the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nightmare-unmaking-resolution-permanent-power",
+      "request": {
+        "cardName": "Nightmare Unmaking",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Choose one —\n• Exile each creature with power greater than the number of cards in your hand.\n• Exile each creature with power less than the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-trigger-spell-mana-value-caps-target-power",
+      "request": {
+        "cardName": "Probe Tyrant",
+        "typeLine": "Creature — Shark",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast a spell, return up to one target creature an opponent controls with power less than that spell's mana value to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringSpellManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-seek-instant-hand-size-rhs",
+      "request": {
+        "cardName": "Probe Seeker",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Seek an instant card with mana value less than the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-resolution-toughness-against-hand-size",
+      "request": {
+        "cardName": "Probe Sweep",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy each creature with toughness less than the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-candidate-compares-against-its-own-power",
+      "request": {
+        "cardName": "Probe Sweep",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy each creature with power greater than its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.candidate-property"
+          }
+        ]
+      }
+    }
+  ]
+}

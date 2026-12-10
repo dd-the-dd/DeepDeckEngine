@@ -117,8 +117,8 @@ fn affected_object_counter_windows_are_effect_durations() {
 
 /// Near misses: another state of another object is not a watched window, a
 /// counter elsewhere than on the watched object is not this window, and
-/// `until your next upkeep` is neither `until end of turn` nor `until your
-/// next turn`.
+/// `until your next combat` is neither `until end of turn`, `until your next
+/// turn` nor `until your next upkeep`.
 #[test]
 fn other_watched_objects_and_upkeep_windows_fail_with_their_own_state() {
     let tokens = recognize_entities("for as long as that creature remains tapped");
@@ -132,9 +132,9 @@ fn other_watched_objects_and_upkeep_windows_fail_with_their_own_state() {
     let failure = recognize_effect_duration(&mut cursor).expect_err("a counter on another object");
     assert_eq!(failure.state, "duration.while-affected-object.location");
 
-    let tokens = recognize_entities("until your next upkeep");
+    let tokens = recognize_entities("until your next combat");
     let mut cursor = OracleTokenCursor::new("duration-test", &tokens);
-    let failure = recognize_effect_duration(&mut cursor).expect_err("an upkeep window");
+    let failure = recognize_effect_duration(&mut cursor).expect_err("a next-combat window");
     assert_eq!(failure.state, "duration.until-end-of-turn.unit");
 }
 

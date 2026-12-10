@@ -1,8 +1,8 @@
 //! Runtime proof of the player-state primitives the clause layer lowers:
 //! the Ring's temptation (CR 701.54), the monarch (CR 724), skipped turn
-//! parts (CR 500.11), the `can't cast spells this turn` prohibition
-//! (CR 101.2), phasing out (CR 702.26) and the `assigns no combat damage`
-//! marker (CR 510.1).
+//! parts (CR 500.11), resolved player prohibitions (CR 101.2, 611.2a),
+//! phasing out (CR 702.26) and the `assigns no combat damage` marker
+//! (CR 510.1).
 use super::*;
 
 fn controller_stack_object(card: &CardInstance, controller: &str) -> StackObject {
@@ -207,6 +207,77 @@ fn a_cast_prohibition_binds_the_acting_player_for_the_turn() {
     assert!(engine.spell_casting_prohibited("player-1"));
     assert!(!engine.spell_casting_prohibited("player-0"));
     assert!(!engine.player_activations_prohibited("player-1"));
+}
+
+#[test]
+fn a_rest_of_game_action_prohibition_binds_only_the_resolved_player() {
+    // Stigma Lasher, Turf Wound: the shared `gainLife` / `playLand` action
+    // names read by `player_action_prohibited` (CR 119.8, 305.1, 611.2a).
+    let source = test_instance(
+        "lasher-source",
+        test_definition("lasher-source", "Creature - Elemental Shaman"),
+        "player-0",
+    );
+    let mut engine = test_engine(2);
+    run(
+        &mut engine,
+        &json!({
+            "kind": "restrictPlayerActions",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "castSpells": false,
+            "activateAbilities": false,
+            "actions": ["gainLife", "playLand"],
+            "duration": { "kind": "restOfGame" },
+        }),
+        &controller_stack_object(&source, "player-1"),
+    );
+    assert!(engine.player_action_prohibited("player-1", "gainLife"));
+    assert!(engine.player_action_prohibited("player-1", "playLand"));
+    assert!(!engine.player_action_prohibited("player-0", "gainLife"));
+    assert!(!engine.spell_casting_prohibited("player-1"));
+    // No turn boundary ends it.
+    engine.state.turn_number += 6;
+    assert!(engine.player_action_prohibited("player-1", "gainLife"));
+    // An action name outside the shared vocabulary is refused.
+    assert!(!effect_supported(&json!({
+        "kind": "restrictPlayerActions",
+        "player": { "kind": "abilityController" },
+        "castSpells": false,
+        "activateAbilities": false,
+        "actions": ["drawCard"],
+        "duration": { "kind": "untilEndOfCurrentTurn" },
+    })));
+}
+
+#[test]
+fn a_filtered_cast_prohibition_reads_the_card_and_ends_with_the_turn() {
+    // Cease-Fire: `target player can't cast creature spells this turn`.
+    let source = test_instance(
+        "cease-fire-source",
+        test_definition("cease-fire-source", "Instant"),
+        "player-0",
+    );
+    let mut engine = test_engine(2);
+    run(
+        &mut engine,
+        &json!({
+            "kind": "restrictPlayerActions",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+            "castSpells": false,
+            "activateAbilities": false,
+            "castSpellsWhere": { "kind": "cardTypeContains", "value": "Creature" },
+            "duration": { "kind": "untilEndOfCurrentTurn" },
+        }),
+        &controller_stack_object(&source, "player-1"),
+    );
+    let creature = test_definition("bear", "Creature - Bear");
+    let sorcery = test_definition("ponder", "Sorcery");
+    assert!(engine.card_casting_prohibited("player-1", &creature));
+    assert!(!engine.card_casting_prohibited("player-1", &sorcery));
+    assert!(!engine.card_casting_prohibited("player-0", &creature));
+    assert!(!engine.spell_casting_prohibited("player-1"));
+    engine.state.turn_number += 1;
+    assert!(!engine.card_casting_prohibited("player-1", &creature));
 }
 
 #[test]

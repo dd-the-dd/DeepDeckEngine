@@ -1,8 +1,8 @@
 use super::super::super::OracleTokenCursor;
 use super::super::{
     EffectRecognitionContext, EffectSequenceNode, LocalEffectNode, PlayerEffectSubject,
-    PlayerProhibition, SingularPlayerAction, SkipTurnPartNode, SkippedTurnPart,
-    recognize_effect_sequence_with_context,
+    PlayerProhibition, PlayerProhibitionDuration, ProhibitedPlayerActionNode, SingularPlayerAction,
+    SkipTurnPartNode, SkippedTurnPart, recognize_effect_sequence_with_context,
 };
 use super::{AcquiredDesignation, PlayerDesignationAction};
 use crate::oracle::syntax::recognize_entities;
@@ -121,16 +121,39 @@ fn skip_reads_the_acting_players_next_turn_part() {
 }
 
 #[test]
-fn a_player_prohibition_is_the_acting_players_until_end_of_turn() {
+fn a_player_prohibition_is_the_acting_players_with_its_lifetime() {
     let sequence = parse("Target player can't cast spells this turn.").unwrap();
     let (player, action) = player_action(&sequence.effects[0]);
     assert!(matches!(player, PlayerEffectSubject::DeclaredTarget { .. }));
-    assert_eq!(
-        *action,
-        SingularPlayerAction::Prohibition(PlayerProhibition::CastSpells)
-    );
-    // Prohibitions without a runtime rule fail explicitly.
-    assert!(parse("Target player can't play lands this turn.").is_err());
-    assert!(parse("Target player can't cast creature spells this turn.").is_err());
+    let SingularPlayerAction::Prohibition(PlayerProhibition { actions, duration }) = action else {
+        panic!("a player prohibition: {action:?}");
+    };
+    assert!(matches!(
+        actions.as_slice(),
+        [ProhibitedPlayerActionNode::CastSpells { window: None, .. }]
+    ));
+    assert_eq!(*duration, PlayerProhibitionDuration::ThisTurn);
+    // The shared static prohibition vocabulary with the effect's lifetime.
+    let sequence = parse("Target player can't play lands this turn.").unwrap();
+    let (_, action) = player_action(&sequence.effects[0]);
+    assert!(matches!(
+        action,
+        SingularPlayerAction::Prohibition(PlayerProhibition { actions, .. })
+            if actions == &[ProhibitedPlayerActionNode::PlayLands]
+    ));
+    let sequence = parse("Target player can't gain life for the rest of the game.").unwrap();
+    let (_, action) = player_action(&sequence.effects[0]);
+    assert!(matches!(
+        action,
+        SingularPlayerAction::Prohibition(PlayerProhibition {
+            duration: PlayerProhibitionDuration::RestOfGame,
+            ..
+        })
+    ));
+    assert!(parse("Target player can't cast creature spells this turn.").is_ok());
+    // A missing lifetime, a windowed cast, or an action a resolved
+    // restriction does not run fails explicitly.
     assert!(parse("Target player can't cast spells.").is_err());
+    assert!(parse("Target player can't cast spells during combat this turn.").is_err());
+    assert!(parse("Target player can't draw cards this turn.").is_err());
 }

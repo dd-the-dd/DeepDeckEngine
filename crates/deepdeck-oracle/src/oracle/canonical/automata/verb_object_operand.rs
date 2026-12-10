@@ -258,7 +258,7 @@ fn recognize_quantified_permanent_operand(
     {
         return recognize_at_least_one_selection(cursor);
     }
-    let phrase = recognize_object_noun_phrase(
+    let phrase = recognize_resolving_object_noun_phrase(
         cursor,
         ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Permanent]),
     )?;

@@ -463,6 +463,7 @@ pub(super) fn departure_record_atom(kind: &str) -> bool {
             | "colorDoesNotContain"
             | "wasDealtDamageThisTurn"
             | "dealtDamageThisTurn"
+            | "departedToGraveyard"
     )
 }
 
@@ -539,6 +540,9 @@ pub(super) fn departure_record_matches(
         Some(kind @ ("wasDealtDamageThisTurn" | "dealtDamageThisTurn")) => {
             state.get(kind)?.as_bool()
         }
+        // `dies this way` of one departed target (CR 700.4): the departure
+        // put it into a graveyard.
+        Some("departedToGraveyard") => Some(detail["destination"].as_str()? == "graveyard"),
         _ => event_history::type_line_filter(
             detail["typeLine"].as_str()?,
             detail["wasCreature"].as_bool(),

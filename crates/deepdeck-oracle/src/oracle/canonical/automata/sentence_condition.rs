@@ -922,7 +922,16 @@ fn recognize_comparison_tail(
                 consume_current(cursor)?;
                 ConditionNumber::Integer(value)
             }
-            _ => ConditionNumber::Expression(recognize_variable_definition_expression(cursor)?),
+            _ => {
+                let right = recognize_variable_definition_expression(cursor)?;
+                // `greater than A or B` (CR 702.191a): one coordinated
+                // operand, read by the shared comparison tail.
+                ConditionNumber::Expression(if halved {
+                    right
+                } else {
+                    super::coordinated_strict_comparison_operand(cursor, operator, right)
+                })
+            }
         };
         return Ok((operator, right, halved));
     }
@@ -1305,6 +1314,8 @@ fn recognize_numeric_relation_tail(
         consume_current(cursor)?;
         cursor.enter("condition.sentence.relation.right");
         let right = recognize_numeric_expression(cursor, None)?;
+        // `greater than A or B` (CR 702.191a): one coordinated operand.
+        let right = super::coordinated_strict_comparison_operand(cursor, operator, right);
         return Ok(ConditionAtom::Compare(ConditionComparison {
             subject: ConditionPlayerSubject::Controller,
             left: ConditionNumber::Expression(left),
@@ -2113,6 +2124,9 @@ fn recognize_referenced_object_atom(
     if word_is(cursor, 0, "it") {
         cursor.consume("it")?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+        if let Some(death) = recognize_referenced_death(cursor, context, anaphor.object)? {
+            return Ok(death);
+        }
         refuse_untracked_object_history(cursor)?;
         let past_possession = past_possession_at(cursor);
         let phrase = recognize_object_verb_phrase(cursor, false)?;
@@ -2145,6 +2159,9 @@ fn recognize_referenced_object_atom(
             }
         }
     };
+    if let Some(death) = recognize_referenced_death(cursor, context, object)? {
+        return Ok(death);
+    }
     refuse_untracked_object_history(cursor)?;
     let past_possession = past_possession_at(cursor);
     let phrase = recognize_object_verb_phrase(cursor, false)?;
@@ -2345,14 +2362,6 @@ fn untracked_object_history_at(
             ));
         }
     }
-    // `If that creature dies this way` (CR 700.4): the restated deaths of
-    // an action, which no producing action records.
-    if let Some((super::RestatedResult::Death, _)) = super::restated_result_at(cursor, 0) {
-        return Some((
-            "condition.object-history.untracked.death",
-            super::RESTATED_DEATH_UNRECORDED,
-        ));
-    }
     // `If it entered from your library` (CR 603.6a): the origin zone of the
     // object's entry; `entered this turn` is the tracked relative fact.
     if (word_is(cursor, 0, "entered") || word_is(cursor, 0, "enters")) && word_is(cursor, 1, "from")
@@ -2388,6 +2397,46 @@ fn untracked_object_history_at(
         ));
     }
     None
+}
+
+/// `If that creature dies this way` (CR 700.4, 608.2c): the restated death
+/// of one referenced permanent, which an earlier instruction of the program
+/// moved off the battlefield. It reads that target's departure record (CR
+/// 608.2h): it died when that departure put it into a graveyard, so an
+/// exile replacement, regeneration or indestructibility leaves it false.
+/// `None` when no restated death follows the object; a referenced object no
+/// earlier instruction of the program removed has no death this way and
+/// fails explicitly.
+fn recognize_referenced_death(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    object: ConditionObjectReference,
+) -> MachineResult<Option<ConditionAtom>> {
+    let Some((super::RestatedResult::Death, width)) = super::restated_result_at(cursor, 0) else {
+        return Ok(None);
+    };
+    cursor.enter("condition.object-history.death");
+    let departed = match (object, context.program) {
+        (
+            ConditionObjectReference::Permanent(PermanentEffectReference::Target(binding)),
+            Some(program),
+        ) => program.departed_targets.contains(&binding),
+        _ => false,
+    };
+    cursor.require(
+        departed,
+        "a declared permanent target an earlier instruction of the program moved off the battlefield (`Destroy target creature. If that creature dies this way`)",
+    )?;
+    for _ in 0..width {
+        consume_current(cursor)?;
+    }
+    finish_referenced_object(
+        cursor,
+        context,
+        object,
+        ObjectPredicate::Status(ObjectStatus::DepartedToGraveyard),
+    )
+    .map(|node| Some(ConditionAtom::ObjectSatisfies(node)))
 }
 
 /// Refuses a past fact of a referenced object the runtime does not record
@@ -3431,7 +3480,9 @@ fn recognize_object_state_predicate(
         negated = !negated;
     }
     cursor.enter("condition.sentence.object.characteristic");
-    let predicate = if let Some(statuses) = recognize_status_list(cursor)? {
+    let predicate = if let Some(history) = recognize_passive_history_status(cursor)? {
+        history
+    } else if let Some(statuses) = recognize_status_list(cursor)? {
         statuses
     } else {
         if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") {
@@ -3450,6 +3501,32 @@ fn recognize_object_state_predicate(
     } else {
         predicate
     })
+}
+
+/// A passive history participle after the object's copula (`was dealt
+/// damage this turn`, `wasn't dealt damage this turn`, CR 120.1): the same
+/// `WasDealtDamageThisTurn` status the relative clause `that was dealt
+/// damage this turn` states, read after the copula (and its negation) the
+/// caller already consumed. `None` when the participle is not there; a
+/// participle with another scope (`dealt damage this way`) is left to the
+/// restated-result grammar.
+fn recognize_passive_history_status(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<ObjectPredicate>> {
+    if !(word_is(cursor, 0, "dealt")
+        && word_is(cursor, 1, "damage")
+        && word_is(cursor, 2, "this")
+        && word_is(cursor, 3, "turn"))
+    {
+        return Ok(None);
+    }
+    cursor.enter("condition.sentence.object.history-participle");
+    for _ in 0..4 {
+        consume_current(cursor)?;
+    }
+    Ok(Some(ObjectPredicate::Status(
+        ObjectStatus::WasDealtDamageThisTurn,
+    )))
 }
 
 /// A coordinated list of what one object has (`has flying and a +1/+1
@@ -4446,11 +4523,43 @@ fn finish_referenced_object(
     } else {
         condition_object_domain(object)
     };
+    let predicate = if domain == ObjectKind::Card && !predicate.supports_domain(domain) {
+        card_reading_of_spell_noun(predicate)
+    } else {
+        predicate
+    };
     cursor.require(
         predicate.supports_domain(domain),
         "a characteristic evaluable in the referenced object's domain",
     )?;
     Ok(ReferencedObjectConditionNode { object, predicate })
+}
+
+/// `if it's an instant spell with mana value 2 or less` of a card (CR
+/// 601.2a, 109.2): a card is described by the spell it would become, whose
+/// characteristics are the card's own, so the explicit `spell` noun is read
+/// as `card` and every other characteristic is kept. A predicate without
+/// that noun is returned unchanged for the domain check to refuse; a
+/// negated `spell` noun is never rewritten.
+fn card_reading_of_spell_noun(predicate: ObjectPredicate) -> ObjectPredicate {
+    fn rewrite(predicate: ObjectPredicate) -> ObjectPredicate {
+        match predicate {
+            ObjectPredicate::ObjectKind(ObjectKind::Spell) => {
+                ObjectPredicate::ObjectKind(ObjectKind::Card)
+            }
+            ObjectPredicate::Intersection(operands) => {
+                ObjectPredicate::Intersection(operands.into_iter().map(rewrite).collect())
+            }
+            ObjectPredicate::Union(operands) => {
+                ObjectPredicate::Union(operands.into_iter().map(rewrite).collect())
+            }
+            other => other,
+        }
+    }
+    if !predicate.has_explicit_domain(ObjectKind::Spell) {
+        return predicate;
+    }
+    rewrite(predicate)
 }
 
 /// The object domain a condition reads its object in.
@@ -4498,7 +4607,8 @@ fn last_known_information_answers(predicate: &ObjectPredicate) -> bool {
                 | ObjectStatus::Attacking
                 | ObjectStatus::Blocking
                 | ObjectStatus::WasDealtDamageThisTurn
-                | ObjectStatus::DealtDamageThisTurn,
+                | ObjectStatus::DealtDamageThisTurn
+                | ObjectStatus::DepartedToGraveyard,
             ) => true,
             ObjectPredicate::Not(operand) => recorded(operand),
             ObjectPredicate::Intersection(operands) | ObjectPredicate::Union(operands) => {

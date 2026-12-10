@@ -1,0 +1,483 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "event-slots-and-matchers-batch27",
+  "cases": [
+    {
+      "id": "exact-arcbound-tracker-other-than-first-spell",
+      "request": {
+        "cardName": "Arcbound Tracker",
+        "typeLine": "Artifact Creature — Dog",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell other than your first spell each turn, put a +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"spellCastOrdinal\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggeringSpell\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"not\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-other-than-the-first-spell-you-cast-gain-life",
+      "request": {
+        "cardName": "Probe Ordinal Exclusion",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever you cast a spell other than the first spell you cast each turn, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"spellCastOrdinal\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ordinal-exclusion-caster-mismatch",
+      "request": {
+        "cardName": "Probe Ordinal Mismatch",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever an opponent casts a spell other than your first spell each turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ivora-enters-and-whenever-it-deals-combat-damage",
+      "request": {
+        "cardName": "Ivora, Insatiable Heir",
+        "typeLine": "Legendary Creature — Vampire Warrior",
+        "manaCost": "{2}{B}",
+        "oracleText": "When Ivora enters and whenever it deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"combatDamageToPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"enterBattlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-carrot-cake-enters-and-when-you-sacrifice-it",
+      "request": {
+        "cardName": "Carrot Cake",
+        "typeLine": "Artifact — Food",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this artifact enters and when you sacrifice it, create a 1/1 white Rabbit creature token and scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"enterBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "acrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-heaped-harvest-sacrifice-member-search",
+      "request": {
+        "cardName": "Heaped Harvest",
+        "typeLine": "Artifact — Food",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this artifact enters and when you sacrifice it, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "acrifice"
+              },
+              {
+                "pointer": "",
+                "contains": "\"enterBattlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tyranid-harridan-source-or-another-deals-combat-damage",
+      "request": {
+        "cardName": "Tyranid Harridan",
+        "typeLine": "Creature — Tyranid",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Shrieking Gargoyles — Whenever this creature or another Tyranid you control deals combat damage to a player, create a 1/1 blue Tyranid Gargoyle creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"combatDamageToPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-dealt-damage-first-time-each-turn",
+      "request": {
+        "cardName": "Probe First Damage",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature is dealt damage for the first time each turn, put a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"firstTimeEachTurn\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"permanentDealtDamage\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-combat-damage-first-time-each-turn",
+      "request": {
+        "cardName": "Probe First Hit",
+        "typeLine": "Creature — Rogue",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever this creature deals combat damage to a player for the first time each turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"firstTimeEachTurn\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"combatDamageToPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unused-another-creature-dies-first-time-is-an-engine-gap",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever another creature dies for the first time each turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher",
+            "expectedContains": "first time each turn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blaze-commando-spell-deals-damage",
+      "request": {
+        "cardName": "Blaze Commando",
+        "typeLine": "Creature — Minotaur Soldier",
+        "manaCost": "{3}{R}{W}",
+        "oracleText": "Whenever an instant or sorcery spell you control deals damage, create two 1/1 red and white Soldier creature tokens with haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"spells\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"permanents\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-red-spell-you-control-deals-damage",
+      "request": {
+        "cardName": "Probe Spell Damage",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever a red spell you control deals damage, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"spells\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-valakut-other-excludes-the-entering-mountain",
+      "request": {
+        "cardName": "Valakut, the Molten Pinnacle",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/left/excludeSource",
+                "absent": true
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-entering-artifact-other-artifacts",
+      "request": {
+        "cardName": "Probe Other Artifacts",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an artifact you control enters, if you control three or more other artifacts, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-entry-keeps-the-source-exclusion",
+      "request": {
+        "cardName": "Probe Own Entry",
+        "typeLine": "Land — Mountain",
+        "manaCost": "",
+        "oracleText": "When this land enters, if you control at least five other Mountains, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

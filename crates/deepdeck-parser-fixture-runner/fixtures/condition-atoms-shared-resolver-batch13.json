@@ -387,50 +387,6 @@
           }
         ]
       }
-    },
-    {
-      "id": "near-miss-untracked-restated-death-of-target",
-      "request": {
-        "cardName": "Saw in Half",
-        "typeLine": "Instant",
-        "manaCost": "{2}{B}",
-        "oracleText": "Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.object-history.untracked.death"
-          }
-        ]
-      }
-    },
-    {
-      "id": "near-miss-untracked-restated-death-quantified",
-      "request": {
-        "cardName": "Cinder Cloud",
-        "typeLine": "Instant",
-        "manaCost": "{3}{R}{R}",
-        "oracleText": "Destroy target creature. If a white creature dies this way, Cinder Cloud deals damage to that creature's controller equal to the creature's power.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.action-result.untracked.death"
-          }
-        ]
-      }
     }
   ]
 }

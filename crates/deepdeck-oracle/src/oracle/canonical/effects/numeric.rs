@@ -591,9 +591,14 @@ fn lower_numeric_expression_in_context(
             Some(json!({ "kind": "countOpponentsAttackedThisTurn", "player": controller() }))
         }
         NumericExpression::Quantity(quantity) => match quantity.as_ref() {
-            // The greater of several quantities, each lowered in this context.
-            NumericQuantity::Greatest(operands) => Some(json!({
-                "kind": "maximum",
+            // The greater (or least) of several quantities, each lowered in
+            // this context.
+            NumericQuantity::Greatest(operands) | NumericQuantity::Least(operands) => Some(json!({
+                "kind": if matches!(quantity.as_ref(), NumericQuantity::Greatest(_)) {
+                    "maximum"
+                } else {
+                    "minimum"
+                },
                 "operands": operands
                     .iter()
                     .map(|operand| lower_numeric_expression_in_context(
@@ -902,6 +907,7 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         }
         // Lowered in their expression context (`lower_numeric_expression_in_context`).
         NumericQuantity::Greatest(_)
+        | NumericQuantity::Least(_)
         | NumericQuantity::Aggregate(_)
         | NumericQuantity::SetMembers(_)
         | NumericQuantity::Difference(..) => None,

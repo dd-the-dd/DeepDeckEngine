@@ -458,7 +458,9 @@ impl GameEngine {
 
 impl GameEngine {
     /// A static `prohibitPlayerAction` from a permanent forbids `action` for
-    /// every player in its source-relative player set.
+    /// every player in its source-relative player set; a resolved
+    /// `playerActionRestriction` forbids it for its one player while it lasts
+    /// (CR 611.2a).
     pub(super) fn player_action_prohibited(&self, player_id: &str, action: &str) -> bool {
         self.battlefield_static_modifiers()
             .iter()
@@ -466,6 +468,16 @@ impl GameEngine {
                 value_kind(modifier) == Some("prohibitPlayerAction")
                     && modifier["action"].as_str() == Some(action)
                     && self.event_player_reference_matches(&modifier["players"], source, player_id)
+            })
+            || self.state.rule_modifiers.iter().any(|modifier| {
+                value_kind(modifier) == Some("playerActionRestriction")
+                    && modifier["playerId"].as_str() == Some(player_id)
+                    && modifier["actions"].as_array().is_some_and(|actions| {
+                        actions.iter().any(|named| named.as_str() == Some(action))
+                    })
+                    && modifier["expiresAfterTurn"]
+                        .as_u64()
+                        .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
             })
     }
 }

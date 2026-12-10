@@ -438,18 +438,8 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
     }
     if player_prohibition_word_at(cursor, 0) {
         consume_current(cursor)?;
-        let mut actions = vec![recognize_prohibited_player_action(cursor, subject)?];
-        // `can't A or B`: each coordinated action is read by the same child
-        // and must be supported; an unread action is never dropped.
-        while word_is(cursor, 0, "or") || (word_is(cursor, 0, ",") && word_is(cursor, 1, "or")) {
-            cursor.enter("static.player.prohibition.connector");
-            if word_is(cursor, 0, ",") {
-                consume_current(cursor)?;
-            }
-            cursor.consume("or")?;
-            actions.push(recognize_prohibited_player_action(cursor, subject)?);
-        }
-        return Ok(StaticPlayerPredicateNode::Prohibited(actions));
+        return recognize_prohibited_player_actions(cursor, subject)
+            .map(StaticPlayerPredicateNode::Prohibited);
     }
     if word_is(cursor, 0, "play") || word_is(cursor, 0, "plays") {
         cursor.enter("static.player.revealed-hands");
@@ -591,6 +581,26 @@ fn recognize_player_keyword_list(
         }
         return Ok(StaticPlayerPredicateNode::HasKeywords(keywords));
     }
+}
+
+/// `A [, B] or C` after `can't`: the coordinated prohibited actions of one
+/// player subject. Each coordinated action is read by the same child and must
+/// be supported; an unread action is never dropped. The static frame and a
+/// resolving effect's player prohibition share this reader.
+pub(in crate::oracle::canonical) fn recognize_prohibited_player_actions(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: StaticPlayerSubjectNode,
+) -> MachineResult<Vec<ProhibitedPlayerActionNode>> {
+    let mut actions = vec![recognize_prohibited_player_action(cursor, subject)?];
+    while word_is(cursor, 0, "or") || (word_is(cursor, 0, ",") && word_is(cursor, 1, "or")) {
+        cursor.enter("static.player.prohibition.connector");
+        if word_is(cursor, 0, ",") {
+            consume_current(cursor)?;
+        }
+        cursor.consume("or")?;
+        actions.push(recognize_prohibited_player_action(cursor, subject)?);
+    }
+    Ok(actions)
 }
 
 fn recognize_prohibited_player_action(

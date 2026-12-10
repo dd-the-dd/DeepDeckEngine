@@ -242,6 +242,12 @@ struct SequenceMemory {
     connectors: Vec<EffectConnector>,
     last_target: Option<TargetBinding>,
     permanent_subject_scope: super::PermanentSubjectScope,
+    /// The permanent subject before the latest action, and before the first
+    /// alternative of the `or` run being read: an alternative is performed
+    /// instead of the earlier ones (CR 608.2d), so an antecedent their
+    /// actions exhausted is still the next alternative's.
+    scope_before_last_effect: super::PermanentSubjectScope,
+    alternative_run_scope: Option<super::PermanentSubjectScope>,
     last_player_target: Option<PlayerTargetBinding>,
     current_player_subject: Option<super::PlayerEffectSubject>,
     /// The performer of the previous action and the sentence it opened: a
@@ -1159,6 +1165,39 @@ fn recognize_effect_sequence_attempt_scoped(
                             chooser: super::ChooserNode::Controller,
                             domain: super::ChoiceDomainNode::PermanentTargets(targets),
                         });
+                    }
+                    // `Each of those creatures deals damage equal to its
+                    // power to ...`, `Those creatures each deal ...`: a
+                    // partitive set anaphor over the plural slot the
+                    // previous action declared (set_anaphora.rs); one damage
+                    // action per member. Other sets keep their readers.
+                    if memory.open_iteration.is_none()
+                        && memory.distributed.is_empty()
+                        && let Some(subject) = super::partitive_member_subject(cursor)
+                        && matches!(
+                            super::permanent_subject::prior_object_set(&memory.effects)
+                                .map(|set| set.denotes),
+                            Some(super::ObjectSetDenotation::Bound(
+                                super::PermanentEffectReference::TargetSet(_)
+                            ))
+                        )
+                    {
+                        attempt_frame.commit();
+                        let member =
+                            resolve_iterated_set(cursor, &memory.effects, &subject.anaphor)?;
+                        open_iteration(
+                            &mut memory,
+                            super::IterationDomain::DeclaredObjects(member),
+                        );
+                        *cursor = subject.predicate;
+                        causative = false;
+                        break LocalEffectNode::DealDamage(
+                            super::recognize_partitive_member_damage(
+                                cursor,
+                                member,
+                                subject.agreement,
+                            )?,
+                        );
                     }
                     // `They each deal damage equal to their power to ...`:
                     // one damage action per member of the plural slot the
@@ -2853,6 +2892,17 @@ fn recognize_effect_sequence_attempt_scoped(
                                 ),
                             ..
                         }) => &grant.duration == duration,
+                        // `Until end of turn, target player can't cast ...`:
+                        // the prohibition read the supplied duration as its
+                        // turn lifetime (`recognize_player_prohibition_fragment`).
+                        LocalEffectNode::PlayerAction(super::PlayerActionNode {
+                            action: super::SingularPlayerAction::Prohibition(prohibition),
+                            ..
+                        }) => {
+                            *duration == super::EffectDurationNode::UntilEndOfCurrentTurn
+                                && prohibition.duration
+                                    == super::PlayerProhibitionDuration::ThisTurn
+                        }
                         LocalEffectNode::ControlChange(super::ControlChangeEffectNode {
                             change:
                                 super::ControlChange::Gain {
@@ -3187,6 +3237,7 @@ fn recognize_effect_sequence_attempt_scoped(
                 if let LocalEffectNode::LoseAbilities(loss) = &effect {
                     memory.last_object_set = Some(loss.objects.clone());
                 }
+                memory.scope_before_last_effect = memory.permanent_subject_scope;
                 memory.permanent_subject_scope =
                     super::permanent_subject::permanent_subject_after_effect(
                         &effect,
@@ -3292,8 +3343,29 @@ fn recognize_effect_sequence_attempt_scoped(
                         "alternatives the controller or one written performer chooses between",
                     )?;
                 }
+                // `copy the next instant spell you cast this turn when you
+                // cast it` (CR 603.7c): the created next-cast trigger the
+                // copy instruction carries performs exactly this action.
+                let created_rule = match &effect {
+                    LocalEffectNode::CopyStackObject(copy) => copy.created_rule.clone(),
+                    _ => None,
+                };
                 memory.last_effect_span = Some((effect_start, cursor.position()));
                 memory.effects.push(effect);
+                if let Some(rule) = created_rule {
+                    cursor.enter("sequence.copy.created-rule");
+                    cursor.require(
+                        memory.sentence_delay.is_none(),
+                        "a copy of the next cast spell outside another created rule",
+                    )?;
+                    let end_effect = memory.effects.len();
+                    memory.delayed.push(super::DelayedFrameNode {
+                        first_effect: end_effect - 1,
+                        end_effect,
+                        rule,
+                        intervening: None,
+                    });
+                }
                 if !matches!(memory.open_branch, Some(ConditionalBranch::Else(_))) {
                     memory.else_candidate = None;
                 }
@@ -3477,6 +3549,24 @@ fn recognize_effect_sequence_attempt_scoped(
                             SequenceState::ConnectorOrEnd
                         } else {
                             attempt_frame.clear();
+                            if connector == EffectConnector::Or {
+                                // `tap all untapped creatures that share a
+                                // creature type with it or untap all tapped
+                                // creatures that share ... with it`: the
+                                // event object the first alternative's
+                                // collection exhausted is the next one's.
+                                let run_scope = match memory.connectors.last() {
+                                    Some(EffectConnector::Or) => memory.alternative_run_scope,
+                                    _ => Some(memory.scope_before_last_effect),
+                                };
+                                memory.alternative_run_scope = run_scope;
+                                if memory.permanent_subject_scope
+                                    == super::PermanentSubjectScope::Local(None)
+                                    && let Some(scope) = run_scope
+                                {
+                                    memory.permanent_subject_scope = scope;
+                                }
+                            }
                             memory.connectors.push(connector);
                             SequenceState::Effect
                         }
@@ -5824,6 +5914,19 @@ fn iterated_object_set(memory: &SequenceMemory) -> Option<super::ObjectSetAntece
             })
             .and_then(|_| super::permanent_subject::per_member_choice_set(&memory.effects));
     };
+    // `tap all untapped creatures ... or untap all tapped creatures that
+    // share a creature type with it` (CR 608.2d): only one alternative is
+    // performed, so an earlier alternative's result is no antecedent of the
+    // next one. A target set it declared was chosen before the choice
+    // (CR 601.2c) and stays one.
+    if memory.connectors.last() == Some(&EffectConnector::Or)
+        && !matches!(
+            set.denotes,
+            super::ObjectSetDenotation::Bound(super::PermanentEffectReference::TargetSet(_))
+        )
+    {
+        return None;
+    }
     // The tokens a frame's body created were created once per member: the
     // set stays plural after a later action on it (`Those tokens gain
     // haste. Exile them ...`).

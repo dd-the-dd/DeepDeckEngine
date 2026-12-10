@@ -76,12 +76,12 @@ fn compile_recognized_trigger_program(
     )?;
     let event = lower_generic_trigger_event(cursor, &envelope.event)?;
     // `while CONDITION` / an unmatched turn owner: checked as the event
-    // occurs (CR 603.2), never on resolution like the intervening `if`.
-    let event_condition = envelope
-        .event_condition
-        .as_ref()
-        .map(|condition| lower_event_time_condition(cursor, condition))
-        .transpose()?;
+    // occurs (CR 603.2), never on resolution like the intervening `if`. The
+    // occurrence ordinal (`for the first time each turn`) goes on the event.
+    let (event, event_condition) = match envelope.event_condition.as_ref() {
+        Some(condition) => lower_event_time_modifiers(cursor, event, condition)?,
+        None => (event, None),
+    };
     let mut construction = vec![(
         "Resolve the event envelope; leave the guard and body pending".into(),
         json!({"syntax":"triggeredProgram", "event":event,
@@ -106,18 +106,13 @@ fn compile_recognized_trigger_program(
     // it resolves; once the source left the battlefield nothing is excluded
     // (CR 400.7). An event that binds another object (`Whenever a Mountain
     // you control enters, if you control at least five other Mountains`)
-    // makes `other` exclude that object, which this count cannot express.
-    if node
+    // makes `other` exclude that object instead: the count excludes the
+    // triggering event's object while it is the incarnation the event saw.
+    let other_names_event_object = node
         .guard
         .as_ref()
         .is_some_and(|guard| guard_excludes_source(&guard.value))
-        && guard_other_names_event_object(&node.event.value)
-    {
-        cursor.enter("trigger.program.guard-other-event-object");
-        return Err(cursor.fail(
-            "an exclusion of the triggering event's object for `other`; the count excludes only the ability's source",
-        ));
-    }
+        && guard_other_names_event_object(&node.event.value);
     let condition = node
         .guard
         .as_ref()
@@ -134,6 +129,17 @@ fn compile_recognized_trigger_program(
             )
         })
         .transpose()?;
+    let condition = match condition {
+        Some(mut condition) if other_names_event_object => {
+            cursor.enter("trigger.program.guard-other-event-object");
+            cursor.require(
+                exclude_event_object_instead_of_source(&mut condition),
+                "an exclusion of the triggering event's object for `other` on a permanent count",
+            )?;
+            Some(condition)
+        }
+        condition => condition,
+    };
     construction.push((
         "Compose the typed condition and effect sequence within their token ranges".into(),
         json!({"syntax":"triggeredProgram", "event":event,
@@ -871,6 +877,41 @@ fn guard_other_names_event_object(event: &GenericTriggerEventNode) -> bool {
         || event_frame(event)
             .event_object
             .is_some_and(|slot| !matches!(slot.reference, PermanentEffectReference::Source(_)))
+}
+
+/// Rebinds every `other` exclusion of a lowered guard from the ability's
+/// source to the triggering event's object. Only a permanent count
+/// (`countPermanents`) carries that exclusion; any other exclusion of the
+/// source stays unsupported, so the guard is refused rather than reading
+/// `other` against the wrong object.
+fn exclude_event_object_instead_of_source(condition: &mut Value) -> bool {
+    fn rebind(value: &mut Value, rebound: &mut usize, refused: &mut usize) {
+        match value {
+            Value::Object(fields) => {
+                if fields.get("excludeSource") == Some(&Value::Bool(true)) {
+                    if fields.get("kind").and_then(Value::as_str) == Some("countPermanents") {
+                        fields.remove("excludeSource");
+                        fields.insert("excludeEventObject".into(), Value::Bool(true));
+                        *rebound += 1;
+                    } else {
+                        *refused += 1;
+                    }
+                }
+                for child in fields.values_mut() {
+                    rebind(child, rebound, refused);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    rebind(item, rebound, refused);
+                }
+            }
+            _ => {}
+        }
+    }
+    let (mut rebound, mut refused) = (0, 0);
+    rebind(condition, &mut rebound, &mut refused);
+    rebound > 0 && refused == 0
 }
 
 #[cfg(test)]

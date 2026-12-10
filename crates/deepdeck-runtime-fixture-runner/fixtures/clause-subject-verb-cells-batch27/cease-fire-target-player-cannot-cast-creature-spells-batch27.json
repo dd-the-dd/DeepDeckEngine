@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "cease-fire-target-player-cannot-cast-creature-spells-batch27",
+  "seed": 270102,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-subject-verb-cells-batch27.json",
+    "case": "exact-cease-fire-qualified-cast-prohibition",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [
+          {
+            "id": "cease-fire",
+            "name": "Cease-Fire",
+            "typeLine": "Instant",
+            "manaCost": "{2}{W}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-1",
+            "name": "Library Card 1",
+            "typeLine": "Sorcery"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Prohibited player",
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "cease-fire",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "ruleModifierCount",
+      "fields": {
+        "kind": "playerActionRestriction",
+        "playerId": "player-1",
+        "castSpells": false,
+        "castSpellsWhere": {
+          "kind": "cardTypeContains",
+          "value": "Creature"
+        }
+      },
+      "equals": 1
+    }
+  ]
+}

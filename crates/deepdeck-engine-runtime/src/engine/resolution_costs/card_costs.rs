@@ -162,6 +162,40 @@ impl GameEngine {
                     })
                     .collect())
             }
+            // `exile another QUERY you control` (CR 702.72a): one permanent
+            // the payer controls, chosen while paying.
+            Some("exileControlledPermanent") => {
+                if !cost["where"].is_null() && !card_filter_supported(&cost["where"]) {
+                    return Err(EngineError::new("unsupported controlled exile cost filter"));
+                }
+                Ok(self
+                    .state
+                    .players
+                    .iter()
+                    .flat_map(|player| player.battlefield.iter())
+                    .filter(|permanent| {
+                        self.permanent_can_pay_controlled_exile_cost(
+                            permanent, player_id, cost, source,
+                        ) && (cost["where"].is_null()
+                            || self.permanent_matches_target_filter_with_decisions(
+                                permanent,
+                                &cost["where"],
+                                player_id,
+                                decisions,
+                            ))
+                    })
+                    .map(|permanent| {
+                        card_cost_option(
+                            source,
+                            player_id,
+                            &format!("exilePermanent:{}", permanent.instance_id),
+                            format!("Exile {}", permanent.definition.name),
+                            "costExilePermanent",
+                            json!(permanent.instance_id),
+                        )
+                    })
+                    .collect())
+            }
             Some("discardCard") => {
                 let required = self.card_cost_reference_id(&cost["card"], source, bindings)?;
                 if cost.get("where").is_none() && required.is_none() {
@@ -246,6 +280,7 @@ impl GameEngine {
                     | "sacrificePermanent"
                     | "discardCard"
                     | "exileCard"
+                    | "exileControlledPermanent"
                     | "returnPermanentToOwnersHand"
             )
         ) {
@@ -317,6 +352,36 @@ impl GameEngine {
                     ));
                 }
             }
+            Some("exileControlledPermanent") => {
+                let id = payment.decisions["costExilePermanent"]
+                    .as_str()
+                    .ok_or_else(|| EngineError::new("prepared exile has no permanent identity"))?
+                    .to_string();
+                let (owner, index) = self
+                    .permanent_position(&id)
+                    .ok_or_else(|| EngineError::new("prepared exile left the battlefield"))?;
+                let permanent = &self.state.players[owner].battlefield[index];
+                if !self.permanent_can_pay_controlled_exile_cost(permanent, player_id, cost, source)
+                    || (!cost["where"].is_null()
+                        && !self.permanent_matches_effective_filter(permanent, &cost["where"]))
+                {
+                    return Err(EngineError::new("prepared exile is no longer payable"));
+                }
+                // The last known definition a reader of the link uses once
+                // the card left exile (CR 607.2a).
+                let last_known_definition = permanent.definition.clone();
+                self.exile_permanent(&id)?;
+                if cost["linkToSource"].as_bool() == Some(true)
+                    && self.card_zone_owner_id(&id, "exile").is_some()
+                {
+                    self.register_linked_exiled_permanent(
+                        &source.card,
+                        &id,
+                        false,
+                        &last_known_definition,
+                    )?;
+                }
+            }
             Some("returnPermanentToOwnersHand") => {
                 let id = payment.decisions["costReturnPermanent"]
                     .as_str()
@@ -341,6 +406,20 @@ impl GameEngine {
 }
 
 impl GameEngine {
+    /// A permanent the payer controls that an exile cost may move: not
+    /// phased out and not the excluded source.
+    fn permanent_can_pay_controlled_exile_cost(
+        &self,
+        permanent: &CardInstance,
+        player_id: &str,
+        cost: &Value,
+        source: &StackObject,
+    ) -> bool {
+        permanent.controller == player_id
+            && !permanent.flags.get("phasedOut").copied().unwrap_or(false)
+            && !(cost["excludeSource"] == true && permanent.instance_id == source.card.instance_id)
+    }
+
     /// A permanent the payer controls that a return cost may move: not
     /// phased out, not the excluded source, and not kept on the battlefield
     /// by a static prohibition of the same activation return cost.

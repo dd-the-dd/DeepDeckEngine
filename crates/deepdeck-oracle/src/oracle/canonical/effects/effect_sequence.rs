@@ -77,6 +77,13 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         } => return None,
         // No continuous-effect primitive reads the end-of-next-turn window.
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // CR 511.3, 503.1: turn-structure windows the engine watches
+        // (`engine/condition_durations.rs`).
+        EffectDurationNode::UntilEndOfCombat => json!({ "kind": "untilEndOfCombat" }),
+        EffectDurationNode::UntilNextUpkeep {
+            player: LocalPlayerReference::Controller,
+        } => json!({ "kind": "untilNextUpkeep", "player": controller() }),
+        EffectDurationNode::UntilNextUpkeep { .. } => return None,
         // Only the keyword grant has an indefinite primitive so far.
         EffectDurationNode::Indefinite => return None,
         EffectDurationNode::WhileSourceControlled => json!({ "kind": "whileSourceControlled" }),
@@ -1002,14 +1009,22 @@ fn lower_local_effect_sequence_with_collections(
                     }
                     SingularPlayerAction::Prohibition(prohibition) => {
                         cursor.enter("lower.player-action.prohibition");
-                        effects.push(lower_player_prohibition(*prohibition, lowered.player));
+                        effects.push(
+                            lower_player_prohibition(prohibition, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     // `loses all unspent mana`, `exchange life totals with
                     // ...`: `player_resource_lowering.rs`.
                     SingularPlayerAction::Resource(resource) => {
                         cursor.enter("lower.player-action.resource");
-                        effects.push(lower_player_resource_action(resource, lowered.player));
+                        // A reciprocal pair exchange names the members of
+                        // its own declared slot.
+                        effects.push(
+                            lower_player_resource_action(resource, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     SingularPlayerAction::Status(status) => {
@@ -3194,6 +3209,15 @@ fn lower_local_effect_sequence_with_collections(
                         })?;
                 decisions.extend(lowered.decisions);
                 effects.push(lowered.effect);
+                // A later `each of those creatures` names the divided slot's
+                // chosen targets as a set (`prior_object_set_from`).
+                target_bindings.push((
+                    super::permanent_subject::target_set_binding_key(TargetBinding {
+                        effect_index,
+                        slot_index: 0,
+                    }),
+                    target_id,
+                ));
             }
             LocalEffectNode::DealDamage(damage) if damage.fixed_source().is_none() => {
                 // An object subject deals the damage (CR 120.1): its slots are
@@ -5853,6 +5877,17 @@ fn sequence_numeric_target_slots(
                     recipient: DamageRecipientNode::Targets(targets),
                     ..
                 }) if !matches!(source, PermanentOperandNode::Targets(_)) => (targets, false),
+                // `X damage divided as you choose among any number of target
+                // creatures. Each of those creatures deals damage equal to
+                // its power ...`: the divided slot is the declared set the
+                // member frame binds one object of at a time (CR 601.2d).
+                LocalEffectNode::DealDamage(DamageEffectNode {
+                    source,
+                    recipient: DamageRecipientNode::Divided(divided),
+                    ..
+                }) if !matches!(source, PermanentOperandNode::Targets(_)) => {
+                    (&divided.targets, false)
+                }
                 // The shield's one declared party and the second fighter of
                 // a fight whose first fighter declares none: the slots the
                 // lowering binds for a later anaphor.

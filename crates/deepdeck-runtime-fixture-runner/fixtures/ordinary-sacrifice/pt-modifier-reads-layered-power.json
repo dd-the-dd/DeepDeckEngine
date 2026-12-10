@@ -1,6 +1,6 @@
 {
   "schemaVersion": "deepdeck-runtime-fixture/v1",
-  "id": "ordinary-sacrifice/pt-modifier-is-error",
+  "id": "ordinary-sacrifice/pt-modifier-reads-layered-power",
   "seed": 7721,
   "rule": {
     "kind": "spellAbility",
@@ -47,7 +47,7 @@
               "operator": "<=",
               "right": {
                 "kind": "integer",
-                "value": 3
+                "value": 2
               }
             }
           ]
@@ -81,6 +81,13 @@
             "counters": {
               "+1/+1": 1
             }
+          },
+          {
+            "id": "plain",
+            "name": "plain",
+            "typeLine": "Creature",
+            "power": "2",
+            "toughness": "2"
           }
         ],
         "library": [
@@ -106,15 +113,11 @@
   },
   "actions": [
     {
-      "kind": "probeFailure",
-      "action": {
-        "kind": "executeRule",
-        "execution": {
-          "controllerId": "p0",
-          "sourceDefinitionId": "source"
-        }
-      },
-      "expectedErrorContains": "unsupported checked permanent query P/T modifiers"
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "source"
+      }
     }
   ],
   "decisions": [],
@@ -122,16 +125,26 @@
     {
       "kind": "lifeTotal",
       "playerId": "p0",
-      "equals": 20
+      "equals": 22
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "definitionId": "plain",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "definitionId": "modified",
+      "equals": false
     },
     {
       "kind": "eventCount",
       "eventKind": "permanentSacrificed",
-      "equals": 0
-    },
-    {
-      "kind": "decisionCount",
-      "equals": 0
+      "equals": 1
     }
   ]
 }

@@ -442,7 +442,7 @@
       }
     },
     {
-      "id": "known-gap-exact-galvanoth-looked-at-card-read-as-a-spell",
+      "id": "exact-galvanoth-looked-at-card-read-as-a-spell",
       "request": {
         "cardName": "Galvanoth",
         "typeLine": "Creature — Beast",
@@ -452,13 +452,34 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "traceContainsState": "condition.sentence.object.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lookAtTopCards"
+              },
+              {
+                "pointer": "",
+                "contains": "withoutPayingManaCost"
+              },
+              {
+                "pointer": "",
+                "contains": "Sorcery"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
           }
         ]
       }

@@ -647,6 +647,19 @@ pub(in crate::oracle::canonical) fn restated_verbs(
 pub(in crate::oracle::canonical) const MOVED_ONTO_BATTLEFIELD_BINDING: &str =
     "movedOntoBattlefield";
 
+/// The binding-id namespace of an offered resolution-time cast of one card
+/// (`you may cast it without paying its mana cost`, CR 608.2g). The id is
+/// the typed producer marker an outcome (`If you do`, `If you don't cast
+/// it`) reads, so no consumer infers the offer from the lowered JSON shape.
+const OFFERED_CAST_BINDING_PREFIX: &str = "offeredCast";
+
+/// True for the binding id of an offered cast built by the card-action
+/// lowering (`offeredCast`, `offeredCast2`, ...).
+pub(in crate::oracle::canonical) fn is_offered_cast_binding(id: &str) -> bool {
+    id.strip_prefix(OFFERED_CAST_BINDING_PREFIX)
+        .is_some_and(|rest| rest.is_empty() || rest.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
 fn fresh(base: &str, next: &mut usize) -> String {
     *next += 1;
     if *next == 1 {
@@ -2904,7 +2917,18 @@ impl CardCollectionMemory {
             }),
             "a hand, graveyard, exile, command-zone or observed-library source for the cast",
         )?;
-        let id = fresh("castCards", &mut self.next_cast);
+        // An offered cast of one card (`you may cast it ...`, CR 608.2g) is
+        // the instruction a later `If you do` measures; its binding id is the
+        // typed marker that tells that outcome which cast it observes.
+        let offered = !mandatory && maximum == Some(1) && !play_lands;
+        let id = fresh(
+            if offered {
+                OFFERED_CAST_BINDING_PREFIX
+            } else {
+                "castCards"
+            },
+            &mut self.next_cast,
+        );
         self.allocated_ids.insert(id.clone());
         let mut cast = json!({
             "kind": "castAnyNumber",

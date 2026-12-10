@@ -323,7 +323,7 @@
         "cardName": "Test Fleeting Rally",
         "typeLine": "Instant",
         "manaCost": "{1}{W}",
-        "oracleText": "Until your next upkeep, creatures you control get +1/+1.",
+        "oracleText": "Until your next combat, creatures you control get +1/+1.",
         "layout": "normal",
         "faces": []
       },

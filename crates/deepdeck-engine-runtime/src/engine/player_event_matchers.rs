@@ -31,6 +31,11 @@ fn positive_bound(event: &Value, field: &str) -> bool {
 /// first-occurrence modifier on any event. `None` for any other kind.
 pub(super) fn player_outcome_event_supported(event: &Value) -> Option<bool> {
     if event.get("firstTimeEachTurn").is_some() {
+        // A source-scoped event keeps its first occurrence per source
+        // object; a logged player event reads the turn's action log.
+        if let Some(supported) = object_event_history::source_first_occurrence_supported(event) {
+            return Some(supported);
+        }
         return Some(previous_turn_events::first_occurrence_event_supported(
             event,
         ));

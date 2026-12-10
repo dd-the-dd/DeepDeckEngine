@@ -53,7 +53,7 @@ fn malformed_combat_duration_remains_a_hard_failure() {
     for (_case, v0, v1, v2) in [
         (
             "malformed_combat_duration_remains_a_hard_failure",
-            "{2}, {T}: Target creature can't be blocked this combat.",
+            "{2}, {T}: Target creature can't be blocked this upkeep.",
             "a committed malformed duration must remain a hard failure",
             "duration.until-end-of-turn.unit",
         ),

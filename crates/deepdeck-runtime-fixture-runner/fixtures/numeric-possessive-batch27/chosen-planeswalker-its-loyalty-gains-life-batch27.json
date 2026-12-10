@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "chosen-planeswalker-its-loyalty-gains-life-batch27",
+  "seed": 270101,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/numeric-antecedent-possessive-batch27.json",
+    "case": "sibling-chosen-planeswalker-its-loyalty",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "probe-spell",
+            "name": "Probe Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{U}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "loyal-walker",
+            "name": "Loyal Walker",
+            "typeLine": "Legendary Planeswalker — Test",
+            "manaCost": "{3}",
+            "counters": {
+              "loyalty": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "probe-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 24
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "loyal-walker",
+      "counter": "loyalty",
+      "equals": 4
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

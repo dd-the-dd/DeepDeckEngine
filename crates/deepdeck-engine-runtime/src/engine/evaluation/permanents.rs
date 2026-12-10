@@ -82,7 +82,7 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| keyword_rule_supported(rule))
                 .filter(|rule| self.rule_active_for_source(permanent, rule))
-                .any(|rule| rule_contains_kind(rule, keyword))
+                .any(|rule| rule_contains_keyword(rule, keyword))
             || self.has_granted_keyword_rule(permanent, keyword)
             || self.state.rule_modifiers.iter().any(|modifier| {
                 value_kind(modifier) == Some("temporaryKeywordUntilTurn")
@@ -877,10 +877,14 @@ impl GameEngine {
                                 .as_i64()
                                 .is_some_and(|amount| amount > 0)
                     }
+                    // A damage record names its damaged permanent as the
+                    // event's card (`damage_execution.rs`).
                     _ => {
                         event.kind == "damageDealt"
-                            && event.detail["targetPermanentId"].as_str()
+                            && (event.card_instance_id.as_deref()
                                 == Some(permanent.instance_id.as_str())
+                                || event.detail["targetPermanentId"].as_str()
+                                    == Some(permanent.instance_id.as_str()))
                             && event.detail["amount"]
                                 .as_i64()
                                 .is_some_and(|amount| amount > 0)
@@ -925,8 +929,9 @@ impl GameEngine {
             Some("wasDealtDamageThisTurn") => self.state.events.iter().any(|event| {
                 event.turn_number == self.state.turn_number
                     && event.kind == "damageDealt"
-                    && event.detail["targetPermanentId"].as_str()
-                        == Some(permanent.instance_id.as_str())
+                    && (event.card_instance_id.as_deref() == Some(permanent.instance_id.as_str())
+                        || event.detail["targetPermanentId"].as_str()
+                            == Some(permanent.instance_id.as_str()))
                     && event.detail["amount"]
                         .as_i64()
                         .is_some_and(|amount| amount > 0)

@@ -918,6 +918,43 @@ fn lower_gated_outcome(
             effects: vec![gate],
         });
     }
+    // `ACTION, then you may VERB. When you VERB ... this way, BODY.` / `When
+    // you do, BODY.` (CR 603.12, 608.2c): the permission that closes the
+    // producing sentence is the instruction the outcome restates; the
+    // mandatory actions before it run unmeasured. A reflexive event whose
+    // verb the permission does not perform keeps reading the whole sentence.
+    if player.is_none()
+        && let Some((last, prefix)) = effects.split_last()
+        && !prefix.is_empty()
+        && single_decider_permission(last).is_some_and(|inner| {
+            result.is_none_or(|result| {
+                inner
+                    .iter()
+                    .any(|member| result.verb.records_result(member))
+            })
+        })
+        && !prefix
+            .iter()
+            .any(|member| single_decider_permission(member).is_some())
+    {
+        cursor.enter("lower.program.outcome.closing-permission");
+        let prefix = prefix.to_vec();
+        let lowered = lower_gated_outcome(
+            cursor,
+            None,
+            vec![last.clone()],
+            result,
+            outcome,
+            body,
+            otherwise,
+        )?;
+        let mut program = prefix;
+        program.extend(lowered.effects);
+        return Ok(LoweredEffectSequence {
+            decisions: lowered.decisions,
+            effects: program,
+        });
+    }
     // One player decides; a population's permission (`each opponent may`)
     // has no single outcome and stays a measured-performance failure.
     if player.is_none()
@@ -1070,6 +1107,22 @@ fn lower_reflexive_result(
         decisions: Vec::new(),
         effects,
     })
+}
+
+/// The inner instructions of one player's permission (`you may VERB`), the
+/// only optional instruction with a single performance an outcome observes.
+/// A population's permission (`each opponent may`) has none.
+fn single_decider_permission(effect: &Value) -> Option<&Vec<Value>> {
+    (effect["kind"] == "optionalEffects"
+        && effect.get("revealSource").is_none()
+        && effect.get("onDeclined").is_none()
+        && effect["player"].is_object()
+        && !matches!(
+            effect["player"]["kind"].as_str(),
+            Some("opponentsOf" | "eachPlayer" | "chosenTargets" | "eachOpponent")
+        ))
+    .then(|| effect["effects"].as_array())
+    .flatten()
 }
 
 /// True when the action affects at most one object: a literal count of one,
@@ -2008,6 +2061,19 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
         } => {
             let mut value = json!({
                 "kind": "returnPermanentToOwnersHand",
+                "where": lower_permanent_object_predicate(&object.predicate),
+            });
+            if *exclude_source {
+                value["excludeSource"] = json!(true);
+            }
+            value
+        }
+        ResolutionCostNode::ExilePermanent {
+            object,
+            exclude_source,
+        } => {
+            let mut value = json!({
+                "kind": "exileControlledPermanent",
                 "where": lower_permanent_object_predicate(&object.predicate),
             });
             if *exclude_source {

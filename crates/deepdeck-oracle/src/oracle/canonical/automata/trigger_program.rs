@@ -428,6 +428,30 @@ fn event_names_defending_player(event: &GenericTriggerEventNode) -> bool {
 pub(in crate::oracle::canonical) fn event_card_zone(
     event: &GenericTriggerEventNode,
 ) -> Option<CardZoneName> {
+    match event {
+        // An occurrence with its event-time condition moves what its event
+        // moves.
+        GenericTriggerEventNode::Conditioned { event, .. } => return event_card_zone(event),
+        // `dies or is put into exile` (CR 603.2): each occurrence of the
+        // union put its object into a public zone, where the card it became
+        // is found while it stays that object (CR 400.7, 603.10a). The
+        // record of each occurrence keeps the zone it actually reached
+        // (`triggeringCardZone`), so the frame binds a card only when every
+        // member binds one; the zone of the first member is the frame's.
+        GenericTriggerEventNode::Compound(members) => {
+            let zones = members
+                .iter()
+                .map(event_card_zone)
+                .collect::<Option<Vec<_>>>()?;
+            return zones.first().copied();
+        }
+        _ => {}
+    }
+    // A token that left the battlefield ceases to exist (CR 111.7, 704.5d):
+    // an event whose every object is a token puts no card anywhere.
+    if event_objects_are_tokens(event) {
+        return None;
+    }
     if let GenericTriggerEventNode::SourceEvent(node) = event {
         return match node.verbs.as_slice() {
             [
@@ -516,6 +540,42 @@ pub(in crate::oracle::canonical) fn event_card_zone(
         _ => false,
     };
     died.then_some(CardZoneName::Graveyard)
+}
+
+/// Whether every object a departure event observes is a token by its own
+/// predicate (`a creature token you control dies`): such an object ceases to
+/// exist once it left the battlefield (CR 111.7, 704.5d), so the event has
+/// no card for `that card` to name.
+fn event_objects_are_tokens(event: &GenericTriggerEventNode) -> bool {
+    match event {
+        GenericTriggerEventNode::PermanentTransition { subjects, .. } => {
+            !subjects.alternatives.is_empty()
+                && subjects.alternatives.iter().all(|branch| {
+                    matches!(
+                        branch,
+                        PermanentDiedEventBranchNode::Filtered { predicate, .. }
+                            if predicate_requires_token(predicate)
+                    )
+                })
+        }
+        GenericTriggerEventNode::Object(ObjectEventNode { subject, .. }) => {
+            predicate_requires_token(&subject.query.predicate)
+        }
+        _ => false,
+    }
+}
+
+/// The predicate admits only tokens: `token`, or a conjunction with it, or
+/// a union whose every branch does.
+fn predicate_requires_token(predicate: &ObjectPredicate) -> bool {
+    match predicate {
+        ObjectPredicate::IsToken => true,
+        ObjectPredicate::Intersection(operands) => operands.iter().any(predicate_requires_token),
+        ObjectPredicate::Union(operands) => {
+            !operands.is_empty() && operands.iter().all(predicate_requires_token)
+        }
+        _ => false,
+    }
 }
 
 /// The object the event record binds, with the predicate the event wrote for
@@ -880,6 +940,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         attack_event: event_declares_attack(event),
         combat_counterpart: event_names_combat_counterpart(event),
         combat_counterpart_role: super::counterpart_combat_role(event),
+        combat_counterpart_predicate: super::counterpart_predicate(event),
         event_object: event_object_slot(event),
         event_card: event_card_zone(event),
         combat_defending_player: false,

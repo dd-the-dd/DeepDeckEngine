@@ -20,7 +20,16 @@
 //!
 //! SpreeBody   := "Spree" [Reminder] SpreeMode{2,}                    (CR 702.172)
 //! SpreeMode   := "+" ManaCost "—" EffectProgram
+//!
+//! PawprintBody := "choose" "up" "to" Number "{P}" "worth" "of" "modes" "."
+//!                 [RepeatPermission] PawprintMode{2,}               (CR 700.2i)
+//! PawprintMode := "{P}"+ "—" EffectProgram
 //! ```
+//!
+//! A pawprint mode's symbols are its weight in the header's budget: the
+//! chosen modes (with repetition when permitted) must total no more pawprint
+//! symbols than the budget (CR 700.2i). `{P}` is not a cost, mana, counter
+//! or resource (CR 107.18); the weight has no other rules meaning.
 //!
 //! A Spree mode's cost is an additional cost paid only when that mode is
 //! chosen (CR 702.172a); the `+` marker has no other rules meaning (CR
@@ -56,6 +65,9 @@ pub(in crate::oracle::canonical) struct EffectSequenceModalNode {
     /// Spree (CR 702.172a): the additional cost of each mode, in mode order.
     /// Empty for a bulleted modal ability.
     pub mode_costs: Vec<ManaCostNode>,
+    /// Pawprint modes (CR 700.2i): the budget of pawprint symbols and each
+    /// mode's symbol count, in mode order. `None` for every other container.
+    pub pawprint: Option<PawprintBudgetNode>,
     /// `If CONDITION, you may choose both instead.`: a larger maximum the
     /// chooser may use when the condition holds as the modes are chosen
     /// (CR 700.2, 601.2b). A mandatory upgrade (`choose both instead`)
@@ -66,6 +78,15 @@ pub(in crate::oracle::canonical) struct EffectSequenceModalNode {
     /// `that hasn't been chosen [this turn]`: the modes this ability of the
     /// same object already chose are not available.
     pub history: Option<ModeHistoryNode>,
+}
+
+/// `Choose up to N {P} worth of modes` (CR 700.2i): the chosen modes'
+/// pawprint symbols total at most `budget`; `weights[i]` is the symbol count
+/// printed before mode `i + 1`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PawprintBudgetNode {
+    pub budget: u32,
+    pub weights: Vec<u32>,
 }
 
 /// Who picks the modes of a modal ability (CR 700.2). `choose one at
@@ -541,6 +562,7 @@ pub(in crate::oracle::canonical) fn recognize_effect_sequence_modal_with_header_
         cardinality,
         modes,
         mode_costs: Vec::new(),
+        pawprint: None,
         upgrade,
         chooser: header.chooser,
         history: header.history,
@@ -796,6 +818,143 @@ pub(in crate::oracle::canonical) fn recognize_spree_modal(
         cardinality,
         modes,
         mode_costs,
+        pawprint: None,
+        upgrade: None,
+        chooser: ModeChooserNode::Controller,
+        history: None,
+    })
+}
+
+/// The pawprint symbol (CR 107.18).
+const PAWPRINT: &str = "{P}";
+
+fn is_pawprint(token: &crate::oracle::model::RecognizedEntity) -> bool {
+    token.raw.eq_ignore_ascii_case(PAWPRINT)
+}
+
+/// The number of pawprint symbols of a mode marker at `offset` (a run of
+/// `{P}` closed by an em dash that does not continue an earlier run), or
+/// zero when no marker starts there.
+fn pawprint_marker_weight(
+    tokens: &[crate::oracle::model::RecognizedEntity],
+    offset: usize,
+) -> usize {
+    if offset > 0 && is_pawprint(&tokens[offset - 1]) {
+        return 0;
+    }
+    let weight = tokens[offset..]
+        .iter()
+        .take_while(|token| is_pawprint(token))
+        .count();
+    if weight > 0
+        && tokens
+            .get(offset + weight)
+            .is_some_and(|token| token.raw == HEADER_DASH)
+    {
+        weight
+    } else {
+        0
+    }
+}
+
+fn pawprint_marker_at(tokens: &[crate::oracle::model::RecognizedEntity], offset: usize) -> bool {
+    pawprint_marker_weight(tokens, offset) > 0
+}
+
+/// Structural markers of a pawprint body: the `choose` head, a `{P} worth
+/// of modes` budget and a pawprint mode marker. Nothing is consumed.
+pub(in crate::oracle::canonical) fn pawprint_body_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let tokens = cursor.token_slice(cursor.position(), usize::MAX);
+    word_at(cursor, 0, "choose")
+        && tokens.windows(3).any(|window| {
+            is_pawprint(&window[0])
+                && window[1].raw.eq_ignore_ascii_case("worth")
+                && window[2].raw.eq_ignore_ascii_case("of")
+        })
+        && (0..tokens.len()).any(|offset| pawprint_marker_at(tokens, offset))
+}
+
+/// `Choose up to N {P} worth of modes. [You may choose the same mode more
+/// than once.] {P}+ — MODE ...` (CR 700.2i). Each mode's pawprint symbols
+/// are its weight; a mode heavier than the whole budget could never be
+/// chosen and fails explicitly. The modes are the shared effect program.
+pub(in crate::oracle::canonical) fn recognize_pawprint_modal(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<EffectSequenceModalNode> {
+    let context = EffectRecognitionContext::default();
+    cursor.enter("modal.pawprint.header");
+    cursor.consume("choose")?;
+    cursor.enter("modal.pawprint.budget");
+    cursor.require(
+        word_at(cursor, 0, "up") && word_at(cursor, 1, "to"),
+        "`up to N {P} worth of modes` (CR 700.2i)",
+    )?;
+    cursor.consume_phrase(&["up", "to"])?;
+    let budget = recognize_mode_count_number(cursor)?;
+    cursor.enter("modal.pawprint.budget-symbol");
+    cursor.require(
+        cursor.peek_token().is_some_and(is_pawprint),
+        "the pawprint symbol {P} after the budget",
+    )?;
+    cursor.advance_to(cursor.position() + 1)?;
+    cursor.consume_phrase(&["worth", "of", "modes", "."])?;
+    cursor.enter("modal.pawprint.repeat-permission");
+    let allow_repeated = REPEAT_PERMISSION
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_at(cursor, offset, word));
+    if allow_repeated {
+        cursor.advance_to(cursor.position() + REPEAT_PERMISSION.len())?;
+        cursor.consume(".")?;
+    }
+    cursor.enter("modal.pawprint.first-mode");
+    cursor.require(
+        pawprint_marker_at(cursor.token_slice(0, usize::MAX), cursor.position()),
+        "a pawprint mode marker (`{P} —`) after the header",
+    )?;
+    let mut modes = Vec::new();
+    let mut weights = Vec::new();
+    while pawprint_marker_at(cursor.token_slice(0, usize::MAX), cursor.position()) {
+        cursor.enter("modal.pawprint.mode-weight");
+        let weight = pawprint_marker_weight(cursor.token_slice(0, usize::MAX), cursor.position());
+        let weight = u32::try_from(weight).map_err(|_| cursor.fail("a bounded mode weight"))?;
+        cursor.require(
+            weight <= budget,
+            "a pawprint mode whose symbols fit the budget (CR 700.2i)",
+        )?;
+        cursor.advance_to(cursor.position() + weight as usize)?;
+        cursor.consume(HEADER_DASH)?;
+        weights.push(weight);
+        modes.push(recognize_mode_program(
+            cursor,
+            name_links,
+            name_failure,
+            &context,
+            pawprint_marker_at,
+        )?);
+    }
+    cursor.enter("modal.pawprint.complete");
+    // Every mode weighs at least one symbol, so no selection holds more
+    // modes than the budget (CR 700.2i); without repetition, no more than
+    // the printed modes.
+    let cardinality = resolve_cardinality(
+        cursor,
+        ModalHeaderNode {
+            count: ModeCountNode::UpTo(budget),
+            allow_repeated,
+            chooser: ModeChooserNode::Controller,
+            history: None,
+        },
+        modes.len(),
+    )?;
+    cursor.finish()?;
+    Ok(EffectSequenceModalNode {
+        cardinality,
+        modes,
+        mode_costs: Vec::new(),
+        pawprint: Some(PawprintBudgetNode { budget, weights }),
         upgrade: None,
         chooser: ModeChooserNode::Controller,
         history: None,

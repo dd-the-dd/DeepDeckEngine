@@ -427,6 +427,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
         || super::this_object_nominal_at(cursor).is_some()
+        || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
             && cursor
                 .peek_ahead(1)
@@ -444,7 +445,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///
 /// ```text
 /// Reference := "itself"                                  -- the clause subject
-///            | "this" NOUN                               -- the ability source
+///            | "this" NOUN | SOURCE-NAME                 -- the ability source
 ///            | "the" "player" "or" "planeswalker" ATTACKER "attacking"
 ///            | "them"                                    -- the event's player
 /// ATTACKER  := "it's" | "it" "is" | "that" NOUN "is"
@@ -488,6 +489,17 @@ fn read_damage_recipient_reference(
         cursor.consume("them")?;
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
+        ));
+    }
+    // `... deals damage equal to its power to Polukranos`: the card's own
+    // name names the source object (CR 201.5), the same recipient as
+    // `this creature`.
+    if super::current_source_name_at(cursor) {
+        cursor.enter("effect.damage.recipient.source-name");
+        let names = cursor.source_names().to_vec();
+        let source = super::recognize_source_reference(cursor, &names, None)?;
+        return Ok(super::DamageRecipientNode::BoundObject(
+            super::PermanentEffectReference::Source(source),
         ));
     }
     if super::this_object_nominal_at(cursor).is_some() {
@@ -903,13 +915,47 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_redirect(
     cursor.consume_phrase(&["excess", "damage", "is", "dealt", "to", "that"])?;
     cursor.enter("sequence.excess-damage-redirect.possessor");
     let possessive = cursor.consume_type("possessiveTypeWord")?;
-    cursor.require(
+    let nominal = super::possessive_nominal(&possessive.raw).filter(|nominal| {
         matches!(
-            super::possessive_nominal(&possessive.raw),
-            Some(super::TargetNominal::CardType(_))
-                | Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))
-        ),
+            nominal,
+            super::TargetNominal::CardType(_)
+                | super::TargetNominal::Domain(super::ObjectKind::Permanent)
+        )
+    });
+    cursor.require(
+        nominal.is_some(),
         "a card type or `permanent` naming the damaged permanent (`that creature's`)",
+    )?;
+    // `that NOUN's` is an anaphor of the declared recipient: `permanent`
+    // names any damaged permanent, a card type only a recipient slot every
+    // branch of whose selector it names (`target creature or planeswalker`
+    // is not `that creature`).
+    let names_recipient = match (&damage.recipient, nominal) {
+        (_, Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))) => true,
+        (super::DamageRecipientNode::Targets(targets), Some(nominal)) => targets
+            .slots
+            .first()
+            .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[nominal])),
+        _ => false,
+    };
+    cursor.require(
+        names_recipient,
+        "a possessive noun that names the declared damage recipient's selector",
+    )?;
+    // CR 120.4a measures excess against lethal damage for a creature, but
+    // against loyalty or defense for a planeswalker or battle; the split
+    // the runtime performs is the creature one, so every branch of the
+    // recipient must be a creature.
+    let creature = super::TargetNominal::CardType(super::ObjectCardType::Creature);
+    cursor.require(
+        match &damage.recipient {
+            super::DamageRecipientNode::Targets(targets) => targets
+                .slots
+                .first()
+                .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[creature])),
+            _ => false,
+        },
+        "a creature recipient (excess over loyalty or defense is not read)",
     )?;
     cursor.enter("sequence.excess-damage-redirect.relation");
     cursor.consume("controller")?;
