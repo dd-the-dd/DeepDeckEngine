@@ -79,7 +79,7 @@ pub(super) fn cast_subject(event: &Value) -> CastSubject {
     }
 }
 
-fn cast_target_alternative_supported(target: &Value) -> bool {
+pub(super) fn cast_target_alternative_supported(target: &Value) -> bool {
     match value_kind(target) {
         Some("self") => true,
         Some("player") => player_action_events::event_player_reference_supported(&target["player"]),
@@ -214,7 +214,7 @@ impl GameEngine {
     }
 
     /// Whether one target of the cast spell is one of the alternatives.
-    fn cast_target_matches(
+    pub(super) fn cast_target_matches(
         &self,
         alternatives: &[Value],
         target: &TargetRef,

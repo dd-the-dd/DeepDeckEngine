@@ -3325,8 +3325,29 @@ fn recognize_effect_sequence_attempt_scoped(
                         "alternatives the controller or one written performer chooses between",
                     )?;
                 }
+                // `copy the next instant spell you cast this turn when you
+                // cast it` (CR 603.7c): the created next-cast trigger the
+                // copy instruction carries performs exactly this action.
+                let created_rule = match &effect {
+                    LocalEffectNode::CopyStackObject(copy) => copy.created_rule.clone(),
+                    _ => None,
+                };
                 memory.last_effect_span = Some((effect_start, cursor.position()));
                 memory.effects.push(effect);
+                if let Some(rule) = created_rule {
+                    cursor.enter("sequence.copy.created-rule");
+                    cursor.require(
+                        memory.sentence_delay.is_none(),
+                        "a copy of the next cast spell outside another created rule",
+                    )?;
+                    let end_effect = memory.effects.len();
+                    memory.delayed.push(super::DelayedFrameNode {
+                        first_effect: end_effect - 1,
+                        end_effect,
+                        rule,
+                        intervening: None,
+                    });
+                }
                 if !matches!(memory.open_branch, Some(ConditionalBranch::Else(_))) {
                     memory.else_candidate = None;
                 }
