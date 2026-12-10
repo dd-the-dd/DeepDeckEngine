@@ -69,6 +69,25 @@ pub(in crate::oracle::canonical) enum RuleChangeNode {
         objects: PermanentOperandNode,
         duration: Option<EffectDurationNode>,
     },
+    /// `OBJECTS VERBed this way can't block DURATION` (CR 608.2c, 611.2a):
+    /// a rule over the objects an earlier action of the program affected.
+    ActionResultRule(ActionResultRuleNode),
+}
+
+/// The objects an earlier action of the program affected, restated by a
+/// noun (`A creature dealt damage this way`, `Creatures dealt damage this
+/// way`), gain restriction markers for a duration. The producer records
+/// the objects it actually affected (`bind`, prevented damage is not
+/// dealt, CR 615.1); the noun filters them (a damaged planeswalker is no
+/// `creature`). The members are fixed when the effect begins (CR 611.2c).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ActionResultRuleNode {
+    /// The producing action of the program.
+    pub effect_index: usize,
+    /// The restated noun.
+    pub noun: super::ObjectPredicate,
+    pub keywords: Vec<GrantedKeyword>,
+    pub duration: EffectDurationNode,
 }
 
 impl RuleChangeNode {
@@ -78,7 +97,7 @@ impl RuleChangeNode {
             Self::CombatRequirement(node) => Some(&node.creatures),
             Self::ActivationProhibition { objects, .. }
             | Self::CounterProhibition { objects, .. } => Some(objects),
-            Self::LifeTotalLock { .. } => None,
+            Self::LifeTotalLock { .. } | Self::ActionResultRule(_) => None,
         }
     }
 
@@ -90,6 +109,7 @@ impl RuleChangeNode {
                 Some(duration)
             }
             Self::CounterProhibition { duration, .. } => duration.as_ref(),
+            Self::ActionResultRule(node) => Some(&node.duration),
         }
     }
 }
@@ -99,11 +119,7 @@ impl RuleChangeNode {
 pub(in crate::oracle::canonical) fn counter_prohibition_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    prohibition_word_at(cursor, 0)
-        && word_at(cursor, 1, "be")
-        && cursor
-            .peek_ahead(2)
-            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+    counter_prohibition_at(cursor, 0)
 }
 
 /// `can't be countered [DURATION]` after a subject the parent read: a
@@ -895,6 +911,278 @@ pub(in crate::oracle::canonical) fn recognize_remove_from_combat(
         targets,
         quantity: None,
     })
+}
+
+/// A sentence restating the spell a next-spell rule just named (`The next
+/// creature spell you cast this turn can be cast as though it had flash.
+/// That spell can't be countered. That creature enters with an additional
+/// +1/+1 counter on it.`): one more modification of the same matched cast,
+/// applied by the one rule when it is consumed (CR 611.2a). The spell is
+/// not on the stack when the rule is made, so no ordinary object operand
+/// can reach it; the rider belongs to the rule that names it.
+///
+/// ```text
+/// Rider   := "that" Nominal (CounterProhibition | Entry)
+/// Nominal := a singular nominal the rule's spell query implies
+/// CounterProhibition := "can't" "be" "countered"            -- CR 701.6
+/// Entry   := "enters" EntryCounters (shared, one counter kind)
+///                                         -- CR 614.1c, 400.7
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum NextSpellRider {
+    /// `That spell can't be countered.`
+    CantBeCountered,
+    /// `That creature enters with an additional +1/+1 counter on it.`: the
+    /// permanent the matched spell becomes enters with `count` more
+    /// `counter` counters (a positive literal; the rule is made before the
+    /// spell exists, so no quantity is read from it).
+    EntersWithCounters {
+        counter: crate::oracle::counter_name::CounterName,
+        count: i64,
+    },
+}
+
+/// `can't be countered` at `offset`: the prohibition, the passive auxiliary
+/// and the `counter` lemma's past participle.
+fn counter_prohibition_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    prohibition_word_at(cursor, offset)
+        && word_at(cursor, offset + 1, "be")
+        && cursor
+            .peek_ahead(offset + 2)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple))
+}
+
+/// The spell query of the next-spell rule `effect` makes, if it makes one.
+fn next_spell_antecedent(effect: &LocalEffectNode) -> Option<&super::ObjectPredicate> {
+    match effect {
+        LocalEffectNode::TemporaryPlayerPermission(node) => match &node.rule {
+            super::TemporaryRuleNode::NextSpell { spells, .. } => Some(spells),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The singular nominal after a demonstrative `that` at the cursor.
+fn demonstrative_nominal(cursor: &OracleTokenCursor<'_>) -> Option<super::TargetNominal> {
+    if !word_at(cursor, 0, "that") {
+        return None;
+    }
+    let (nominal, number) = super::nominal_number(cursor.peek_ahead(1)?)?;
+    (number == super::GrammaticalNumber::Singular).then_some(nominal)
+}
+
+/// Whether `nominal` names the spell a next-spell rule over `spells`
+/// matches: `spell` itself, or a nominal the query implies (`creature`
+/// after `the next creature spell`).
+fn nominal_names_next_spell(
+    spells: &super::ObjectPredicate,
+    nominal: super::TargetNominal,
+) -> bool {
+    nominal == super::TargetNominal::Domain(super::ObjectKind::Spell)
+        || super::predicate_names_nominal(spells, nominal)
+}
+
+/// Lexical lookahead for a rider: the sentence just closed made a
+/// next-spell rule, a demonstrative names its spell, and one rider
+/// predicate head follows. Without that antecedent the sentence stays with
+/// the ordinary subject frames, which keep their own diagnostics.
+pub(in crate::oracle::canonical) fn next_spell_rider_starts(
+    cursor: &OracleTokenCursor<'_>,
+    antecedent: Option<&LocalEffectNode>,
+) -> bool {
+    let (Some(spells), Some(nominal)) = (
+        antecedent.and_then(next_spell_antecedent),
+        demonstrative_nominal(cursor),
+    ) else {
+        return false;
+    };
+    nominal_names_next_spell(spells, nominal)
+        && (counter_prohibition_at(cursor, 2)
+            || (word_at(cursor, 2, "enters") && word_at(cursor, 3, "with")))
+}
+
+/// Reads one rider and records it on the next-spell rule it restates. A
+/// quantity, counter or nominal the rule cannot apply fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_next_spell_rider(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut LocalEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("effect.next-spell-rider.antecedent");
+    let Some(LocalEffectNode::TemporaryPlayerPermission(node)) = antecedent else {
+        return Err(cursor.fail("a next-spell rule the sentence restates"));
+    };
+    let super::TemporaryRuleNode::NextSpell { spells, riders, .. } = &mut node.rule else {
+        return Err(cursor.fail("a next-spell rule the sentence restates"));
+    };
+    cursor.enter("effect.next-spell-rider.subject");
+    let nominal = demonstrative_nominal(cursor);
+    let nominal = cursor.require_value(nominal, "`that` and a singular nominal")?;
+    cursor.require(
+        nominal_names_next_spell(spells, nominal),
+        "a nominal the next spell's query implies",
+    )?;
+    let noun = cursor
+        .peek_ahead(1)
+        .ok_or_else(|| cursor.fail("the restated spell's nominal"))?
+        .to_owned();
+    cursor.consume("that")?;
+    cursor.consume(&noun)?;
+    if counter_prohibition_at(cursor, 0) {
+        cursor.enter("effect.next-spell-rider.counter-prohibition");
+        let prohibition = cursor
+            .peek()
+            .ok_or_else(|| cursor.fail("`can't`"))?
+            .to_owned();
+        cursor.consume(&prohibition)?;
+        cursor.consume("be")?;
+        let participle = cursor
+            .peek()
+            .ok_or_else(|| cursor.fail("`countered`"))?
+            .to_owned();
+        cursor.consume(&participle)?;
+        riders.push(NextSpellRider::CantBeCountered);
+        return Ok(());
+    }
+    // The permanent the spell becomes is a new object (CR 400.7): only a
+    // permanent nominal names it.
+    cursor.enter("effect.next-spell-rider.entry");
+    cursor.require(
+        matches!(nominal, super::TargetNominal::CardType(card_type) if card_type.is_permanent_type()),
+        "a permanent nominal for the permanent the next spell becomes",
+    )?;
+    cursor.consume("enters")?;
+    let counters = super::recognize_scaled_entry_counters(cursor)?;
+    cursor.enter("effect.next-spell-rider.entry.counter");
+    let [super::EntryCounterNode { counter, count }] =
+        <[super::EntryCounterNode; 1]>::try_from(counters)
+            .map_err(|_| cursor.fail("one counter kind the next spell's permanent enters with"))?;
+    let count = match count {
+        super::NumericExpression::Atom(super::NumericAtom::Integer(count)) if count > 0 => count,
+        _ => {
+            return Err(cursor.fail("a positive literal counter quantity"));
+        }
+    };
+    riders.push(NextSpellRider::EntersWithCounters { counter, count });
+    Ok(())
+}
+
+/// The restriction markers a restated result takes, and the width of the
+/// predicate: `can't be regenerated` (CR 701.15), `can't block`, `can't
+/// attack`, `can't attack or block` (CR 508.1c, 509.1b).
+fn result_rule_keywords_at(cursor: &OracleTokenCursor<'_>) -> Option<(Vec<GrantedKeyword>, usize)> {
+    if !prohibition_word_at(cursor, 0) {
+        return None;
+    }
+    let base = |offset: usize, lemma: VerbLemma| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| is_verb_form(raw, lemma, VerbForm::Base))
+    };
+    if word_at(cursor, 1, "be")
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Regenerate, VerbForm::PastParticiple))
+    {
+        return Some((vec![GrantedKeyword::CantBeRegenerated], 3));
+    }
+    if base(1, VerbLemma::Attack) && word_at(cursor, 2, "or") && base(3, VerbLemma::Block) {
+        return Some((
+            vec![GrantedKeyword::CantAttack, GrantedKeyword::CantBlock],
+            4,
+        ));
+    }
+    if base(1, VerbLemma::Attack) {
+        return Some((vec![GrantedKeyword::CantAttack], 2));
+    }
+    if base(1, VerbLemma::Block) {
+        return Some((vec![GrantedKeyword::CantBlock], 2));
+    }
+    None
+}
+
+/// An optional indefinite article before a singular restated noun (`A
+/// creature dealt damage this way`).
+fn consume_indefinite_article(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    if word_at(cursor, 0, "a") || word_at(cursor, 0, "an") {
+        let article = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&article)?;
+    }
+    Ok(())
+}
+
+/// The restated results this frame reads: permanents an action dealt
+/// damage to (CR 120.3). Other verbs keep their own frames (a destruction's
+/// `can't be regenerated` rider, `destroy_regeneration.rs`).
+fn result_rule_verb(verb: super::ActionResultVerb) -> bool {
+    verb == super::ActionResultVerb::DealtDamage
+}
+
+/// Lexical lookahead: a restated result of this frame's verbs followed by
+/// one of its predicates. It proves no antecedent.
+pub(in crate::oracle::canonical) fn action_result_rule_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    let mut trial = cursor.clone();
+    consume_indefinite_article(&mut trial).is_ok()
+        && super::action_result_reference_starts(&trial)
+        && super::recognize_action_result_reference(&mut trial)
+            .is_ok_and(|reference| result_rule_verb(reference.verb))
+        && result_rule_keywords_at(&trial).is_some()
+}
+
+/// Reads `[a|an] OBJECTS VERBed this way PREDICATE DURATION`. The program
+/// owns its earlier actions, so it passes them: the nearest earlier action
+/// of the restated verb is the producer, never skipped for an older one.
+/// A noun outside the permanent domain, an adjunct, or a missing or
+/// indefinite duration fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_action_result_rule(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[LocalEffectNode],
+) -> MachineResult<RuleChangeNode> {
+    cursor.enter("rule-change.action-result.objects");
+    consume_indefinite_article(cursor)?;
+    let reference = super::recognize_action_result_reference(cursor)?;
+    super::require_no_result_adjuncts(cursor, &reference)?;
+    cursor.enter("rule-change.action-result.antecedent");
+    cursor.require(
+        result_rule_verb(reference.verb),
+        "a restated result of permanents an action dealt damage to",
+    )?;
+    let producer = effects
+        .iter()
+        .rposition(|effect| super::action_result_verb_produced_by(reference.verb, effect));
+    let effect_index = cursor.require_value(
+        producer,
+        "an earlier action of this program whose affected objects the phrase restates",
+    )?;
+    cursor.require(
+        reference
+            .predicate
+            .is_in_domain(super::ObjectKind::Permanent),
+        "a permanent noun for the restated objects",
+    )?;
+    cursor.enter("rule-change.action-result.predicate");
+    let (keywords, width) = cursor.require_value(
+        result_rule_keywords_at(cursor),
+        "`can't be regenerated`, `can't block`, `can't attack` or `can't attack or block`",
+    )?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("rule-change.action-result.duration");
+    let duration = recognize_trailing_or_supplied_duration(cursor, None)?;
+    cursor.require(
+        duration != EffectDurationNode::Indefinite,
+        "a duration for the rule over the restated objects",
+    )?;
+    Ok(RuleChangeNode::ActionResultRule(ActionResultRuleNode {
+        effect_index,
+        noun: reference.predicate,
+        keywords,
+        duration,
+    }))
 }
 
 #[cfg(test)]

@@ -67,6 +67,9 @@ pub(in crate::oracle::canonical) enum TemporaryRuleNode {
         spells: ObjectPredicate,
         modification: NextSpellModification,
         this_turn: bool,
+        /// Later sentences restating the same spell (`That spell can't be
+        /// countered.`, `object_rule_clause.rs`), applied with it.
+        riders: Vec<super::NextSpellRider>,
     },
     /// `you may cast SPELLS this turn as though they had flash`: the
     /// controller casts every matching spell with instant timing while the
@@ -598,6 +601,7 @@ fn try_recognize_next_spell_rule(
                     spells: query.predicate,
                     modification,
                     this_turn,
+                    riders: Vec::new(),
                 },
                 duration: if this_turn {
                     TemporaryRuleDuration::Effect(EffectDurationNode::UntilEndOfCurrentTurn)
