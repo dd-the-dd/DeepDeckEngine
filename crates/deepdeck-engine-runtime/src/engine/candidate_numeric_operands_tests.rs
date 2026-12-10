@@ -165,3 +165,95 @@ fn only_controller_relative_amounts_are_bound() {
     let bound = engine.bind_candidate_amounts(&candidates, "p0");
     assert_eq!(bound["sets"][0]["where"]["operand"]["right"], json!(21));
 }
+
+fn trigger_stack_object(source: &CardInstance, spell_mana_value: i64) -> StackObject {
+    StackObject {
+        id: "stack:trigger".into(),
+        controller: "p0".into(),
+        card: source.clone(),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("triggeredAbility".into()),
+        ability_rule: None,
+        decisions: BTreeMap::from([(
+            "triggeringSpellManaValue".to_string(),
+            json!(spell_mana_value),
+        )]),
+        targets: BTreeMap::new(),
+    }
+}
+
+/// `target creature an opponent controls with mana value less than or
+/// equal to that spell's mana value`: the amount the trigger recorded is read
+/// for its stack object when targets are declared, and again when they are
+/// rechecked on resolution (CR 603.3d, 608.2b). The recorded amount stays
+/// fixed; the candidate's own mana value is what each check reads now.
+#[test]
+fn a_trigger_event_amount_is_read_from_its_stack_object() {
+    let mut engine = engine();
+    let cheap = card_instance("p1", &definition("cheap", "Creature — Bear", "{1}{G}"), 1);
+    let costly = card_instance("p1", &definition("costly", "Creature — Giant", "{4}{R}"), 2);
+    let cheap_id = cheap.instance_id.clone();
+    engine.state.players[1].battlefield.extend([cheap, costly]);
+    let source = card_instance(
+        "p0",
+        &definition("tyrant", "Creature — Dragon", "{4}{U}{U}"),
+        3,
+    );
+    let rule = json!({
+        "kind": "triggeredAbility",
+        "declaration": {
+            "decisions": [{
+                "id": "target",
+                "candidates": {
+                    "kind": "permanents",
+                    "where": {
+                        "kind": "and",
+                        "operands": [
+                            { "kind": "cardTypeContains", "value": "Creature" },
+                            {
+                                "kind": "compare",
+                                "left": { "kind": "manaValueOf", "object": { "kind": "candidate" } },
+                                "operator": "<=",
+                                "right": { "kind": "triggeringSpellManaValue" },
+                            },
+                        ],
+                    },
+                },
+            }],
+        },
+    });
+    let stack = trigger_stack_object(&source, 3);
+    let bound =
+        engine.bind_trigger_declaration_amounts(&rule, &stack, &BTreeMap::new(), &stack.decisions);
+    let candidates = &bound["declaration"]["decisions"][0]["candidates"];
+    assert_eq!(candidates["where"]["operands"][1]["right"], json!(3));
+    assert_eq!(
+        candidate_ids(&engine, candidates),
+        BTreeSet::from([cheap_id])
+    );
+
+    // On resolution the same stack object reads the same recorded amount.
+    let mut recheck = rule["declaration"]["decisions"][0]["candidates"].clone();
+    engine.bind_stack_candidate_amounts(&mut recheck, &stack, &BTreeMap::new(), &stack.decisions);
+    assert_eq!(recheck["where"]["operands"][1]["right"], json!(3));
+
+    // An amount the stack object never recorded stays unbound and admits no
+    // candidate; nothing defaults to zero.
+    let empty = StackObject {
+        decisions: BTreeMap::new(),
+        ..stack
+    };
+    let mut unbound = rule["declaration"]["decisions"][0]["candidates"].clone();
+    engine.bind_stack_candidate_amounts(&mut unbound, &empty, &BTreeMap::new(), &empty.decisions);
+    assert_eq!(
+        unbound["where"]["operands"][1]["right"],
+        json!({ "kind": "triggeringSpellManaValue" })
+    );
+    // A rule that declares no unbound amount is borrowed unchanged.
+    let plain = json!({ "kind": "triggeredAbility", "declaration": { "decisions": [] } });
+    assert!(matches!(
+        engine.bind_trigger_declaration_amounts(&plain, &empty, &BTreeMap::new(), &empty.decisions),
+        std::borrow::Cow::Borrowed(_)
+    ));
+}

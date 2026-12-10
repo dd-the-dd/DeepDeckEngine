@@ -72,7 +72,7 @@
       }
     },
     {
-      "id": "known-gap-covert-technician-that-damage",
+      "id": "exact-covert-technician-that-damage-resolution-cap",
       "request": {
         "cardName": "Covert Technician",
         "typeLine": "Artifact Creature — Human Ninja",
@@ -82,12 +82,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "selector.numeric-comparison.rhs-context"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "", "contains": "damageAmount" },
+              { "pointer": "", "notContains": "resolveTriggeredInstruction" }
+            ]
           }
         ]
       }

@@ -258,6 +258,9 @@ fn contextualize_candidates(
     candidates: &mut Value,
     source: &CardInstance,
 ) -> Option<()> {
+    // The amounts the declaration read from this stack object (its event,
+    // its committed decisions), read again for the recheck (CR 608.2b).
+    engine.bind_stack_candidate_amounts(candidates, stack, &BTreeMap::new(), &stack.decisions);
     engine.bind_source_candidates(candidates, source)?;
     if let Some(reference) = candidates.get("controller") {
         let players = match value_kind(reference) {
