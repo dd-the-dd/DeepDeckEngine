@@ -63,20 +63,30 @@ fn a_gate_is_supported_only_where_the_runtime_reads_it() {
     let mut hand = gated("activatedAbility", level(1, None));
     hand["activationZone"] = json!("hand");
     assert!(!band_gate_supported(&hand));
-    // Malformed bounds and the unproduced solved designation are refused.
+    // Malformed bounds and a designation other than solved are refused.
     assert!(!band_gate_supported(&gated(
         "staticAbility",
         level(4, Some(1))
     )));
     assert!(!band_gate_supported(&gated(
         "staticAbility",
-        json!({ "kind": "designation", "designation": "solved" }),
+        json!({ "kind": "designation", "designation": "renowned" }),
     )));
-    assert!(!band_gate_open(
-        &leveler(3),
-        &gated(
-            "staticAbility",
-            json!({ "kind": "designation", "designation": "solved" })
-        ),
-    ));
+}
+
+#[test]
+fn a_solved_band_opens_only_while_the_case_has_the_solved_designation() {
+    // CR 702.169b, 720.3b: `Solved — ...` applies only while this Case is
+    // solved; the designation is the permanent's own flag.
+    let rule = gated(
+        "staticAbility",
+        json!({ "kind": "designation", "designation": "solved" }),
+    );
+    assert!(band_gate_supported(&rule));
+    let mut case = leveler(0);
+    assert!(!band_gate_open(&case, &rule));
+    case.flags.insert("solved".to_string(), true);
+    assert!(band_gate_open(&case, &rule));
+    // Counters never open a designation gate.
+    assert!(!band_gate_open(&leveler(3), &rule));
 }

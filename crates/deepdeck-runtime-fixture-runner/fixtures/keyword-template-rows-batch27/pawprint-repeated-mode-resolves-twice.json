@@ -1,0 +1,386 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch27/pawprint-repeated-mode-resolves-twice",
+  "seed": 27001,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "chosenModes",
+          "kind": "chooseModes",
+          "minimum": 0,
+          "maximum": {
+            "kind": "integer",
+            "value": 5
+          },
+          "options": [
+            "mode1",
+            "mode2",
+            "mode3"
+          ],
+          "allowRepeated": true,
+          "optionWeights": [
+            1,
+            2,
+            3
+          ],
+          "maximumWeight": 5
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode1",
+          "minimum": {
+            "kind": "integer",
+            "value": 1
+          }
+        },
+        "then": [
+          {
+            "kind": "drawCards",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode1",
+          "minimum": {
+            "kind": "integer",
+            "value": 2
+          }
+        },
+        "then": [
+          {
+            "kind": "drawCards",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode1",
+          "minimum": {
+            "kind": "integer",
+            "value": 3
+          }
+        },
+        "then": [
+          {
+            "kind": "drawCards",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode1",
+          "minimum": {
+            "kind": "integer",
+            "value": 4
+          }
+        },
+        "then": [
+          {
+            "kind": "drawCards",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode1",
+          "minimum": {
+            "kind": "integer",
+            "value": 5
+          }
+        },
+        "then": [
+          {
+            "kind": "drawCards",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode2",
+          "minimum": {
+            "kind": "integer",
+            "value": 1
+          }
+        },
+        "then": [
+          {
+            "kind": "gainLife",
+            "amount": {
+              "kind": "integer",
+              "value": 2
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode2",
+          "minimum": {
+            "kind": "integer",
+            "value": 2
+          }
+        },
+        "then": [
+          {
+            "kind": "gainLife",
+            "amount": {
+              "kind": "integer",
+              "value": 2
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "selectionCountAtLeast",
+          "selection": {
+            "kind": "decisionResult",
+            "decisionId": "chosenModes"
+          },
+          "value": "mode3",
+          "minimum": {
+            "kind": "integer",
+            "value": 1
+          }
+        },
+        "then": [
+          {
+            "kind": "loseLife",
+            "amount": {
+              "kind": "integer",
+              "value": 3
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Pawprint caster",
+        "manaPool": [
+          "B",
+          "B",
+          "C",
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "pawprint-sorcery",
+            "name": "Generic Pawprint Season",
+            "typeLine": "Sorcery",
+            "manaCost": "{3}{B}{B}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-1",
+            "name": "Library Card 1",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-2",
+            "name": "Library Card 2",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-3",
+            "name": "Library Card 3",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-4",
+            "name": "Library Card 4",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-5",
+            "name": "Library Card 5",
+            "typeLine": "Sorcery"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "pawprint-sorcery",
+      "declarationDecisions": {
+        "chosenModes": [
+          "mode1",
+          "mode1",
+          "mode2"
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 4
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 22
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "pawprint-sorcery",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

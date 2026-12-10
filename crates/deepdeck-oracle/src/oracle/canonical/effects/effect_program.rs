@@ -2068,6 +2068,19 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
             }
             value
         }
+        ResolutionCostNode::ExilePermanent {
+            object,
+            exclude_source,
+        } => {
+            let mut value = json!({
+                "kind": "exileControlledPermanent",
+                "where": lower_permanent_object_predicate(&object.predicate),
+            });
+            if *exclude_source {
+                value["excludeSource"] = json!(true);
+            }
+            value
+        }
         // The unrestricted card selector lowers to `null` (any card).
         ResolutionCostNode::DiscardCard { filter } => json!({
             "kind": "discardCard",

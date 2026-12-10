@@ -47,6 +47,14 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
         object: ObjectQueryNode,
         exclude_source: bool,
     },
+    /// `exile another QUERY you control` in an `unless` payment: one
+    /// permanent the payer controls, chosen while paying and exiled (CR
+    /// 118.3, 406.3). The card it becomes is linked to the source when the
+    /// card composes a reader of the exiled card (CR 607.2a, 702.72a).
+    ExilePermanent {
+        object: ObjectQueryNode,
+        exclude_source: bool,
+    },
     /// One card from the payer's hand matching the shared card selector.
     DiscardCard {
         filter: ObjectPredicate,
@@ -124,6 +132,15 @@ enum CostResource {
 }
 
 impl ResolutionCostNode {
+    /// Whether some part exiles a permanent the payer controls.
+    pub(in crate::oracle::canonical) fn exiles_permanent(&self) -> bool {
+        match self {
+            Self::ExilePermanent { .. } => true,
+            Self::Sequence(parts) => parts.iter().any(Self::exiles_permanent),
+            _ => false,
+        }
+    }
+
     /// Two parts of one list must not compete for one resource (a land
     /// tapped for mana or sacrificed, one card exiled twice): then each
     /// part's own payability is the whole list's payability (CR 118.3).
@@ -169,7 +186,16 @@ pub(in crate::oracle::canonical) fn recognize_resolution_cost(
             and: true,
         },
     )?;
-    project_resolution_cost_sequence(cursor, sequence)
+    let cost = project_resolution_cost_sequence(cursor, sequence)?;
+    // `you may exile a creature you control. If you do, ...` is the shared
+    // optional exile effect (CR 608.2c), not a cost: only an `unless`
+    // payment reads a permanent exile as a cost program.
+    cursor.enter("cost.resolution.exile-permanent.optional");
+    cursor.require(
+        !cost.exiles_permanent(),
+        "an exiled permanent read by the optional exile effect (a permanent exile cost is an `unless` payment)",
+    )?;
+    Ok(cost)
 }
 
 /// The scaled amount after one mana payment, when it follows (`{1} for each
@@ -431,6 +457,23 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         PaymentActionNode::Tap(PaymentObjectsNode::Source(_)) => {
             cursor.enter("cost.resolution.tap.source");
             Err(cursor.fail("untapped permanents chosen while paying"))
+        }
+        PaymentActionNode::Exile {
+            objects: PaymentObjectsNode::Chosen(chosen),
+            origin: None,
+        } if matches!(chosen.filter, PaymentObjectFilter::Permanents(_)) => {
+            cursor.enter("cost.resolution.exile-permanent.quantity");
+            cursor.require(
+                chosen.count == NumericAtom::Integer(1),
+                "one exiled permanent (several exiled permanents have no resolution cost program)",
+            )?;
+            let PaymentObjectFilter::Permanents(object) = chosen.filter else {
+                return Err(cursor.fail("a permanent the payer controls"));
+            };
+            Ok(ResolutionCostNode::ExilePermanent {
+                object,
+                exclude_source: chosen.exclude_source,
+            })
         }
         PaymentActionNode::Exile {
             objects: PaymentObjectsNode::Chosen(chosen),

@@ -39,9 +39,11 @@ pub(crate) fn documents<'a>(
         .collect()
 }
 
+/// A mode line of the modal ability above it: a bullet (CR 700.2), a Spree
+/// `+ COST` mode (CR 702.172a) or a pawprint mode (`{P} —`, CR 700.2i).
 fn is_continuation_line(line: &str) -> bool {
     let trimmed = line.trim_start();
-    trimmed.starts_with('\u{2022}') || trimmed.starts_with("+ ")
+    trimmed.starts_with('\u{2022}') || trimmed.starts_with("+ ") || trimmed.starts_with("{P}")
 }
 
 /// CR 207.2c, 608.2c: an ability word line of an instant or sorcery whose

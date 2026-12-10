@@ -1,0 +1,160 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch27/case-unsolved-band-stays-closed",
+  "seed": 27021,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "stepBegan",
+      "step": "endStep",
+      "player": {
+        "kind": "controllerOf",
+        "object": {
+          "kind": "self"
+        }
+      }
+    },
+    "condition": {
+      "kind": "not",
+      "operand": {
+        "kind": "sourceFlagSet",
+        "flag": "solved"
+      }
+    },
+    "effects": [
+      {
+        "kind": "setPermanentFlag",
+        "object": {
+          "kind": "self"
+        },
+        "flag": "solved",
+        "value": true
+      }
+    ],
+    "keywordProvenance": {
+      "keyword": "to-solve",
+      "parameters": {
+        "condition": "you control a creature"
+      },
+      "rulesSection": "720.3a",
+      "templateVersion": 1,
+      "part": 0
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Case controller",
+        "battlefield": [
+          {
+            "id": "generic-case",
+            "name": "Generic Case",
+            "typeLine": "Enchantment — Case",
+            "manaCost": "{1}{W}",
+            "rules": [
+              {
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "stepBegan",
+                  "step": "endStep",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                "condition": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "sourceFlagSet",
+                    "flag": "solved"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "setPermanentFlag",
+                    "object": {
+                      "kind": "self"
+                    },
+                    "flag": "solved",
+                    "value": true
+                  }
+                ],
+                "keywordProvenance": {
+                  "keyword": "to-solve",
+                  "parameters": {
+                    "condition": "you control a creature"
+                  },
+                  "rulesSection": "720.3a",
+                  "templateVersion": 1,
+                  "part": 0
+                }
+              },
+              {
+                "kind": "staticAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "modifiers": [
+                  {
+                    "kind": "modifyPowerToughness",
+                    "power": 1,
+                    "toughness": 0,
+                    "objects": {
+                      "kind": "permanents",
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    }
+                  }
+                ],
+                "bandGate": {
+                  "kind": "designation",
+                  "designation": "solved"
+                }
+              }
+            ]
+          },
+          {
+            "id": "bear",
+            "name": "Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "bear",
+      "power": 2,
+      "toughness": 2
+    }
+  ]
+}
