@@ -74,10 +74,16 @@ fn lower_zone_prohibition(
                 domain_filter_is_representable(&spells.predicate),
                 "a filter whose Boolean branches preserve the shared domain lowerer's identities",
             )?;
+            // CR 101.2: the prohibited players are a static population the
+            // runtime evaluates against the caster.
             cursor.enter("static.zone-prohibition.cast.players");
             cursor.require(
-                players == PlayerSetReferenceNode::EachPlayer,
-                "all players; narrower runtime zone-prohibition scopes are not yet implemented",
+                matches!(
+                    players,
+                    PlayerSetReferenceNode::EachPlayer
+                        | PlayerSetReferenceNode::OpponentsOfAbilityController
+                ),
+                "all players or the ability controller's opponents",
             )?;
             cursor.enter("static.zone-prohibition.cast.caster");
             cursor.require(
@@ -85,11 +91,8 @@ fn lower_zone_prohibition(
                 "a spell collection without an additional caster qualifier",
             )?;
             cursor.enter("static.zone-prohibition.cast.zones");
-            cursor.require(
-                zones.iter().all(|z| !matches!(z, CardZoneName::Hand)),
-                "graveyard, library or exile casting zones",
-            )?;
-            json!({"kind":"prohibitCastFromZones","players":{"kind":"eachPlayer"},"zones":zones.into_iter().map(CardZoneName::ir_name).collect::<Vec<_>>(),"where":lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null)})
+            let zones = lower_cast_zone_set(cursor, zones)?;
+            json!({"kind":"prohibitCastFromZones","players":lower_player_set_reference(players),"zones":zones,"where":lower_spell_object_predicate(&spells.predicate).unwrap_or(Value::Null)})
         }
         ZoneProhibitionNode::Enter { cards, zones } => {
             cursor.enter("static.zone-prohibition.entry.filter-support");
@@ -119,6 +122,47 @@ fn lower_zone_prohibition(
             "Preserve source-zone and player scope in an atomic modifier",
         ],
     ))
+}
+
+/// The zones a cast prohibition names (CR 601.2a). A listed set keeps its
+/// established zone names and excludes the hand, whose casting the
+/// prohibition would make the whole game's; a complement is the typed set
+/// `allZonesExcept`. `their` names the zone of each prohibited caster
+/// (`Your opponents can't cast spells from anywhere other than their
+/// hands`), lowered as the `caster` holder the runtime compares with the
+/// casting player; `your` would name the ability controller's own zone and
+/// is refused, as is a personal zone without a holder.
+fn lower_cast_zone_set(
+    cursor: &mut OracleTokenCursor<'_>,
+    zones: CardZoneSetNode,
+) -> MachineResult<Value> {
+    match zones {
+        CardZoneSetNode::Listed(zones) => {
+            cursor.require(
+                zones.iter().all(|z| !matches!(z, CardZoneName::Hand)),
+                "graveyard, library or exile casting zones",
+            )?;
+            Ok(json!(
+                zones
+                    .into_iter()
+                    .map(CardZoneName::ir_name)
+                    .collect::<Vec<_>>()
+            ))
+        }
+        CardZoneSetNode::AllExcept(complement) => {
+            cursor.enter("static.zone-prohibition.cast.zone-complement");
+            cursor.require(
+                complement.excluded == [CardZoneName::Hand]
+                    && complement.holder == ZoneHolderWord::Their,
+                "`anywhere other than their hands`: the casting players' own hands",
+            )?;
+            Ok(json!({
+                "kind": "allZonesExcept",
+                "zones": ["hand"],
+                "holder": "caster",
+            }))
+        }
+    }
 }
 
 #[cfg(test)]

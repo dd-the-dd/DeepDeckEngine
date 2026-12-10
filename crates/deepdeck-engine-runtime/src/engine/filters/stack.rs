@@ -60,7 +60,12 @@ pub(in crate::engine) fn matches_stack_item_filter(object: &StackObject, filter:
         Some("isActivatedAbility") => object.ability_kind.as_deref() == Some("activatedAbility"),
         Some("isTriggeredAbility") => object.ability_kind.as_deref() == Some("triggeredAbility"),
         Some("isColorless") => card_color_symbols(&object.card.definition).is_empty(),
-        Some("cardTypeContains") => matches_stack_filter(&object.card.definition, filter),
+        // The spell's characteristics (`an Aura spell`, CR 109.3): the card
+        // the stack object represents.
+        Some("cardTypeContains" | "subtypeContains" | "colorContains") => {
+            matches_stack_filter(&object.card.definition, filter)
+        }
+        Some("not") => !matches_stack_item_filter(object, &filter["operand"]),
         Some("or") => filter["operands"].as_array().is_some_and(|operands| {
             operands
                 .iter()

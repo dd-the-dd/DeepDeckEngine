@@ -199,9 +199,26 @@ impl GameEngine {
         targeting_controller: &str,
         source: &CardDefinition,
     ) -> bool {
+        self.permanent_is_legal_target_for_source_of_kind(
+            permanent,
+            targeting_controller,
+            source,
+            ProtectionSourceDomain::Permanent,
+        )
+    }
+
+    /// `source_kind`: whether the targeting object is a spell or the
+    /// ability of a permanent (CR 702.16b).
+    pub(super) fn permanent_is_legal_target_for_source_of_kind(
+        &self,
+        permanent: &CardInstance,
+        targeting_controller: &str,
+        source: &CardDefinition,
+        source_kind: ProtectionSourceDomain,
+    ) -> bool {
         !permanent.flags.get("phasedOut").copied().unwrap_or(false)
             && !self.permanent_has_effective_keyword(permanent, "shroud")
-            && !self.permanent_is_protected_from_card(permanent, source)
+            && !self.permanent_is_protected_from_source(permanent, source, source_kind)
             && (permanent.controller == targeting_controller
                 || (!self.permanent_has_effective_keyword(permanent, "hexproof")
                     && !self.permanent_has_effective_keyword(permanent, "protectionFromOpponents")
@@ -244,10 +261,15 @@ impl GameEngine {
                 .permanent_position(instance_id)
                 .is_some_and(|(player_index, card_index)| {
                     let permanent = &self.state.players[player_index].battlefield[card_index];
-                    self.permanent_is_legal_target_for_source(
+                    self.permanent_is_legal_target_for_source_of_kind(
                         permanent,
                         &stack_object.controller,
                         &stack_object.card.definition,
+                        if stack_object_is_spell(stack_object) {
+                            ProtectionSourceDomain::Spell
+                        } else {
+                            ProtectionSourceDomain::Permanent
+                        },
                     ) && !self.static_targeting_prohibited(
                         permanent,
                         &stack_object.controller,

@@ -227,9 +227,24 @@ impl GameEngine {
                 .permanent_position(instance_id)
                 .is_some_and(|(player_index, card_index)| {
                     let permanent = &self.state.players[player_index].battlefield[card_index];
-                    self.permanent_is_protected_from_card(permanent, &source_card.definition)
-                        || (permanent.controller != source_card.controller
-                            && self.permanent_has_keyword(permanent, "protectionFromOpponents"))
+                    // CR 702.16e: an instant or sorcery, or an object on
+                    // the stack as a spell, deals damage as a spell.
+                    let source_kind = if has_card_type(&source_card.definition, "Instant")
+                        || has_card_type(&source_card.definition, "Sorcery")
+                        || self.state.stack.iter().any(|object| {
+                            object.card.instance_id == source_card.instance_id
+                                && stack_object_is_spell(object)
+                        }) {
+                        ProtectionSourceDomain::Spell
+                    } else {
+                        ProtectionSourceDomain::Permanent
+                    };
+                    self.permanent_is_protected_from_source(
+                        permanent,
+                        &source_card.definition,
+                        source_kind,
+                    ) || (permanent.controller != source_card.controller
+                        && self.permanent_has_keyword(permanent, "protectionFromOpponents"))
                 })
         {
             events.record_event(

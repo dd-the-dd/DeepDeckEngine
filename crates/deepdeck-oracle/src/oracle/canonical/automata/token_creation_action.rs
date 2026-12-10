@@ -927,6 +927,24 @@ fn recognize_token_body_tail(
     let mut attack_requirement = None;
     loop {
         trial.enter("token.creation.modifier");
+        // `with base power and toughness each equal to AMOUNT` (CR 208.1,
+        // 111.4): one amount states both characteristics of a creature
+        // token whose description has none. It is evaluated as the token
+        // is created; the base values do not change afterwards.
+        if template.statistics.is_none()
+            && template.is_creature()
+            && let Some(width) = stated_token_statistics_width(trial)
+        {
+            trial.enter("token.creation.stated-statistics");
+            trial.advance_to(trial.position() + width)?;
+            trial.consume_phrase(&["each", "equal", "to"])?;
+            let amount = super::recognize_equal_to_amount_expression(trial, None)?;
+            template.statistics = Some(BasePowerToughnessNode {
+                power: amount.clone(),
+                toughness: amount,
+            });
+            continue;
+        }
         if !with_read && word_at(trial, 0, "with") {
             trial.consume("with")?;
             // A given name in the token's own quoted ability names the token
@@ -1055,6 +1073,22 @@ fn recognize_token_body_tail(
         attack_requirement,
         ..head
     })
+}
+
+/// The width of `with [base] power and toughness` before `each equal to`.
+/// Lexical lookahead only.
+fn stated_token_statistics_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !word_at(cursor, 0, "with") {
+        return None;
+    }
+    let at = 1 + usize::from(word_at(cursor, 1, "base"));
+    (word_at(cursor, at, "power")
+        && word_at(cursor, at + 1, "and")
+        && word_at(cursor, at + 2, "toughness")
+        && word_at(cursor, at + 3, "each")
+        && word_at(cursor, at + 4, "equal")
+        && word_at(cursor, at + 5, "to"))
+    .then_some(at + 3)
 }
 
 /// Whether `that's|that is|that are blocking` starts the blocking relative

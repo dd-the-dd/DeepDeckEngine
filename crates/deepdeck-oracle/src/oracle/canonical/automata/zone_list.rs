@@ -109,6 +109,122 @@ fn comma_continues_zone_list(next: Option<&str>) -> bool {
     })
 }
 
+/// The written holder of the zones a complement excludes (CR 400.1, 400.3):
+/// `your hand`, `their hands`, `a graveyard`, `the battlefield`. The
+/// complement child reports it; the parent proves whom the possessive names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ZoneHolderWord {
+    /// No determiner (`anywhere other than exile`).
+    Unwritten,
+    /// `your ZONE`: the zone of the player the parent's `you` names.
+    Your,
+    /// `their ZONE`: the zone of the player(s) the parent's plural or
+    /// singular-`they` antecedent names.
+    Their,
+    /// `a ZONE`: any one zone of that kind.
+    Indefinite,
+    /// `the battlefield`: the shared zone (CR 400.1).
+    Definite,
+}
+
+/// `anywhere other than [HOLDER] ZONE (or ZONE)*` (CR 400.1): every zone but
+/// the excluded ones. The complement is a typed zone set, not an enumeration
+/// of the remaining zones: a consumer tests membership by exclusion.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CardZoneComplementNode {
+    pub excluded: Vec<CardZoneName>,
+    pub holder: ZoneHolderWord,
+}
+
+/// A typed set of card zones: listed zones (`graveyards or libraries`) or
+/// the complement of excluded zones (`anywhere other than their hands`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CardZoneSetNode {
+    Listed(Vec<CardZoneName>),
+    AllExcept(CardZoneComplementNode),
+}
+
+/// `anywhere other than` at the cursor. Lexical lookahead only.
+pub(in crate::oracle::canonical) fn zone_complement_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["anywhere", "other", "than"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// Reads `anywhere other than [your|their|a|the] ZONE ((or|and|,) ZONE)*`.
+/// One holder determiner governs the coordinated zones; `the` is admitted
+/// only before `battlefield` (CR 400.1). A zone the shared atom does not
+/// register fails explicitly.
+pub(in crate::oracle::canonical) fn recognize_card_zone_complement(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardZoneComplementNode> {
+    cursor.enter("zone-complement.introducer");
+    cursor.consume_phrase(&["anywhere", "other", "than"])?;
+    cursor.enter("zone-complement.holder");
+    let holder = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+        Some("your") => ZoneHolderWord::Your,
+        Some("their") => ZoneHolderWord::Their,
+        Some("a") => ZoneHolderWord::Indefinite,
+        Some("the") => ZoneHolderWord::Definite,
+        _ => ZoneHolderWord::Unwritten,
+    };
+    if holder != ZoneHolderWord::Unwritten {
+        let word = cursor.peek().expect("checked holder").to_owned();
+        cursor.consume(&word)?;
+    }
+    let mut excluded = Vec::new();
+    loop {
+        cursor.enter("zone-complement.zone");
+        let zone = recognize_card_zone_atom(cursor)?;
+        // CR 400.1: `the battlefield` is the one shared zone written with
+        // the definite article; a personal zone takes its holder.
+        cursor.require(
+            (holder == ZoneHolderWord::Definite) == (zone == CardZoneName::Battlefield),
+            "`the` before the battlefield, and no `the` before another zone",
+        )?;
+        cursor.require(!excluded.contains(&zone), "distinct excluded zones")?;
+        excluded.push(zone);
+        cursor.enter("zone-complement.connector-or-complete");
+        let continues = cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("or") || raw.eq_ignore_ascii_case("and"))
+            && cursor.peek_ahead(1).is_some_and(|raw| {
+                matches!(
+                    raw.to_ascii_lowercase().as_str(),
+                    "graveyard"
+                        | "graveyards"
+                        | "library"
+                        | "libraries"
+                        | "exile"
+                        | "hand"
+                        | "hands"
+                )
+            });
+        if !continues {
+            break;
+        }
+        let word = cursor.peek().expect("checked connector").to_owned();
+        cursor.consume(&word)?;
+    }
+    cursor.enter("zone-complement.complete");
+    Ok(CardZoneComplementNode { excluded, holder })
+}
+
+/// A zone list or, after `anywhere other than`, its complement.
+pub(in crate::oracle::canonical) fn recognize_card_zone_set(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardZoneSetNode> {
+    if zone_complement_starts(cursor) {
+        return recognize_card_zone_complement(cursor).map(CardZoneSetNode::AllExcept);
+    }
+    recognize_card_zone_list(cursor).map(CardZoneSetNode::Listed)
+}
+
 #[cfg(test)]
 #[path = "zone_list_tests.rs"]
 mod tests;
