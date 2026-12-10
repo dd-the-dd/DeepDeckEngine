@@ -537,6 +537,13 @@ pub(in crate::oracle::canonical) fn install_activation_cost_reduction(
             )?;
             modifier["targetCondition"] = json!({ "decisionId": slot, "where": filter });
         }
+        // The activated ability's target condition reads one permanent
+        // filter; another target domain has no activation-cost reader.
+        CostAdjustmentCondition::TargetsSelector(_) => {
+            cursor.enter("activation.reduction.target-condition");
+            return Err(cursor
+                .fail("a controller-free permanent predicate for the ability's targeted object"));
+        }
     }
     let mut modifiers = rule
         .get("activationCostModifiers")

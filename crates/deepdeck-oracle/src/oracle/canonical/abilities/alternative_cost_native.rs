@@ -139,17 +139,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_compound_alternative_cost(
         .map(|cost| match cost {
             CompoundCostNode::PayLife(pay_life) => alternative_life_payment(pay_life)
                 .ok_or_else(|| cursor.fail("a fixed alternative life payment")),
-            CompoundCostNode::ExileQualifiedCardFromHand(exile) => Ok(json!({
-                "kind": "exileCard",
-                "zone": {
-                    "kind": "hand",
-                    "player": controller(),
-                },
-                "where": {
-                    "kind": "colorContains",
-                    "value": exile.color.oracle_name(),
-                },
-            })),
+            CompoundCostNode::ExileQualifiedCardFromHand(exile) => {
+                lower_exile_from_hand_cost(&mut cursor, exile)
+            }
         })
         .collect::<MachineResult<Vec<_>>>()?;
     let trace = cursor
@@ -179,6 +171,38 @@ pub(in crate::oracle::canonical) fn parse_promoted_compound_alternative_cost(
             &trace,
         ],
     ))
+}
+
+/// `exile N CARDS from your hand` (CR 118.9, 601.2h): the shared card
+/// filter, the number of cards (written only when it is not one), and
+/// `declaresX` when the one exiled card's mana value is the spell's X (CR
+/// 107.3). An unlowerable card predicate is refused, never widened to every
+/// card.
+fn lower_exile_from_hand_cost(
+    cursor: &mut OracleTokenCursor<'_>,
+    exile: &ExileQualifiedCardFromHandCostNode,
+) -> MachineResult<Value> {
+    cursor.enter("alternative-mana-cost.exile-card.filter");
+    let filter = lower_card_object_predicate(&exile.predicate);
+    cursor.require(
+        !filter.is_null(),
+        "a lowerable card predicate for the exiled cards",
+    )?;
+    let mut cost = json!({
+        "kind": "exileCard",
+        "zone": {
+            "kind": "hand",
+            "player": controller(),
+        },
+        "where": filter,
+    });
+    if exile.count != 1 {
+        cost["count"] = json!(exile.count);
+    }
+    if exile.declares_x_from_mana_value {
+        cost["declaresX"] = json!("manaValue");
+    }
+    Ok(cost)
 }
 
 /// The one alternative-cast permission (CR 118.9, 601.2b): the costs paid

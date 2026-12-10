@@ -574,6 +574,122 @@ pub(super) fn own_target_count_increases(
         .collect()
 }
 
+/// Whether an own reduction is conditioned on the spell's chosen targets
+/// (`if it targets ...`, CR 601.2c): it is read with those targets, beside
+/// the declaration, never with the targetless total.
+pub(super) fn own_reduction_reads_targets(modifier: &Value) -> bool {
+    modifier.get("targetWhere").is_some() || modifier.get("targetCandidates").is_some()
+}
+
+/// The decision of the hand cards an alternative `exileCard` payment of
+/// more than one card exiles (`exile two blue cards from your hand`); one
+/// card keeps the `alternativeExileCard` decision.
+pub(super) const ALTERNATIVE_EXILE_CARDS: &str = "alternativeExileCards";
+/// The mana value of the card whose alternative exile declared X (`exile a
+/// red card with mana value X from your hand`, CR 107.3).
+pub(super) const ALTERNATIVE_EXILED_MANA_VALUE: &str = "alternativeExiledManaValue";
+
+/// How many cards an alternative `exileCard` payment exiles (`count`, one
+/// when absent).
+pub(super) fn alternative_exile_count(cost: &Value) -> Option<usize> {
+    match cost.get("count") {
+        None => Some(1),
+        Some(count) => integer_value(count)
+            .filter(|count| *count >= 1)
+            .and_then(|count| usize::try_from(count).ok()),
+    }
+}
+
+/// The optional fields of an alternative `exileCard` payment: a card count,
+/// and `declaresX: manaValue` for one exiled card whose mana value is X.
+pub(super) fn alternative_exile_fields_supported(cost: &Value) -> bool {
+    alternative_exile_count(cost).is_some()
+        && cost.get("declaresX").is_none_or(|declares| {
+            declares.as_str() == Some("manaValue") && alternative_exile_count(cost) == Some(1)
+        })
+}
+
+/// The hand cards a declaration exiles for its alternative cost, in
+/// declaration order.
+pub(super) fn alternative_exile_ids(decisions: &BTreeMap<String, Value>) -> Vec<&str> {
+    decisions
+        .get("alternativeExileCard")
+        .and_then(Value::as_str)
+        .into_iter()
+        .chain(
+            decisions
+                .get(ALTERNATIVE_EXILE_CARDS)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        )
+        .collect()
+}
+
+/// The `exileCard` payment of an alternative cost, if any.
+pub(super) fn alternative_exile_cost(ability: &Value) -> Option<&Value> {
+    ability["costs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|cost| value_kind(cost) == Some("exileCard"))
+}
+
+/// One way to pay an alternative `exileCard` payment: the exiled hand
+/// cards, and the X their mana value declares (`declaresX`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct AlternativeExileChoice {
+    pub cards: Vec<String>,
+    pub x_value: Option<i64>,
+}
+
+impl AlternativeExileChoice {
+    /// Records the choice on a casting declaration.
+    pub(super) fn record(&self, decisions: &mut BTreeMap<String, Value>) {
+        match self.cards.as_slice() {
+            [card] => {
+                decisions.insert(
+                    "alternativeExileCard".to_string(),
+                    Value::String(card.clone()),
+                );
+            }
+            cards => {
+                decisions.insert(
+                    ALTERNATIVE_EXILE_CARDS.to_string(),
+                    Value::Array(cards.iter().cloned().map(Value::String).collect()),
+                );
+            }
+        }
+        if let Some(x_value) = self.x_value {
+            decisions.insert("xValue".to_string(), Value::from(x_value));
+            decisions.insert(
+                ALTERNATIVE_EXILED_MANA_VALUE.to_string(),
+                Value::from(x_value),
+            );
+        }
+    }
+}
+
+/// Every set of `count` distinct indices of `0..len`, in increasing order.
+fn index_combinations(len: usize, count: usize) -> Vec<Vec<usize>> {
+    if count == 0 || count > len {
+        return Vec::new();
+    }
+    let mut combinations = Vec::new();
+    let mut current = (0..count).collect::<Vec<_>>();
+    loop {
+        combinations.push(current.clone());
+        let Some(position) = (0..count).rev().find(|&i| current[i] < len - count + i) else {
+            return combinations;
+        };
+        current[position] += 1;
+        for next in position + 1..count {
+            current[next] = current[next - 1] + 1;
+        }
+    }
+}
+
 fn finalize_casting_mana_components(
     mut costs: Vec<String>,
     x_value: i64,
@@ -867,7 +983,7 @@ impl GameEngine {
             .chain(casting_payment_schema::declared_cost_reductions(card))
         {
             if value_kind(modifier) != Some("reduceOwnGenericCastingCost")
-                || modifier.get("targetWhere").is_some()
+                || own_reduction_reads_targets(modifier)
             {
                 continue;
             }
@@ -968,6 +1084,83 @@ impl GameEngine {
         Ok(finalized)
     }
 
+    /// Whether one chosen target satisfies an own reduction's target
+    /// condition: a permanent of its `targetWhere` filter, or a member of
+    /// its `targetCandidates`, the same candidate set a declared target of
+    /// that selector has (`a blue spell`, `a spell or ability that targets
+    /// a creature you control`, CR 115.1). Candidates are read without the
+    /// targeting restrictions of the reducing spell itself.
+    pub(super) fn own_reduction_target_matches(
+        &self,
+        modifier: &Value,
+        controller_id: &str,
+        targets: &BTreeMap<String, TargetRef>,
+    ) -> bool {
+        if let Some(filter) = modifier.get("targetWhere") {
+            return targets.values().any(|target| {
+                let TargetRef::Permanent { instance_id } = target else {
+                    return false;
+                };
+                self.permanent_position(instance_id)
+                    .is_some_and(|(player_index, card_index)| {
+                        self.permanent_matches_target_filter(
+                            &self.state.players[player_index].battlefield[card_index],
+                            filter,
+                            controller_id,
+                        )
+                    })
+            });
+        }
+        let Some(candidates) = modifier.get("targetCandidates") else {
+            return false;
+        };
+        if targets.is_empty() {
+            return false;
+        }
+        self.selection_candidates_with_decisions(controller_id, candidates, &BTreeMap::new(), false)
+            .is_some_and(|members| targets.values().any(|target| members.contains(target)))
+    }
+
+    /// The ways the caster can pay an alternative cost's `exileCard`
+    /// payment from their hand (CR 118.9, 601.2h): every set of `count`
+    /// distinct matching hand cards, each with the X its card's mana value
+    /// declares (`declaresX`, CR 107.3). `[None]` when the alternative cost
+    /// exiles nothing; empty when no hand can pay it.
+    pub(super) fn alternative_exile_choices(
+        &self,
+        ability: &Value,
+        controller_id: &str,
+    ) -> Vec<Option<AlternativeExileChoice>> {
+        let Some(cost) = alternative_exile_cost(ability) else {
+            return vec![None];
+        };
+        let (Some(count), Ok(player_index)) = (
+            alternative_exile_count(cost),
+            self.player_index(controller_id),
+        ) else {
+            return Vec::new();
+        };
+        let declares_x = cost["declaresX"].as_str() == Some("manaValue");
+        let matching = self.state.players[player_index]
+            .hand
+            .iter()
+            .filter(|candidate| matches_card_filter(&candidate.definition, &cost["where"]))
+            .collect::<Vec<_>>();
+        index_combinations(matching.len(), count)
+            .into_iter()
+            .map(|indices| {
+                Some(AlternativeExileChoice {
+                    cards: indices
+                        .iter()
+                        .map(|index| matching[*index].instance_id.clone())
+                        .collect(),
+                    x_value: declares_x
+                        .then(|| i64::from(mana_value(&matching[indices[0]].definition))),
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn declared_x_is_legal_for_selected_casting_cost(
         &self,
         card: &CardDefinition,
@@ -975,6 +1168,20 @@ impl GameEngine {
         decisions: &BTreeMap<String, Value>,
     ) -> bool {
         let declared_x = decisions.get("xValue").and_then(Value::as_i64).unwrap_or(0);
+        // `exile a red card with mana value X` (CR 107.3): the alternative
+        // payment declares X; no other value is legal with it.
+        if decisions.get("useAlternativeCost").and_then(Value::as_bool) == Some(true)
+            && self
+                .selected_alternative_cost(card, decisions)
+                .as_ref()
+                .and_then(alternative_exile_cost)
+                .is_some_and(|cost| cost["declaresX"].as_str() == Some("manaValue"))
+        {
+            return decisions
+                .get(ALTERNATIVE_EXILED_MANA_VALUE)
+                .and_then(Value::as_i64)
+                == Some(declared_x);
+        }
         if declared_x <= 0 || !card.mana_cost.contains("{X}") {
             return true;
         }
@@ -1201,6 +1408,19 @@ impl GameEngine {
 }
 
 impl GameEngine {
+    /// `duringCasterTurn` of a spell-population cost modifier (`except
+    /// during its controller's turn`): whether it is the turn of the player
+    /// casting the spell, who controls it (CR 601.2a). Absent, the modifier
+    /// applies on every turn.
+    pub(super) fn spell_caster_turn_matches(&self, modifier: &Value, caster_id: &str) -> bool {
+        modifier
+            .get("duringCasterTurn")
+            .and_then(Value::as_bool)
+            .is_none_or(|during| {
+                (self.state.players[self.state.active_player].id == caster_id) == during
+            })
+    }
+
     /// Whether one of a spell's chosen targets is a permanent the selector
     /// names, relative to the static ability's source (CR 115.1, 601.2c).
     fn chosen_targets_match(
@@ -1270,7 +1490,8 @@ impl GameEngine {
                         &modifier["players"],
                         &source,
                         player_id,
-                    ) && Self::static_card_filter_matches(&source, card, &modifier["where"]) =>
+                    ) && Self::static_card_filter_matches(&source, card, &modifier["where"])
+                        && self.spell_caster_turn_matches(&modifier, player_id) =>
                 {
                     if let Some(cost) = modifier["cost"]["manaCost"].as_str() {
                         increases.push(cost.to_string());

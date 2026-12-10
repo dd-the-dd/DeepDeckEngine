@@ -1,0 +1,539 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/spell_cost_frames_batch28",
+  "cases": [
+    {
+      "id": "exact-defense-grid-5767a4a5b191410e",
+      "request": {
+        "cardName": "Defense Grid",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Each spell costs {3} more to cast except during its controller's turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "additionalCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/players/kind",
+                "equals": "eachPlayer"
+              },
+              {
+                "pointer": "/modifiers/0/cost/manaCost",
+                "equals": "{3}"
+              },
+              {
+                "pointer": "/modifiers/0/duringCasterTurn",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-trinisphere-61c7edf815409873",
+      "request": {
+        "cardName": "Trinisphere",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "As long as this artifact is untapped, each spell that would cost less than three mana to cast costs three mana to cast. (Additional mana in the cost may be paid with any color of mana or colorless mana. For example, a spell that would cost {1}{B} to cast costs {2}{B} to cast instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "minimumCastingMana"
+              },
+              {
+                "pointer": "/modifiers/0/amount/value",
+                "equals": 3
+              },
+              {
+                "pointer": "/modifiers/0/whileSourceUntapped",
+                "equals": false
+              },
+              {
+                "pointer": "/condition",
+                "contains": "kind"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-not-of-this-world-a680966976e7c882",
+      "request": {
+        "cardName": "Not of This World",
+        "typeLine": "Kindred Instant — Eldrazi",
+        "manaCost": "{7}",
+        "oracleText": "Counter target spell or ability that targets a permanent you control.\nThis spell costs {7} less to cast if it targets a spell or ability that targets a creature you control with power 7 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceOwnGenericCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/targetCandidates/kind",
+                "equals": "stackItems"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blood-for-the-blood-god-c351ebc07f286980",
+      "request": {
+        "cardName": "Blood for the Blood God!",
+        "typeLine": "Instant",
+        "manaCost": "{8}{B}{B}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature that died this turn.\nDiscard your hand, then draw eight cards. Blood for the Blood God! deals 8 damage to each opponent. Exile Blood for the Blood God!",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceOwnGenericCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/amount",
+                "contains": "permanentDied"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blazing-shoal-a0a7389e121b1306",
+      "request": {
+        "cardName": "Blazing Shoal",
+        "typeLine": "Instant — Arcane",
+        "manaCost": "{X}{R}{R}",
+        "oracleText": "You may exile a red card with mana value X from your hand rather than pay this spell's mana cost.\nTarget creature gets +X/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "alternativeCost"
+              },
+              {
+                "pointer": "/ability/costs/0/kind",
+                "equals": "exileCard"
+              },
+              {
+                "pointer": "/ability/costs/0/declaresX",
+                "equals": "manaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mystical-dispute-1a4c25489f5abaf9",
+      "request": {
+        "cardName": "Mystical Dispute",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "This spell costs {2} less to cast if it targets a blue spell.\nCounter target spell unless its controller pays {3}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/targetCandidates",
+                "contains": "kind"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-brush-off-086c0c11384d29a8",
+      "request": {
+        "cardName": "Brush Off",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "This spell costs {1}{U} less to cast if it targets an instant or sorcery spell.\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-disrupting-shoal-d11764ab503b5933",
+      "request": {
+        "cardName": "Disrupting Shoal",
+        "typeLine": "Instant — Arcane",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "You may exile a blue card with mana value X from your hand rather than pay this spell's mana cost.\nCounter target spell if its mana value is X.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/0/declaresX",
+                "equals": "manaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sickening-shoal-57c051b70c4314a6",
+      "request": {
+        "cardName": "Sickening Shoal",
+        "typeLine": "Instant — Arcane",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "You may exile a black card with mana value X from your hand rather than pay this spell's mana cost.\nTarget creature gets -X/-X until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/0/declaresX",
+                "equals": "manaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damping-sphere-still-failing-9863a858617abb85",
+      "request": {
+        "cardName": "Damping Sphere",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.\nEach spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-pitched-cards",
+      "request": {
+        "cardName": "Pitch Pair",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{4}{G}",
+        "oracleText": "You may exile two green cards from your hand rather than pay this spell's mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/0/kind",
+                "equals": "exileCard"
+              },
+              {
+                "pointer": "/ability/costs/0/count",
+                "equals": 2
+              },
+              {
+                "pointer": "/ability/costs/0/declaresX",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-spell-during-controller-turn",
+      "request": {
+        "cardName": "Grid Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Each spell costs {1} more to cast during its controller's turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "additionalCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/duringCasterTurn",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-creature-spells-floor",
+      "request": {
+        "cardName": "Floor Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Creature spells that would cost less than two mana to cast cost two mana to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "minimumCastingMana"
+              },
+              {
+                "pointer": "/modifiers/0/amount/value",
+                "equals": 2
+              },
+              {
+                "pointer": "/condition",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-history-reduction-other-type",
+      "request": {
+        "cardName": "History Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{B}",
+        "oracleText": "This spell costs {1} less to cast for each artifact that died this turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/amount",
+                "contains": "permanentDied"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-battlefield-each-subject",
+      "request": {
+        "cardName": "Anthem Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Each creature you control gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "notContains": "CastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "notContains": "CastingMana"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reduction-without-for-each",
+      "request": {
+        "cardName": "Fixed Reducer",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}",
+        "oracleText": "This spell costs {1} less to cast if you control a Kithkin.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/amount",
+                "notContains": "permanentDied"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plain-pitch-declares-no-x",
+      "request": {
+        "cardName": "Plain Pitch",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "You may exile a red card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/costs/0/kind",
+                "equals": "exileCard"
+              },
+              {
+                "pointer": "/ability/costs/0/declaresX",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-spell-extra-controller-relation",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Each spell you control costs {3} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,11 +2,11 @@ use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     AlternativeManaCostEnvelopeNode, CompoundCostNode, CostConnector, CostSequenceNode,
     CurrentSpellManaCostReferenceNode, ExileQualifiedCardFromHandCostNode, NumericAtom,
-    PayLifeCostNode, recognize_controlled_permanent_presence_condition,
+    NumericComparisonOperator, NumericExpression, ObjectPredicate, PayLifeCostNode,
+    SelectorNumericProperty, recognize_controlled_permanent_presence_condition,
     recognize_not_your_turn_condition, recognize_numeric_atom,
 };
 use crate::oracle::canonical::automata::{VerbForm, VerbLemma, is_verb_form};
-use crate::oracle::characteristic_vocabulary::lookup_card_color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PayLifeCostState {
@@ -110,85 +110,121 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ExileQualifiedCardCostState {
-    Action,
-    Article,
-    Color,
-    CardNoun,
-    SourceRelation,
-    Possessor,
-    Zone,
-    Complete,
-}
-
+/// `exile QUANTITY CARDS from your hand` as a payment (CR 118.9, 601.2h):
+///
+/// ```text
+/// ExileFromHand := "exile" Quantity CardQuery "from" "your" "hand"
+/// Quantity      := "a" | "an" | NUMBER                (never X)
+/// CardQuery     := the shared object query, bounded before `from`, whose
+///                  domain is cards (`a red card`, `two blue cards`)
+/// ```
+///
+/// `with mana value X` in the card query of one exiled card is not a filter
+/// on an already-known X: it declares X as the paid card's mana value (CR
+/// 107.3, 202.3), the value the same face's `X` reads. Any other use of X
+/// in the card query is refused.
 pub(in crate::oracle::canonical) fn recognize_exile_qualified_card_from_hand_cost(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ExileQualifiedCardFromHandCostNode> {
-    let mut state = ExileQualifiedCardCostState::Action;
-    let mut color = None;
-    loop {
-        state = match state {
-            ExileQualifiedCardCostState::Action => {
-                cursor.enter("cost.exile-card.action");
-                crate::oracle::canonical::automata::consume_lemma(
-                    cursor,
-                    crate::oracle::canonical::automata::VerbLemma::Exile,
-                    crate::oracle::canonical::automata::VerbAgreement::Base,
-                )?;
-                ExileQualifiedCardCostState::Article
+    cursor.enter("cost.exile-card.action");
+    crate::oracle::canonical::automata::consume_lemma(
+        cursor,
+        crate::oracle::canonical::automata::VerbLemma::Exile,
+        crate::oracle::canonical::automata::VerbAgreement::Base,
+    )?;
+    cursor.enter("cost.exile-card.quantity");
+    let count = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+    {
+        cursor.advance_to(cursor.position() + 1)?;
+        1
+    } else {
+        match recognize_numeric_atom(cursor)? {
+            NumericAtom::Integer(count) if count > 0 => u32::try_from(count)
+                .map_err(|_| cursor.fail("a card count of the exile payment"))?,
+            _ => return Err(cursor.fail("`a`, `an` or a fixed number of exiled cards")),
+        }
+    };
+    cursor.enter("cost.exile-card.source-relation");
+    let from = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .find(|(_, raw)| raw.eq_ignore_ascii_case("from") || *raw == ".")
+        .filter(|(_, raw)| raw.eq_ignore_ascii_case("from"))
+        .map(|(offset, _)| cursor.position() + offset)
+        .ok_or_else(|| cursor.fail("`from your hand` after the exiled cards"))?;
+    cursor.enter("cost.exile-card.selector");
+    let query = cursor.bounded(from, super::recognize_object_query)?;
+    cursor.enter("cost.exile-card.selector.domain");
+    cursor.require(
+        query.controller.is_none()
+            && !query.exclude_source
+            && query.predicate.has_explicit_domain(super::ObjectKind::Card)
+            && query.predicate.supports_domain(super::ObjectKind::Card),
+        "a card query without a controller relation",
+    )?;
+    let (predicate, declares_x) = split_declared_mana_value_x(query.predicate);
+    cursor.enter("cost.exile-card.selector.x");
+    cursor.require(
+        !super::object_predicate_uses_x(&predicate),
+        "X only as the mana value the exiled card declares",
+    )?;
+    cursor.require(
+        !declares_x || count == 1,
+        "one exiled card whose mana value declares X",
+    )?;
+    cursor.enter("cost.exile-card.source-relation");
+    cursor.consume("from")?;
+    cursor.enter("cost.exile-card.possessor");
+    cursor.consume("your")?;
+    cursor.enter("cost.exile-card.zone");
+    let zone = cursor
+        .peek()
+        .ok_or_else(|| cursor.fail("the `hand` zone"))?;
+    cursor.require(zone.eq_ignore_ascii_case("hand"), "`hand`")?;
+    cursor.consume_type("zoneWord")?;
+    cursor.enter("cost.exile-card.complete");
+    Ok(ExileQualifiedCardFromHandCostNode {
+        count,
+        predicate,
+        declares_x_from_mana_value: declares_x,
+    })
+}
+
+/// Removes one top-level `mana value X` comparison from a card predicate:
+/// it declares X (CR 107.3) instead of filtering on it.
+fn split_declared_mana_value_x(predicate: ObjectPredicate) -> (ObjectPredicate, bool) {
+    let is_declaration = |operand: &ObjectPredicate| {
+        matches!(
+            operand,
+            ObjectPredicate::NumericComparison {
+                left: SelectorNumericProperty::ManaValue,
+                operator: NumericComparisonOperator::Equal,
+                right,
+            } if matches!(right.as_ref(), NumericExpression::Atom(NumericAtom::VariableX))
+        )
+    };
+    match predicate {
+        ObjectPredicate::Intersection(operands) => {
+            let declarations = operands
+                .iter()
+                .filter(|operand| is_declaration(operand))
+                .count();
+            if declarations != 1 {
+                return (ObjectPredicate::Intersection(operands), false);
             }
-            ExileQualifiedCardCostState::Article => {
-                cursor.enter("cost.exile-card.article");
-                cursor.require(
-                    cursor.peek().is_some_and(|raw| {
-                        raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an")
-                    }),
-                    "`a` or `an`",
-                )?;
-                cursor.advance_to(cursor.position() + 1)?;
-                ExileQualifiedCardCostState::Color
-            }
-            ExileQualifiedCardCostState::Color => {
-                cursor.enter("cost.exile-card.selector.color");
-                let token = cursor.consume_type("colorWord")?;
-                color = Some(
-                    lookup_card_color(&token.raw)
-                        .ok_or_else(|| cursor.fail("a supported Magic color"))?,
-                );
-                ExileQualifiedCardCostState::CardNoun
-            }
-            ExileQualifiedCardCostState::CardNoun => {
-                cursor.enter("cost.exile-card.selector.card");
-                cursor.consume("card")?;
-                ExileQualifiedCardCostState::SourceRelation
-            }
-            ExileQualifiedCardCostState::SourceRelation => {
-                cursor.enter("cost.exile-card.source-relation");
-                cursor.consume("from")?;
-                ExileQualifiedCardCostState::Possessor
-            }
-            ExileQualifiedCardCostState::Possessor => {
-                cursor.enter("cost.exile-card.possessor");
-                cursor.consume("your")?;
-                ExileQualifiedCardCostState::Zone
-            }
-            ExileQualifiedCardCostState::Zone => {
-                cursor.enter("cost.exile-card.zone");
-                let zone = cursor
-                    .peek()
-                    .ok_or_else(|| cursor.fail("the `hand` zone"))?;
-                cursor.require(zone.eq_ignore_ascii_case("hand"), "`hand`")?;
-                cursor.consume_type("zoneWord")?;
-                ExileQualifiedCardCostState::Complete
-            }
-            ExileQualifiedCardCostState::Complete => {
-                cursor.enter("cost.exile-card.complete");
-                return Ok(ExileQualifiedCardFromHandCostNode {
-                    color: cursor.require_value(color, "a populated card color")?,
-                });
-            }
-        };
+            let mut rest = operands
+                .into_iter()
+                .filter(|operand| !is_declaration(operand))
+                .collect::<Vec<_>>();
+            let predicate = if rest.len() == 1 {
+                rest.pop().expect("one remaining operand")
+            } else {
+                ObjectPredicate::Intersection(rest)
+            };
+            (predicate, true)
+        }
+        other => (other, false),
     }
 }
 

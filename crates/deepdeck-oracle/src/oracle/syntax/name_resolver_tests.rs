@@ -547,3 +547,32 @@ fn object_vocabulary_surface_reads_negations_case_insensitively_and_rejects_name
         assert!(!is_object_vocabulary_surface(surface), "{surface}");
     }
 }
+
+/// A name ending in `!` that ends the ability shares its mark with the
+/// sentence terminator; inside a sentence the mark belongs to the name.
+#[test]
+fn a_terminal_exclamation_name_leaves_the_sentence_terminator_unlinked() {
+    let name = "Blood for the Blood God!";
+    for (text, expected_end_offset) in [
+        ("Exile Blood for the Blood God!", 1_usize),
+        (
+            "Blood for the Blood God! deals 8 damage to each opponent.",
+            0,
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let result = resolve_unknown_names(text, &tokens, &context(name), &ExactNames::default())
+            .expect("the full name links and a final `!` is no unresolved name");
+        let link = result
+            .resolved
+            .iter()
+            .find(|link| link.kind == NameLinkKind::CurrentCard)
+            .expect("the current card name links");
+        assert_eq!(link.canonical_name, name);
+        let bang = tokens
+            .iter()
+            .position(|token| token.raw == "!")
+            .expect("the name's mark is one token");
+        assert_eq!(link.token_end + expected_end_offset, bang + 1, "{text}");
+    }
+}

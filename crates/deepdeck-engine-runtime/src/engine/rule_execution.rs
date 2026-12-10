@@ -280,11 +280,8 @@ impl GameEngine {
                         .unwrap_or(false)
                         == request.use_alternative_cost
                     && alternative_exile_instance_id.is_none_or(|instance_id| {
-                        action
-                            .decisions
-                            .get("alternativeExileCard")
-                            .and_then(Value::as_str)
-                            == Some(instance_id)
+                        casting_cost::alternative_exile_ids(&action.decisions)
+                            .contains(&instance_id)
                     })
             })
             .collect::<Vec<_>>();

@@ -81,9 +81,38 @@ fn target_query_lowers_to_the_shared_permanent_predicate() {
 
 #[test]
 fn target_query_near_misses_fail_explicitly() {
-    let controller =
-        parse("This spell costs {1} less to cast if it targets a creature you control.")
-            .expect_err("controller relation is not a target filter");
-    assert_eq!(controller.state, "casting-reduction.condition.target-query");
+    // A controlled target is the shared target selector, not a permanent
+    // filter: it lowers to the chosen-target candidates.
+    let controlled =
+        modifier("This spell costs {1} less to cast if it targets a creature you control.");
+    assert!(controlled.get("targetWhere").is_none());
+    assert!(controlled.get("targetCandidates").is_some());
+    parse("This spell costs {1} less to cast if it targets two creatures you control.")
+        .expect_err("a plural target is not one targeted object");
     parse("This spell costs {1} less to cast if it targets.").expect_err("missing query");
+}
+
+#[test]
+fn a_target_of_target_condition_reads_the_shared_stack_selector() {
+    // Not of This World: the targeted spell or ability's own target.
+    let m = modifier(
+        "This spell costs {7} less to cast if it targets a spell or ability that targets a creature you control with power 7 or greater.",
+    );
+    assert_eq!(m["targetCandidates"]["kind"], "stackItems");
+    // Sibling: a colorless spell target.
+    let sibling = modifier("This spell costs {2} less to cast if it targets a spell.");
+    assert!(sibling["targetCandidates"].is_object());
+    // Near-miss: a colored reduction keeps the explicit refusal.
+    parse("This spell costs {U} less to cast if it targets a blue spell.")
+        .expect_err("a colored target-conditioned reduction is refused");
+}
+
+#[test]
+fn a_departure_history_count_scales_the_reduction() {
+    // Blood for the Blood God!
+    let m = modifier("This spell costs {1} less to cast for each creature that died this turn.");
+    assert!(m.to_string().contains("permanentDied"));
+    // Near-miss: a fixed reduction without `for each` keeps its amount.
+    let fixed = modifier("This spell costs {1} less to cast if you control a Kithkin.");
+    assert!(!fixed.to_string().contains("permanentDied"));
 }

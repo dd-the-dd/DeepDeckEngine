@@ -400,10 +400,7 @@ impl GameEngine {
                 .filter(|amount| *amount > 0)
                 .map(|amount| format!("pay {amount} life"))
                 .collect::<Vec<_>>();
-            if let Some(instance_id) = decisions
-                .get("alternativeExileCard")
-                .and_then(Value::as_str)
-            {
+            for instance_id in casting_cost::alternative_exile_ids(decisions) {
                 details.push(format!(
                     "exile {} from hand",
                     self.card_name_for_instance(instance_id)
@@ -533,6 +530,7 @@ impl GameEngine {
                     controller_id,
                 )
                 || !Self::static_card_filter_matches(&source, card, &modifier["where"])
+                || !self.spell_caster_turn_matches(&modifier, controller_id)
                 || modifier.get("condition").is_some_and(|condition| {
                     !self.condition_value_with_source(
                         condition,

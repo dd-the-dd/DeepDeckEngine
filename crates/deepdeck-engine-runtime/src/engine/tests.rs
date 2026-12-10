@@ -354,6 +354,9 @@ mod conditional_casting_reduction_runtime;
 #[path = "tests/target_conditional_casting_reduction_runtime.rs"]
 mod target_conditional_casting_reduction_runtime;
 
+#[path = "tests/spell_cost_frames_runtime.rs"]
+mod spell_cost_frames_runtime;
+
 #[path = "tests/eddymurk_crab_runtime.rs"]
 mod eddymurk_crab_runtime;
 

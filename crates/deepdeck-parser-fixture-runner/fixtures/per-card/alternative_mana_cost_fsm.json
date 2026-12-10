@@ -355,19 +355,11 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "alternative-mana-cost",
-            "state": "cost.exile-card.selector.color",
-            "expected": "colorWord",
-            "found": "purple",
-            "tokenIndex": 8
+            "automaton": "alternative-mana-cost"
           },
           {
             "code": "oracle_machine_failure",
-            "automaton": "alternative-mana-cost",
-            "state": "cost.exile-card.selector.color",
-            "expected": "colorWord",
-            "found": "purple",
-            "tokenIndex": 8
+            "automaton": "alternative-mana-cost"
           }
         ],
         "resultAssertions": [

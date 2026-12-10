@@ -467,29 +467,15 @@ impl GameEngine {
                 .filter(|cost| value_kind(cost) == Some("payLife"))
                 .filter_map(|cost| integer_value(&cost["amount"]))
                 .sum::<i32>();
-            let exile_filter = ability["costs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|cost| value_kind(cost) == Some("exileCard"))
-                .map(|cost| &cost["where"]);
             let return_filter = ability["costs"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .find(|cost| value_kind(cost) == Some("returnPermanentToOwnersHand"))
                 .map(|cost| &cost["where"]);
-            let exile_candidates = if let Some(filter) = exile_filter {
-                self.player_index(controller_id)
-                    .ok()
-                    .into_iter()
-                    .flat_map(|player_index| self.state.players[player_index].hand.iter())
-                    .filter(|candidate| matches_card_filter(&candidate.definition, filter))
-                    .map(|candidate| Some(candidate.instance_id.clone()))
-                    .collect::<Vec<_>>()
-            } else {
-                vec![None]
-            };
+            // CR 118.9, 107.3: the hand cards the payment can exile, and
+            // the X a declaring card's mana value sets.
+            let exile_candidates = self.alternative_exile_choices(ability, controller_id);
             let return_candidates = if let Some(filter) = return_filter {
                 self.state
                     .players
@@ -519,6 +505,20 @@ impl GameEngine {
                 expanded.push(normal);
                 if can_pay_life && condition_met {
                     for exile_id in &exile_candidates {
+                        // A declared X replaces the mana X choice: it is
+                        // read from one assignment, never once per X.
+                        if exile_id
+                            .as_ref()
+                            .is_some_and(|choice| choice.x_value.is_some())
+                            && assignment
+                                .decisions
+                                .get("xValue")
+                                .and_then(Value::as_i64)
+                                .unwrap_or(0)
+                                != 0
+                        {
+                            continue;
+                        }
                         for return_id in &return_candidates {
                             let mut alternative = assignment.clone();
                             alternative
@@ -546,11 +546,8 @@ impl GameEngine {
                                     Value::String(mana_cost.to_string()),
                                 );
                             }
-                            if let Some(instance_id) = exile_id {
-                                alternative.decisions.insert(
-                                    "alternativeExileCard".to_string(),
-                                    Value::String(instance_id.clone()),
-                                );
+                            if let Some(choice) = exile_id {
+                                choice.record(&mut alternative.decisions);
                             }
                             if let Some(instance_id) = return_id {
                                 alternative.decisions.insert(

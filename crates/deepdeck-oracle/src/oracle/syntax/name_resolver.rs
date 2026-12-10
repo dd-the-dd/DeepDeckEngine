@@ -424,12 +424,20 @@ fn contextual_candidates(
                 trace.reject_and_rollback();
                 continue;
             };
+            // `Exile Blood for the Blood God!`: a name ending in `!` that ends
+            // the ability also closes its last sentence. The link covers the
+            // name's words; the shared `!` stays the sentence terminator.
+            let link_end = if shares_terminal_exclamation(&alias.tokens, end, tokens.len()) {
+                end - 1
+            } else {
+                end
+            };
             let link = if possessive_suffix_len == 0 {
                 link_from_range(
                     source_text,
                     tokens,
                     start,
-                    end,
+                    link_end,
                     alias.kind,
                     alias.canonical_name.clone(),
                 )
@@ -615,6 +623,16 @@ fn contextual_tokens_match(actual: &[RecognizedEntity], expected: &[String]) -> 
         .then_some(suffix_len)
 }
 
+/// Whether a matched name's final `!` token is also the terminator of the
+/// ability's last sentence: the name has other words before it and the
+/// match ends the ability. Inside a sentence (`NAME! deals 8 damage`) the
+/// mark belongs to the name only.
+fn shares_terminal_exclamation(alias_tokens: &[String], end: usize, ability_len: usize) -> bool {
+    alias_tokens.len() > 1
+        && alias_tokens.last().is_some_and(|last| last == "!")
+        && end == ability_len
+}
+
 fn strip_oracle_possessive(raw: &str) -> Option<(&str, usize)> {
     ["'s", "'S", "’s", "’S"]
         .into_iter()
@@ -748,6 +766,11 @@ fn unresolved_groups(
             position += 1;
         }
         let end = position;
+        // The `!` closing the ability (`claim the prize!`, `Exile NAME!`)
+        // is its sentence terminator, never a name.
+        if end == tokens.len() && end - start == 1 && tokens[start].raw == "!" {
+            continue;
+        }
         // `Non-Elf creatures`, `Snow creatures`, `Vehicles you control`: a
         // run made only of object-vocabulary words is read by the shared
         // object query, never claimed as a card name. A run with any other

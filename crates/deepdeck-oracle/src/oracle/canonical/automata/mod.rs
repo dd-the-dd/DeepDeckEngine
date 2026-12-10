@@ -1837,8 +1837,9 @@ pub(super) struct CastingCostReductionNode {
     /// Shared sentence condition program gating the adjustment (`if you
     /// control ...`, `if an opponent has ...`), read without antecedents.
     pub condition: Option<SentenceConditionNode>,
-    /// Object query matched against the spell's chosen targets (`if it targets ...`).
-    pub target_query: Option<ObjectQueryNode>,
+    /// The targeted object matched against the spell's chosen targets (`if
+    /// it targets ...`).
+    pub target_query: Option<ReductionTargetCondition>,
     /// The colored part of the delta (`{W}{B} less`, `{G} less for each`),
     /// applied `times` times (CR 118.7b-c); `amount` keeps the generic part.
     pub colored: Option<ColoredReductionNode>,
@@ -2069,9 +2070,14 @@ pub(super) use crate::oracle::characteristic_vocabulary::CardColor;
 pub(super) use crate::oracle::characteristic_vocabulary::ColorQuantity;
 pub(super) use crate::oracle::characteristic_vocabulary::LandwalkWord;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ExileQualifiedCardFromHandCostNode {
-    pub color: CardColor,
+    /// How many cards are exiled (`a`, `two`).
+    pub count: u32,
+    /// The shared card predicate of the exiled cards (`red card`).
+    pub predicate: ObjectPredicate,
+    /// `with mana value X`: the exiled card's mana value is X (CR 107.3).
+    pub declares_x_from_mana_value: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
