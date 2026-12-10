@@ -517,7 +517,26 @@ fn recognize_listed_payment_action(
             Ok(PaymentActionNode::Discard(operand))
         }
         (VerbLemma::Exile, _) => {
-            let objects = objects(cursor, PaymentVerb::Exile)?;
+            let operand_start = cursor.checkpoint();
+            let objects = match objects(cursor, PaymentVerb::Exile) {
+                Ok(objects) => objects,
+                Err(card_failure) => {
+                    // `exile another Faerie you control` (CR 702.72a): the
+                    // operand is a permanent the payer controls, read by the
+                    // shared permanent query. Without that reading the card
+                    // operand's own failure stands.
+                    cursor.rollback(operand_start);
+                    return match objects(cursor, PaymentVerb::ExileControlled) {
+                        Ok(objects @ PaymentObjectsNode::Chosen(_)) => {
+                            Ok(PaymentActionNode::Exile {
+                                objects,
+                                origin: None,
+                            })
+                        }
+                        _ => Err(card_failure),
+                    };
+                }
+            };
             if matches!(objects, PaymentObjectsNode::Designated(_)) {
                 // A zone position already names its zone (`the top card of
                 // your library`): no further origin is read.
@@ -678,6 +697,9 @@ enum PaymentVerb {
     Sacrifice,
     Discard,
     Exile,
+    /// `exile QUERY you control`: permanents the payer controls, read only
+    /// after the card operand of `exile` failed (CR 406.3, 702.72a).
+    ExileControlled,
     Reveal,
     Exert,
     Return,
@@ -693,7 +715,8 @@ impl PaymentVerb {
             | Self::Sacrifice
             | Self::Remove
             | Self::Exert
-            | Self::Return => OperandDomain::Permanent,
+            | Self::Return
+            | Self::ExileControlled => OperandDomain::Permanent,
             Self::Discard | Self::Exile | Self::Reveal | Self::Put => OperandDomain::Card,
         }
     }
@@ -710,7 +733,7 @@ impl PaymentVerb {
             Self::Untap => "action.untap.operand",
             Self::Sacrifice => "action.sacrifice.operand",
             Self::Discard => "action.discard.operand",
-            Self::Exile => "action.exile.operand",
+            Self::Exile | Self::ExileControlled => "action.exile.operand",
             Self::Reveal => "action.reveal.operand",
             Self::Exert => "action.exert.operand",
             Self::Return => "action.return.operand",
@@ -998,7 +1021,10 @@ fn recognize_chosen_objects(
     // keep `all` to their own grammar.
     let universal = matches!(
         verb,
-        PaymentVerb::Sacrifice | PaymentVerb::Exile | PaymentVerb::Return
+        PaymentVerb::Sacrifice
+            | PaymentVerb::Exile
+            | PaymentVerb::ExileControlled
+            | PaymentVerb::Return
     ) && cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("all"));
@@ -1089,6 +1115,7 @@ fn recognize_permanent_operand(
         | PaymentVerb::Untap
         | PaymentVerb::Remove
         | PaymentVerb::Return
+        | PaymentVerb::ExileControlled
         | PaymentVerb::Exert => {
             // A tapped-permanent or counter-holder cost states its
             // payer-controlled scope: without `you control` the text names

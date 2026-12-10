@@ -552,6 +552,340 @@
           }
         ]
       }
+    },
+    {
+      "id": "champion-exact-changeling-berserker",
+      "request": {
+        "cardName": "Changeling Berserker",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}{R}",
+        "oracleText": "Changeling (This card is every creature type.)\nHaste\nChampion a creature (When this enters, sacrifice it unless you exile another creature you control. When this leaves the battlefield, that card returns to the battlefield.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"champion\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileControlledPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"rulesClause\":\"champion.cr-702-72a\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "champion-exact-wrens-run-packmaster",
+      "request": {
+        "cardName": "Wren's Run Packmaster",
+        "typeLine": "Creature — Elf Warrior",
+        "manaCost": "{3}{G}",
+        "oracleText": "Champion an Elf (When this creature enters, sacrifice it unless you exile another Elf you control. When this creature leaves the battlefield, that card returns to the battlefield.)\n{2}{G}: Create a 2/2 green Wolf creature token.\nWolves you control have deathtouch.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"champion\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileControlledPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"rulesClause\":\"champion.cr-702-72a\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Elf\""
+          }
+        ],
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "champion-exact-lightning-crafter",
+      "request": {
+        "cardName": "Lightning Crafter",
+        "typeLine": "Creature — Goblin Shaman",
+        "manaCost": "{3}{R}",
+        "oracleText": "Champion a Goblin or Shaman (When this enters, sacrifice it unless you exile another Goblin or Shaman you control. When this leaves the battlefield, that card returns to the battlefield.)\n{T}: This creature deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"champion\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileControlledPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"rulesClause\":\"champion.cr-702-72a\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Goblin\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"value\":\"Shaman\""
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "champion-exact-nova-chaser",
+      "request": {
+        "cardName": "Nova Chaser",
+        "typeLine": "Creature — Elemental Warrior",
+        "manaCost": "{3}{R}",
+        "oracleText": "Trample\nChampion an Elemental (When this enters, sacrifice it unless you exile another Elemental you control. When this leaves the battlefield, that card returns to the battlefield.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"champion\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileControlledPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"rulesClause\":\"champion.cr-702-72a\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "champion-sibling-unused-qualified-object-without-reminder",
+      "request": {
+        "cardName": "Synthetic Champion",
+        "typeLine": "Creature — Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "Champion a legendary creature",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"champion\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exileControlledPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludeSource\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardsExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"rulesClause\":\"champion.cr-702-72a\""
+          },
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"isLegendary\""
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "champion-near-miss-reminder-object-mismatch",
+      "request": {
+        "cardName": "Mismatched Champion",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "Champion a Goblin (When this enters, sacrifice it unless you exile another Elf you control. When this leaves the battlefield, that card returns to the battlefield.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.champion.reminder"
+          }
+        ]
+      }
+    },
+    {
+      "id": "champion-near-miss-missing-object",
+      "request": {
+        "cardName": "Objectless Champion",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "Champion a (When this enters, sacrifice it unless you exile another Goblin you control. When this leaves the battlefield, that card returns to the battlefield.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "keyword.champion.object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-permanent-near-miss-opponent-permanent-unless-payment",
+      "request": {
+        "cardName": "Opponent Exile Payment",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, sacrifice it unless you exile a creature an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-permanent-regression-optional-exile-stays-an-effect",
+      "request": {
+        "cardName": "Optional Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may exile a creature you control. If you do, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"optionalAction\""
+          },
+          {
+            "pointer": "",
+            "notContains": "exileControlledPermanent"
+          }
+        ],
+        "abilityCount": 1
+      }
     }
   ]
 }

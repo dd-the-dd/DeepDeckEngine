@@ -380,6 +380,185 @@ fn read_to_solve_reminder(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<(
     Ok(())
 }
 
+/// CR 702.72a: "Champion an [object]" means "When this permanent enters,
+/// sacrifice it unless you exile another [object] you control" and "When this
+/// permanent leaves the battlefield, return the exiled card to the battlefield
+/// under its owner's control." The two abilities are linked (CR 702.72b,
+/// 607.2a): card composition links the exile of the `unless` payment to the
+/// reader of the exiled card.
+const CHAMPION_DEFINITIONS: [&str; 2] = [
+    "When this permanent enters, sacrifice it unless you exile another $object you control.",
+    "When this permanent leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+];
+/// The reminder a champion card prints; `this` may be followed by the
+/// face's own noun (`When this creature enters`).
+const CHAMPION_REMINDER: &str = "When this enters, sacrifice it unless you exile another $object you control. When this leaves the battlefield, that card returns to the battlefield.";
+
+/// `Champion a|an OBJECT [(reminder)]` (CR 702.72a). The object is printed
+/// text the shared payment grammar reads inside the instantiated definition,
+/// so any object query the `unless` exile payment supports composes. `None`
+/// when the line does not start with `Champion a|an`.
+fn expand_champion_line(
+    input: &AbilityInput<'_>,
+    compile: &mut dyn FnMut(&str) -> CanonicalParseOutcome,
+) -> Option<CanonicalParseOutcome> {
+    let word = |index: usize, expected: &str| {
+        input
+            .tokens
+            .get(index)
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(0, "champion") && (word(1, "a") || word(1, "an"))) {
+        return None;
+    }
+    let failed = |failure: MachineFailure| CanonicalParseOutcome::Failed {
+        failure,
+        recognizer: RecognizerProvenance::Native,
+    };
+    let mut cursor = OracleTokenCursor::new("keyword-champion", input.tokens);
+    cursor.enter("keyword.champion.lexeme");
+    if let Err(failure) = cursor.advance_to(2) {
+        return Some(failed(failure));
+    }
+    let object = match read_champion_object(&mut cursor, &input.source.text) {
+        Ok(object) => object,
+        Err(failure) => return Some(failed(failure)),
+    };
+    let reminder = cursor.peek() == Some("(");
+    if reminder && let Err(failure) = read_champion_reminder(&mut cursor, &object) {
+        return Some(failed(failure));
+    }
+    cursor.enter("keyword.champion.complete");
+    if let Err(failure) = cursor.finish() {
+        return Some(failed(failure));
+    }
+    let mut rules = Vec::with_capacity(CHAMPION_DEFINITIONS.len());
+    for definition in CHAMPION_DEFINITIONS {
+        let ability = definition.replace("$object", &object);
+        match compile(&ability) {
+            CanonicalParseOutcome::Parsed { draft, .. } => rules.push(draft.rule),
+            CanonicalParseOutcome::Failed { failure, .. }
+            | CanonicalParseOutcome::FailedWithCandidateEvidence { failure, .. } => {
+                cursor.enter("keyword.champion.expansion");
+                let expansion = cursor.fail(&format!(
+                    "the champion definition (CR 702.72a) compiled by the shared ability parser; \"{ability}\" stopped in {}",
+                    failure.state
+                ));
+                return Some(CanonicalParseOutcome::FailedWithCandidateEvidence {
+                    failure: expansion,
+                    candidate_failure: failure,
+                    recognizer: RecognizerProvenance::Native,
+                });
+            }
+            CanonicalParseOutcome::Unsupported => {
+                cursor.enter("keyword.champion.expansion");
+                return Some(failed(cursor.fail(
+                    "the champion definition (CR 702.72a) claimed by an ability reader",
+                )));
+            }
+        }
+    }
+    let document = keyword_template_document();
+    let trace = cursor
+        .transitions()
+        .iter()
+        .map(|transition| transition.state)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    Some(CanonicalParseOutcome::Parsed {
+        draft: draft(
+            json!({
+                "kind": KEYWORD_EXPANSION_KIND,
+                "source": self_ref(),
+                "keyword": "champion",
+                "parameters": { "object": object },
+                "definition": {
+                    "rulesSection": "702.72a",
+                    "rulesClause": "champion.cr-702-72a",
+                    "templateVersion": 1,
+                    "catalogVersion": document.catalog_version,
+                    "rulesEffectiveDate": document.rules_effective_date,
+                },
+                "rules": rules,
+            }),
+            &[
+                "Recognize the champion keyword and its article (CR 702.72a)",
+                "Read the printed object up to the reminder or the end of the line",
+                if reminder {
+                    "Validate the printed reminder against the object"
+                } else {
+                    "No printed reminder"
+                },
+                "Instantiate both linked CR 702.72a definitions with the printed object",
+                "Compile each with the ordinary ability parser",
+                &trace,
+            ],
+        ),
+        recognizer: RecognizerProvenance::Native,
+    })
+}
+
+/// The printed object: every token up to the reminder or the end of the
+/// line, without a sentence boundary. Returned as printed.
+fn read_champion_object(cursor: &mut OracleTokenCursor<'_>, text: &str) -> MachineResult<String> {
+    cursor.enter("keyword.champion.object");
+    let remaining = cursor.token_slice(cursor.position(), usize::MAX);
+    let length = remaining
+        .iter()
+        .position(|token| token.raw == "(")
+        .unwrap_or(remaining.len());
+    let object = &remaining[..length];
+    cursor.require(
+        !object.is_empty()
+            && !object
+                .iter()
+                .any(|token| matches!(token.raw.as_str(), "." | "," | ";" | ":")),
+        "one object phrase after `Champion a|an`",
+    )?;
+    let (Some(first), Some(last)) = (object.first(), object.last()) else {
+        return Err(cursor.fail("a champion object"));
+    };
+    let printed = text
+        .get(first.span_start..last.span_end)
+        .map(str::to_string)
+        .ok_or_else(|| cursor.fail("a champion object inside the ability text"))?;
+    cursor.advance_to(cursor.position() + length)?;
+    Ok(printed)
+}
+
+/// The printed champion reminder, token by token, with the object in both
+/// places. `this` may be followed by one noun, the same at each occurrence.
+fn read_champion_reminder(cursor: &mut OracleTokenCursor<'_>, object: &str) -> MachineResult<()> {
+    cursor.enter("keyword.champion.reminder");
+    cursor.consume("(")?;
+    let expected =
+        crate::oracle::syntax::recognize_entities(&CHAMPION_REMINDER.replace("$object", object));
+    let same =
+        |raw: &str, expected: &str| raw.replace('\u{2019}', "'").eq_ignore_ascii_case(expected);
+    let mut source_noun: Option<String> = None;
+    for (index, word) in expected.iter().enumerate() {
+        let follows_this = index > 0 && expected[index - 1].raw.eq_ignore_ascii_case("this");
+        if follows_this && cursor.peek().is_some_and(|raw| !same(raw, &word.raw)) {
+            // `When this creature enters`: one noun naming the source.
+            let noun = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+            cursor.require(
+                source_noun.as_ref().is_none_or(|first| *first == noun),
+                "the same source noun after each `this` of the champion reminder",
+            )?;
+            source_noun = Some(noun);
+            cursor.advance_to(cursor.position() + 1)?;
+        }
+        cursor.require(
+            cursor.peek().is_some_and(|raw| same(raw, &word.raw)),
+            "the champion reminder (CR 702.72a)",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+    }
+    cursor.enter("keyword.champion.reminder.close");
+    cursor.consume(")")?;
+    Ok(())
+}
+
 /// Expands a template keyword line, or `None` when no template keyword owns
 /// it. `compile` runs the ordinary per-ability parser on one ability text in
 /// the face context of `input`.
@@ -388,6 +567,9 @@ pub(crate) fn expand_keyword_template_line(
     compile: &mut dyn FnMut(&str) -> CanonicalParseOutcome,
 ) -> Option<CanonicalParseOutcome> {
     if let Some(outcome) = expand_case_to_solve_line(input, compile) {
+        return Some(outcome);
+    }
+    if let Some(outcome) = expand_champion_line(input, compile) {
         return Some(outcome);
     }
     let invocation = match recognize_keyword_template_line(
