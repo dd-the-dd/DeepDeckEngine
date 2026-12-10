@@ -1453,9 +1453,9 @@ pub(in crate::oracle::canonical) fn recognize_player_prohibition_fragment(
         "a prohibition a resolved player restriction runs: gain life, play lands, or cast SPELLS",
     )?;
     cursor.enter("player-action.prohibition.duration");
-    let rest_of_game = cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("for"));
+    // The shared lifetime readers (`duration.rs`): `for the rest|remainder
+    // of the game` is read once for every consumer.
+    let rest_of_game = super::rest_of_game_width(cursor).is_some();
     let this_turn = cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("this"));
@@ -1473,7 +1473,7 @@ pub(in crate::oracle::canonical) fn recognize_player_prohibition_fragment(
             ));
         }
         None if rest_of_game => {
-            cursor.consume_phrase(&["for", "the", "rest", "of", "the", "game"])?;
+            super::recognize_rest_of_game(cursor)?;
             PlayerProhibitionDuration::RestOfGame
         }
         None => {
