@@ -397,30 +397,60 @@ fn recognize_set_constraint(
                 !word_at(cursor, 0, "and"),
                 "one property summed over the chosen set",
             )?;
-            cursor.enter("selector.set-constraint.total.maximum");
-            let maximum = recognize_query_numeric_expression(cursor)?;
+            cursor.enter("selector.set-constraint.total.bound");
+            let bound = recognize_query_numeric_expression(cursor)?;
             cursor.require(
                 matches!(
-                    maximum,
+                    bound,
                     NumericExpression::Atom(NumericAtom::Integer(_) | NumericAtom::VariableX)
                 ),
                 "a literal or declared-X total",
             )?;
+            // The direction word is the bound's comparison over the set:
+            // `or less|fewer` an upper bound, `or greater|more` a lower one
+            // (`with total power 12 or greater`, CR 107.1).
             cursor.enter("selector.set-constraint.total.direction");
             cursor.consume("or")?;
-            cursor.require(
-                word_at(cursor, 0, "less") || word_at(cursor, 0, "fewer"),
-                "`or less` after the total",
-            )?;
-            let direction = cursor.peek().expect("checked direction").to_string();
-            cursor.consume(&direction)?;
-            ObjectQualifier::TotalAtMost {
-                property,
-                maximum: Box::new(maximum),
+            let direction = cursor
+                .peek()
+                .and_then(TotalDirection::from_word)
+                .ok_or_else(|| cursor.fail("`or less` or `or greater` after the total"))?;
+            let word = cursor.peek().expect("checked direction").to_string();
+            cursor.consume(&word)?;
+            match direction {
+                TotalDirection::AtMost => ObjectQualifier::TotalAtMost {
+                    property,
+                    maximum: Box::new(bound),
+                },
+                TotalDirection::AtLeast => ObjectQualifier::TotalAtLeast {
+                    property,
+                    minimum: Box::new(bound),
+                },
             }
         }
         _ => return Err(cursor.fail("a set constraint (`different`, `total`)")),
     })
+}
+
+/// The comparison a set total states against its bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TotalDirection {
+    /// `N or less|fewer`.
+    AtMost,
+    /// `N or greater|more`.
+    AtLeast,
+}
+
+impl TotalDirection {
+    fn from_word(raw: &str) -> Option<Self> {
+        if raw.eq_ignore_ascii_case("less") || raw.eq_ignore_ascii_case("fewer") {
+            Some(Self::AtMost)
+        } else if raw.eq_ignore_ascii_case("greater") || raw.eq_ignore_ascii_case("more") {
+            Some(Self::AtLeast)
+        } else {
+            None
+        }
+    }
 }
 
 fn recognize_distinct_property(

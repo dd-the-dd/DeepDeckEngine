@@ -266,7 +266,8 @@ pub(super) fn set_constraint_supported(constraint: &Value) -> bool {
             constraint["property"].as_str(),
             Some("name" | "power" | "manaValue")
         ),
-        Some("totalAtMost") => {
+        // `with total power 12 or greater` is the lower-bound sibling.
+        Some("totalAtMost" | "totalAtLeast") => {
             SetProperty::from_ir(constraint["property"].as_str()).is_some()
                 && integer_value(&constraint["value"]).is_some()
         }
@@ -288,7 +289,7 @@ pub(super) fn set_constraint_supported(constraint: &Value) -> bool {
 /// bounds (`set_constraint_supported`).
 pub(super) fn resolution_set_constraint_supported(constraint: &Value) -> bool {
     match value_kind(constraint) {
-        Some("totalAtMost") if integer_value(&constraint["value"]).is_none() => {
+        Some("totalAtMost" | "totalAtLeast") if integer_value(&constraint["value"]).is_none() => {
             SetProperty::from_ir(constraint["property"].as_str()).is_some()
                 && super::numeric_expression_supported(&constraint["value"])
         }
@@ -551,7 +552,7 @@ impl GameEngine {
             return Ok(std::borrow::Cow::Borrowed(effect));
         };
         let computed = |constraint: &Value| {
-            value_kind(constraint) == Some("totalAtMost")
+            matches!(value_kind(constraint), Some("totalAtMost" | "totalAtLeast"))
                 && integer_value(&constraint["value"]).is_none()
         };
         if !constraints.iter().any(computed) {
@@ -614,8 +615,8 @@ impl GameEngine {
                             })
                     }),
                 },
-                Some("totalAtMost") => {
-                    let (Some(property), Some(maximum)) = (
+                Some(kind @ ("totalAtMost" | "totalAtLeast")) => {
+                    let (Some(property), Some(bound)) = (
                         SetProperty::from_ir(constraint["property"].as_str()),
                         integer_value(&constraint["value"]),
                     ) else {
@@ -627,7 +628,13 @@ impl GameEngine {
                         .try_fold(0_i64, |total, value| {
                             value.map(|value| total.saturating_add(i64::from(value)))
                         })
-                        .is_some_and(|total| total <= i64::from(maximum))
+                        .is_some_and(|total| {
+                            if kind == "totalAtMost" {
+                                total <= i64::from(bound)
+                            } else {
+                                total >= i64::from(bound)
+                            }
+                        })
                 }
                 // `with equal toughness` (CR 208.1): every member has the
                 // value of the first; an unreadable member fails it.

@@ -21,13 +21,13 @@ use crate::oracle::counter_name::CounterName;
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    CollectionSelectionMethod, CostListGrammar, CostSequenceNode, CounterHolderNode,
-    DesignatedPaymentObjects, KeywordActionPaymentNode, ManaCostNode, NumericAtom,
-    NumericExpression, ObjectPredicate, ObjectQueryNode, PaymentActionNode, PaymentLibraryEnd,
-    PaymentObjectFilter, PaymentObjectsNode, PaymentOriginZone, PaymentSourceNoun,
-    RemoveCountersPaymentNode, ResourcePaymentNode, TapObjectsCostNode, count_multiplier_starts,
-    payment_action_starts, recognize_cost_sequence, recognize_count_multiplier,
-    recognize_mana_cost,
+    ChosenPaymentObjectsNode, CollectionSelectionMethod, CostListGrammar, CostQuantity,
+    CostSequenceNode, CounterHolderNode, DesignatedPaymentObjects, KeywordActionPaymentNode,
+    ManaCostNode, NumericAtom, NumericExpression, ObjectPredicate, ObjectQualifier,
+    ObjectQueryNode, PaymentActionNode, PaymentLibraryEnd, PaymentObjectFilter, PaymentObjectsNode,
+    PaymentOriginZone, PaymentSourceNoun, RemoveCountersPaymentNode, ResourcePaymentNode,
+    TapObjectsCostNode, count_multiplier_starts, payment_action_starts, recognize_cost_sequence,
+    recognize_count_multiplier, recognize_mana_cost,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +101,11 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
         filter: ObjectPredicate,
         position: PaymentLibraryEnd,
     },
+    /// Several objects the payer chooses while paying, acted on together:
+    /// `sacrifice two Mountains`, `discard two cards`, `return three basic
+    /// lands you control to their owner's hand`, `sacrifice any number of
+    /// creatures with total power 12 or greater` (CR 118.3, 701.17a).
+    ChosenObjects(ResolutionObjectSetNode),
     /// `A and B`: every part is paid, or none (CR 118.3).
     Sequence(Vec<ResolutionCostNode>),
     /// `{1} for each QUERY` (`per` paid `count` times, CR 107.3) or `{2}
@@ -113,6 +118,64 @@ pub(in crate::oracle::canonical) enum ResolutionCostNode {
         count: NumericExpression,
     },
 }
+
+/// A set of objects one resolution cost action is performed on: how many
+/// the payer chooses, among which candidates, and the constraints the whole
+/// chosen set must satisfy. A count chosen while paying (`any number of`,
+/// `one or more`, `up to N`) is the payer's (CR 601.2h via 118.3); an exact
+/// count is that many objects, or the cost is unpayable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct ResolutionObjectSetNode {
+    pub action: ResolutionSetAction,
+    pub minimum: i64,
+    /// `None`: every payable candidate may be chosen.
+    pub maximum: Option<i64>,
+    pub candidates: ResolutionSetCandidates,
+    /// Constraints over the chosen set (`with total power 12 or greater`,
+    /// `with different names`), split off the candidate query.
+    pub constraints: Vec<ObjectQualifier>,
+    /// `other`: the resolving ability's source is not a candidate.
+    pub exclude_source: bool,
+}
+
+/// The action a resolution object-set cost performs on each chosen object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ResolutionSetAction {
+    Sacrifice,
+    ReturnToHand,
+    Tap,
+    Discard,
+    Exile,
+}
+
+impl ResolutionSetAction {
+    /// The engine's action word of the `payChosenObjects` cost.
+    pub(in crate::oracle::canonical) const fn engine_action(self) -> &'static str {
+        match self {
+            Self::Sacrifice => "sacrifice",
+            Self::ReturnToHand => "returnToOwnersHand",
+            Self::Tap => "tap",
+            Self::Discard => "discard",
+            Self::Exile => "exile",
+        }
+    }
+}
+
+/// The candidates of a resolution object-set cost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ResolutionSetCandidates {
+    /// Permanents the payer controls matching the candidate predicate.
+    Permanents(ObjectPredicate),
+    /// Cards in one of the payer's zones matching the card predicate.
+    Cards {
+        filter: ObjectPredicate,
+        zone: PaymentOriginZone,
+    },
+}
+
+/// The largest number of objects a resolution object-set cost enumerates
+/// as one bounded payment (the casting declaration's own bound).
+const MAX_RESOLUTION_SET_OBJECTS: i64 = 64;
 
 /// The resource a resolution cost part consumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -161,6 +224,13 @@ impl ResolutionCostNode {
             | Self::ExileGraveyardTop { .. }
             | Self::PutGraveyardCardsInLibrary { .. } => CostResource::Graveyard,
             Self::Mill { .. } => CostResource::Library,
+            Self::ChosenObjects(ResolutionObjectSetNode {
+                candidates: ResolutionSetCandidates::Cards { zone, .. },
+                ..
+            }) => match zone {
+                PaymentOriginZone::Hand => CostResource::Hand,
+                PaymentOriginZone::Graveyard => CostResource::Graveyard,
+            },
             _ => CostResource::Battlefield,
         }
     }
@@ -337,10 +407,15 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         }
         PaymentActionNode::ReturnToHand(PaymentObjectsNode::Chosen(chosen)) => {
             cursor.enter("cost.resolution.return.quantity");
-            cursor.require(
-                chosen.count == NumericAtom::Integer(1),
-                "one returned permanent (several returned permanents have no resolution cost program)",
-            )?;
+            if !single_chosen_object(&chosen) {
+                return resolution_object_set(
+                    cursor,
+                    ResolutionSetAction::ReturnToHand,
+                    chosen,
+                    None,
+                )
+                .map(ResolutionCostNode::ChosenObjects);
+            }
             cursor.enter("cost.resolution.return.selection-method");
             cursor.require(
                 chosen.method == CollectionSelectionMethod::Choice,
@@ -405,10 +480,10 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         }
         PaymentActionNode::Sacrifice(PaymentObjectsNode::Chosen(chosen)) => {
             cursor.enter("cost.resolution.sacrifice.quantity");
-            cursor.require(
-                chosen.count == NumericAtom::Integer(1),
-                "one sacrificed permanent",
-            )?;
+            if !single_chosen_object(&chosen) {
+                return resolution_object_set(cursor, ResolutionSetAction::Sacrifice, chosen, None)
+                    .map(ResolutionCostNode::ChosenObjects);
+            }
             let PaymentObjectFilter::Permanents(object) = chosen.filter else {
                 return Err(cursor.fail("a permanent operand"));
             };
@@ -418,13 +493,18 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             })
         }
         PaymentActionNode::Discard(PaymentObjectsNode::Chosen(chosen)) => {
-            cursor.enter("cost.resolution.discard.quantity");
-            cursor.require(
-                chosen.count == NumericAtom::Integer(1),
-                "one discarded card",
-            )?;
             cursor.enter("cost.resolution.discard.source-exclusion");
             cursor.require(!chosen.exclude_source, "a discarded card without `another`")?;
+            cursor.enter("cost.resolution.discard.quantity");
+            if !single_chosen_object(&chosen) {
+                return resolution_object_set(
+                    cursor,
+                    ResolutionSetAction::Discard,
+                    chosen,
+                    Some(PaymentOriginZone::Hand),
+                )
+                .map(ResolutionCostNode::ChosenObjects);
+            }
             cursor.enter("cost.resolution.discard.selection-method");
             cursor.require(
                 chosen.method == CollectionSelectionMethod::Choice,
@@ -440,10 +520,21 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             Err(cursor.fail("a discarded card from hand chosen while paying"))
         }
         PaymentActionNode::Tap(PaymentObjectsNode::Chosen(chosen)) => {
+            cursor.enter("cost.resolution.tap.quantity");
+            // A literal number of untapped permanents keeps its tap program;
+            // a number chosen while paying or a constraint over the tapped
+            // set is one object-set payment.
+            let set_constrained = matches!(
+                &chosen.filter,
+                PaymentObjectFilter::Permanents(object) if object.predicate.contains_set_constraint()
+            );
+            if chosen.count.literal().is_none() || set_constrained {
+                return resolution_object_set(cursor, ResolutionSetAction::Tap, chosen, None)
+                    .map(ResolutionCostNode::ChosenObjects);
+            }
             let PaymentObjectFilter::Permanents(object) = chosen.filter else {
                 return Err(cursor.fail("a permanent operand"));
             };
-            cursor.enter("cost.resolution.tap.quantity");
             let count = chosen
                 .count
                 .literal()
@@ -479,10 +570,18 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             objects: PaymentObjectsNode::Chosen(chosen),
             origin,
         } => {
-            cursor.enter("cost.resolution.exile.quantity");
-            cursor.require(chosen.count == NumericAtom::Integer(1), "one exiled card")?;
             cursor.enter("cost.resolution.exile.origin");
             let zone = cursor.require_value(origin, "`from your hand` or `from your graveyard`")?;
+            cursor.enter("cost.resolution.exile.quantity");
+            if !single_chosen_object(&chosen) {
+                return resolution_object_set(
+                    cursor,
+                    ResolutionSetAction::Exile,
+                    chosen,
+                    Some(zone),
+                )
+                .map(ResolutionCostNode::ChosenObjects);
+            }
             cursor.enter("cost.resolution.exile.selection-method");
             cursor.require(
                 chosen.method == CollectionSelectionMethod::Choice,
@@ -557,6 +656,89 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
             }
         }
     }
+}
+
+/// One object chosen while paying, without a constraint over a chosen set:
+/// the single-object resolution nodes represent it.
+fn single_chosen_object(chosen: &ChosenPaymentObjectsNode) -> bool {
+    let predicate = match &chosen.filter {
+        PaymentObjectFilter::Permanents(object) => &object.predicate,
+        PaymentObjectFilter::Cards(filter) => filter,
+    };
+    matches!(chosen.count, CostQuantity::Exactly(NumericAtom::Integer(1)))
+        && !predicate.contains_set_constraint()
+}
+
+/// Projects a chosen operand the single-object nodes do not represent (a
+/// count above one, a number the payer chooses while paying, a constraint
+/// over the chosen set) onto one resolution object-set cost. The constraints
+/// are the members of the operand's top-level conjunction (`creatures with
+/// total power 12 or greater`); the rest is the candidate predicate. An
+/// announced X, the universal `all`, a random selection or a bound that
+/// reads X has no producer while the ability resolves and fails here.
+fn resolution_object_set(
+    cursor: &mut OracleTokenCursor<'_>,
+    action: ResolutionSetAction,
+    chosen: ChosenPaymentObjectsNode,
+    zone: Option<PaymentOriginZone>,
+) -> MachineResult<ResolutionObjectSetNode> {
+    cursor.enter("cost.resolution.object-set.quantity");
+    let (minimum, maximum) = match chosen.count {
+        CostQuantity::Exactly(NumericAtom::Integer(count)) => (count, Some(count)),
+        CostQuantity::Exactly(NumericAtom::VariableX) => {
+            return Err(cursor.fail(
+                "a literal number or a number chosen while paying (X has no producer while the ability resolves)",
+            ));
+        }
+        CostQuantity::Chosen(bounds) if bounds.exhaustive => {
+            return Err(cursor.fail(
+                "a number of objects chosen while paying (`all` has no resolution cost program)",
+            ));
+        }
+        CostQuantity::Chosen(bounds) => (bounds.minimum, bounds.maximum),
+    };
+    cursor.require(
+        (0..=MAX_RESOLUTION_SET_OBJECTS).contains(&minimum)
+            && maximum.is_none_or(|maximum| {
+                maximum >= minimum.max(1) && maximum <= MAX_RESOLUTION_SET_OBJECTS
+            }),
+        "a bounded number of chosen objects (at most 64)",
+    )?;
+    cursor.enter("cost.resolution.object-set.selection-method");
+    cursor.require(
+        chosen.method == CollectionSelectionMethod::Choice,
+        "objects the payer chooses (a random cost selection is unsupported)",
+    )?;
+    cursor.enter("cost.resolution.object-set.constraints");
+    let (predicate, is_permanent) = match &chosen.filter {
+        PaymentObjectFilter::Permanents(object) => (&object.predicate, true),
+        PaymentObjectFilter::Cards(filter) => (filter, false),
+    };
+    let (predicate, constraints) = cursor.require_value(
+        predicate.split_set_constraints(),
+        "constraints over the chosen set in the top-level conjunction of a nominal operand",
+    )?;
+    cursor.require(
+        constraints.iter().all(|constraint| !constraint.uses_x()),
+        "a literal bound over the chosen set (X has no producer while the ability resolves)",
+    )?;
+    cursor.enter("cost.resolution.object-set.candidates");
+    let candidates = match (is_permanent, zone) {
+        (true, None) => ResolutionSetCandidates::Permanents(predicate),
+        (false, Some(zone)) => ResolutionSetCandidates::Cards {
+            filter: predicate,
+            zone,
+        },
+        _ => return Err(cursor.fail("permanents the payer controls, or cards in the payer's zone")),
+    };
+    Ok(ResolutionObjectSetNode {
+        action,
+        minimum,
+        maximum,
+        candidates,
+        constraints,
+        exclude_source: chosen.exclude_source,
+    })
 }
 
 #[cfg(test)]

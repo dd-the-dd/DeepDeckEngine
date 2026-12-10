@@ -362,6 +362,11 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
             "property": numeric_property_ir_name(*property),
             "value": lower_numeric_expression(maximum).unwrap_or(Value::Null),
         }),
+        ObjectQualifier::TotalAtLeast { property, minimum } => json!({
+            "kind": "totalAtLeast",
+            "property": numeric_property_ir_name(*property),
+            "value": lower_numeric_expression(minimum).unwrap_or(Value::Null),
+        }),
         // A relation of the permanent to the player who controlled it as it
         // entered (CR 110.2a); the engine resolves the role at preparation.
         ObjectQualifier::EnteredUnderControlThisTurn(player) => json!({
@@ -471,6 +476,7 @@ fn is_set_constraint_atom(atom: &Value) -> bool {
         Some(
             "distinctValues"
                 | "totalAtMost"
+                | "totalAtLeast"
                 | "distinctPermanentControllers"
                 | "samePermanentController"
                 | "sharedValue"

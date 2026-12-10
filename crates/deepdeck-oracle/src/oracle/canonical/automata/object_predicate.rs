@@ -546,6 +546,13 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
         property: SelectorNumericProperty,
         maximum: Box<NumericExpression>,
     },
+    /// `with total power N or greater`: the sum over the chosen objects is
+    /// at least the bound (CR 107.1). The lower-bound sibling of
+    /// `TotalAtMost`; only a consumer selecting a set evaluates it.
+    TotalAtLeast {
+        property: SelectorNumericProperty,
+        minimum: Box<NumericExpression>,
+    },
     /// `that share a land type` after a plural chosen set (CR 205.3i): the
     /// chosen objects have one value of the characteristic in common.
     SharedValue(super::SharedCharacteristic),
@@ -604,6 +611,7 @@ impl ObjectQualifier {
             | Self::EqualValues(_)
             | Self::DistinctValues(_)
             | Self::TotalAtMost { .. }
+            | Self::TotalAtLeast { .. }
             | Self::SharedValue(_)
             | Self::CandidatePropertyComparison { .. } => true,
             Self::DamagedBySourceThisTurn
@@ -623,6 +631,7 @@ impl ObjectQualifier {
             Self::DistinctValues(_)
                 | Self::EqualValues(_)
                 | Self::TotalAtMost { .. }
+                | Self::TotalAtLeast { .. }
                 | Self::SharedValue(_)
                 | Self::DistinctControllers
                 | Self::SameController
@@ -634,6 +643,7 @@ impl ObjectQualifier {
     pub(in crate::oracle::canonical) fn uses_x(&self) -> bool {
         match self {
             Self::TotalAtMost { maximum, .. } => maximum.uses_x(),
+            Self::TotalAtLeast { minimum, .. } => minimum.uses_x(),
             _ => false,
         }
     }
