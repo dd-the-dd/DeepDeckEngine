@@ -198,6 +198,9 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// Whatever later happens to their cards, a reader names exactly them,
     /// so a battlefield entry may move them (`fixed_identity_cards`).
     fixed_bindings: std::collections::BTreeSet<String>,
+    /// The step being lowered repeats its instruction as many times as a
+    /// player chooses (`set_repeated_observations`).
+    repeated_observations: bool,
     /// A battlefield entry of this program was lowered without the one
     /// moved-onto-battlefield binding, which an earlier entry already holds
     /// (`Put all creature cards ... onto the battlefield ... . Exile this
@@ -607,9 +610,9 @@ fn program_restates(step: &EffectProgramNode, verb: CardCollectionVerb) -> bool 
         | EffectProgramNode::TurnOrder {
             sentence: sequence, ..
         } => effects_restate(&sequence.effects, verb),
-        EffectProgramNode::Optional { body, .. } | EffectProgramNode::OncePerTurn { body } => {
-            program_restates(body, verb)
-        }
+        EffectProgramNode::Optional { body, .. }
+        | EffectProgramNode::OncePerTurn { body }
+        | EffectProgramNode::ChosenRepetition { body } => program_restates(body, verb),
         EffectProgramNode::Outcome {
             producer,
             body,
@@ -717,6 +720,16 @@ fn difference(left: Value, right: Value) -> Value {
 }
 
 impl CardCollectionMemory {
+    /// Marks the observations of the program step being lowered as made
+    /// by an instruction a player chooses to perform any number of times
+    /// (`As many times as you choose, you may exile the top card of your
+    /// library`, CR 608.2d): `them` / `those cards` restate every
+    /// performance's cards, so the one card a single performance observed
+    /// is a plural antecedent there.
+    pub(in crate::oracle::canonical) fn set_repeated_observations(&mut self, repeated: bool) {
+        self.repeated_observations = repeated;
+    }
+
     /// Claims the one moved-onto-battlefield binding of this program (the
     /// same single allocation a battlefield-entry card move takes). `false`
     /// when another producer already holds it.
@@ -1536,7 +1549,9 @@ impl CardCollectionMemory {
                 // opponent chooses a card`, two single-card targets) are
                 // plural sets and stay readable.
                 cursor.require(
-                    !(self.view_from_library_top && focus.1 == Some(1)),
+                    !(self.view_from_library_top
+                        && focus.1 == Some(1)
+                        && !self.repeated_observations),
                     "a plural card-collection antecedent; the observed library-top collection is one card",
                 )?;
                 Ok(focus)

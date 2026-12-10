@@ -220,9 +220,12 @@ fn bind_pending_action_result_objects(
                 .and_then(Value::as_str)
                 .and_then(ActionResultVerb::from_ir_name)
                 .ok_or("a known restated verb")?;
-            // A sentence condition (no reader of its own) may restate the
-            // optional instruction just before it (`action_result_lowering.rs`).
-            let condition = map.get("reader").is_none() && reader.is_some();
+            // A sentence condition may restate the optional instruction just
+            // before it (`action_result_lowering.rs`), whether its count has
+            // no reader of its own or is a total that records its reader
+            // (`If the total mana value of the cards exiled this way`, read
+            // over a chosen repetition, CR 608.2d).
+            let condition = reader.is_some();
             let reader = map
                 .get("reader")
                 .and_then(Value::as_u64)
