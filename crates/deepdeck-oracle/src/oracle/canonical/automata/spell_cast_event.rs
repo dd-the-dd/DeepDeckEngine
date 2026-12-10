@@ -1,7 +1,8 @@
 use super::super::{MachineFailure, MachineResult, OracleTokenCursor, parse_ordinal_word};
 use super::{
-    EventActorScope, ObjectKind, ObjectPredicate, SpellCastQueryNode, TriggeringPlayerBinding,
-    object_predicate_uses_x, recognize_ordinal_atom, try_recognize_event_actor_scope,
+    CastHistoryPeriod, EventActorScope, ObjectKind, ObjectPredicate, SpellCastQueryNode,
+    TriggeringPlayerBinding, object_predicate_uses_x, recognize_ordinal_atom,
+    try_recognize_event_actor_scope,
 };
 
 /// Compatibility name for existing cast consumers. The subject parser and
@@ -32,20 +33,14 @@ pub(in crate::oracle::canonical) enum SpellCastOrdinalScope {
     Turn,
 }
 
-/// The period an ordinal counts spells in: `each turn` (CR 500) or `of the
-/// game`, from the first turn on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) enum SpellCastOrdinalPeriod {
-    Turn,
-    Game,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SpellCastEventOrdinal {
     pub value: i64,
     pub basis: SpellCastOrdinalBasis,
     pub scope: SpellCastOrdinalScope,
-    pub period: SpellCastOrdinalPeriod,
+    /// The period the ordinal counts spells in (`each turn` or `of the
+    /// game`), shared with cast-history conditions.
+    pub period: CastHistoryPeriod,
     /// `each opponent casts their first spell of the game`: the caster is
     /// every member of the population, each counting their own spells. With
     /// a game period each member's ordinal spell is cast at most once, so
@@ -59,7 +54,7 @@ impl SpellCastEventOrdinal {
     /// is observed (`each opponent casts their first spell of the game`).
     pub(in crate::oracle::canonical) fn once_per_caster(&self) -> bool {
         self.each_caster
-            && self.period == SpellCastOrdinalPeriod::Game
+            && self.period == CastHistoryPeriod::Game
             && self.scope == SpellCastOrdinalScope::Caster
     }
 }
@@ -608,7 +603,7 @@ fn read_spell_cast_event_atom(
                     value,
                     basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
                     scope: SpellCastOrdinalScope::Caster,
-                    period: SpellCastOrdinalPeriod::Turn,
+                    period: CastHistoryPeriod::Turn,
                     each_caster: frame.each_caster,
                 });
                 SpellCastEventState::Query
@@ -747,7 +742,7 @@ fn read_spell_cast_event_atom(
                     // since the game began (CR 601.2i).
                     cursor.consume_phrase(&["of", "the", "game"])?;
                     if let Some(ordinal) = &mut frame.ordinal {
-                        ordinal.period = SpellCastOrdinalPeriod::Game;
+                        ordinal.period = CastHistoryPeriod::Game;
                     }
                 } else if !(frame.distributive_turn && !peek_word(cursor, 0, "each")) {
                     cursor.consume_phrase(&["each", "turn"])?;
@@ -855,7 +850,7 @@ fn recognize_turn_ordinal_cast(
             value,
             basis,
             scope: SpellCastOrdinalScope::Turn,
-            period: SpellCastOrdinalPeriod::Turn,
+            period: CastHistoryPeriod::Turn,
             each_caster: false,
         }),
         triggering_player: TriggeringPlayerBinding,

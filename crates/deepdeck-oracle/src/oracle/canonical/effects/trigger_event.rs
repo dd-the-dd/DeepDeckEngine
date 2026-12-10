@@ -87,7 +87,7 @@ pub(in crate::oracle::canonical) fn lower_generic_trigger_event(
                 }
                 // `their first spell of the game`: the caster's spells since
                 // the game began, read by the game-scoped cast ordinal.
-                if ordinal.period == SpellCastOrdinalPeriod::Game {
+                if ordinal.period == CastHistoryPeriod::Game {
                     lowered["spellCastOrdinalPeriod"] = json!("game");
                 }
             }

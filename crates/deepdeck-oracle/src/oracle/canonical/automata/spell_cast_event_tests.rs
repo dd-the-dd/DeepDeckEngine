@@ -37,7 +37,7 @@ fn any_player_ordinal_binds_only_the_unfiltered_casters_turn_history() {
             value: 2,
             basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
             scope: SpellCastOrdinalScope::Caster,
-            period: SpellCastOrdinalPeriod::Turn,
+            period: CastHistoryPeriod::Turn,
             each_caster: false,
         })
     );
@@ -139,7 +139,7 @@ fn each_opponents_first_spell_of_the_game_is_a_once_per_caster_ordinal() {
     assert_eq!(event.caster, SpellCastEventCaster::Opponent);
     let ordinal = event.ordinal.expect("ordinal");
     assert_eq!(ordinal.value, 1);
-    assert_eq!(ordinal.period, SpellCastOrdinalPeriod::Game);
+    assert_eq!(ordinal.period, CastHistoryPeriod::Game);
     assert!(ordinal.once_per_caster());
     assert_eq!(cursor.peek(), Some("counter"));
 }
@@ -157,7 +157,7 @@ fn a_game_ordinal_composes_with_a_single_caster_and_a_filtered_query() {
         panic!("a filtered game ordinal is a typed event attribute");
     };
     let ordinal = event.ordinal.expect("ordinal");
-    assert_eq!(ordinal.period, SpellCastOrdinalPeriod::Game);
+    assert_eq!(ordinal.period, CastHistoryPeriod::Game);
     assert_eq!(
         ordinal.basis,
         SpellCastOrdinalBasis::MatchingSpellsByCasterThisTurn
