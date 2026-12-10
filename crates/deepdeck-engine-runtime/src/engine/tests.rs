@@ -20931,5 +20931,7 @@ mod event_slots_and_matchers_b27_runtime;
 
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]
 mod legacy_residual_clusters_b28_runtime;
+#[path = "tests/destination_choice_b29_runtime.rs"]
+mod destination_choice_b29_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]
 mod pregame_opening_hand_b28_runtime;
