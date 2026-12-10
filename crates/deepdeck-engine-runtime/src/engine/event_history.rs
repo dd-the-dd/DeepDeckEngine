@@ -452,6 +452,18 @@ impl GameEngine {
     /// reads only type atoms, else the printed card it identifies. `None`
     /// when neither can answer.
     fn event_object_matches(&self, event: &GameEvent, filter: &Value) -> Option<bool> {
+        self.event_object_matches_with(event, filter, None)
+    }
+
+    /// `event_object_matches`, where `resolving` is the stack object being
+    /// resolved: it has left the stack while its effects run, so a record of
+    /// its card reads it here (an earlier cast of the same card, CR 400.7).
+    fn event_object_matches_with(
+        &self,
+        event: &GameEvent,
+        filter: &Value,
+        resolving: Option<&CardInstance>,
+    ) -> Option<bool> {
         if filter.is_null() {
             return Some(true);
         }
@@ -477,7 +489,12 @@ impl GameEngine {
         {
             return Some(matched);
         }
-        let definition = self.event_object_definition(event.card_instance_id.as_deref()?)?;
+        let instance_id = event.card_instance_id.as_deref()?;
+        let definition = self.event_object_definition(instance_id).or_else(|| {
+            resolving
+                .filter(|card| card.instance_id == instance_id)
+                .map(|card| &card.definition)
+        })?;
         Some(matches_card_filter(definition, filter))
     }
 
@@ -540,6 +557,7 @@ impl GameEngine {
         expression: &Value,
         source: Option<&str>,
         source_since: Option<usize>,
+        resolving: Option<&CardInstance>,
         resolve: &dyn Fn(&Value) -> Option<String>,
         resolve_object: &dyn Fn(&Value) -> Option<String>,
     ) -> Option<i32> {
@@ -635,7 +653,7 @@ impl GameEngine {
             let value = if measure == HistoryMeasure::Cards && !filter.is_null() {
                 self.arrival_cards_matching(event, filter)?
             } else {
-                if !self.event_object_matches(event, filter)? {
+                if !self.event_object_matches_with(event, filter, resolving)? {
                     continue;
                 }
                 Self::event_measure(event, measure)?
@@ -665,6 +683,7 @@ impl GameEngine {
             expression,
             source.map(|source| source.instance_id.as_str()),
             source.and_then(|source| self.current_object_first_record(source)),
+            None,
             &|reference| {
                 numeric_evaluation::source_relative_numeric_player(reference, controller_id, source)
                     .map(str::to_string)
@@ -692,6 +711,7 @@ impl GameEngine {
             expression,
             Some(stack_object.card.instance_id.as_str()),
             source_since,
+            Some(&stack_object.card),
             &|reference| self.resolve_player(reference, stack_object, bindings),
             &|reference| match self.resolve_target(reference, stack_object, bindings)? {
                 TargetRef::Permanent { instance_id } => Some(instance_id),

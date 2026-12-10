@@ -66,9 +66,44 @@ fn a_recast_card_counts_its_earlier_object_but_not_its_own_cast() {
         !engine.state.players[1].has_lost,
         "its own cast is excluded"
     );
-    let library = &engine.state.players[0].library;
-    assert!(library.iter().any(|card| card.instance_id == "approach"));
+    let player = &engine.state.players[0];
+    assert!(
+        player
+            .library
+            .iter()
+            .any(|card| card.instance_id == "approach"),
+        "library {:?} graveyard {:?} exile {:?} hand {:?} stack {:?}",
+        player
+            .library
+            .iter()
+            .map(|c| &c.instance_id)
+            .collect::<Vec<_>>(),
+        player
+            .graveyard
+            .iter()
+            .map(|c| &c.instance_id)
+            .collect::<Vec<_>>(),
+        player
+            .exile
+            .iter()
+            .map(|c| &c.instance_id)
+            .collect::<Vec<_>>(),
+        player
+            .hand
+            .iter()
+            .map(|c| &c.instance_id)
+            .collect::<Vec<_>>(),
+        engine.state.stack.len(),
+    );
 
+    // CR 608.2n: seventh from the top of a five-card library is its bottom.
+    assert_eq!(
+        engine.state.players[0]
+            .library
+            .first()
+            .map(|card| card.instance_id.as_str()),
+        Some("approach")
+    );
     // Drawing it makes a new object; its earlier cast is another spell.
     let library_size = engine.state.players[0].library.len();
     engine

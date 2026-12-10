@@ -552,7 +552,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "PLACEHOLDER"
+            "state": "effect.combat-restriction.marker"
           }
         ]
       }
