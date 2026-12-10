@@ -542,7 +542,7 @@ impl<P> HistoryDecisionProvider<P> {
         let Some(history) = &self.history else {
             return;
         };
-        let observation = serde_json::to_value(project_ai_state(state.clone(), &request.player_id))
+        let observation = serde_json::to_value(project_ai_state(state.clone(), request))
             .expect("player observation serializes");
         let mut payload = serde_json::Map::new();
         payload.insert(
@@ -760,7 +760,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             match agent.choose(&observation, request) {
                 Ok(choice) => return Ok(choice),
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
@@ -777,7 +777,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 .choose(state, request);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose(&observation, request);
         }
         if !self.human_player_ids.contains(&request.player_id) {
@@ -808,7 +808,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         request: &EngineDecisionRequest,
     ) -> Result<i32, EngineError> {
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             match agent.choose_number(&observation, request) {
                 Ok(choice) => return Ok(choice),
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
@@ -825,7 +825,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 .choose_number(state, request);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose_number(&observation, request);
         }
         if !self.human_player_ids.contains(&request.player_id) {
@@ -872,7 +872,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             match agent.choose_card_instance_ids(&observation, request) {
                 Ok(choice) => return Ok(choice),
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
@@ -892,7 +892,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 .choose_card_instance_ids(state, request);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), &request.player_id);
+            let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose_card_instance_ids(&observation, request);
         }
         if request.kind == DecisionKind::Sideboarding
