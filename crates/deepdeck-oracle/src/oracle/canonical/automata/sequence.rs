@@ -1538,10 +1538,14 @@ fn recognize_effect_sequence_attempt_scoped(
                             // `you and OBJECTS gain KEYWORDS DURATION` (CR
                             // 109.5, 611.2a): one coordinated subject whose
                             // members each get the same keywords for the same
-                            // duration. The objects' clause is the ordinary
-                            // keyword grant (its plural verb agrees with the
-                            // coordinated subject); the controller's half is
-                            // the player keyword grant of the same keywords.
+                            // duration. Each member's own reader reads the one
+                            // shared predicate after the objects: the objects'
+                            // clause is the ordinary keyword grant (its plural
+                            // verb agrees with the coordinated subject), the
+                            // controller's is the player keyword grant
+                            // (`hexproof from blue and from black`, CR
+                            // 702.11d). Both read the same words, so neither
+                            // half is dropped or approximated.
                             if !causative
                                 && attempt
                                     .peek()
@@ -1567,23 +1571,6 @@ fn recognize_effect_sequence_attempt_scoped(
                                 });
                                 if let Ok(LocalEffectNode::TemporaryKeywordGrant(grant)) = grant {
                                     attempt_frame.commit();
-                                    objects.enter("effect.subject.controller-and-objects.keywords");
-                                    let keywords = grant
-                                        .keywords
-                                        .iter()
-                                        .map(|keyword| {
-                                            super::PlayerGrantedKeyword::of_granted_keyword(
-                                                *keyword,
-                                            )
-                                        })
-                                        .collect::<Option<Vec<_>>>()
-                                        .filter(|keywords| {
-                                            !keywords.is_empty() && grant.abilities.is_empty()
-                                        });
-                                    let keywords = objects.require_value(
-                                        keywords,
-                                        "keywords both a player and a permanent can have (hexproof, shroud) for the controller and the objects",
-                                    )?;
                                     objects.enter("effect.subject.controller-and-objects.objects");
                                     objects.require(
                                         !matches!(
@@ -1592,21 +1579,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                         ),
                                         "objects named without a target declaration beside the controller",
                                     )?;
-                                    objects.enter("effect.subject.controller-and-objects.duration");
-                                    objects.require(
-                                        matches!(
-                                            grant.duration,
-                                            super::EffectDurationNode::UntilEndOfCurrentTurn
-                                                | super::EffectDurationNode::UntilNextTurn {
-                                                    player: super::LocalPlayerReference::Controller,
-                                                }
-                                        ),
-                                        "a player keyword duration: `until end of turn` or `until your next turn`",
+                                    let player_grant = recognize_coordinated_controller_grant(
+                                        attempt,
+                                        &objects,
+                                        name_links,
+                                        name_failure,
+                                        &action_context,
                                     )?;
-                                    let player_grant = super::PlayerKeywordGrantNode {
-                                        keywords,
-                                        duration: grant.duration.clone(),
-                                    };
                                     *attempt = objects;
                                     distributed_rest =
                                         vec![LocalEffectNode::TemporaryKeywordGrant(grant)];
@@ -1621,6 +1600,40 @@ fn recognize_effect_sequence_attempt_scoped(
                                         },
                                     ));
                                 }
+                            }
+                            // `Players gain KEYWORDS DURATION`: the bare plural
+                            // `players` is every player (CR 102.1); each one
+                            // gets the singular subjects' player keyword grant.
+                            if !causative
+                                && attempt
+                                    .peek()
+                                    .is_some_and(|raw| raw.eq_ignore_ascii_case("players"))
+                                && attempt.peek_ahead(1).is_some_and(|raw| {
+                                    is_verb_form(raw, VerbLemma::Gain, VerbForm::Base)
+                                })
+                                && {
+                                    let mut verb = attempt.clone();
+                                    verb.advance_to(verb.position() + 1).is_ok()
+                                        && super::player_status_action_follows(&verb)
+                                }
+                            {
+                                attempt_frame.commit();
+                                attempt.enter("effect.subject.players.keywords");
+                                attempt.consume("players")?;
+                                let status = super::recognize_player_status_fragment(
+                                    attempt,
+                                    super::VerbAgreement::Base,
+                                    action_context.preposed_duration.as_ref(),
+                                )?;
+                                return Ok(LocalEffectNode::QuantifiedPlayerAction(
+                                    super::QuantifiedPlayerActionNode {
+                                        players: super::PlayerSetReferenceNode::EachPlayer,
+                                        excluding_controller: false,
+                                        actions: vec![super::QuantifiedPlayerAction::Status(
+                                            status,
+                                        )],
+                                    },
+                                ));
                             }
                             match super::try_recognize_player_action_with_object_antecedent(
                                 attempt,
@@ -4578,6 +4591,44 @@ struct EffectFrameInputs<'a> {
     object_set_binding: ObjectSetBinding,
     object_set_antecedent: Option<&'a BoundPermanentSetNode>,
     context: &'a EffectRecognitionContext,
+}
+
+/// The controller's half of `you and OBJECTS gain KEYWORDS DURATION`: the
+/// player keyword grant read over the same predicate the objects' grant read
+/// (`objects_end` is where that grant stopped). The objects' subject is read
+/// again only to find where the shared predicate begins; a keyword a player
+/// can't have (`flying`) or a predicate the two readers read differently
+/// fails here, never dropping the controller.
+fn recognize_coordinated_controller_grant(
+    coordinated: &OracleTokenCursor<'_>,
+    objects_end: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<super::PlayerKeywordGrantNode> {
+    let mut player = coordinated.clone();
+    player.advance_to(player.position() + 2)?;
+    player.enter("effect.subject.controller-and-objects.subject");
+    super::recognize_contextual_permanent_operand(&mut player, name_links, name_failure, context)?;
+    player.enter("effect.subject.controller-and-objects.keywords");
+    player.require(
+        super::player_status_action_follows(&player),
+        "keywords both a player and a permanent can have (hexproof, hexproof from a quality, shroud) for the controller and the objects",
+    )?;
+    let status = super::recognize_player_status_fragment(
+        &mut player,
+        super::VerbAgreement::Base,
+        context.preposed_duration.as_ref(),
+    )?;
+    player.enter("effect.subject.controller-and-objects.shared-predicate");
+    let super::PlayerStatusAction::GainKeywords(grant) = status else {
+        return Err(player.fail("keywords the controller and the objects gain"));
+    };
+    player.require(
+        player.position() == objects_end.position(),
+        "one predicate the controller and the objects share: the same keywords and duration",
+    )?;
+    Ok(grant)
 }
 
 /// The effect dispatcher (S3): `SUBJECT x LEMMA x MODALITY`.

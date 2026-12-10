@@ -1142,7 +1142,7 @@ fn quantified_action_restates(
             ActionResultVerb::Milled | ActionResultVerb::PutIntoGraveyard
         ),
         Action::Draw(_) => verb == ActionResultVerb::Drawn,
-        Action::Life(_) | Action::Counters(_) | Action::Vote(_) => false,
+        Action::Life(_) | Action::Counters(_) | Action::Vote(_) | Action::Status(_) => false,
     }
 }
 

@@ -54,17 +54,46 @@ pub(in crate::oracle::canonical) fn recognize_hexproof_from_line(
 ) -> MachineResult<HexproofFromLineNode> {
     let mut keywords = Vec::new();
     cursor.enter("keyword.hexproof-from.list");
-    while !(cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("hexproof"))
-        && cursor
-            .peek_ahead(1)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("from")))
-    {
+    while !hexproof_from_starts(cursor) {
         keywords.push(recognize_parameterless_keyword(cursor)?);
         cursor.enter("keyword.hexproof-from.list-separator");
         cursor.consume(",")?;
     }
+    let qualities = recognize_hexproof_from_qualities(cursor)?;
+    cursor.enter("keyword.hexproof-from.reminder-or-complete");
+    if cursor.peek() == Some(".") && cursor.peek_ahead(1).is_none_or(|raw| raw == "(") {
+        cursor.consume(".")?;
+    }
+    if cursor.peek() == Some("(") {
+        recognize_hexproof_from_reminder(cursor, &qualities)?;
+    }
+    cursor.enter("keyword.hexproof-from.complete");
+    cursor.finish()?;
+    Ok(HexproofFromLineNode {
+        keywords,
+        qualities,
+    })
+}
+
+/// Lookahead: `hexproof from` at the cursor (CR 702.11d).
+pub(in crate::oracle::canonical) fn hexproof_from_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("hexproof"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("from"))
+}
+
+/// `hexproof from Quality (Sep ["from"] Quality)*` (CR 702.11d): the one
+/// quality-list reader of the keyword, shared by a printed keyword line, an
+/// object's granted keyword (`gains hexproof from blue and from black`) and a
+/// player's (`you gain hexproof from red`). The qualities are the protection
+/// quality reader's; a separator not followed by another quality is left to
+/// the caller (`hexproof from blue and indestructible`).
+pub(in crate::oracle::canonical) fn recognize_hexproof_from_qualities(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Vec<ProtectionQuality>> {
     cursor.enter("keyword.hexproof-from.keyword");
     cursor.consume_phrase(&["hexproof", "from"])?;
     let mut qualities = vec![recognize_protection_quality(cursor)?];
@@ -108,19 +137,7 @@ pub(in crate::oracle::canonical) fn recognize_hexproof_from_line(
             .all(|(index, quality)| !qualities[..index].contains(quality)),
         "distinct hexproof qualities",
     )?;
-    cursor.enter("keyword.hexproof-from.reminder-or-complete");
-    if cursor.peek() == Some(".") && cursor.peek_ahead(1).is_none_or(|raw| raw == "(") {
-        cursor.consume(".")?;
-    }
-    if cursor.peek() == Some("(") {
-        recognize_hexproof_from_reminder(cursor, &qualities)?;
-    }
-    cursor.enter("keyword.hexproof-from.complete");
-    cursor.finish()?;
-    Ok(HexproofFromLineNode {
-        keywords,
-        qualities,
-    })
+    Ok(qualities)
 }
 
 /// `(This PERMANENT can't be the target of COLOR spells or abilities your
