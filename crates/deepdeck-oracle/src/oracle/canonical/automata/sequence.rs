@@ -1072,6 +1072,18 @@ fn recognize_effect_sequence_attempt_scoped(
                             None => pending,
                         };
                     }
+                    // `Creatures dealt damage this way can't block this
+                    // turn.` (CR 608.2c): the subject restates what an
+                    // earlier action of this program affected; this frame
+                    // owns the earlier actions, so it resolves which.
+                    if super::action_result_rule_starts(cursor) {
+                        attempt_frame.commit();
+                        causative = false;
+                        break LocalEffectNode::RuleChange(super::recognize_action_result_rule(
+                            cursor,
+                            &memory.effects,
+                        )?);
+                    }
                     // `creatures of the creature type of your choice get
                     // +2/+2`: the controller chooses first (CR 608.2d); the
                     // clause then reads the choice as `of the chosen type`.

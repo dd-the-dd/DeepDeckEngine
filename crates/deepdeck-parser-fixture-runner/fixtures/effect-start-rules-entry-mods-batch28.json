@@ -256,6 +256,228 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-incinerate-damaged-creature-cant-regenerate",
+      "request": {
+        "cardName": "Incinerate",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Incinerate deals 3 damage to any target. A creature dealt damage this way can't be regenerated this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "cantBeRegenerated"
+              },
+              {
+                "pointer": "/effects/1/object/kind",
+                "equals": "filterObjects"
+              },
+              {
+                "pointer": "/effects/1/object/objects/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/1/object/objects/binding",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-plural-damaged-creatures-cant-block",
+      "request": {
+        "cardName": "Test Scorch",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Test Scorch deals 2 damage to target creature. Creatures dealt damage this way can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "cantBlock"
+              },
+              {
+                "pointer": "/effects/1/object/objects/binding",
+                "equals": "actionResult:0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damaged-creature-cant-attack-or-block-activated",
+      "request": {
+        "cardName": "Test Ballista",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "{2}, {T}: This creature deals 1 damage to any target. A creature dealt damage this way can't attack or block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantAttack\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantBlock\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"actionResult:0\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-damage-collection-cant-regenerate",
+      "request": {
+        "cardName": "Test Firestorm",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Test Firestorm deals 2 damage to each creature. Creatures dealt damage this way can't be regenerated this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"cantBeRegenerated\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"actionResult:0\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-result-rule-without-duration",
+      "request": {
+        "cardName": "Test Flare",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Flare deals 2 damage to any target. A creature dealt damage this way can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "rule-change.action-result.duration"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-result-rule-without-producer",
+      "request": {
+        "cardName": "Test Void",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw a card. Creatures dealt damage this way can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "rule-change.action-result.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "regression-destroy-pronoun-regeneration-rider",
+      "request": {
+        "cardName": "Test Terror",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target creature. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
     }
   ]
 }
