@@ -3706,6 +3706,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             super::recognize_program_copy_new_targets_amendment(
                                 cursor,
                                 &mut memory.effects,
+                                memory.sentence_start,
                             )?;
                             cursor.enter("sequence.copy-new-targets.terminator");
                             cursor.consume(".")?;

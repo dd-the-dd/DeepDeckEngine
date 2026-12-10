@@ -8,6 +8,10 @@
 //! Subject := Member (("or" | "and/or") Member)*
 //! Member  := PLAYER-ACTOR                        -- `you`, `a player`, `an opponent`
 //!          | ("a" | "an" | "another" | "at least one") OBJECT-QUERY
+//!          | OBJECT-QUERY                        -- after `or`, sharing the
+//!                                                   indefinite article of the
+//!                                                   previous member (`a player
+//!                                                   or permanent`)
 //! Verb    := `become` agreeing with the last member (`you become`,
 //!            `you or a permanent you control becomes`)
 //! ```
@@ -50,6 +54,10 @@ pub(in crate::oracle::canonical) struct TargetingStackSelectorNode {
     pub kinds: Vec<TargetingStackKind>,
     /// `you control` / `an opponent controls`; `None` is any controller.
     pub controller: Option<ObjectControllerScope>,
+    /// `an instant or sorcery spell`, `an Aura spell`: the characteristics
+    /// of the targeting spell, read by the shared object query with its
+    /// `spell` noun (CR 109.3). Only with the sole kind `Spell`.
+    pub spell_filter: Option<ObjectPredicate>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +93,10 @@ fn recognize_targeted_object_selectors(
     let mut players = Vec::new();
     let mut agreement = VerbAgreement::ThirdPersonSingular;
     let mut exclude_source = false;
+    // The previous member was written with `a`/`an`, which a coordinated
+    // object member after `or` may share (`a player or permanent`).
+    let mut indefinite_previous = false;
+    let mut after_or = false;
     loop {
         state = match state {
             SubjectState::Article => {
@@ -94,6 +106,7 @@ fn recognize_targeted_object_selectors(
                     cursor.enter("event.became-target.subject.player");
                     cursor.require(!players.contains(&actor), "a distinct player member")?;
                     players.push(actor);
+                    indefinite_previous = actor != EventActorScope::Controller;
                     agreement = if actor == EventActorScope::Controller {
                         VerbAgreement::Base
                     } else {
@@ -118,6 +131,21 @@ fn recognize_targeted_object_selectors(
                     cursor.enter("event.became-target.subject.at-least-one");
                     cursor.consume_phrase(&["at", "least", "one"])?;
                     exclude_source = false;
+                    indefinite_previous = false;
+                    agreement = VerbAgreement::ThirdPersonSingular;
+                    state = SubjectState::Selector;
+                    continue;
+                }
+                let article_written = cursor.peek().is_some_and(|raw| {
+                    raw.eq_ignore_ascii_case("a")
+                        || raw.eq_ignore_ascii_case("an")
+                        || raw.eq_ignore_ascii_case("another")
+                });
+                if after_or && indefinite_previous && !article_written {
+                    // CR 115.1: `a player or permanent` is `a player or a
+                    // permanent`; the shared article is not `another`.
+                    cursor.enter("event.became-target.subject.shared-article");
+                    exclude_source = false;
                     agreement = VerbAgreement::ThirdPersonSingular;
                     state = SubjectState::Selector;
                     continue;
@@ -133,6 +161,7 @@ fn recognize_targeted_object_selectors(
                     .ok_or_else(|| cursor.fail("`a` or `an` before a targeted-object selector"))?
                     .to_string();
                 exclude_source = article.eq_ignore_ascii_case("another");
+                indefinite_previous = !exclude_source;
                 cursor.consume(&article)?;
                 agreement = VerbAgreement::ThirdPersonSingular;
                 SubjectState::Selector
@@ -172,6 +201,7 @@ fn recognize_targeted_object_selectors(
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
                 {
                     cursor.consume("or")?;
+                    after_or = true;
                     SubjectState::Article
                 } else if cursor
                     .peek()
@@ -184,6 +214,7 @@ fn recognize_targeted_object_selectors(
                         "`and/or` after a player member of the targeted subject",
                     )?;
                     cursor.consume("and/or")?;
+                    after_or = false;
                     SubjectState::Article
                 } else {
                     SubjectState::Complete
@@ -254,6 +285,7 @@ pub(in crate::oracle::canonical) fn recognize_targeting_stack_selector(
     let mut state = StackSourceState::Article;
     let mut kinds = Vec::new();
     let mut controller = None;
+    let mut spell_filter = None;
     loop {
         state = match state {
             StackSourceState::Article => {
@@ -277,6 +309,31 @@ pub(in crate::oracle::canonical) fn recognize_targeting_stack_selector(
                         cursor.consume("ability")?;
                         kinds.push(TargetingStackKind::ActivatedAbility);
                         kinds.push(TargetingStackKind::TriggeredAbility);
+                    }
+                    _ if kinds.is_empty() => {
+                        // `an instant or sorcery spell [you control]`: the
+                        // shared spell query, its controller included.
+                        cursor.enter("event.became-target.stack-source.spell-query");
+                        let query = recognize_object_query(cursor)?;
+                        cursor.require(
+                            query.predicate.has_explicit_domain(ObjectKind::Spell)
+                                && query.predicate.supports_domain(ObjectKind::Spell)
+                                && !query.exclude_source,
+                            "a spell query naming the targeting spell's characteristics",
+                        )?;
+                        kinds.push(TargetingStackKind::Spell);
+                        controller = query.controller;
+                        spell_filter = Some(query.predicate);
+                        // The query owns its controller relation; no
+                        // `or ability` member follows a filtered spell.
+                        cursor.require(
+                            !cursor
+                                .peek()
+                                .is_some_and(|raw| raw.eq_ignore_ascii_case("or")),
+                            "one filtered targeting spell kind",
+                        )?;
+                        state = StackSourceState::Complete;
+                        continue;
                     }
                     _ => return Err(cursor.fail("a spell or ability stack-source kind")),
                 }
@@ -312,7 +369,11 @@ pub(in crate::oracle::canonical) fn recognize_targeting_stack_selector(
                     !kinds.is_empty(),
                     "at least one targeting stack-source kind",
                 )?;
-                return Ok(TargetingStackSelectorNode { kinds, controller });
+                return Ok(TargetingStackSelectorNode {
+                    kinds,
+                    controller,
+                    spell_filter,
+                });
             }
         };
     }

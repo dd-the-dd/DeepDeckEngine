@@ -77,6 +77,7 @@ impl GameEngine {
         if self.spell_cast_from_zone_prohibited(
             &action.player_id,
             cast_source_zone,
+            cast_source_owner.as_deref(),
             &source_definition,
         ) {
             return Err(EngineError::new(

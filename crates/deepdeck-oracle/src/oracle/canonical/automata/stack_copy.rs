@@ -689,9 +689,17 @@ fn copy_instructions_mut(
 /// the plural names every copy instruction of the same copying player
 /// before it (CR 707.10c), each amended with the permission. Any other
 /// shape is [`recognize_copy_new_targets_amendment`] of the last copy.
+///
+/// `sentence_start` is the first effect of the sentence just closed. When
+/// that sentence continues after its copy instruction (`Copy target instant
+/// or sorcery spell, then return it to its owner's hand. You may choose new
+/// targets for the copy.`), its one copy instruction is still the copy the
+/// permission names (CR 707.10c); two copies in it, or none, leave `the
+/// copy` without a single antecedent.
 pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment(
     cursor: &mut OracleTokenCursor<'_>,
     effects: &mut [super::LocalEffectNode],
+    sentence_start: usize,
 ) -> MachineResult<()> {
     if copy_distribution_amendment_starts(cursor) {
         return recognize_copy_distribution_amendment(
@@ -701,9 +709,19 @@ pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment
     }
     // The permission amends the sentence just closed: its last effect must
     // be the copy instruction (`Copy it. Draw a card. You may choose new
-    // targets for the copy.` names no copy of the closed sentence).
+    // targets for the copy.` names no copy of the closed sentence), or that
+    // sentence's single copy instruction followed by its continuation.
     if last_copy_instruction_mut(effects).is_none() {
-        return recognize_copy_new_targets_amendment(cursor, None);
+        let sentence = effects.get_mut(sentence_start..).unwrap_or_default();
+        let mut copies = copy_instructions_mut(sentence);
+        let gapped = match copies.len() {
+            1 => copies.pop(),
+            _ => None,
+        };
+        if gapped.is_some() {
+            cursor.enter("effect.copy-stack-object.new-targets.sentence-copy");
+        }
+        return recognize_copy_new_targets_amendment(cursor, gapped);
     }
     let mut copies = copy_instructions_mut(effects);
     let Some((last, copier)) = copies.pop() else {

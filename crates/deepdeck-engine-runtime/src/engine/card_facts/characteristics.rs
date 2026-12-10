@@ -154,13 +154,62 @@ fn source_characteristic_supported(predicate: &Value) -> bool {
     }
 }
 
+/// `protection from spells that are one or more colors`, `from instant
+/// spells` (CR 702.16a): a quality naming the kind of object its source is,
+/// `spell` or `permanent`, with an optional characteristic predicate of the
+/// source. The source's kind is known only where the rule applies: a spell
+/// targets or deals damage, a permanent blocks or is attached (CR
+/// 702.16b-e), so every caller states it ([`ProtectionSourceDomain`]).
+pub(in crate::engine) const SOURCE_IN_DOMAIN: &str = "sourceInDomain";
+
+/// The kind of object the source of a protection check is (CR 702.16b-e):
+/// a spell on the stack (a targeting or damaging spell), a permanent (a
+/// blocker, an attached Aura or Equipment, an ability's or damage's source
+/// on the battlefield) or a card in another zone (an ability of a card in
+/// a hand or graveyard). `Unspecified` is a caller that states no kind:
+/// only the `hexproof from` matcher, whose validator admits no kind
+/// quality, and test helpers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::engine) enum ProtectionSourceDomain {
+    Spell,
+    Permanent,
+    Card,
+    Unspecified,
+}
+
+impl ProtectionSourceDomain {
+    fn ir_name(self) -> Option<&'static str> {
+        match self {
+            Self::Spell => Some("spell"),
+            Self::Permanent => Some("permanent"),
+            Self::Card | Self::Unspecified => None,
+        }
+    }
+}
+
+fn source_domain_quality_supported(quality: &Value) -> bool {
+    matches!(quality["domain"].as_str(), Some("spell" | "permanent"))
+        && quality.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "domain" | "where"))
+        })
+        && (quality["where"].is_null() || source_characteristic_supported(&quality["where"]))
+}
+
 /// CR 702.16a, 702.11d: one quality of a protection or `hexproof from`:
 /// an established quality name, the protected object's colors, or a
 /// characteristic predicate of the source read by the shared object filter.
+/// A protection quality may also name the kind of its source
+/// ([`SOURCE_IN_DOMAIN`]); `hexproof from` never does
+/// ([`hexproof_qualities_supported`]).
 pub(in crate::engine) fn protection_quality_supported(quality: &Value) -> bool {
     match quality {
         Value::String(quality) => !quality.trim().is_empty(),
         _ if value_kind(quality) == Some(PROTECTED_OBJECT_COLORS) => true,
+        _ if value_kind(quality) == Some(SOURCE_IN_DOMAIN) => {
+            source_domain_quality_supported(quality)
+        }
         _ => source_characteristic_supported(quality),
     }
 }
@@ -172,6 +221,73 @@ pub(in crate::engine) fn protection_qualities_supported(qualities: &Value) -> bo
     })
 }
 
+/// The qualities of a `hexproof from` (CR 702.11d): the protection
+/// qualities without a source-kind quality, whose matcher states no kind.
+pub(in crate::engine) fn hexproof_qualities_supported(qualities: &Value) -> bool {
+    protection_qualities_supported(qualities)
+        && qualities.as_array().is_some_and(|qualities| {
+            qualities
+                .iter()
+                .all(|quality| value_kind(quality) != Some(SOURCE_IN_DOMAIN))
+        })
+}
+
+/// A zone set of a cast prohibition (CR 601.2a, 400.1): the listed zones
+/// (`["graveyard", "library"]`) or `allZonesExcept` the excluded ones, whose
+/// `caster` holder excludes only the casting player's own zone (`anywhere
+/// other than their hands`).
+pub(in crate::engine) fn cast_zone_set_supported(zones: &Value) -> bool {
+    if let Some(zones) = zones.as_array() {
+        return !zones.is_empty()
+            && zones
+                .iter()
+                .all(|zone| matches!(zone.as_str(), Some("graveyard" | "library" | "exile")));
+    }
+    value_kind(zones) == Some("allZonesExcept")
+        && zones.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "zones" | "holder"))
+        })
+        && zones["zones"].as_array().is_some_and(|excluded| {
+            !excluded.is_empty()
+                && excluded.iter().all(|zone| {
+                    matches!(
+                        zone.as_str(),
+                        Some("hand" | "graveyard" | "library" | "exile" | "battlefield")
+                    )
+                })
+                // A holder names a personal zone's player (CR 400.1).
+                && (zones.get("holder").is_none()
+                    || (zones["holder"].as_str() == Some("caster")
+                        && excluded.iter().all(|zone| {
+                            matches!(zone.as_str(), Some("hand" | "graveyard" | "library"))
+                        })))
+        })
+}
+
+/// Whether a cast from `source_zone` is in a [`cast_zone_set_supported`]
+/// set. `held_by_caster`: the source zone is the casting player's own.
+pub(in crate::engine) fn cast_zone_set_contains(
+    zones: &Value,
+    source_zone: &str,
+    held_by_caster: bool,
+) -> bool {
+    if let Some(zones) = zones.as_array() {
+        return zones.iter().any(|zone| zone.as_str() == Some(source_zone));
+    }
+    if value_kind(zones) != Some("allZonesExcept") {
+        return false;
+    }
+    let caster_holder = zones["holder"].as_str() == Some("caster");
+    let excluded = zones["zones"].as_array().is_some_and(|excluded| {
+        excluded
+            .iter()
+            .any(|zone| zone.as_str() == Some(source_zone) && (!caster_holder || held_by_caster))
+    });
+    !excluded
+}
+
 /// The one matcher of a protection quality against the source of damage,
 /// of a block, of a target or of an attachment (CR 702.16b-e). A quality
 /// name keeps its established reading; a predicate is the shared object
@@ -180,6 +296,7 @@ pub(in crate::engine) fn protection_qualities_supported(qualities: &Value) -> bo
 /// yet bound protects from nothing: no quality has been chosen.
 pub(in crate::engine) fn card_matches_protection_quality_value(
     source: &CardDefinition,
+    domain: ProtectionSourceDomain,
     quality: &Value,
     protected_colors: impl FnOnce() -> BTreeSet<String>,
 ) -> bool {
@@ -189,19 +306,29 @@ pub(in crate::engine) fn card_matches_protection_quality_value(
             let source_colors = card_color_symbols(source);
             !source_colors.is_empty() && !protected_colors().is_disjoint(&source_colors)
         }
+        // A source-kind quality covers a source of that kind whose
+        // characteristics match its predicate; a caller stating no kind is
+        // never covered by it.
+        _ if value_kind(quality) == Some(SOURCE_IN_DOMAIN) => {
+            source_domain_quality_supported(quality)
+                && domain.ir_name().is_some()
+                && quality["domain"].as_str() == domain.ir_name()
+                && (quality["where"].is_null() || matches_card_filter(source, &quality["where"]))
+        }
         _ => source_characteristic_supported(quality) && matches_card_filter(source, quality),
     }
 }
 
-/// Whether any quality of a `from` list covers `source`.
+/// Whether any quality of a `from` list covers `source` of kind `domain`.
 pub(in crate::engine) fn card_matches_any_protection_quality(
     source: &CardDefinition,
+    domain: ProtectionSourceDomain,
     qualities: &Value,
     protected_colors: impl Fn() -> BTreeSet<String>,
 ) -> bool {
     qualities.as_array().is_some_and(|qualities| {
         qualities.iter().any(|quality| {
-            card_matches_protection_quality_value(source, quality, &protected_colors)
+            card_matches_protection_quality_value(source, domain, quality, &protected_colors)
         })
     })
 }

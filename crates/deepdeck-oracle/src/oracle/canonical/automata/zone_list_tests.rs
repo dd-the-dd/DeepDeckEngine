@@ -38,3 +38,27 @@ fn zone_child_rejects_dangling_connectors_and_unregistered_locations() {
         assert!(recognize_card_zone_list(&mut cursor).is_err(), "{text}");
     }
 }
+
+#[test]
+fn zone_complement_reads_one_holder_over_its_excluded_zones() {
+    let tokens = recognize_entities("anywhere other than their hands.");
+    let mut cursor = OracleTokenCursor::new("zone-complement", &tokens);
+    assert_eq!(
+        recognize_card_zone_set(&mut cursor).unwrap(),
+        CardZoneSetNode::AllExcept(CardZoneComplementNode {
+            excluded: vec![CardZoneName::Hand],
+            holder: ZoneHolderWord::Their,
+        })
+    );
+    assert_eq!(cursor.peek(), Some("."));
+    let tokens = recognize_entities("anywhere other than the battlefield or exile.");
+    let mut cursor = OracleTokenCursor::new("zone-complement", &tokens);
+    assert!(recognize_card_zone_set(&mut cursor).is_err());
+    // A listed set is unchanged.
+    let tokens = recognize_entities("graveyards or exile.");
+    let mut cursor = OracleTokenCursor::new("zone-complement", &tokens);
+    assert_eq!(
+        recognize_card_zone_set(&mut cursor).unwrap(),
+        CardZoneSetNode::Listed(vec![CardZoneName::Graveyard, CardZoneName::Exile])
+    );
+}

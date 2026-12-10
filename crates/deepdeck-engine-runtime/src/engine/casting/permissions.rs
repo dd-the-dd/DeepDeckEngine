@@ -369,10 +369,14 @@ impl GameEngine {
                 })
     }
 
+    /// `source_owner` is the owner of the cast card: a card in a hand is in
+    /// its owner's hand (CR 400.3), so a hand cast is from the caster's own
+    /// hand exactly when the caster owns the card.
     pub(in crate::engine) fn spell_cast_from_zone_prohibited(
         &self,
         player_id: &str,
         source_zone: &str,
+        source_owner: Option<&str>,
         card: &CardDefinition,
     ) -> bool {
         source_zone != "hand"
@@ -390,11 +394,15 @@ impl GameEngine {
             || self
                 .battlefield_static_modifiers()
                 .iter()
-                .any(|(_, modifier)| {
+                .any(|(source, modifier)| {
                     value_kind(modifier) == Some("prohibitCastFromZones")
-                        && modifier["zones"].as_array().is_some_and(|zones| {
-                            zones.iter().any(|zone| zone.as_str() == Some(source_zone))
-                        })
+                        // CR 101.2: only the prohibited players' casts.
+                        && self.static_population_includes(source, &modifier["players"], player_id)
+                        && cast_zone_set_contains(
+                            &modifier["zones"],
+                            source_zone,
+                            source_owner == Some(player_id),
+                        )
                         && (modifier["where"].is_null()
                             || matches_card_filter(card, &modifier["where"]))
                 })

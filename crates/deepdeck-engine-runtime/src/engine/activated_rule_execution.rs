@@ -458,7 +458,12 @@ impl GameEngine {
     ) -> bool {
         !self.card_casting_prohibited(player_id, &card.definition)
             && !self.spell_casting_prohibited(player_id)
-            && !self.spell_cast_from_zone_prohibited(player_id, source_zone, &card.definition)
+            && !self.spell_cast_from_zone_prohibited(
+                player_id,
+                source_zone,
+                Some(card.owner.as_str()),
+                &card.definition,
+            )
             && self.spell_cast_restrictions_allow(player_id, card)
             && self.aftermath_cast_allowed(player_id, card, source_zone)
     }

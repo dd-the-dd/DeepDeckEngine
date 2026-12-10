@@ -132,8 +132,11 @@ impl GameEngine {
                 .permanent_position(instance_id)
                 .map(|(player_index, card_index)| {
                     let permanent = &self.state.players[player_index].battlefield[card_index];
-                    !self.permanent_is_protected_from_card(permanent, card)
-                        && !self.static_targeting_prohibited(permanent, controller_id, card, true)
+                    !self.permanent_is_protected_from_source(
+                        permanent,
+                        card,
+                        ProtectionSourceDomain::Spell,
+                    ) && !self.static_targeting_prohibited(permanent, controller_id, card, true)
                         && !(permanent.controller != controller_id
                             && self.permanent_has_hexproof_from_own_colors_against(permanent, card))
                         && !(permanent.controller != controller_id

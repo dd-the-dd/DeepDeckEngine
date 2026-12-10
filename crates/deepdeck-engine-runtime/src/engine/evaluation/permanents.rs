@@ -232,22 +232,55 @@ impl GameEngine {
 
     /// Whether one quality of a protection's `from` list covers `source`
     /// for the protected `permanent` (CR 702.16a): the shared quality matcher,
-    /// with the permanent's current colors for `each of its colors`.
+    /// with the permanent's current colors for `each of its colors`. A
+    /// permanent `source` (an attached Aura, a blocker) is the default kind.
     pub(in crate::engine) fn protection_qualities_cover(
         &self,
         permanent: &CardInstance,
         source: &CardDefinition,
         qualities: &Value,
     ) -> bool {
-        card_matches_any_protection_quality(source, qualities, || {
+        self.protection_qualities_cover_source(
+            permanent,
+            source,
+            ProtectionSourceDomain::Permanent,
+            qualities,
+        )
+    }
+
+    fn protection_qualities_cover_source(
+        &self,
+        permanent: &CardInstance,
+        source: &CardDefinition,
+        domain: ProtectionSourceDomain,
+        qualities: &Value,
+    ) -> bool {
+        card_matches_any_protection_quality(source, domain, qualities, || {
             self.permanent_color_symbols(permanent)
         })
     }
 
+    /// Protection from a permanent source: a blocker (CR 702.16f), an
+    /// attached Aura or Equipment (CR 702.16c-d).
     pub(in crate::engine) fn permanent_is_protected_from_card(
         &self,
         permanent: &CardInstance,
         source: &CardDefinition,
+    ) -> bool {
+        self.permanent_is_protected_from_source(
+            permanent,
+            source,
+            ProtectionSourceDomain::Permanent,
+        )
+    }
+
+    /// Protection from `source` of kind `domain` (CR 702.16b-f): a targeting
+    /// or damaging spell, or a permanent.
+    pub(in crate::engine) fn permanent_is_protected_from_source(
+        &self,
+        permanent: &CardInstance,
+        source: &CardDefinition,
+        domain: ProtectionSourceDomain,
     ) -> bool {
         self.state.rule_modifiers.iter().any(|modifier| {
             value_kind(modifier) == Some("temporaryProtection")
@@ -262,7 +295,12 @@ impl GameEngine {
                         self.state.players[self.state.active_player].id != player_id
                             || self.state.step != GameStep::Untap
                     })
-                && self.protection_qualities_cover(permanent, source, &modifier["from"])
+                && self.protection_qualities_cover_source(
+                    permanent,
+                    source,
+                    domain,
+                    &modifier["from"],
+                )
         }) || self.effective_rules(&permanent).iter().any(|rule| {
             let abilities = match value_kind(rule) {
                 Some("keywordAbility") => vec![&rule["ability"]],
@@ -273,7 +311,12 @@ impl GameEngine {
             };
             abilities.into_iter().any(|ability| {
                 value_kind(ability) == Some("protection")
-                    && self.protection_qualities_cover(permanent, source, &ability["from"])
+                    && self.protection_qualities_cover_source(
+                        permanent,
+                        source,
+                        domain,
+                        &ability["from"],
+                    )
             })
         }) || self
             .battlefield_static_modifiers()
@@ -281,9 +324,12 @@ impl GameEngine {
             .any(|(modifier_source, modifier)| {
                 Self::static_selector_matches(modifier_source, &modifier["objects"], permanent)
                     && match value_kind(modifier) {
-                        Some("grantProtection") => {
-                            self.protection_qualities_cover(permanent, source, &modifier["from"])
-                        }
+                        Some("grantProtection") => self.protection_qualities_cover_source(
+                            permanent,
+                            source,
+                            domain,
+                            &modifier["from"],
+                        ),
                         Some("grantProtectionChosenCardType") => modifier["decisionId"]
                             .as_str()
                             .and_then(|decision_id| {
