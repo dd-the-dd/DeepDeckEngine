@@ -1,0 +1,261 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch28/effect-start-rules-and-entry-mods",
+  "cases": [
+    {
+      "id": "exact-savage-summoning-next-spell-riders",
+      "request": {
+        "cardName": "Savage Summoning",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "This spell can't be countered.\nThe next creature spell you cast this turn can be cast as though it had flash. That spell can't be countered. That creature enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installOneShotModifier"
+              },
+              {
+                "pointer": "/effects/0/expires/kind",
+                "equals": "endOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/apply/0/kind",
+                "equals": "castAsThoughItHadFlash"
+              },
+              {
+                "pointer": "/effects/0/apply/1/kind",
+                "equals": "modifyStackObject"
+              },
+              {
+                "pointer": "/effects/0/apply/1/object/kind",
+                "equals": "eventSpell"
+              },
+              {
+                "pointer": "/effects/0/apply/1/modifier/kind",
+                "equals": "cantBeCountered"
+              },
+              {
+                "pointer": "/effects/0/apply/2/object/kind",
+                "equals": "eventSpell"
+              },
+              {
+                "pointer": "/effects/0/apply/2/modifier/kind",
+                "equals": "entersWithCounters"
+              },
+              {
+                "pointer": "/effects/0/apply/2/modifier/counter",
+                "equals": "+1/+1"
+              },
+              {
+                "pointer": "/effects/0/apply/2/modifier/count/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-next-spell-cost-reduction-entry-counters",
+      "request": {
+        "cardName": "Test Hatchery",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "The next creature spell you cast this turn costs {2} less to cast. That creature enters with two additional +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/apply/0/kind",
+                "equals": "reduceCastingCost"
+              },
+              {
+                "pointer": "/effects/0/apply/1/modifier/kind",
+                "equals": "entersWithCounters"
+              },
+              {
+                "pointer": "/effects/0/apply/1/modifier/count/value",
+                "equals": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-next-spell-unbounded-artifact-entry-counter",
+      "request": {
+        "cardName": "Test Foundry",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "The next artifact spell you cast can't be countered. That artifact enters with a charge counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/expires/kind",
+                "equals": "whenConsumed"
+              },
+              {
+                "pointer": "/effects/0/apply/0/modifier/kind",
+                "equals": "cantBeCountered"
+              },
+              {
+                "pointer": "/effects/0/apply/1/modifier/counter",
+                "equals": "charge"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-next-spell-flash-and-uncounterable-after-draw",
+      "request": {
+        "cardName": "Test Insight",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. The next sorcery spell you cast this turn can be cast as though it had flash. That spell can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installOneShotModifier"
+              },
+              {
+                "pointer": "/effects/1/apply/0/kind",
+                "equals": "castAsThoughItHadFlash"
+              },
+              {
+                "pointer": "/effects/1/apply/1/modifier/kind",
+                "equals": "cantBeCountered"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-spell-rider-nonpermanent-entry",
+      "request": {
+        "cardName": "Test Misfire",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "The next sorcery spell you cast this turn can be cast as though it had flash. That sorcery enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.next-spell-rider.entry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-spell-rider-variable-entry-quantity",
+      "request": {
+        "cardName": "Test Surge",
+        "typeLine": "Instant",
+        "manaCost": "{X}{G}",
+        "oracleText": "The next creature spell you cast this turn can be cast as though it had flash. That creature enters with X additional +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.next-spell-rider.entry.counter"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-without-next-spell-antecedent",
+      "request": {
+        "cardName": "Test Echo",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. That spell can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.start",
+            "found": "That"
+          }
+        ]
+      }
+    },
+    {
+      "id": "regression-static-entry-counter-on-source",
+      "request": {
+        "cardName": "Test Sprout",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{1}{G}",
+        "oracleText": "This creature enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    }
+  ]
+}

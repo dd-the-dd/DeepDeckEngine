@@ -3833,6 +3833,17 @@ fn recognize_effect_sequence_attempt_scoped(
                                 cursor.consume(".")?;
                             }
                         }
+                        while super::next_spell_rider_starts(cursor, memory.effects.last()) {
+                            // CR 611.2a: the sentence restates the spell the
+                            // next-spell rule just closed names; each rider
+                            // is one more change of that one matched cast.
+                            attempt_frame.commit();
+                            super::recognize_next_spell_rider(cursor, memory.effects.last_mut())?;
+                            cursor.enter("sequence.next-spell-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
                         // The look an action of the program performs, also as
                         // the body of a permission or of another performer
                         // (`each player may scry 1. (To scry 1, ...)`).

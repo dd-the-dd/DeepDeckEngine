@@ -107,6 +107,7 @@ fn lower_next_spell_rule(
     spells: &ObjectPredicate,
     modification: NextSpellModification,
     this_turn: bool,
+    riders: &[NextSpellRider],
 ) -> Value {
     let mut matcher = json!({"kind": "spellCast", "player": controller()});
     if let Some(filter) = lower_spell_object_predicate(spells) {
@@ -131,6 +132,32 @@ fn lower_next_spell_rule(
             json!({"kind": "reduceCastingCost", "amount": amount})
         }
     };
+    // A rider restating the same spell is one more operation of the one
+    // consumed rule (`That spell can't be countered.`, CR 611.2a); the
+    // permanent the spell becomes enters with the counters the spell
+    // carries on the stack (CR 614.1c, 400.7).
+    let apply = if riders.is_empty() {
+        apply
+    } else {
+        let mut operations = vec![apply];
+        operations.extend(riders.iter().map(|rider| match rider {
+            NextSpellRider::CantBeCountered => json!({
+                "kind": "modifyStackObject",
+                "object": {"kind": "eventSpell"},
+                "modifier": {"kind": "cantBeCountered"},
+            }),
+            NextSpellRider::EntersWithCounters { counter, count } => json!({
+                "kind": "modifyStackObject",
+                "object": {"kind": "eventSpell"},
+                "modifier": {
+                    "kind": "entersWithCounters",
+                    "counter": counter.as_str(),
+                    "count": {"kind": "integer", "value": count},
+                },
+            }),
+        }));
+        Value::Array(operations)
+    };
     json!({
         "kind": "installOneShotModifier",
         "match": matcher,
@@ -147,9 +174,15 @@ pub(in crate::oracle::canonical) fn lower_temporary_player_permission(
         spells,
         modification,
         this_turn,
+        riders,
     } = &node.rule
     {
-        return Ok(lower_next_spell_rule(spells, *modification, *this_turn));
+        return Ok(lower_next_spell_rule(
+            spells,
+            *modification,
+            *this_turn,
+            riders,
+        ));
     }
     let TemporaryRuleNode::Allowance(modifier) = &node.rule else {
         return Ok(json!({
