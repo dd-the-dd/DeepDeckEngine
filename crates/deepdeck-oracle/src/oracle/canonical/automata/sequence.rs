@@ -2285,8 +2285,22 @@ fn recognize_effect_sequence_attempt_scoped(
                                     {
                                         Err(failure)
                                     } else {
-                                        let tokens =
+                                        let mut tokens =
                                             super::elided_verb_tokens(&at_slot, slot, lemma);
+                                        // `return this creature and target creature
+                                        // to their owner's hand`: the destination the
+                                        // coordinated operands share is each one's own.
+                                        if lemma == VerbLemma::Return
+                                            && matches!(
+                                                memory.effects.last(),
+                                                Some(LocalEffectNode::MoveSource(_))
+                                            )
+                                        {
+                                            super::distribute_shared_owner_destination(
+                                                &mut tokens,
+                                                slot,
+                                            );
+                                        }
                                         let mut gapped = at_slot.with_tokens(&tokens);
                                         gapped.enter("sequence.gapped-conjunct");
                                         let mut gapped_frame = SequenceAttemptFrame::default();
@@ -3359,11 +3373,33 @@ fn recognize_effect_sequence_attempt_scoped(
                             memory.permanent_subject_scope,
                             context,
                         );
+                        // `where X is the number of creatures they control`:
+                        // the definition follows every action of its
+                        // sentence, so a player those actions declared is
+                        // an antecedent of its pronouns (CR 608.2c). The
+                        // environment installed before the last action
+                        // predates that declaration.
+                        let declared = memory
+                            .last_player_target
+                            .map(|binding| super::PlayerBinding(binding.effect_index));
+                        let enclosing = cursor
+                            .binding_environment()
+                            .cloned()
+                            .map(std::sync::Arc::new);
+                        if declared.is_some() {
+                            let mut environment = super::installed_binding_environment(cursor);
+                            environment.player = declared;
+                            cursor.replace_binding_environment(Some(std::sync::Arc::new(
+                                environment,
+                            )));
+                        }
                         let expression = super::with_object_antecedent(
                             cursor,
                             antecedent,
                             super::recognize_where_x_definition,
-                        )?;
+                        );
+                        cursor.replace_binding_environment(enclosing);
+                        let expression = expression?;
                         cursor.enter("sequence.where-x.scope");
                         cursor.require(
                             memory.sentence_start < memory.effects.len()
@@ -3639,6 +3675,19 @@ fn recognize_effect_sequence_attempt_scoped(
                                 memory.effects.last_mut(),
                             )?;
                             cursor.enter("sequence.damage-prevention-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
+                        if super::excess_damage_redirect_starts(cursor) {
+                            // CR 120.4a: the sentence redirects the damage
+                            // beyond lethal of the sentence just closed.
+                            attempt_frame.commit();
+                            super::recognize_excess_damage_redirect(
+                                cursor,
+                                memory.effects.last_mut(),
+                            )?;
+                            cursor.enter("sequence.excess-damage-redirect.terminator");
                             if cursor.peek() == Some(".") {
                                 cursor.consume(".")?;
                             }
@@ -4137,27 +4186,30 @@ fn created_rule_position_admitted(memory: &SequenceMemory) -> bool {
 /// `instead only SUBJECT ...` right after the medial `instead` of a
 /// replacing sentence: `only` focuses the subject of the replacing clause
 /// (`only you draw a card`, `only creatures your opponents control get
-/// -2/-2`). A quantity after it (`only one`) is not a focused subject.
+/// -2/-2`). A quantity after it (`only one`, `only six`, `only X`, read by
+/// the shared numeric reader) is not a focused subject, nor is a logic or
+/// relation word that opens a subordinate phrase (`only if`, `only as`).
 fn restrictive_only_after_instead(cursor: &OracleTokenCursor<'_>) -> bool {
     let position = cursor.position();
-    position > 0
+    let after_instead = position > 0
         && cursor
             .token_slice(position - 1, position)
             .first()
             .is_some_and(|token| token.raw.eq_ignore_ascii_case("instead"))
         && cursor
             .peek()
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("only"))
-        && cursor.peek_ahead(1).is_some_and(|raw| {
-            !raw.chars()
-                .next()
-                .is_some_and(|first| first.is_ascii_digit())
-                && ![
-                    "one", "two", "three", "four", "five", "x", "if", "as", "during",
-                ]
-                .iter()
-                .any(|word| raw.eq_ignore_ascii_case(word))
-        })
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("only"));
+    if !after_instead {
+        return false;
+    }
+    let mut focus = cursor.clone();
+    if focus.consume("only").is_err() {
+        return false;
+    }
+    let function_word = focus
+        .peek_token()
+        .is_none_or(|token| matches!(token.token_type.as_str(), "logicWord" | "relationWord"));
+    !function_word && super::recognize_numeric_atom(&mut focus.clone()).is_err()
 }
 
 /// The singular object target the last guarded action declared: the

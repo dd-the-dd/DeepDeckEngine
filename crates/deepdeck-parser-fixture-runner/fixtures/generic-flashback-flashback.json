@@ -260,7 +260,7 @@
       }
     },
     {
-      "id": "composite-cost-is-not-partially-paid",
+      "id": "sibling-flashback-composite-mana-and-life-without-dash",
       "request": {
         "cardName": "Generic Flashback Source",
         "typeLine": "Sorcery",
@@ -270,13 +270,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.flashback.cost-support"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/cost/kind",
+                "equals": "compositeCost"
+              }
+            ]
           }
         ]
       }

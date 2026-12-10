@@ -71,28 +71,8 @@ fn keyword_costs_the_runtime_cannot_pay_fail_explicitly() {
     for (type_line, text, reason) in [
         (
             "Sorcery",
-            "Flashback—Sacrifice three creatures.",
-            "several chosen objects in one keyword payment",
-        ),
-        (
-            "Sorcery",
-            "Flashback—Tap an untapped white creature you control.",
-            "a lone tap payment the graveyard-cast runtime does not pay",
-        ),
-        (
-            "Sorcery",
             "Flashback Sacrifice a creature.",
             "a nonmana cost without the em dash",
-        ),
-        (
-            "Artifact — Equipment",
-            "Equip—Pay 3 life.",
-            "a life payment the attach runtime does not pay",
-        ),
-        (
-            "Artifact — Equipment",
-            "Equip—{2}, Pay 2 life.",
-            "a composite Equip payment",
         ),
         (
             "Creature — Human Warrior",
@@ -110,6 +90,35 @@ fn keyword_costs_the_runtime_cannot_pay_fail_explicitly() {
             "{reason}: {text}"
         );
     }
+}
+
+#[test]
+fn payments_the_runtime_now_pays_are_read_as_keyword_costs() {
+    // Several chosen objects: one distinct sacrifice per part.
+    let several = keyword(
+        "Probe Return",
+        "Sorcery",
+        "Flashback—Sacrifice three creatures.",
+    );
+    assert_eq!(several["cost"]["kind"], "compositeCost");
+    assert_eq!(several["cost"]["costs"].as_array().map(Vec::len), Some(3));
+    // A lone tap payment.
+    let tap = keyword(
+        "Probe Tap",
+        "Sorcery",
+        "Flashback—Tap an untapped white creature you control.",
+    );
+    assert_eq!(tap["cost"]["kind"], "tap");
+    // Equip pays any shared cost item, in printed order.
+    let life = keyword("Probe Lash", "Artifact — Equipment", "Equip—Pay 3 life.");
+    assert_eq!(life["costs"][0]["kind"], "payLife");
+    let mixed = keyword(
+        "Probe Brand",
+        "Artifact — Equipment",
+        "Equip—{2}, Pay 2 life.",
+    );
+    assert_eq!(mixed["costs"][0]["kind"], "payMana");
+    assert_eq!(mixed["costs"][1]["kind"], "payLife");
 }
 
 #[test]

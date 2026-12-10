@@ -20,6 +20,16 @@ pub(super) const CAST_DURING_MAIN_PHASE_FLAG: &str = "wasCastDuringMainPhase";
 pub(super) const CAST_HISTORY_FLAGS: [&str; 3] =
     ["wasCast", "wasCastFromHand", CAST_DURING_MAIN_PHASE_FLAG];
 
+/// The prefix of the flag naming the player who cast a spell (CR 601.2a):
+/// `castBy:PLAYER`. The permanent the spell becomes keeps it, so `you cast
+/// it` reads the caster rather than the current controller.
+const CASTER_FLAG_PREFIX: &str = "castBy:";
+
+/// The cast-history flag recording that `player_id` cast the spell.
+pub(super) fn caster_flag(player_id: &str) -> String {
+    format!("{CASTER_FLAG_PREFIX}{player_id}")
+}
+
 /// Marks `flags` as those of a spell copy: the copy marker is set and every
 /// cast-history flag inherited from the original is removed (CR 707.10).
 pub(super) fn mark_spell_copy(flags: &mut BTreeMap<String, bool>) {
@@ -27,6 +37,7 @@ pub(super) fn mark_spell_copy(flags: &mut BTreeMap<String, bool>) {
     for flag in CAST_HISTORY_FLAGS {
         flags.remove(flag);
     }
+    flags.retain(|flag, _| !flag.starts_with(CASTER_FLAG_PREFIX));
 }
 
 impl GameEngine {

@@ -1021,6 +1021,10 @@ fn read_object_predicates(
         && !source_subject
         && !attached_subject
         && objects["kind"] == "permanents";
+    // The modified object is not the source: `it` / `its` in an amount names
+    // each affected object (CR 611.3a), which the engine evaluates once per
+    // object (`affectedObject`).
+    let affected_subject = attached_subject || distributed_subject;
     let mut modifiers = Vec::new();
     let mut granted = Vec::new();
     let mut changes_types = false;
@@ -1113,8 +1117,11 @@ fn read_object_predicates(
                     .peek_token()
                     .is_some_and(|token| token.token_type == "counterValue")
                 {
-                    let (power, toughness) =
-                        read_where_x_power_toughness_delta(cursor, source_subject)?;
+                    let (power, toughness) = read_where_x_power_toughness_delta(
+                        cursor,
+                        source_subject,
+                        affected_subject,
+                    )?;
                     modifiers.push(json!({
                         "kind": "modifyPowerToughness",
                         "objects": objects.clone(),
@@ -1127,7 +1134,8 @@ fn read_object_predicates(
                         let delta = recognize_signed_power_toughness_delta(cursor)?;
                         // The count may name the source (`for each counter on NAME`).
                         let names = cursor.replace_source_names(Some(input.name_links.into()));
-                        let scale = read_optional_for_each_count(cursor, source_subject);
+                        let scale =
+                            read_optional_for_each_count(cursor, source_subject, affected_subject);
                         cursor.replace_source_names(names);
                         let scale = scale?;
                         if chained {
@@ -3582,6 +3590,7 @@ fn lower_static_quoted_ability(
 fn read_where_x_power_toughness_delta(
     cursor: &mut OracleTokenCursor<'_>,
     source_subject: bool,
+    affected_subject: bool,
 ) -> MachineResult<(Value, Value)> {
     cursor.enter("static.continuous.numeric-delta");
     let delta = recognize_signed_numeric_power_toughness_delta(cursor)?;
@@ -3590,7 +3599,17 @@ fn read_where_x_power_toughness_delta(
         (delta.power.uses_x() || delta.toughness.uses_x()) && where_x_definition_starts(cursor),
         "a postposed `where X is` definition of the X in the stat delta",
     )?;
-    let definition = recognize_where_x_definition(cursor)?;
+    // `Equipped creature gets +X/+X, where X is its mana value`: a pronoun
+    // of the definition names the object the modifier applies to.
+    let definition = if affected_subject && !source_subject {
+        with_clause_subject(
+            cursor,
+            Some(affected_object_member_reference()),
+            recognize_where_x_definition,
+        )?
+    } else {
+        recognize_where_x_definition(cursor)?
+    };
     cursor.enter("static.continuous.where-x.lowering");
     let mut lowered = [&delta.power, &delta.toughness]
         .into_iter()
@@ -3624,6 +3643,7 @@ fn read_where_x_power_toughness_delta(
 fn read_optional_for_each_count(
     cursor: &mut OracleTokenCursor<'_>,
     source_subject: bool,
+    affected_subject: bool,
 ) -> MachineResult<Option<Value>> {
     if !count_multiplier_starts(cursor) {
         return Ok(None);
@@ -3631,9 +3651,15 @@ fn read_optional_for_each_count(
     cursor.enter("static.continuous.for-each");
     // `This creature gets +2/+2 for each Aura attached to it`: a pronoun in
     // the count names the modified source, the clause's subject.
-    let subject = source_subject.then_some(PermanentEffectReference::Source(
-        LocalObjectReference::SourceSelf,
-    ));
+    // `Each creature you control gets +1/+1 for each +1/+1 counter on it`:
+    // on any other modified object the pronoun names each affected object.
+    let subject = if source_subject {
+        Some(PermanentEffectReference::Source(
+            LocalObjectReference::SourceSelf,
+        ))
+    } else {
+        affected_subject.then(affected_object_member_reference)
+    };
     let count = with_clause_subject(cursor, subject, recognize_count_multiplier)?;
     let lowered = lower_numeric_expression(&count)
         .ok_or_else(|| cursor.fail("a counted collection lowered to a runtime count"))?;

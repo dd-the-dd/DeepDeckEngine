@@ -395,7 +395,7 @@
       }
     },
     {
-      "id": "hedron-matrix-exact-static-affected-object-has-no-producer",
+      "id": "hedron-matrix-exact-static-affected-object-mana-value",
       "request": {
         "cardName": "Hedron Matrix",
         "typeLine": "Artifact — Equipment",
@@ -405,13 +405,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "numeric.possessive.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "affectedObject"
+              }
+            ]
           }
         ]
       }

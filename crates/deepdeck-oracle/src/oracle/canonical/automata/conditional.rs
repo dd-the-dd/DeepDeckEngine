@@ -113,6 +113,7 @@ pub(in crate::oracle::canonical) fn recognize_conditional_damage_replacement(
                         cursor.require_value(memory.target, "an anaphoric damage target")?,
                     ),
                     unpreventable: false,
+                    excess_to_recipient_controller: false,
                 });
                 return Ok(ConditionalEffectNode {
                     condition: cursor.require_value(

@@ -26,6 +26,7 @@ pub(super) fn counter_removal_supported(effect: &Value) -> bool {
         && (literal || counted)
         && (source || target_reference_supported(&effect["permanent"]))
         && effect.get("bind").is_none_or(Value::is_string)
+        && effect.get("bindCountAs").is_none_or(Value::is_string)
 }
 
 impl GameEngine {

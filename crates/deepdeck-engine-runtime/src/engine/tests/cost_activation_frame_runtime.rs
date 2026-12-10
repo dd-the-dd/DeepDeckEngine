@@ -231,6 +231,50 @@ fn ward_cost_sequence_is_paid_entirely_by_the_targeting_player() {
     assert_eq!(engine.state.stack.len(), 1, "the spell is not countered");
 }
 
+#[test]
+fn ward_discard_cost_is_paid_from_the_targeting_players_hand() {
+    // `Ward—Discard a card.`: the targeting player discards, or the spell
+    // is countered; an empty hand cannot pay.
+    let text = "Ward\u{2014}Discard a card.";
+    let with_hand = |cards: usize| {
+        let mut engine = targeted_ward_engine(text);
+        engine.state.players[0].hand = (0..cards)
+            .map(|index| {
+                let id = format!("spare-{index}");
+                instance(&id, "player-0", definition(&id, "Sorcery"))
+            })
+            .collect();
+        admit(&mut engine);
+        engine
+    };
+
+    let mut engine = with_hand(0);
+    engine
+        .resolve_top_stack(&mut Pay)
+        .expect("an empty hand cannot pay");
+    assert!(engine.state.stack.is_empty(), "an unpaid Ward counters");
+
+    let mut engine = with_hand(1);
+    engine
+        .resolve_top_stack(&mut Pay)
+        .expect("the targeting player discards");
+    assert!(engine.state.players[0].hand.is_empty());
+    assert!(
+        engine.state.players[0]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "spare-0")
+    );
+    assert_eq!(engine.state.stack.len(), 1, "the spell is not countered");
+
+    let mut engine = with_hand(1);
+    engine
+        .resolve_top_stack(&mut Decline)
+        .expect("declining counters the spell");
+    assert_eq!(engine.state.players[0].hand.len(), 1);
+    assert!(engine.state.stack.is_empty());
+}
+
 /// Executes a triggered rule's effects in order with shared decisions.
 fn resolve_rule_effects(
     engine: &mut GameEngine,

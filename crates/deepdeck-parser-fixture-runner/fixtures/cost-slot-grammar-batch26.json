@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch26/cost-slot-grammar",
+  "cases": [
+    {
+      "id": "exact-nightmare-lash-equip-sacrifice",
+      "request": {
+        "cardName": "Nightmare Lash",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature gets +X/+0, where X is the number of Swamps you control.\nEquip—Pay 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          { "index": 0, "status": "canonical" },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/kind", "equals": "keywordAbility" },
+              { "pointer": "/ability/costs/0/kind", "equals": "payLife" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equip-sacrifice-a-land",
+      "request": {
+        "cardName": "Probe Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}",
+        "oracleText": "Equipped creature gets +1/+1.\nEquip—Sacrifice a land.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          { "index": 0, "status": "canonical" },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/ability/costs/0/kind", "equals": "sacrificePermanent" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

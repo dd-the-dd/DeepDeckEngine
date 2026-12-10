@@ -3,7 +3,48 @@
 
 use super::super::*;
 
+/// The timing an alternative cost grants its spell (`timing` of the
+/// `alternativeCost` ability): any time its caster could cast an instant.
+const INSTANT_TIMING: &str = "instant";
+
+/// The decision naming the creature a harmonize declaration taps.
+pub(in crate::engine) const HARMONIZE_TAP_DECISION: &str = "harmonizeTap";
+
 impl GameEngine {
+    /// Whether a printed alternative cost of the card grants instant timing
+    /// and its condition holds now (sneak during the declare blockers step of
+    /// the caster's turn, CR 702.190a; offering at any time, CR 702.48a).
+    pub(in crate::engine) fn alternative_cost_grants_instant_timing(
+        &self,
+        controller_id: &str,
+        card: &CardDefinition,
+    ) -> bool {
+        card.printed_rules().iter().any(|rule| {
+            value_kind(rule) == Some("keywordAbility")
+                && alternative_cost_supported(&rule["ability"])
+                && rule["ability"]["timing"].as_str() == Some(INSTANT_TIMING)
+                && rule["ability"].get("condition").is_none_or(|condition| {
+                    self.condition_value(condition, controller_id, &BTreeMap::new())
+                })
+        })
+    }
+
+    /// Whether a casting declaration pays an alternative cost that grants
+    /// instant timing.
+    pub(in crate::engine) fn declaration_uses_instant_timing_alternative(
+        declaration: &CastingDeclaration,
+    ) -> bool {
+        declaration
+            .decisions
+            .get("useAlternativeCost")
+            .and_then(Value::as_bool)
+            == Some(true)
+            && declaration
+                .decisions
+                .get("effectiveAlternativeCost")
+                .is_some_and(|ability| ability["timing"].as_str() == Some(INSTANT_TIMING))
+    }
+
     pub(in crate::engine) fn apply_keyword_cost(
         &mut self,
         action: &LegalAction,
@@ -231,6 +272,78 @@ impl GameEngine {
         }
     }
 
+    /// Harmonize (CR 702.180a-b): each declaration casts the card from the
+    /// graveyard without tapping a creature, or taps one untapped creature
+    /// the caster controls, whose power reduces the total cost by that much
+    /// generic mana. A creature without power reduces nothing and is no
+    /// candidate.
+    pub(in crate::engine) fn expand_harmonize_declarations(
+        &self,
+        controller_id: &str,
+        assignments: Vec<CastingDeclaration>,
+    ) -> Vec<CastingDeclaration> {
+        let candidates = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|permanent| {
+                permanent.controller == controller_id
+                    && !permanent.tapped
+                    && self.permanent_is_creature(permanent)
+            })
+            .map(|permanent| (permanent.instance_id.clone(), self.current_power(permanent)))
+            .filter(|(_, power)| *power > 0)
+            .collect::<Vec<_>>();
+        let mut expanded = Vec::new();
+        for assignment in assignments {
+            expanded.push(assignment.clone());
+            for (instance_id, power) in &candidates {
+                if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                    break;
+                }
+                let mut tapped = assignment.clone();
+                tapped.decisions.insert(
+                    HARMONIZE_TAP_DECISION.to_string(),
+                    Value::String(instance_id.clone()),
+                );
+                keyword_programs::add_declared_generic_reduction(&mut tapped.decisions, *power);
+                expanded.push(tapped);
+            }
+        }
+        expanded
+    }
+
+    /// Taps the creature a harmonize declaration chose as the total cost is
+    /// paid (CR 702.180b); it must still be an untapped creature the caster
+    /// controls.
+    fn pay_harmonize_tap(&mut self, action: &LegalAction) -> Result<(), EngineError> {
+        let Some(instance_id) = action
+            .decisions
+            .get(HARMONIZE_TAP_DECISION)
+            .and_then(Value::as_str)
+        else {
+            return Ok(());
+        };
+        let (player_index, card_index) = self
+            .permanent_position(instance_id)
+            .ok_or_else(|| EngineError::new("the harmonize creature left the battlefield"))?;
+        let permanent = &self.state.players[player_index].battlefield[card_index];
+        if permanent.controller != action.player_id
+            || permanent.tapped
+            || !self.permanent_is_creature(permanent)
+        {
+            return Err(EngineError::new(
+                "the creature cannot be tapped for the harmonize cost",
+            ));
+        }
+        let tapped = self
+            .tap_permanent(instance_id)?
+            .ok_or_else(|| EngineError::new("the harmonize creature could not be tapped"))?;
+        self.enqueue_permanent_tapped_triggers(&tapped);
+        Ok(())
+    }
+
     pub(in crate::engine) fn apply_flashback_cost(
         &mut self,
         action: &LegalAction,
@@ -251,7 +364,8 @@ impl GameEngine {
             .cloned()
             .or_else(|| flashback_cost(card).cloned())
             .ok_or_else(|| EngineError::new("flashback cost is missing"))?;
-        self.apply_keyword_cost(action, &cost, "flashbackCost", provider)
+        self.apply_keyword_cost(action, &cost, "flashbackCost", provider)?;
+        self.pay_harmonize_tap(action)
     }
 
     pub(in crate::engine) fn apply_optional_casting_sacrifices(

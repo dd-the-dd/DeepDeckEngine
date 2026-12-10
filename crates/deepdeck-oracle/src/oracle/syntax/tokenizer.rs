@@ -310,7 +310,21 @@ fn classify_flavor_word_label_in(tokens: &mut [RecognizedEntity], context: Label
         classify_flavor_word_label_in(&mut tokens[dash + 1..], LabelContext::SagaChapter);
         return;
     }
-    if !well_formed || chapter_numerals || exact_mechanic || opens_with_trigger_word {
+    // `EACH OPPONENT faces a villainous choice \u{2014} OPTION, or OPTION.`: the
+    // words before the dash are the choice procedure's own introducer (they
+    // carry its facing player), never a rules-free label.
+    let opens_choice_procedure = label.windows(4).any(|window| {
+        ["faces", "a", "villainous", "choice"]
+            .iter()
+            .zip(window)
+            .all(|(word, token)| token.raw.eq_ignore_ascii_case(word))
+    });
+    if !well_formed
+        || chapter_numerals
+        || exact_mechanic
+        || opens_with_trigger_word
+        || opens_choice_procedure
+    {
         return;
     }
     // A label of words only; punctuation inside it is read only before a

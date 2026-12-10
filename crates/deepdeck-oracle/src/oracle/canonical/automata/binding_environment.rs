@@ -3336,7 +3336,12 @@ fn relation_supported(reference: PermanentEffectReference) -> bool {
     match reference {
         PermanentEffectReference::Observed(observed) => matches!(
             observed,
-            TypedObservedEventObject::EventPermanent | TypedObservedEventObject::EnteringPermanent
+            TypedObservedEventObject::EventPermanent
+                | TypedObservedEventObject::EnteringPermanent
+                // The other combatant of a block (`that creature's controller`
+                // after `blocks a creature`): its player relations are read
+                // like the event permanent's (`player_subject::relation_readable`).
+                | TypedObservedEventObject::CombatCounterpart
         ),
         // A set of declared targets has no single controller or owner.
         PermanentEffectReference::TargetSet(_) => false,
@@ -3352,6 +3357,13 @@ fn lexical_antecedent_implies(
     nominal: TargetNominal,
 ) -> bool {
     antecedent_names(antecedent, &[nominal])
+        // The other combatant of a block is a creature whatever selector the
+        // clause that bound it wrote (`deals 3 damage to that creature and 3
+        // damage to that creature's controller`).
+        || (antecedent.selector.is_none()
+            && antecedent.reference
+                == PermanentEffectReference::Observed(TypedObservedEventObject::CombatCounterpart)
+            && nominal == TargetNominal::CardType(ObjectCardType::Creature))
 }
 
 /// The failure states of a reference read without any antecedent in its

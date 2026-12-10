@@ -316,6 +316,13 @@ pub(in crate::oracle::canonical) fn mark_unpreventable_damage(
     if effect.unpreventable {
         lowered["cantBePrevented"] = json!(true);
     }
+    // `Excess damage is dealt to that creature's controller instead` (CR
+    // 120.4a): the player is the controller of the very recipient this
+    // damage action names, read before the damage is dealt.
+    if effect.excess_to_recipient_controller {
+        let recipient = lowered["recipient"].clone();
+        lowered["excessRecipient"] = json!({ "kind": "controllerOf", "object": recipient });
+    }
 }
 
 enum DamageFamilySequenceLoweringError {

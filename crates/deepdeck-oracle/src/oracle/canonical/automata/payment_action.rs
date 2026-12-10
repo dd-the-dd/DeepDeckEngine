@@ -203,6 +203,8 @@ pub(in crate::oracle::canonical) enum DesignatedPaymentObjects {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum PaymentSourceNoun {
     TapSymbol,
+    /// `{Q}` (CR 107.6): the untap symbol, a payment that untaps the source.
+    UntapSymbol,
     /// `this creature`, `this Aura`, `this token`, or `it` after an action
     /// on the source permanent.
     Permanent,
@@ -382,7 +384,9 @@ impl PaymentActionNode {
             | Self::KeywordAction(_) => return None,
         };
         match objects {
-            PaymentObjectsNode::Source(PaymentSourceNoun::TapSymbol)
+            PaymentObjectsNode::Source(
+                PaymentSourceNoun::TapSymbol | PaymentSourceNoun::UntapSymbol,
+            )
             | PaymentObjectsNode::Chosen(_)
             | PaymentObjectsNode::Designated(_) => None,
             PaymentObjectsNode::Source(noun) => Some(*noun),
@@ -403,6 +407,15 @@ fn recognize_listed_payment_action(
         if token.token_type == "manaSymbol" {
             return recognize_mana_cost(cursor)
                 .map(|mana| PaymentActionNode::Pay(ResourcePaymentNode::Mana(mana)));
+        }
+        if token.token_type == "tapSymbol" && token.raw.eq_ignore_ascii_case("{Q}") {
+            // CR 107.6: `{Q}` untaps the source as a cost, the inverse of
+            // `{T}`; it shares the summoning-sickness rule of CR 302.6.
+            cursor.enter("cost.untap-self.symbol");
+            cursor.consume_type("tapSymbol")?;
+            return Ok(PaymentActionNode::Untap(PaymentObjectsNode::Source(
+                PaymentSourceNoun::UntapSymbol,
+            )));
         }
         if token.token_type == "tapSymbol" {
             recognize_tap_self_cost(cursor)?;

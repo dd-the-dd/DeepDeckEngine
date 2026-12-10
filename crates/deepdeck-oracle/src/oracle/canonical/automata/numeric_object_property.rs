@@ -134,6 +134,28 @@ fn object_property_word(raw: &str) -> Option<NumericObjectProperty> {
     }
 }
 
+/// The index space of the object a static modifier is being applied to
+/// (`Each creature you control gets +1/+1 for each +1/+1 counter on it`,
+/// `Equipped creature gets +X/+X, where X is its mana value`, CR 611.3a): one
+/// reserved action-result key, disjoint from every action index, from the
+/// outcome producer space (`PRIOR_STEP_RESULT_OFFSET`), from the moved and
+/// event sets and from loop variables (`ITERATION_MEMBER_OFFSET`). The
+/// lowering reads it as `{"kind":"affectedObject"}`, which the engine
+/// evaluates once per affected object; it is never an action's result.
+pub(in crate::oracle::canonical) const AFFECTED_OBJECT_MEMBER: usize = (1 << 21) + 2;
+
+/// The singular reference a static modifier's amount reads for the object it
+/// applies to: the clause subject its pronoun names when the modified object
+/// is not the source itself (an attached permanent, each member of a
+/// distributed collection).
+pub(in crate::oracle::canonical) fn affected_object_member_reference()
+-> super::PermanentEffectReference {
+    super::PermanentEffectReference::ActionResult(super::ActionResultReference {
+        effect_index: AFFECTED_OBJECT_MEMBER,
+        permanent: true,
+    })
+}
+
 /// The gendered possessives Oracle uses for a named legendary source (`Storm
 /// deals damage equal to her power`). They name only the ability's own source.
 fn gendered_possessive(raw: &str) -> bool {

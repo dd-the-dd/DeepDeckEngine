@@ -149,6 +149,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
     /// reads its producer's, a `you may` sentence its sequence's.
     inherited_player_targets: Vec<(PlayerTargetBinding, String)>,
+    /// The permanent targets the enclosing sequence declared, under the
+    /// bindings its own actions are keyed by: a `you may` sentence that
+    /// declares no target of its own reads them (`Tap target creature. You
+    /// may put a stun counter on it.`, CR 601.2c, 608.2c).
+    inherited_permanent_targets: Vec<(TargetBinding, String)>,
     /// A later step of the same program shuffles a library (`... put it
     /// into your hand. If ..., put that card onto the battlefield instead.
     /// Then shuffle.`): a search of this step that ends at its selection is
@@ -240,6 +245,23 @@ impl CardCollectionMemory {
         &self,
     ) -> Vec<(PlayerTargetBinding, String)> {
         self.inherited_player_targets.clone()
+    }
+
+    /// The permanent targets the enclosing sequence declared for the
+    /// `you may` sentence lowered next.
+    pub(in crate::oracle::canonical) fn inherited_permanent_targets(
+        &self,
+    ) -> Vec<(TargetBinding, String)> {
+        self.inherited_permanent_targets.clone()
+    }
+
+    /// Publishes the permanent targets of the enclosing sequence for the
+    /// optional sentence lowered next (empty restores the default).
+    pub(in crate::oracle::canonical) fn set_inherited_permanent_targets(
+        &mut self,
+        targets: Vec<(TargetBinding, String)>,
+    ) {
+        self.inherited_permanent_targets = targets;
     }
 
     /// Publishes the player targets the enclosing scope declared for the
@@ -603,6 +625,7 @@ fn program_restates(step: &EffectProgramNode, verb: CardCollectionVerb) -> bool 
         EffectProgramNode::Steps(steps) => steps.iter().any(|step| program_restates(step, verb)),
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => false,
     }
@@ -2125,6 +2148,16 @@ impl CardCollectionMemory {
         if let Some(predicate) = predicate {
             choose["where"] = predicate;
         }
+        // `a random creature card from among them` (CR 608.2d): the same
+        // candidates and count, picked with the engine's replayable random
+        // source instead of by the acting player.
+        if selection.random {
+            cursor.require(
+                exact,
+                "an exact number of cards picked at random from the collection",
+            )?;
+            choose["selection"] = json!({"kind":"random"});
+        }
         effects.push(choose);
         let result = decision_result(&id);
         self.selected.push(result.clone());
@@ -3528,6 +3561,22 @@ impl CardCollectionMemory {
                     ),
                     "the source card's own cast only while the ability resolves",
                 )?;
+                // CR 400.11a: a card the player owns outside the game is
+                // chosen from their sideboard. The runtime admits no card
+                // from outside the game onto the stack or the battlefield by
+                // a play or cast permission yet; the reading is complete and
+                // the missing runtime capability is reported as such.
+                if let CardOperandNode::HiddenChoice(choice) = &permit.cards {
+                    cursor.enter("lower.card-action.permit.hidden-choice");
+                    cursor.require(
+                        matches!(choice.source, HiddenCardSourceNode::OutsideGame),
+                        "cards outside the game as the hidden source of a permission",
+                    )?;
+                    return Err(cursor.engine_gap(
+                        crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,
+                        "a play or cast permission over a card chosen from outside the game",
+                    ));
+                }
                 cursor.require(
                     matches!(
                         permit.cards,

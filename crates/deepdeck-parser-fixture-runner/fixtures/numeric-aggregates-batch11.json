@@ -102,7 +102,7 @@
       }
     },
     {
-      "id": "known-gap-exact-knight-of-new-alara",
+      "id": "knight-of-new-alara-exact-affected-object-colors",
       "request": {
         "cardName": "Knight of New Alara",
         "typeLine": "Creature — Human Knight",
@@ -112,11 +112,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "aggregateObjects"
+              },
+              {
+                "pointer": "",
+                "contains": "affectedObject"
+              },
+              {
+                "pointer": "",
+                "contains": "colors"
+              }
+            ]
           }
         ]
       }

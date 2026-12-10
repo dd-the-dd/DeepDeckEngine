@@ -1672,7 +1672,8 @@ pub(in crate::oracle::canonical) fn last_program_action_mut(
         | super::EffectProgramNode::CreatedReplacement { .. }
         | super::EffectProgramNode::OncePerTurn { .. }
         | super::EffectProgramNode::Modal { .. }
-        | super::EffectProgramNode::TurnOrder { .. } => None,
+        | super::EffectProgramNode::TurnOrder { .. }
+        | super::EffectProgramNode::ChoiceProcedure(_) => None,
     }
 }
 

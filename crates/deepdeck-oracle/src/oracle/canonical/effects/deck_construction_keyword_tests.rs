@@ -1,5 +1,5 @@
 //! Partner abilities (CR 702.124) are deck-construction keywords with no
-//! in-game behavior; `partner with` keeps its trigger as an explicit failure.
+//! in-game behavior; `partner with` expands to its CR 702.124j trigger; an altered reminder fails.
 use crate::oracle::{OracleCardParseRequest, OracleCardParseResult, parse_oracle_card};
 use serde_json::{Value, json};
 
@@ -73,8 +73,8 @@ fn partner_variants_background_and_doctors_companion_share_the_frame() {
 fn partner_with_a_name_and_a_wrong_reminder_fail_explicitly() {
     for (text, state) in [
         (
-            "Partner with Trynn, Champion of Freedom (When this creature enters, target player may put Trynn into their hand from their library, then shuffle.)",
-            "keyword.partner-with.trigger",
+            "Partner with Trynn, Champion of Freedom (When this creature enters, target player may put Trynn into their graveyard from their library, then shuffle.)",
+            "keyword.partner-with.reminder.zones",
         ),
         (
             "Partner (You can have two commanders if both have this ability.)",

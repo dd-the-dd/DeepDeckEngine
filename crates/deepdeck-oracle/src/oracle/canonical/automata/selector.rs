@@ -2625,7 +2625,7 @@ fn player_relation_subject_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             || (token.eq_ignore_ascii_case("your") && !zone_possessive)
     }) || bound_player_relation_starts(cursor)
         || declared_player_relation_starts(cursor)
-        || they_relation_scope(cursor).is_some()
+        || anaphoric_subject(cursor).is_some()
         || distributive_opponent_relation_starts(cursor)
 }
 
@@ -2643,36 +2643,88 @@ fn distributive_opponent_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool
     word(0, "each") && word(1, "opponent") && (word(2, "controls") || word(2, "owns"))
 }
 
-/// `they control|own|cast` after an object noun: the plural pronoun of the
-/// player `that player` would name (CR 608.2c), with the base verb form.
-/// The relation is claimed only when the binding environment names that
-/// player without a declaration of this program: the player the triggering
-/// event records, when no player of the program is a nearer antecedent.
-/// Otherwise the pronoun stays with the parent (a superlative population
-/// `among creatures they control` reads its own candidate controller, a
-/// performer's restated `they` its own player), whose diagnostic stands.
-fn they_relation_scope(cursor: &OracleTokenCursor<'_>) -> Option<QuerySubjectScope> {
+/// The player an anaphoric relation subject (`they control`, `that opponent
+/// controls`) names, or the refusal to guess between two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AnaphoricRelation {
+    Scope(QuerySubjectScope),
+    Ambiguous,
+}
+
+/// The anaphoric player subject of a relation clause at the cursor, with
+/// the tokens it spells and the verb agreement it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AnaphoricSubject {
+    relation: AnaphoricRelation,
+    words: &'static [&'static str],
+    /// `that opponent controls` agrees in the third person singular,
+    /// `they control` in the plural.
+    third_person: bool,
+    state: &'static str,
+}
+
+/// `they control|own|cast` or `that opponent controls|owns|casts` after an
+/// object noun: the plural pronoun of the player `that player` would name,
+/// or the role anaphor of the opponent a loop, a declaration or the
+/// triggering event names (CR 608.2c). Either is claimed only when the
+/// binding environment's player antecedents name exactly one player, or
+/// refuse to name one ([`anaphoric_relation`]); when none exists the words
+/// stay with the parent (a performer's restated `they` reads its own
+/// player), whose diagnostic stands. A superlative population (`among
+/// creatures they control`) reads its own candidate controller and shadows
+/// the program's declared players while it does.
+fn anaphoric_subject(cursor: &OracleTokenCursor<'_>) -> Option<AnaphoricSubject> {
     let word = |offset: usize, expected: &str| {
         cursor
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    if !(word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast"))) {
-        return None;
+    const THEY: &[&str] = &["they"];
+    const THAT_OPPONENT: &[&str] = &["that", "opponent"];
+    let (words, third_person, state) =
+        if word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast")) {
+            (THEY, false, "selector.controller-qualifier.they")
+        } else if word(0, "that")
+            && word(1, "opponent")
+            && (word(2, "controls") || word(2, "owns") || word(2, "casts"))
+        {
+            (
+                THAT_OPPONENT,
+                true,
+                "selector.controller-qualifier.that-opponent",
+            )
+        } else {
+            return None;
+        };
+    anaphoric_relation(&super::installed_binding_environment(cursor)).map(|relation| {
+        AnaphoricSubject {
+            relation,
+            words,
+            third_person,
+            state,
+        }
+    })
+}
+
+/// The relation subject the shared player-anaphor resolution names
+/// (`resolve_player_anaphor`): the acting member of a population, the
+/// declared player, or the event's player. `None` without an antecedent.
+fn anaphoric_relation(environment: &super::BindingEnvironment) -> Option<AnaphoricRelation> {
+    match super::resolve_player_anaphor(environment) {
+        super::PlayerAnaphorAntecedent::ActingPlayer => {
+            Some(AnaphoricRelation::Scope(QuerySubjectScope::Player(
+                RelatedPlayer::Bound(super::BoundPlayerReference::ActingPlayer),
+            )))
+        }
+        super::PlayerAnaphorAntecedent::EventPlayer => {
+            Some(AnaphoricRelation::Scope(QuerySubjectScope::EventPlayer))
+        }
+        super::PlayerAnaphorAntecedent::Declared(reference) => Some(AnaphoricRelation::Scope(
+            QuerySubjectScope::Player(RelatedPlayer::Bound(reference)),
+        )),
+        super::PlayerAnaphorAntecedent::Ambiguous => Some(AnaphoricRelation::Ambiguous),
+        super::PlayerAnaphorAntecedent::Absent => None,
     }
-    let environment = super::installed_binding_environment(cursor);
-    // The distributive `they` of an action whose player slot names it
-    // (`each player loses 1 life for each creature they control`): the
-    // nearest antecedent, the player of the action being read.
-    if environment.acting_player {
-        return Some(QuerySubjectScope::Player(RelatedPlayer::Bound(
-            super::BoundPlayerReference::ActingPlayer,
-        )));
-    }
-    (environment.player.is_none()
-        && environment.player_target.is_none()
-        && environment.frame.event_player)
-        .then_some(QuerySubjectScope::EventPlayer)
 }
 
 /// `target player controls` / `target opponent controls`: a possessor
@@ -2714,12 +2766,20 @@ fn recognize_player_relation(
         state = match state {
             PlayerRelationState::Subject => {
                 cursor.enter("selector.controller-qualifier.subject");
-                if let Some(player) = they_relation_scope(cursor) {
-                    // `Swamps they control`: the event's player, with the
-                    // plural verb agreement of the pronoun.
-                    cursor.enter("selector.controller-qualifier.they");
-                    cursor.consume("they")?;
+                if let Some(subject) = anaphoric_subject(cursor) {
+                    // `Swamps they control`, `target creature that opponent
+                    // controls`: the player the registry names, with the
+                    // verb agreement of the pronoun or role noun.
+                    let AnaphoricRelation::Scope(player) = subject.relation else {
+                        // A declared player and the event's player both
+                        // qualify: refused, never guessed.
+                        cursor.enter("selector.controller-qualifier.anaphor.antecedent");
+                        return Err(cursor.fail(super::AMBIGUOUS_PLAYER_ANAPHOR));
+                    };
+                    cursor.enter(subject.state);
+                    cursor.consume_phrase(subject.words)?;
                     scope = Some(player);
+                    third_person = subject.third_person;
                     PlayerRelationState::Verb
                 } else if bound_player_relation_starts(cursor) {
                     // `defending player controls`, `that player owns`, `its

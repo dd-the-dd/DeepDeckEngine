@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "review-followups-batch26",
+  "cases": [
+    {
+      "id": "exact-unearth-cost-sequence-after-em-dash",
+      "request": {
+        "cardName": "Probe Unearth",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{1}{B}",
+        "oracleText": "Unearth—Pay 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "unearth"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "payLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-eternalize-discard-cost-after-em-dash",
+      "request": {
+        "cardName": "Probe Eternalize",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{1}{B}",
+        "oracleText": "Eternalize—Discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "eternalize"
+              },
+              {
+                "pointer": "/rules/0/costs/0/kind",
+                "equals": "discardCard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-recover-pays-its-cost-inside-a-sentence",
+      "request": {
+        "cardName": "Probe Recover",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain 2 life.\nRecover—Sacrifice a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.parameter.cost-sequence",
+            "messageContains": "pays its cost inside a sentence"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-instead-only-you-gain-life",
+      "request": {
+        "cardName": "Probe Blessing",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of your upkeep, each player gains 1 life. If you have the city's blessing, instead only you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/then/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-instead-only-a-quantity-is-no-focused-subject",
+      "request": {
+        "cardName": "Probe Blessing Count",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of your upkeep, each player draws a card. If you have the city's blessing, instead only one player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-incubob-flashback-mana-then-life-without-dash",
+      "request": {
+        "cardName": "Incubob",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Incubate Dark Confidant 1. (Create an Incubator Dark Confidant token with a +1/+1 counter on it and \"{2}: Transform this artifact.\" It transforms into Dark Confidant, except it's also a Phyrexian.)\nFlashback {3}{B}, Pay 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/cost/costs/0",
+                "equals": {
+                  "kind": "payMana",
+                  "manaCost": "{3}{B}"
+                }
+              },
+              {
+                "pointer": "/ability/cost/costs/1/kind",
+                "equals": "payLife"
+              }
+            ]
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start"
+          }
+        ]
+      }
+    }
+  ]
+}

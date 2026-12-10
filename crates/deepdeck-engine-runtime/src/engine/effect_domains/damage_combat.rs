@@ -254,6 +254,24 @@ impl GameEngine {
                         }
                         _ => None,
                     };
+                    // `Excess damage is dealt to that creature's controller
+                    // instead` (CR 120.4a): the permanent is dealt only the
+                    // damage up to lethal; the player the rider names (read
+                    // before any damage, while the permanent is still there)
+                    // is dealt the rest.
+                    let excess_player = match (effect.get("excessRecipient"), lethal_threshold) {
+                        (Some(reference), Some(_)) => {
+                            self.resolve_player(reference, stack_object, bindings)
+                        }
+                        _ => None,
+                    };
+                    let (amount, excess) = match (&excess_player, lethal_threshold) {
+                        (Some(_), Some(lethal)) => {
+                            let direct = amount.min(lethal.max(0));
+                            (direct, amount - direct)
+                        }
+                        _ => (amount, 0),
+                    };
                     let dealt = self.deal_damage_amount_with_source_profile(
                         target,
                         amount,
@@ -263,6 +281,17 @@ impl GameEngine {
                         Some(provider),
                         spell_profile.as_ref(),
                     )?;
+                    if let (Some(player_id), true) = (excess_player, excess > 0) {
+                        self.deal_damage_amount_with_source_profile(
+                            TargetRef::Player { player_id },
+                            excess,
+                            &damage_source_id,
+                            false,
+                            QuantityOrigin::Effect,
+                            Some(provider),
+                            spell_profile.as_ref(),
+                        )?;
+                    }
                     if let (Some(binding), Some(lethal)) =
                         (effect["bindExcessAs"].as_str(), lethal_threshold)
                     {
