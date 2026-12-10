@@ -3226,6 +3226,34 @@ mod tests {
         );
         view.state.rule_modifiers.clear();
 
+        // The engine keeps the record of a player who arranged its own top
+        // cards (Ponder, scry): that player sees its top card, nobody else.
+        view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": ["player-2:library:0"],
+        }));
+        let arranged_own_top = project_session_view(view.clone(), "player-2");
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0].definition.name,
+            "Brainstorm"
+        );
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0]
+                .flags
+                .get("knownToViewer"),
+            Some(&true)
+        );
+        let arranged_for_opponent = project_session_view(view.clone(), "player-1");
+        assert_eq!(
+            arranged_for_opponent.state.players[1].library[0]
+                .definition
+                .name,
+            "Hidden card"
+        );
+        view.state.rule_modifiers.clear();
+
         view.state.players[1].hand.push(private_card(
             "player-2",
             "player-2:hand:1",
