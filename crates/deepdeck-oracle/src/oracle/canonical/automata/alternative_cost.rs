@@ -489,6 +489,9 @@ const RATHER_THAN_PAY: &[&str] = &["rather", "than", "pay"];
 const WITHOUT_PAYING: &[&str] = &[
     "cast", "this", "spell", "without", "paying", "its", "mana", "cost",
 ];
+/// `cast it without paying its mana cost` after an `If this spell ...`
+/// condition, whose subject is the pronoun's antecedent.
+const WITHOUT_PAYING_IT: &[&str] = &["cast", "it", "without", "paying", "its", "mana", "cost"];
 
 fn words_at(
     tokens: &[crate::oracle::model::RecognizedEntity],
@@ -520,6 +523,8 @@ pub(in crate::oracle::canonical) fn alternative_cast_sentence_starts(
                 .is_some_and(|token| token.raw == ","));
     introduced
         && (words_at(tokens, permission + 2, WITHOUT_PAYING)
+            || (words_at(tokens, 0, &["if", "this", "spell"])
+                && words_at(tokens, permission + 2, WITHOUT_PAYING_IT))
             || (permission + 2..tokens.len()).any(|index| {
                 words_at(tokens, index, RATHER_THAN_PAY)
                     && tokens.get(index + 3).is_some_and(|token| {
@@ -556,6 +561,13 @@ pub(in crate::oracle::canonical) fn recognize_alternative_cast_sentence(
 ) -> MachineResult<AlternativeCastSentenceNode> {
     let mut condition = None;
     cursor.enter("alternative-cast.condition");
+    // `If this spell ..., you may cast it ...`: the condition's subject is
+    // the only antecedent of the permission's pronoun.
+    let source_antecedent = words_at(
+        cursor.token_slice(0, usize::MAX),
+        cursor.position(),
+        &["if", "this", "spell"],
+    );
     if cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("if"))
@@ -574,7 +586,18 @@ pub(in crate::oracle::canonical) fn recognize_alternative_cast_sentence(
         .is_some_and(|raw| raw.eq_ignore_ascii_case("cast"))
     {
         cursor.enter("alternative-cast.without-paying");
-        cursor.consume_phrase(WITHOUT_PAYING)?;
+        if cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
+        {
+            cursor.require(
+                source_antecedent,
+                "`it` restating the `this spell` subject of the preceding condition",
+            )?;
+            cursor.consume_phrase(WITHOUT_PAYING_IT)?;
+        } else {
+            cursor.consume_phrase(WITHOUT_PAYING)?;
+        }
         None
     } else {
         cursor.enter("alternative-cast.costs");

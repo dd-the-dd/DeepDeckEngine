@@ -81,6 +81,11 @@ pub(in crate::oracle::canonical) enum TemporaryRuleNode {
     /// cast sorcery spells as though they had flash`: the static allowance
     /// frame's clause, held by its actor while the rule lasts (CR 601.3).
     Casting(CastingPermissionNode),
+    /// `SPELLS can't be countered LIFETIME` (CR 701.6, 611.2a): the spell
+    /// set's counter prohibition, the static modifier a printed ability
+    /// lowers, applied to every matching spell (already on the stack or
+    /// cast later) while the rule lasts.
+    SpellCounterProhibition(super::CounterProhibitionSubjectNode),
 }
 
 /// `the "legend rule" doesn't apply [to PERMANENTS]`: `None` waives it for
@@ -315,6 +320,9 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_player_permission(
     if word_at(cursor, 0, "the") && word_at(cursor, 1, "next") && !word_at(cursor, 2, "time") {
         return try_recognize_next_spell_rule(cursor);
     }
+    if let Some(attempt) = try_recognize_temporary_counter_prohibition(cursor, supplied) {
+        return attempt;
+    }
     // A temporary rules-changing static body (`Artifact spells you cast
     // this turn cost {1} less to cast`, CR 611.2a, 611.2c) is not read
     // here: it needs the static modifier families to read the body on this
@@ -342,6 +350,27 @@ fn try_recognize_temporary_casting_permission(
         cursor,
         checkpoint,
         TemporaryRuleNode::Casting(node),
+        supplied,
+    ))
+}
+
+/// `SPELLS can't be countered LIFETIME` (CR 701.6, 611.2a): the shared
+/// spell-set prohibition read whole, then its lifetime. A subject that is
+/// not a spell set, or a prohibition the child does not read, is not
+/// claimed; a complete prohibition without a lifetime rolls back.
+fn try_recognize_temporary_counter_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied: Option<&EffectDurationNode>,
+) -> Option<TemporaryPlayerPermissionParseAttempt> {
+    let checkpoint = cursor.checkpoint();
+    let mut probe = cursor.clone();
+    let subject = super::recognize_spell_set_counter_prohibition(&mut probe).ok()?;
+    *cursor = probe;
+    cursor.enter("temporary-rule.counter-prohibition");
+    Some(close_temporary_rule(
+        cursor,
+        checkpoint,
+        TemporaryRuleNode::SpellCounterProhibition(subject),
         supplied,
     ))
 }

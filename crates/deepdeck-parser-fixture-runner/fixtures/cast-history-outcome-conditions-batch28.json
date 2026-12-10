@@ -1,0 +1,616 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition/cast-history-and-outcome-batch28",
+  "cases": [
+    {
+      "id": "exact-once-upon-a-time",
+      "request": {
+        "cardName": "Once Upon a Time",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.\nLook at the top five cards of your library. You may reveal a creature or land card from among them and put the revealed card into your hand. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbility"
+              },
+              {
+                "pointer": "/ability/kind",
+                "equals": "alternativeCost"
+              },
+              {
+                "pointer": "/ability/costs",
+                "equals": []
+              },
+              {
+                "pointer": "/ability/condition/kind",
+                "equals": "spellCastOrdinal"
+              },
+              {
+                "pointer": "/ability/condition/spell/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/ability/condition/ordinal",
+                "equals": 1
+              },
+              {
+                "pointer": "/ability/condition/period",
+                "equals": "game"
+              },
+              {
+                "pointer": "/ability/condition/where",
+                "absent": true
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-first-contact",
+      "request": {
+        "cardName": "First Contact",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Mill four cards. You may put a permanent card from among them into your hand. If this spell is the first spell you've cast this game, you gain 2 life. (To mill four cards, put the top four cards of your library into your graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "spellCastOrdinal"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-summoning-trap",
+      "request": {
+        "cardName": "Summoning Trap",
+        "typeLine": "Instant — Trap",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "If a creature spell you cast this turn was countered by a spell or ability an opponent controlled, you may pay {0} rather than pay this spell's mana cost.\nLook at the top seven cards of your library. You may put a creature card from among them onto the battlefield. Put the rest on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "alternativeCost"
+              },
+              {
+                "pointer": "/ability/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/ability/condition/left/kind",
+                "equals": "countEventsThisTurn"
+              },
+              {
+                "pointer": "/ability/condition/left/event",
+                "equals": "spellCountered"
+              },
+              {
+                "pointer": "/ability/condition/left/where/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/ability/condition/left/where/value",
+                "equals": "Creature"
+              },
+              {
+                "pointer": "",
+                "contains": "counterSourceControllerId"
+              },
+              {
+                "pointer": "",
+                "contains": "casterId"
+              },
+              {
+                "pointer": "/ability/condition/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/ability/condition/right/value",
+                "equals": 1
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-codespell-cleric",
+      "request": {
+        "cardName": "Codespell Cleric",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, if it was the second spell you cast this turn, put a +1/+1 counter on target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "vigilance"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "spellCastOrdinal"
+              },
+              {
+                "pointer": "/condition/spell/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/condition/ordinal",
+                "equals": 2
+              },
+              {
+                "pointer": "/condition/period",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-approach-of-the-second-sun",
+      "request": {
+        "cardName": "Approach of the Second Sun",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{W}",
+        "oracleText": "If this spell was cast from your hand and you've cast another spell named Approach of the Second Sun this game, you win the game. Otherwise, put Approach of the Second Sun into its owner's library seventh from the top and you gain 7 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/condition/operands/0/kind",
+                "equals": "wasCastFromHand"
+              },
+              {
+                "pointer": "/effects/0/condition/operands/1/left/kind",
+                "equals": "countEvents"
+              },
+              {
+                "pointer": "/effects/0/condition/operands/1/left/event",
+                "equals": "spellCast"
+              },
+              {
+                "pointer": "/effects/0/condition/operands/1/left/where/value",
+                "equals": "Approach of the Second Sun"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-this-game-ordinal-on-damage",
+      "request": {
+        "cardName": "Probe Flare",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Draw a card. If this spell is the second spell you've cast this game, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/condition/kind",
+                "equals": "spellCastOrdinal"
+              },
+              {
+                "pointer": "/effects/1/condition/ordinal",
+                "equals": 2
+              },
+              {
+                "pointer": "/effects/1/condition/period",
+                "equals": "game"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-per-turn-ordinal-keeps-turn-period",
+      "request": {
+        "cardName": "Probe Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Draw a card. If this spell is the second spell you've cast this turn, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/condition/kind",
+                "equals": "spellCastOrdinal"
+              },
+              {
+                "pointer": "/effects/1/condition/ordinal",
+                "equals": 2
+              },
+              {
+                "pointer": "/effects/1/condition/period",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-own-counter-history",
+      "request": {
+        "cardName": "Probe Recast",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "If an instant spell an opponent cast this turn was countered by a spell or ability you controlled, you may pay {U} rather than pay this spell's mana cost.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/condition/left/event",
+                "equals": "spellCountered"
+              },
+              {
+                "pointer": "",
+                "contains": "counterSourceControllerId"
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-veil-program-without-color-qualities",
+      "request": {
+        "cardName": "Probe Veil",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "",
+                "contains": "cantBeCountered"
+              },
+              {
+                "pointer": "",
+                "contains": "grantPlayerKeyword"
+              },
+              {
+                "pointer": "",
+                "contains": "grantKeyword"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-sentence-temporary-counter-prohibition",
+      "request": {
+        "cardName": "Probe Hush",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Creature spells you control can't be countered this turn.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "cantBeCountered"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/objects/kind",
+                "equals": "spells"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/objects/where/value",
+                "equals": "Creature"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-static-counter-prohibition-keeps-native-claim",
+      "request": {
+        "cardName": "Probe Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}",
+        "oracleText": "Creature spells you control can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cantBeCountered"
+              },
+              {
+                "pointer": "",
+                "contains": "spells"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-creature-dealt-damage-keeps-object-path",
+      "request": {
+        "cardName": "Probe Fling",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target creature deals 2 damage to any target. If a creature is dealt damage this way, it can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-it-without-source-antecedent",
+      "request": {
+        "cardName": "Probe Gift",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "If you control a commander, you may cast it without paying its mana cost.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-veil-of-summer-remaining-hexproof-from-quality",
+      "request": {
+        "cardName": "Veil of Summer",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "found": "from"
+          }
+        ]
+      }
+    }
+  ]
+}

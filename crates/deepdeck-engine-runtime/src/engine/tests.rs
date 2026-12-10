@@ -213,6 +213,9 @@ mod condition_atom_language_runtime;
 #[path = "tests/state_condition_atoms_runtime.rs"]
 mod state_condition_atoms_runtime;
 
+#[path = "tests/cast_history_outcome_runtime.rs"]
+mod cast_history_outcome_runtime;
+
 #[path = "tests/bound_object_condition_atoms_runtime.rs"]
 mod bound_object_condition_atoms_runtime;
 
