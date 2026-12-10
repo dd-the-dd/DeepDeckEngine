@@ -596,8 +596,10 @@ fn read_static_subject_list(
 ) -> MachineResult<Vec<StaticSubjectItem>> {
     // `As long as this creature is equipped, it ...`: the condition's object.
     // `it's` contracts that pronoun with the copula of the first predicate
-    // (`As long as NAME has a slumber counter on it, it's a land`).
-    let contracted_copula = condition.is_some() && word_in(cursor.peek(), &["it's"]);
+    // (`As long as NAME has a slumber counter on it, it's a land`); `he's` /
+    // `she's` are the same pronoun (`singular_subject_copula`).
+    let contracted_copula =
+        condition.is_some() && cursor.peek().is_some_and(singular_subject_copula);
     let reference = if contracted_copula {
         cursor.enter("static.condition-antecedent.contracted-pronoun");
         let reference = condition

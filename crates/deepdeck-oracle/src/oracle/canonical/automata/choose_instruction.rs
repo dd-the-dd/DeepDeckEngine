@@ -485,6 +485,28 @@ pub(in crate::oracle::canonical) fn chosen_color_qualifier_length(
     word_at(cursor, determiner, "color").then_some(determiner + 1)
 }
 
+/// `chooses one.` / `choose two.`: a bare positive count right after the
+/// verb that closes its sentence, followed by a further instruction of the
+/// same program (not a bulleted mode list). Such a count chooses members of
+/// the collection the program observed (CR 608.2d), never modes: a mode
+/// choice is written with its dash (`choose one —`) and stays with the modal
+/// parent. Lexical lookahead only; the card-action lowering proves the
+/// observed collection.
+pub(in crate::oracle::canonical) fn elided_collection_choice_count(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<i64> {
+    let count = cursor
+        .peek_token()
+        .filter(|token| token.token_type == "quantity")
+        .and_then(|token| parse_number_word(&token.raw))
+        .filter(|count| *count >= 1)?;
+    (cursor.peek_ahead(1) == Some(".")
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|next| next.chars().next().is_some_and(char::is_alphabetic)))
+    .then_some(count)
+}
+
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool {
     cursor
         .peek_ahead(offset)
