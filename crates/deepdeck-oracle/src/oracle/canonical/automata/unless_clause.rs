@@ -207,6 +207,12 @@ pub(in crate::oracle::canonical) struct UnlessGuardedActions {
     /// event records, which `its` then names (`counter that spell or
     /// ability unless its controller pays {2}`).
     pub event_stack_object: bool,
+    /// The guarded actions are the body of a `For each PLAYER, ...` frame
+    /// (`for each opponent, you create a token unless that player
+    /// sacrifices a creature`, CR 608.2c): `that player` / `they` without a
+    /// nearer declared or acting player names the member of the pass, which
+    /// the loop binds (`program_iteration_lowering::lower_player_iteration`).
+    pub iterated_player: bool,
 }
 
 /// True when the action's own player slot names one player other than the
@@ -413,6 +419,9 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
             UnlessPayerNode::QuantifiedPlayer
         } else if guarded.acting_player {
             UnlessPayerNode::ActingPlayer
+        } else if guarded.iterated_player {
+            cursor.enter("sequence.unless.payer.iterated-player");
+            UnlessPayerNode::Bound(BoundPlayerReference::ActingPlayer)
         } else {
             cursor.require(
                 guarded.event_player,
@@ -420,7 +429,12 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
             )?;
             recognize_performed_payer(cursor, guarded)?
         };
-        if payer == UnlessPayerNode::QuantifiedPlayer || payer == UnlessPayerNode::ActingPlayer {
+        if matches!(
+            payer,
+            UnlessPayerNode::QuantifiedPlayer
+                | UnlessPayerNode::ActingPlayer
+                | UnlessPayerNode::Bound(BoundPlayerReference::ActingPlayer)
+        ) {
             cursor.consume_phrase(&["that", "player"])?;
         }
         (payer, ActingSubject::THIRD_SINGULAR)
@@ -452,6 +466,15 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
         cursor.enter("sequence.unless.payer.acting-player");
         cursor.consume("they")?;
         (UnlessPayerNode::ActingPlayer, ActingSubject::THIRD_PLURAL)
+    } else if word(cursor, 0, "they") && !quantified_subject && guarded.iterated_player {
+        // `For each opponent, you draw a card unless they pay 2 life`: the
+        // member of the pass the loop binds (CR 608.2c).
+        cursor.enter("sequence.unless.payer.iterated-player");
+        cursor.consume("they")?;
+        (
+            UnlessPayerNode::Bound(BoundPlayerReference::ActingPlayer),
+            ActingSubject::THIRD_PLURAL,
+        )
     } else if word(cursor, 0, "they")
         && !quantified_subject
         && let Some(spell) = guarded.countered_spell
