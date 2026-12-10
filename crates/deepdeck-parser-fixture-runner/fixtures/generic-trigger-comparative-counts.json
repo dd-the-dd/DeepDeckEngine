@@ -400,7 +400,7 @@
       }
     },
     {
-      "id": "exact-roiling-canopy-other-binding-remains-unsupported",
+      "id": "exact-roiling-canopy-other-excludes-the-entering-forest",
       "request": {
         "cardName": "Roiling Canopy",
         "typeLine": "Land",
@@ -410,18 +410,32 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
             "index": 1,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure"
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/left/excludeSource",
+                "absent": true
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 5
+              }
+            ]
           }
         ]
       }

@@ -49,6 +49,13 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
             "counter": counter.as_str(),
         }),
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // CR 511.3, 503.1: turn-structure windows the engine watches
+        // (`engine/condition_durations.rs`).
+        EffectDurationNode::UntilEndOfCombat => json!({ "kind": "untilEndOfCombat" }),
+        EffectDurationNode::UntilNextUpkeep {
+            player: LocalPlayerReference::Controller,
+        } => json!({ "kind": "untilNextUpkeep", "player": controller() }),
+        EffectDurationNode::UntilNextUpkeep { .. } => return None,
         // `perpetually`: the grant is the card's own, in every zone
         // (`engine/perpetual_modifications.rs`).
         EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),

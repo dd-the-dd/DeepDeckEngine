@@ -18,6 +18,7 @@ fn targeted_damage_lowering_keeps_declaration_and_recipient_id_together() {
             }],
         }),
         unpreventable: false,
+        excess_to_recipient_controller: false,
     };
 
     let lowered = lower_targeted_damage_effect(&damage, "triggerDamageTarget")

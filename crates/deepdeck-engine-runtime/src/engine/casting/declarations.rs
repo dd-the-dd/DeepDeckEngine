@@ -13,8 +13,9 @@ impl GameEngine {
     ) -> Option<Vec<CastingDeclaration>> {
         match value_kind(cost) {
             Some("compositeCost") => {
+                let parts = cost["costs"].as_array()?;
                 let mut expanded = assignments;
-                for (index, part) in cost["costs"].as_array()?.iter().enumerate() {
+                for (index, part) in parts.iter().enumerate() {
                     expanded = self.declarations_for_keyword_cost(
                         expanded,
                         part,
@@ -22,6 +23,21 @@ impl GameEngine {
                         &format!("{target_id}{index}"),
                     )?;
                 }
+                // CR 601.2h: the parts of one cost choose distinct objects
+                // (`Sacrifice three creatures`): no object pays two parts.
+                let part_ids = (0..parts.len())
+                    .map(|index| format!("{target_id}{index}"))
+                    .collect::<Vec<_>>();
+                expanded.retain(|assignment| {
+                    let chosen = part_ids
+                        .iter()
+                        .filter_map(|id| assignment.targets.get(id))
+                        .collect::<Vec<_>>();
+                    chosen
+                        .iter()
+                        .enumerate()
+                        .all(|(index, target)| !chosen[..index].contains(target))
+                });
                 Some(expanded)
             }
             Some("payMana") => Some(assignments),
@@ -79,9 +95,14 @@ impl GameEngine {
                     .player_index(controller_id)
                     .ok()
                     .map(|player_index| self.state.players[player_index].life)?;
-                (amount >= 0 && life > amount).then_some(assignments)
+                // CR 119.4: a player can pay life up to their life total.
+                (amount >= 0 && life >= amount).then_some(assignments)
             }
-            Some("sacrificePermanent") => {
+            // A sacrifice or a return to hand: one chosen permanent the payer
+            // controls (CR 601.2b); a permanent that cannot be beamed up
+            // (CR 702.196b) is no return candidate.
+            Some(kind @ ("sacrificePermanent" | "returnPermanentToOwnersHand")) => {
+                let returns = kind == "returnPermanentToOwnersHand";
                 let candidates = self
                     .state
                     .players
@@ -90,6 +111,8 @@ impl GameEngine {
                     .filter(|permanent| {
                         permanent.controller == controller_id
                             && self.permanent_matches_effective_filter(permanent, &cost["where"])
+                            && !(returns
+                                && self.static_modifier_applies_to("cantBeBeamedUp", permanent))
                     })
                     .map(|permanent| TargetRef::Permanent {
                         instance_id: permanent.instance_id.clone(),

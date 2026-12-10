@@ -68,6 +68,7 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | COULD_ENCHANT
             | ENTERED_UNDER_CONTROL
             | ATTACKING_PLAYER
+            | HISTORY_IN_PERIOD
             | BLOCKED_ANCHOR_THIS_TURN
             | BLOCKED_BY_ANCHOR_THIS_TURN
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
@@ -131,9 +132,19 @@ const ENTERED_UNDER_CONTROL: &str = "enteredUnderControlThisTurn";
 /// at preparation; it has no object anchor.
 const ATTACKING_PLAYER: &str = "attackingPlayer";
 
+/// `attacked during your last turn`, `entered since your last turn ended`
+/// (CR 500.1, 503.1): an attack, block or entry fact of this incarnation of
+/// the permanent within a window of the turns of a player relative to the
+/// ability controller (`combat_history.rs`). Its `player` is a role
+/// resolved into `playerIds` at preparation; it has no object anchor.
+const HISTORY_IN_PERIOD: &str = "historyInPeriod";
+
 /// The relations whose second argument is a player role, not an object.
 fn player_role_relation(kind: Option<&str>) -> bool {
-    matches!(kind, Some(ENTERED_UNDER_CONTROL | ATTACKING_PLAYER))
+    matches!(
+        kind,
+        Some(ENTERED_UNDER_CONTROL | ATTACKING_PLAYER | HISTORY_IN_PERIOD)
+    )
 }
 
 /// The player roles an entry-controller relation names.
@@ -187,6 +198,13 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
     if value_kind(atom) == Some(ATTACKING_PLAYER) {
         return entry_player_role_supported(&atom["player"])
             && atom.get("orPlaneswalkers").is_none_or(Value::is_boolean);
+    }
+    if value_kind(atom) == Some(HISTORY_IN_PERIOD) {
+        return atom["player"].as_str() == Some("abilityController")
+            && atom["fact"]
+                .as_str()
+                .is_some_and(|fact| super::combat_history::PERIOD_FACTS.contains(&fact))
+            && super::combat_history::period_window_supported(atom["window"].as_str());
     }
     let kind = match value_kind(atom) {
         Some(
@@ -379,14 +397,52 @@ fn definition_values(
     changeling: bool,
     characteristic: &str,
 ) -> CharacteristicValues {
-    let type_line = definition.type_line.as_str();
+    if let Some(values) = type_line_values(&definition.type_line, changeling, characteristic) {
+        return values;
+    }
+    match characteristic {
+        "color" => CharacteristicValues {
+            values: colors,
+            all_creature_types: false,
+        },
+        // CR 201.2: two objects have the same name when a name of one is a
+        // name of the other; an object without a name has none in common
+        // (CR 708.2a face-down). A split card has both its names.
+        "name" => CharacteristicValues {
+            values: definition
+                .name
+                .split(" // ")
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(ToOwned::to_owned)
+                .collect(),
+            all_creature_types: false,
+        },
+        // CR 202.3: the mana value of the object's mana cost.
+        "manaValue" => CharacteristicValues {
+            values: BTreeSet::from([super::mana_value(definition).to_string()]),
+            all_creature_types: false,
+        },
+        _ => CharacteristicValues::default(),
+    }
+}
+
+/// The type characteristics a type line answers: its card types, permanent
+/// types, creature types (the subtypes of a creature or Kindred object, CR
+/// 205.3m) or land types (the subtypes of a land, CR 205.3i). `None` for a
+/// characteristic the type line does not carry.
+fn type_line_values(
+    type_line: &str,
+    changeling: bool,
+    characteristic: &str,
+) -> Option<CharacteristicValues> {
     let subtypes = || {
         type_line_subtypes(type_line)
             .split_whitespace()
             .map(|word| word.to_ascii_lowercase())
             .collect::<BTreeSet<_>>()
     };
-    match characteristic {
+    Some(match characteristic {
         "cardType" | "permanentType" => {
             let types: &[&str] = if characteristic == "cardType" {
                 &CARD_TYPES
@@ -422,30 +478,8 @@ fn definition_values(
             },
             all_creature_types: false,
         },
-        "color" => CharacteristicValues {
-            values: colors,
-            all_creature_types: false,
-        },
-        // CR 201.2: two objects have the same name when a name of one is a
-        // name of the other; an object without a name has none in common
-        // (CR 708.2a face-down). A split card has both its names.
-        "name" => CharacteristicValues {
-            values: definition
-                .name
-                .split(" // ")
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .map(ToOwned::to_owned)
-                .collect(),
-            all_creature_types: false,
-        },
-        // CR 202.3: the mana value of the object's mana cost.
-        "manaValue" => CharacteristicValues {
-            values: BTreeSet::from([super::mana_value(definition).to_string()]),
-            all_creature_types: false,
-        },
-        _ => CharacteristicValues::default(),
-    }
+        _ => return None,
+    })
 }
 
 /// Whether two value sets share a value. An object with every creature type
@@ -581,6 +615,44 @@ impl GameEngine {
                     .map(|object| &object.card)
             })
             .map(|card| Self::card_values(card, characteristic))
+    }
+
+    /// The values of a characteristic of a permanent that left the
+    /// battlefield, from its latest departure record (CR 608.2h): the type
+    /// line and the colors it had as it last existed. Changeling is read
+    /// from the card it became, when it still exists. `None` without such a
+    /// record or for a characteristic the record does not capture.
+    fn departed_permanent_values(
+        &self,
+        instance_id: &str,
+        characteristic: &str,
+    ) -> Option<CharacteristicValues> {
+        if self.permanent_position(instance_id).is_some() {
+            return None;
+        }
+        let record = self.state.events.iter().rev().find(|event| {
+            event.kind == "permanentLeftBattlefield"
+                && event.card_instance_id.as_deref() == Some(instance_id)
+        })?;
+        if characteristic == "color" {
+            return Some(CharacteristicValues {
+                values: record.detail["lastKnownState"]["colors"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .collect(),
+                all_creature_types: false,
+            });
+        }
+        let changeling = self
+            .card_outside_battlefield(instance_id)
+            .is_some_and(|card| has_keyword(&card.definition, "changeling"));
+        type_line_values(
+            record.detail["typeLine"].as_str()?,
+            changeling,
+            characteristic,
+        )
     }
 
     /// The objects an anchor names at resolution. A bound object that is no
@@ -759,6 +831,21 @@ impl GameEngine {
             {
                 read = true;
                 shared.values.extend(values);
+            }
+            // Its type line and colors as its departure record captured
+            // them (`a creature that shares a creature type with it` after
+            // it died, CR 608.2h).
+            if !read
+                && value_kind(anchor) == Some("triggeringPermanent")
+                && let Some(values) = source
+                    .decisions
+                    .get("triggeringPermanentId")
+                    .and_then(Value::as_str)
+                    .and_then(|id| self.departed_permanent_values(id, characteristic))
+            {
+                read = true;
+                shared.values.extend(values.values);
+                shared.all_creature_types |= values.all_creature_types;
             }
             // A query anchor may name no permanent: then nothing shares with
             // it. A bound anchor with no object and no last known
@@ -1164,6 +1251,19 @@ impl GameEngine {
             return match (relation["playerIds"].as_array(), candidate) {
                 (Some(player_ids), ObjectFilterView::Permanent(permanent)) => {
                     self.permanent_entered_under_control_this_turn(permanent, player_ids)
+                }
+                _ => false,
+            };
+        }
+        if value_kind(relation) == Some(HISTORY_IN_PERIOD) {
+            let fact = relation["fact"].as_str().unwrap_or_default();
+            let window = relation["window"].as_str().unwrap_or_default();
+            return match (relation["playerIds"].as_array(), candidate) {
+                (Some(player_ids), ObjectFilterView::Permanent(permanent)) => {
+                    player_ids.iter().filter_map(Value::as_str).any(|player| {
+                        self.permanent_history_in_window(permanent, fact, window, player)
+                            == Some(true)
+                    })
                 }
                 _ => false,
             };

@@ -9,9 +9,8 @@ use super::{
     EffectDurationNode, EffectRecognitionContext, GrantedKeyword, LocalObjectReference,
     NumericAtom, NumericComparisonOperator, ObjectControllerScope, ObjectKind, ObjectPredicate,
     PutCountersOnObjectEffectNode, TargetBinding, TargetListNode, TargetSelector,
-    recognize_counter_name, recognize_effect_duration, recognize_keyword_list,
-    recognize_numeric_atom, recognize_object_query, recognize_put_counters_effect,
-    recognize_target_list,
+    recognize_counter_name, recognize_keyword_list, recognize_numeric_atom, recognize_object_query,
+    recognize_put_counters_effect, recognize_target_list, recognize_whole_turn_duration,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -538,7 +537,7 @@ pub(in crate::oracle::canonical) fn recognize_labeled_controlled_entry_reflexive
             }
             LabeledReflexiveState::Duration => {
                 cursor.enter("trigger.labeled-reflexive-counter.duration");
-                duration = Some(recognize_effect_duration(cursor)?);
+                duration = Some(recognize_whole_turn_duration(cursor)?);
                 LabeledReflexiveState::Terminator
             }
             LabeledReflexiveState::Terminator => {

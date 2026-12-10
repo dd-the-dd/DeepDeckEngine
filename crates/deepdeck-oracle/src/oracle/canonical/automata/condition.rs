@@ -327,6 +327,59 @@ pub(in crate::oracle::canonical) fn threshold_comparison(
     }
 }
 
+/// `greater than A or B`, `less than A or B`: a coordinated right operand
+/// of a strict comparison. The left side is compared with each disjunct
+/// (`the amount of mana spent ... is greater than this creature's power or
+/// this creature's toughness`, CR 702.191a), so `L > A or L > B` is `L >
+/// least(A, B)` and `L < A or L < B` is `L < greatest(A, B)`; neither needs
+/// a Boolean branch of its own.
+///
+/// The disjunct is read transactionally by the shared numeric expression
+/// grammar and must close the condition (`,`, `.`, `;` or the end): an
+/// `or` that opens another proposition (`or you control ...`, `or X is
+/// ...`) stays with the parent's Boolean list. `equal to A or B` and the
+/// non-strict relations are not this operand and are left untouched.
+pub(in crate::oracle::canonical) fn coordinated_strict_comparison_operand(
+    cursor: &mut OracleTokenCursor<'_>,
+    operator: NumericComparisonOperator,
+    first: NumericExpression,
+) -> NumericExpression {
+    let strict = matches!(
+        operator,
+        NumericComparisonOperator::GreaterThan | NumericComparisonOperator::LessThan
+    );
+    if !strict
+        || !cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    {
+        return first;
+    }
+    let mut trial = cursor.clone();
+    trial.enter("condition.comparison.coordinated-operand");
+    if trial.consume("or").is_err() {
+        return first;
+    }
+    let Ok(second) = super::recognize_numeric_expression(&mut trial, None) else {
+        return first;
+    };
+    if !trial
+        .peek()
+        .is_none_or(|raw| matches!(raw, "," | "." | ";"))
+    {
+        return first;
+    }
+    *cursor = trial;
+    let operands = vec![first, second];
+    NumericExpression::Quantity(Box::new(
+        if operator == NumericComparisonOperator::GreaterThan {
+            super::NumericQuantity::Least(operands)
+        } else {
+            super::NumericQuantity::Greatest(operands)
+        },
+    ))
+}
+
 /// One operand of a comparison.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ConditionNumber {
@@ -445,6 +498,13 @@ pub(in crate::oracle::canonical) struct HistoryQualifiers {
     /// Whether recorded damage was combat damage (`dealt noncombat damage`,
     /// CR 510.2 combat damage).
     pub combat_damage: Option<bool>,
+    /// The control relation of the damage source as it dealt the damage
+    /// (`by a source that was under your control`, CR 702.76a): the
+    /// recorded `sourceControllerId`, never the damaged player.
+    pub source_controller: Option<HistoryPlayer>,
+    /// The damage source was a commander as it dealt the damage (CR
+    /// 702.173a); the record keeps that status.
+    pub source_commander: bool,
     /// The event object is the ability's own source (`damage was dealt to
     /// it this turn`, `a counter was put on CARDNAME this turn`).
     pub object_is_source: bool,
@@ -623,6 +683,10 @@ pub(in crate::oracle::canonical) enum AlternativeCastMode {
     Sneak,
     /// CR 702.188a.
     WebSlinging,
+    /// CR 702.76a.
+    Prowl,
+    /// CR 702.173a.
+    Freerunning,
 }
 
 impl AlternativeCastMode {
@@ -635,6 +699,8 @@ impl AlternativeCastMode {
             "emerge" => Self::Emerge,
             "sneak" => Self::Sneak,
             "web-slinging" => Self::WebSlinging,
+            "prowl" => Self::Prowl,
+            "freerunning" => Self::Freerunning,
             _ => return None,
         })
     }
@@ -647,6 +713,8 @@ impl AlternativeCastMode {
             Self::Emerge => "emerge",
             Self::Sneak => "sneak",
             Self::WebSlinging => "webSlinging",
+            Self::Prowl => "prowl",
+            Self::Freerunning => "freerunning",
         }
     }
 }
@@ -1062,11 +1130,23 @@ pub(in crate::oracle::canonical) enum RestatedResult {
     /// The objects an earlier action of that verb affected, which its
     /// runtime action records (`a land card was milled this way`).
     Action(super::ActionResultVerb),
-    /// `dies|died this way` (CR 700.4): the deaths an earlier action caused.
-    /// No producing action records them: a destroy records the permanents
-    /// it destroyed, which an exile replacement keeps destroyed without a
-    /// death, so the phrase is refused rather than read as `destroyed`.
+    /// `dies|died this way` (CR 700.4): the deaths an earlier removal
+    /// caused. A destroy or sacrifice records the permanents it removed;
+    /// which of them died is read from their departures (`departedTo
+    /// graveyard`), so an exile replacement keeps a destruction without a
+    /// death (CR 614.1). Never read as `destroyed`.
     Death,
+}
+
+impl RestatedResult {
+    /// The restated verb a producer's record answers: a death is the
+    /// `Died` reading of a removal's result.
+    pub(in crate::oracle::canonical) const fn verb(self) -> super::ActionResultVerb {
+        match self {
+            Self::Action(verb) => verb,
+            Self::Death => super::ActionResultVerb::Died,
+        }
+    }
 }
 
 /// The one reader of the restated verb of `VERBed this way` at `offset`,
@@ -1137,9 +1217,6 @@ fn coordinated_characteristic_comma(cursor: &OracleTokenCursor<'_>, comma: usize
     };
     comma > 0 && negated(comma - 1) && negated(comma + 1)
 }
-
-/// The committed refusal of a restated death (`RestatedResult::Death`).
-pub(in crate::oracle::canonical) const RESTATED_DEATH_UNRECORDED: &str = "a restated result an earlier action records; deaths caused by an action are not recorded (a destroy records destructions, which an exile replacement keeps without a death, CR 614.1, 700.4)";
 
 /// Lexical lookahead for `QUANTITY NOUN is|was VERBed this way`.
 pub(in crate::oracle::canonical) fn action_result_condition_starts(
@@ -1298,13 +1375,7 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
     cursor.enter("condition.action-result.verb");
     let (restated, width) = restated_result_at(cursor, 0)
         .ok_or_else(|| cursor.fail("`is|was VERBed this way` or `dies this way`"))?;
-    let verb = match restated {
-        RestatedResult::Action(verb) => verb,
-        RestatedResult::Death => {
-            cursor.enter("condition.action-result.untracked.death");
-            return Err(cursor.fail(RESTATED_DEATH_UNRECORDED));
-        }
-    };
+    let verb = restated.verb();
     for _ in 0..width {
         let raw = cursor.peek().unwrap_or_default().to_owned();
         cursor.consume(&raw)?;

@@ -56,6 +56,8 @@ fn lower_duration(duration: &EffectDurationNode) -> Value {
                 | LocalPlayerReference::Bound(_),
         } => unreachable!("the bound keyword grant has no player-target duration"),
         EffectDurationNode::UntilEndOfNextTurn { .. }
+        | EffectDurationNode::UntilEndOfCombat
+        | EffectDurationNode::UntilNextUpkeep { .. }
         | EffectDurationNode::WhileSourceControlled
         | EffectDurationNode::WhileSourceTapped
         | EffectDurationNode::WhileSourceOnBattlefield

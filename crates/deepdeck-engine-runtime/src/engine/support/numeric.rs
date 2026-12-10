@@ -85,6 +85,9 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                     .get("excludeSource")
                     .is_none_or(Value::is_boolean)
                 && expression
+                    .get("excludeEventObject")
+                    .is_none_or(Value::is_boolean)
+                && expression
                     .get("ownership")
                     .is_none_or(|value| matches!(value.as_str(), Some("owned" | "notOwned")))
         }

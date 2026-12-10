@@ -75,6 +75,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// role description (`the blocking creature`) then fails explicitly.
     /// Only the trigger parent sets it (`counterpart_combat_role`).
     pub combat_counterpart_role: Option<CounterpartCombatRole>,
+    /// The predicate every branch of that block event wrote for the other
+    /// combatant (`blocks a Goblin`, `becomes blocked by a Wall`), which a
+    /// nominal (`that Goblin`) must follow from. `None` when the branches
+    /// disagree. Only the trigger parent sets it (`counterpart_predicate`).
+    pub combat_counterpart_predicate: Option<ObjectPredicate>,
     /// The object the event record binds (`that creature`, `that land's
     /// controller` when no lexical antecedent has that nominal).
     pub event_object: Option<EventObjectSlot>,
@@ -454,6 +459,29 @@ pub(in crate::oracle::canonical) fn counterpart_combat_role(
     });
     let first = roles.next()??;
     roles.all(|role| role == Some(first)).then_some(first)
+}
+
+/// The object predicate every counterpart branch of a source block event
+/// wrote (`blocks or becomes blocked by a Wall`): the description a later
+/// nominal of the other combatant restates (CR 509.1, 608.2c).
+pub(in crate::oracle::canonical) fn counterpart_predicate(
+    event: &super::GenericTriggerEventNode,
+) -> Option<ObjectPredicate> {
+    let super::GenericTriggerEventNode::SourceEvent(node) = event else {
+        return None;
+    };
+    let mut predicates = node.verbs.iter().map(|verb| {
+        node.modifiers.iter().find_map(|modifier| match modifier {
+            super::SourceEventModifier::Counterpart(counterpart) if counterpart.verb == *verb => {
+                Some(&counterpart.query.predicate)
+            }
+            _ => None,
+        })
+    });
+    let first = predicates.next()??;
+    predicates
+        .all(|predicate| predicate == Some(first))
+        .then(|| first.clone())
 }
 
 impl FrameBindings {
@@ -1306,6 +1334,19 @@ pub(in crate::oracle::canonical) fn inherit_program_step_antecedents(
         } => {
             let mut inherited = context.clone();
             if let super::EffectProgramNode::Sequence(sequence) = body.as_ref() {
+                // `If you do, return a creature card ... to the battlefield.
+                // It gains haste.`: the card an ordinary move put onto the
+                // battlefield is bound program-wide, as for an independent
+                // step (CR 400.7); a declined outcome binds no object and
+                // the following action on it does nothing.
+                if sequence
+                    .effects
+                    .last()
+                    .and_then(always_bound_battlefield_entry)
+                    .is_some()
+                {
+                    inherited = inherit_sequence_antecedents(&inherited, sequence);
+                }
                 inherit_created_tokens(&mut inherited, sequence);
             }
             return inherited;
@@ -3336,7 +3377,12 @@ fn relation_supported(reference: PermanentEffectReference) -> bool {
     match reference {
         PermanentEffectReference::Observed(observed) => matches!(
             observed,
-            TypedObservedEventObject::EventPermanent | TypedObservedEventObject::EnteringPermanent
+            TypedObservedEventObject::EventPermanent
+                | TypedObservedEventObject::EnteringPermanent
+                // The other combatant of a block (`that creature's controller`
+                // after `blocks a creature`): its player relations are read
+                // like the event permanent's (`player_subject::relation_readable`).
+                | TypedObservedEventObject::CombatCounterpart
         ),
         // A set of declared targets has no single controller or owner.
         PermanentEffectReference::TargetSet(_) => false,
@@ -3352,6 +3398,13 @@ fn lexical_antecedent_implies(
     nominal: TargetNominal,
 ) -> bool {
     antecedent_names(antecedent, &[nominal])
+        // The other combatant of a block is a creature whatever selector the
+        // clause that bound it wrote (`deals 3 damage to that creature and 3
+        // damage to that creature's controller`).
+        || (antecedent.selector.is_none()
+            && antecedent.reference
+                == PermanentEffectReference::Observed(TypedObservedEventObject::CombatCounterpart)
+            && nominal == TargetNominal::CardType(ObjectCardType::Creature))
 }
 
 /// The failure states of a reference read without any antecedent in its
@@ -3656,6 +3709,21 @@ pub(in crate::oracle::canonical) fn resolve_subtype_antecedent(
             );
         }
         return Ok(slot.reference);
+    }
+    // `Whenever this creature blocks a Goblin, destroy that Goblin`: the
+    // other combatant the block event recorded, with the predicate the
+    // event wrote for it (CR 509.1, 608.2c).
+    if environment.frame.combat_counterpart
+        && !environment.local_object_scope
+        && environment
+            .frame
+            .combat_counterpart_predicate
+            .as_ref()
+            .is_some_and(|predicate| predicate_guarantees_subtype(predicate, subtype))
+    {
+        return Ok(PermanentEffectReference::Observed(
+            TypedObservedEventObject::CombatCounterpart,
+        ));
     }
     if departed_readable
         && environment.object.is_none()

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "returned-card-its-mana-value-gains-life-batch27",
+  "seed": 270102,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/numeric-antecedent-possessive-batch27.json",
+    "case": "sibling-returned-card-its-mana-value",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "probe-spell",
+            "name": "Probe Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{U}"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "returned-creature",
+            "name": "Returned Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{3}{G}",
+            "power": "2",
+            "toughness": "5"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "probe-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "returned-creature",
+      "equals": true
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 24
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

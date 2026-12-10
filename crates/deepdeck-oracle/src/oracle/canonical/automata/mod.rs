@@ -50,6 +50,7 @@ mod casting_reduction;
 mod causative;
 mod characteristic;
 mod choice_procedure;
+mod choice_procedure_frame;
 mod choose_instruction;
 mod chosen_card_name;
 mod chosen_creature_type;
@@ -351,6 +352,7 @@ pub(in crate::oracle::canonical) use causative::{
 };
 pub(super) use characteristic::*;
 pub(super) use choice_procedure::*;
+pub(super) use choice_procedure_frame::*;
 pub(super) use choose_instruction::*;
 pub(super) use chosen_card_name::*;
 pub(super) use chosen_creature_type::*;
@@ -1589,6 +1591,17 @@ pub(super) enum EffectDurationNode {
     UntilEndOfNextTurn {
         player: LocalPlayerReference,
     },
+    /// `until end of combat` / `this combat` (CR 506.4, 511.3): ends as the
+    /// combat phase of the current turn ends. Read by
+    /// `duration::recognize_effect_duration`; the engine watches the turn
+    /// structure (`engine/condition_durations.rs`).
+    UntilEndOfCombat,
+    /// `until [the beginning of] your next upkeep` (CR 503.1): ends as that
+    /// player's next upkeep step begins. Read by
+    /// `duration::recognize_effect_duration`.
+    UntilNextUpkeep {
+        player: LocalPlayerReference,
+    },
     /// `for as long as you control SOURCE` (CR 611.2b): ends when the
     /// ability's controller no longer controls that source object. Produced
     /// only by `recognize_source_control_duration` for consumers opting in.
@@ -1792,6 +1805,10 @@ pub(super) struct DamageEffectNode {
     /// `the damage can't be prevented` (CR 615.12): prevention and
     /// prevention-like effects do not apply to this damage event.
     pub unpreventable: bool,
+    /// `Excess damage is dealt to that creature's controller instead`
+    /// (CR 120.4a): the declared permanent recipient is dealt only the
+    /// damage up to lethal; the rest goes to that permanent's controller.
+    pub excess_to_recipient_controller: bool,
 }
 
 impl DamageEffectNode {
@@ -1950,6 +1967,9 @@ pub(in crate::oracle::canonical) enum SourceZone {
     Hand,
     /// Its owner's library, shuffled after the move (CR 701.24b).
     Library,
+    /// The controller's library at a stated position (`on top of your
+    /// library`, `second from the top`, CR 401.4): placed, not shuffled.
+    PositionedLibrary(LibraryPosition),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2962,5 +2982,6 @@ pub(in crate::oracle::canonical) use permanent_action::{
 };
 pub(in crate::oracle::canonical) use permanent_subject::{
     ObservedSourceRelationship, PermanentSubjectScope, SourceAnaphorBinding, action_result_object,
-    outcome_producer_result, recognize_contextual_permanent_operand, selector_guarantees_permanent,
+    declared_target_list, outcome_producer_result, recognize_contextual_permanent_operand,
+    selector_guarantees_permanent,
 };

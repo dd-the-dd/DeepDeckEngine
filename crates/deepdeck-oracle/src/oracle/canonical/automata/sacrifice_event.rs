@@ -120,7 +120,7 @@ pub(in crate::oracle::canonical) fn try_recognize_sacrifice_event(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> SacrificeEventAttempt {
     let checkpoint = cursor.checkpoint();
-    match recognize_sacrifice_event_attempt(cursor, SacrificeEventState::Trigger) {
+    match recognize_sacrifice_event_attempt(cursor, SacrificeEventState::Trigger, false) {
         Ok(Some(event)) => SacrificeEventAttempt::Recognized(event),
         Ok(None) => {
             cursor.rollback(checkpoint);
@@ -135,8 +135,25 @@ pub(in crate::oracle::canonical) fn try_recognize_sacrifice_event(
 pub(in crate::oracle::canonical) fn try_recognize_sacrifice_event_clause(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> SacrificeEventAttempt {
+    try_recognize_sacrifice_clause(cursor, false)
+}
+
+/// The sacrifice clause of a later member of a trigger condition list whose
+/// earlier member's subject is the ability source (`When this artifact
+/// enters and when you sacrifice it`, CR 603.2): `it` is that source, read
+/// as the source head. The parent decides that the antecedent is the source.
+pub(in crate::oracle::canonical) fn try_recognize_source_pronoun_sacrifice_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> SacrificeEventAttempt {
+    try_recognize_sacrifice_clause(cursor, true)
+}
+
+fn try_recognize_sacrifice_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+    source_pronoun: bool,
+) -> SacrificeEventAttempt {
     let checkpoint = cursor.checkpoint();
-    match recognize_sacrifice_event_attempt(cursor, SacrificeEventState::Actor) {
+    match recognize_sacrifice_event_attempt(cursor, SacrificeEventState::Actor, source_pronoun) {
         Ok(Some(event)) => SacrificeEventAttempt::Recognized(event),
         Ok(None) => {
             cursor.rollback(checkpoint);
@@ -151,6 +168,7 @@ pub(in crate::oracle::canonical) fn try_recognize_sacrifice_event_clause(
 fn recognize_sacrifice_event_attempt(
     cursor: &mut OracleTokenCursor<'_>,
     start: SacrificeEventState,
+    source_pronoun: bool,
 ) -> MachineResult<Option<SacrificeEventNode>> {
     let with_envelope = matches!(start, SacrificeEventState::Trigger);
     let mut state = start;
@@ -198,6 +216,18 @@ fn recognize_sacrifice_event_attempt(
             // The clause form (the shared event clause) also reads the source
             // head and the `one or more` batch; the historical envelope keeps
             // its singular object reader.
+            // `it` naming the source whose earlier occurrence the parent read.
+            SacrificeEventState::Determiner
+                if source_pronoun
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("it")) =>
+            {
+                cursor.enter("event.sacrifice.source-pronoun");
+                cursor.consume("it")?;
+                frame.source = true;
+                SacrificeEventState::Complete
+            }
             SacrificeEventState::Determiner if !with_envelope && source_head_starts(cursor) => {
                 recognize_source_head(cursor, &mut frame)?;
                 SacrificeEventState::Complete

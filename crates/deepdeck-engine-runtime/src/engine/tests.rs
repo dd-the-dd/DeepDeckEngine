@@ -213,6 +213,9 @@ mod condition_atom_language_runtime;
 #[path = "tests/state_condition_atoms_runtime.rs"]
 mod state_condition_atoms_runtime;
 
+#[path = "tests/bound_object_condition_atoms_runtime.rs"]
+mod bound_object_condition_atoms_runtime;
+
 #[path = "tests/static_characteristics_runtime.rs"]
 mod static_characteristics_runtime;
 
@@ -491,6 +494,8 @@ mod casualty_runtime;
 
 #[path = "tests/stack_copy_casting_keywords_runtime.rs"]
 mod stack_copy_casting_keywords_runtime;
+#[path = "tests/stack_copy_per_target_b27_runtime.rs"]
+mod stack_copy_per_target_b27_runtime;
 
 #[path = "tests/reconfigure_runtime.rs"]
 mod reconfigure_runtime;
@@ -20843,6 +20848,8 @@ mod object_query_runtime;
 mod object_relation_runtime;
 #[path = "tests/object_subject_effect_clauses_runtime.rs"]
 mod object_subject_effect_clauses_runtime;
+#[path = "tests/period_history_runtime.rs"]
+mod period_history_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]
 mod player_quantified_condition_runtime;
 #[path = "tests/player_relative_cast_history_runtime.rs"]
@@ -20878,6 +20885,8 @@ mod lowering_scopes_durations_b19_runtime;
 #[path = "tests/stack_object_subjects_runtime.rs"]
 mod stack_object_subjects_runtime;
 
+#[path = "tests/choice_procedures_piles_villainous_b26_runtime.rs"]
+mod choice_procedures_piles_villainous_b26_runtime;
 #[path = "tests/choice_procedures_vote_b23_runtime.rs"]
 mod choice_procedures_vote_b23_runtime;
 #[path = "tests/clause_subject_verb_cells_b19_runtime.rs"]
@@ -20906,3 +20915,12 @@ mod keyword_rows_emdash_costs_b25_runtime;
 
 #[path = "tests/review_followups_b25_runtime.rs"]
 mod review_followups_b25_runtime;
+
+#[path = "tests/review_followups_b26_runtime.rs"]
+mod review_followups_b26_runtime;
+
+#[path = "tests/casting_keyword_rows_b26_runtime.rs"]
+mod casting_keyword_rows_b26_runtime;
+
+#[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
+mod event_slots_and_matchers_b27_runtime;

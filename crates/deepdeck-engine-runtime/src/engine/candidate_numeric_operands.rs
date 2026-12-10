@@ -16,12 +16,13 @@
 //! the support checks of its consumer decide.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 use super::numeric_evaluation::evaluate_checked_numeric_tree;
 use super::source_bound_operands::{bind_candidates, contains_bindable_source_operand};
-use super::{CardInstance, GameEngine, integer_value, value_kind};
+use super::{CardInstance, GameEngine, RuntimeBinding, StackObject, integer_value, value_kind};
 
 /// A player reference that denotes the player whose candidates are
 /// enumerated: absent, the controller, or the controller of the source.
@@ -178,7 +179,142 @@ fn placeholder_sets(candidates: &mut Value) {
     }
 }
 
+/// Whether `expression` names the candidate under test anywhere: such an
+/// operand has no value before a candidate is matched.
+fn reads_candidate(expression: &Value) -> bool {
+    match expression {
+        Value::Object(map) => {
+            map.get("kind").and_then(Value::as_str) == Some("candidate")
+                || map.values().any(reads_candidate)
+        }
+        Value::Array(items) => items.iter().any(reads_candidate),
+        _ => false,
+    }
+}
+
+/// A candidate comparison whose right operand is a candidate-independent
+/// amount not yet read into an integer.
+fn unbound_candidate_comparison(filter: &Value) -> bool {
+    value_kind(filter) == Some("compare")
+        && value_kind(&filter["left"]["object"]) == Some("candidate")
+        && integer_value(&filter["right"]).is_none()
+        && !reads_candidate(&filter["right"])
+}
+
+fn domain_has_unbound_comparison(candidates: &Value) -> bool {
+    fn filter_has(filter: &Value) -> bool {
+        match value_kind(filter) {
+            Some("compare") => unbound_candidate_comparison(filter),
+            Some("and" | "or") => filter["operands"]
+                .as_array()
+                .is_some_and(|operands| operands.iter().any(filter_has)),
+            Some("not") => filter_has(&filter["operand"]),
+            _ => false,
+        }
+    }
+    if value_kind(candidates) == Some("union") {
+        return candidates["sets"]
+            .as_array()
+            .is_some_and(|sets| sets.iter().any(domain_has_unbound_comparison));
+    }
+    candidates.get("where").is_some_and(filter_has)
+}
+
 impl GameEngine {
+    /// Reads each candidate-independent comparison amount of a declared
+    /// target domain for the stack object that declares it: the values its
+    /// triggering event recorded (the cast spell's mana value, the damage
+    /// dealt, the event's permanent, CR 603.3d), its source, its controller's
+    /// counts, and on resolution the decisions it committed. A triggered
+    /// ability's targets are chosen as it is put on the stack, and every
+    /// target is rechecked on resolution with the same stack object (CR
+    /// 608.2b), so both readings see one value. An amount with no value yet
+    /// is left as it is: its consumer's matcher then admits no candidate,
+    /// and the parser admits such an operand only where it has a value.
+    pub(super) fn bind_stack_candidate_amounts(
+        &self,
+        candidates: &mut Value,
+        stack: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) {
+        fn bind_filter(
+            engine: &GameEngine,
+            filter: &mut Value,
+            stack: &StackObject,
+            bindings: &BTreeMap<String, RuntimeBinding>,
+            decisions: &BTreeMap<String, Value>,
+        ) {
+            match value_kind(filter) {
+                Some("compare") if unbound_candidate_comparison(filter) => {
+                    if let Some(value) = engine.runtime_numeric_expression(
+                        &filter["right"],
+                        stack,
+                        bindings,
+                        decisions,
+                    ) {
+                        filter["right"] = Value::from(value);
+                    }
+                }
+                Some("and" | "or") => {
+                    if let Some(operands) = filter["operands"].as_array_mut() {
+                        for operand in operands {
+                            bind_filter(engine, operand, stack, bindings, decisions);
+                        }
+                    }
+                }
+                Some("not") => {
+                    bind_filter(engine, &mut filter["operand"], stack, bindings, decisions)
+                }
+                _ => {}
+            }
+        }
+        if value_kind(candidates) == Some("union") {
+            if let Some(sets) = candidates["sets"].as_array_mut() {
+                for set in sets {
+                    self.bind_stack_candidate_amounts(set, stack, bindings, decisions);
+                }
+            }
+            return;
+        }
+        if let Some(filter) = candidates.get_mut("where") {
+            bind_filter(self, filter, stack, bindings, decisions);
+        }
+    }
+
+    /// A triggered ability's rule with the comparison amounts of every
+    /// declared target domain read for its stack object
+    /// (`bind_stack_candidate_amounts`). Borrowed unchanged when no domain
+    /// compares with an unbound amount.
+    pub(super) fn bind_trigger_declaration_amounts<'a>(
+        &self,
+        rule: &'a Value,
+        stack: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Cow<'a, Value> {
+        let declares_unbound =
+            rule["declaration"]["decisions"]
+                .as_array()
+                .is_some_and(|declared| {
+                    declared
+                        .iter()
+                        .any(|decision| domain_has_unbound_comparison(&decision["candidates"]))
+                });
+        if !declares_unbound {
+            return Cow::Borrowed(rule);
+        }
+        let mut bound = rule.clone();
+        if let Some(declared) = bound["declaration"]["decisions"].as_array_mut() {
+            for decision in declared {
+                if let Some(candidates) = decision.get_mut("candidates") {
+                    self.bind_stack_candidate_amounts(candidates, stack, bindings, decisions);
+                }
+            }
+        }
+        Cow::Owned(bound)
+    }
+
     /// The amount relative to `controller_id`, read now. `None` when a
     /// leaf has no value (a missing player); the filter then stays unbound.
     fn controller_relative_amount(&self, expression: &Value, controller_id: &str) -> Option<i32> {

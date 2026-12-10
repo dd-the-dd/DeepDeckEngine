@@ -181,9 +181,9 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
+            "abilityType": "keywordAbilityGroup"
           },
           {
             "index": 1,
@@ -194,11 +194,11 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "found": "of"
+            "automaton": "plain-damage-effect",
+            "state": "numeric.aggregate.permanents",
+            "found": "you've"
           }
         ]
       }
@@ -220,9 +220,9 @@
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "keywordAbility"
+            "abilityType": "keywordAbilityGroup"
           },
           {
             "index": 1,
@@ -233,11 +233,11 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0,
+            "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "automaton": "simple-keyword-list",
-            "state": "keyword.reminder.body",
-            "found": "of"
+            "automaton": "plain-damage-effect",
+            "state": "numeric.aggregate.permanents",
+            "found": "you've"
           }
         ]
       }
@@ -989,8 +989,8 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
@@ -1007,7 +1007,7 @@
           },
           {
             "index": 2,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility"
           },
@@ -1016,14 +1016,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "lower.action-result.quantity"
           }
         ]
       }
@@ -3139,7 +3131,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "selector.predicate.start"
+            "state": "card-action.permit.origin.zone"
           }
         ]
       }
@@ -3719,8 +3711,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "contextual-effect-program",
-            "state": "effect.unsupported-verb.separate",
-            "found": "separate"
+            "state": "lower.program.piles.shape",
+            "messageContains": "hide cards from the chooser"
           }
         ]
       }

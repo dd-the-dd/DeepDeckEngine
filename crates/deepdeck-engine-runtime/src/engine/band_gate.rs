@@ -9,8 +9,10 @@
 //! abilities (every mana planner admits a mana ability only while
 //! `rule_active_for_source` holds, and the produced-type reader below
 //! filters by the same gate). Any
-//! other rule kind, and any gate kind without a runtime producer (the solved
-//! designation), is reported unsupported instead of running ungated.
+//! other rule kind, and any gate kind without a runtime producer, is
+//! reported unsupported instead of running ungated. The solved designation
+//! (CR 720.3b) is the permanent's `solved` flag, given by its `To solve`
+//! ability (CR 720.3a) and kept until it leaves the battlefield.
 use std::collections::BTreeMap;
 
 use serde_json::Value;
@@ -35,8 +37,7 @@ pub(super) fn band_gate_supported(rule: &Value) -> bool {
     };
     let gate_supported = match value_kind(gate) {
         Some("counterRange") => counter_range(gate).is_some(),
-        // No runtime action solves a Case yet; the gate would never open,
-        // and the ability would silently never apply.
+        Some("designation") => designation(gate).is_some(),
         _ => false,
     };
     let kind_reads_gate = match value_kind(rule) {
@@ -61,7 +62,23 @@ pub(super) fn band_gate_supported(rule: &Value) -> bool {
 /// Whether the band containing this rule is currently open for `source`
 /// (CR 711.2a-b, 722.2a). A rule without a gate is always open.
 pub(super) fn band_gate_open(source: &CardInstance, rule: &Value) -> bool {
+    // CR 702.169b-d, 720.3b: a `Solved` ability works only while the Case
+    // permanent has the solved designation.
+    if let Some(gate) = rule.get("bandGate")
+        && value_kind(gate) == Some("designation")
+    {
+        return designation(gate)
+            .is_some_and(|designation| source.flags.get(designation).copied().unwrap_or(false));
+    }
     band_gate_open_for_counters(&source.counters, rule)
+}
+
+/// The designation a gate reads. Only the solved designation gates a band
+/// (CR 702.169a).
+fn designation(gate: &Value) -> Option<&str> {
+    gate["designation"]
+        .as_str()
+        .filter(|name| *name == "solved")
 }
 
 /// The same gate read against an object's counters. An object off the
@@ -79,6 +96,8 @@ pub(super) fn band_gate_open_for_counters(counters: &BTreeMap<String, i32>, rule
             let count = counters.get(counter).copied().unwrap_or(0);
             count >= minimum && maximum.is_none_or(|maximum| count <= maximum)
         }
+        // A designation is a battlefield status (CR 720.3b): an object off
+        // the battlefield, read here, never has it.
         _ => false,
     }
 }

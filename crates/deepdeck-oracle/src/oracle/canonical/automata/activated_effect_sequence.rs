@@ -86,6 +86,7 @@ impl ExplicitActivationSourceAvailability {
                 | Cost::PutCardsInLibrary(_)
                 | Cost::Mill { .. }
                 | Cost::ExertSelf
+                | Cost::UntapSelf
                 | Cost::Blight(_)
                 | Cost::KeywordAction(
                     super::KeywordActionPaymentNode::Waterbend { .. }

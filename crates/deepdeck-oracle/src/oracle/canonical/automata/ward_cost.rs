@@ -101,6 +101,7 @@ fn payer_owned(cost: &ResolutionCostNode) -> bool {
         ResolutionCostNode::Payment(_)
         | ResolutionCostNode::Sacrifice { .. }
         | ResolutionCostNode::ReturnToHand { .. }
+        | ResolutionCostNode::ExilePermanent { .. }
         | ResolutionCostNode::TapObjects(_)
         | ResolutionCostNode::DiscardCard { .. }
         | ResolutionCostNode::Blight { .. }

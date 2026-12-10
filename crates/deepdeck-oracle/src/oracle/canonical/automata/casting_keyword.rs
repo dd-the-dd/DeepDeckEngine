@@ -9,8 +9,10 @@
 //!                                          retrace, jump-start, aftermath)
 //!            | N                         (teamwork, casualty)
 //!            | MANA                      (spectacle, surge, web-slinging, mayhem,
-//!                                          emerge, sneak, bestow, disturb)
-//!            | MANA | "—" COSTS          (blitz, escalate, entwine, madness)
+//!                                          emerge, sneak, bestow, disturb,
+//!                                          beam me up)
+//!            | MANA | "—" COSTS          (blitz, escalate, entwine, madness,
+//!                                          prowl, freerunning)
 //!            | "—" COSTS                 (escape, nonmana kicker)
 //!            | N "—" MANA                (impending, awaken)
 //!            | MANA "—" P "/" T          (prototype)
@@ -50,6 +52,9 @@ pub(in crate::oracle::canonical) enum CastingKeyword {
     /// exiled whenever it leaves the stack after that cast.
     Aftermath,
     Awaken,
+    /// CR 702.196a: cast from the graveyard for this cost and a returned
+    /// creature, exiled whenever it leaves the stack.
+    BeamMeUp,
     /// CR 702.103a.
     Bestow,
     Blitz,
@@ -57,6 +62,9 @@ pub(in crate::oracle::canonical) enum CastingKeyword {
     /// greater as the spell is cast, and a copy of the spell when it is paid.
     Casualty,
     Conspire,
+    /// CR 702.173a: an alternative cost when a commander or an Assassin
+    /// under your control dealt combat damage to a player this turn.
+    Freerunning,
     /// CR 702.146a: cast the card transformed from its owner's graveyard
     /// for this cost rather than its mana cost.
     Disturb,
@@ -71,6 +79,9 @@ pub(in crate::oracle::canonical) enum CastingKeyword {
     /// [`GiftPayload`] row whose instruction the chosen opponent performs.
     Gift,
     Gravestorm,
+    /// CR 702.180a: cast from the graveyard for this cost, optionally
+    /// tapping a creature to reduce the cost by its power, then exiled.
+    Harmonize,
     Impending,
     /// CR 702.133a.
     JumpStart,
@@ -85,6 +96,9 @@ pub(in crate::oracle::canonical) enum CastingKeyword {
     /// owner drew this turn.
     Miracle,
     Paradigm,
+    /// CR 702.76a: an alternative cost when a creature of one of the spell's
+    /// types under your control dealt combat damage to a player this turn.
+    Prowl,
     Prototype,
     /// CR 702.81a.
     Retrace,
@@ -148,6 +162,15 @@ const DEFINITIONS: &[Definition] = &[
         parameter: Parameter::CountThenMana,
         reminders: &[
             "If you cast this spell for $cost, also put $Nw +1/+1 counters on target land you control and it becomes a 0/0 Elemental creature with haste. It's still a land.",
+        ],
+    },
+    Definition {
+        keyword: CastingKeyword::BeamMeUp,
+        lexeme: "beam me up",
+        rules_section: "702.196a",
+        parameter: Parameter::Mana,
+        reminders: &[
+            "You may cast this card from your graveyard for $cost if you also return a creature you control to its owner's hand. Then exile this spell.",
         ],
     },
     Definition {
@@ -232,6 +255,15 @@ const DEFINITIONS: &[Definition] = &[
         reminders: &["You may cast this card from your graveyard for its escape cost."],
     },
     Definition {
+        keyword: CastingKeyword::Freerunning,
+        lexeme: "freerunning",
+        rules_section: "702.173a",
+        parameter: Parameter::ManaOrCostSequence,
+        reminders: &[
+            "You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.",
+        ],
+    },
+    Definition {
         keyword: CastingKeyword::Gift,
         lexeme: "gift",
         rules_section: "702.174a",
@@ -248,6 +280,16 @@ const DEFINITIONS: &[Definition] = &[
             "When you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn.",
             "When you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn. You may choose new targets for the copies.",
             "When you cast this spell, copy it for each permanent put into a graveyard this turn. You may choose new targets for the copies.",
+        ],
+    },
+    Definition {
+        keyword: CastingKeyword::Harmonize,
+        lexeme: "harmonize",
+        rules_section: "702.180a",
+        parameter: Parameter::Mana,
+        reminders: &[
+            "You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.",
+            "You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by an amount of generic mana equal to its power. Then exile this spell.",
         ],
     },
     Definition {
@@ -311,6 +353,15 @@ const DEFINITIONS: &[Definition] = &[
         reminders: &[
             "Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.",
         ],
+    },
+    Definition {
+        keyword: CastingKeyword::Prowl,
+        lexeme: "prowl",
+        rules_section: "702.76a",
+        parameter: Parameter::ManaOrCostSequence,
+        // The reminder names the spell's creature types: it is read by
+        // `read_prowl_reminder` against the renderings' common prefixes.
+        reminders: &[],
     },
     Definition {
         keyword: CastingKeyword::Prototype,
@@ -566,6 +617,9 @@ pub(in crate::oracle::canonical) struct CastingKeywordNode {
     pub gift: Option<&'static GiftPayload>,
     /// The gift timing a validated reminder states; `None` without one.
     pub gift_timing: Option<GiftTiming>,
+    /// The creature types a prowl reminder names (CR 702.76a); lowering
+    /// checks them against the face's own creature types.
+    pub reminder_types: Vec<String>,
     pub reminder: bool,
 }
 
@@ -717,6 +771,9 @@ fn read_reminder(
         node.gift_timing = Some(read_gift_reminder(cursor, payload, body_start, body_end)?);
         return Ok(());
     }
+    if definition.keyword == CastingKeyword::Prowl {
+        return read_prowl_reminder(cursor, node, body_start, body_end);
+    }
     if definition.reminders.is_empty() {
         return read_restated_cost_reminder(cursor, node, body_end);
     }
@@ -741,6 +798,60 @@ fn read_reminder(
         matches,
         "the keyword's reminder instantiated with the printed parameter",
     )?;
+    cursor.advance_to(body_end)?;
+    cursor.enter("keyword.casting.reminder.close");
+    cursor.consume(")")
+}
+
+/// The words that open a prowl reminder, before the creature types.
+const PROWL_REMINDER_PREFIXES: &[&str] = &[
+    "You may cast this for its prowl cost if you dealt combat damage to a player this turn with",
+    "You may cast this spell for its prowl cost if you dealt combat damage to a player this turn with",
+];
+
+/// `(You may cast this for its prowl cost if you dealt combat damage to a
+/// player this turn with a Goblin or Rogue.)`: the reminder restates the
+/// spell's creature types, read as an article and a list of type words
+/// joined by `or` or commas. Lowering compares them with the face.
+fn read_prowl_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &mut CastingKeywordNode,
+    body_start: usize,
+    body_end: usize,
+) -> MachineResult<()> {
+    cursor.enter("keyword.casting.reminder.prowl");
+    let printed = cursor.token_slice(body_start, body_end);
+    let opening = PROWL_REMINDER_PREFIXES.iter().find_map(|prefix| {
+        let width = recognize_entities(prefix).len();
+        (printed.len() > width && rendering_matches(&printed[..width], prefix)).then_some(width)
+    });
+    let width = cursor.require_value(
+        opening,
+        "the prowl reminder's permission and its damage condition",
+    )?;
+    let mut rest = &printed[width..];
+    let article = rest.first().is_some_and(|token| {
+        token.raw.eq_ignore_ascii_case("a") || token.raw.eq_ignore_ascii_case("an")
+    });
+    cursor.require(article, "an article before the prowl creature types")?;
+    rest = &rest[1..];
+    let ended = rest.last().is_some_and(|token| token.raw == ".");
+    cursor.require(ended, "a period ending the prowl reminder")?;
+    rest = &rest[..rest.len() - 1];
+    let types = rest
+        .iter()
+        .filter(|token| !token.raw.eq_ignore_ascii_case("or") && token.raw != ",")
+        .map(|token| token.raw.clone())
+        .collect::<Vec<_>>();
+    cursor.require(
+        !types.is_empty()
+            && types.iter().all(|word| {
+                word.chars()
+                    .all(|character| character.is_alphabetic() || character == '-')
+            }),
+        "creature types listed in the prowl reminder",
+    )?;
+    node.reminder_types = types;
     cursor.advance_to(body_end)?;
     cursor.enter("keyword.casting.reminder.close");
     cursor.consume(")")
@@ -833,6 +944,7 @@ pub(in crate::oracle::canonical) fn recognize_casting_keyword(
         power_toughness: None,
         gift: None,
         gift_timing: None,
+        reminder_types: Vec::new(),
         reminder: false,
     };
     cursor.enter("keyword.casting.parameter");

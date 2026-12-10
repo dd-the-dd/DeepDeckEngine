@@ -433,7 +433,7 @@
       }
     },
     {
-      "id": "known-gap-nikara-partner-with",
+      "id": "exact-nikara-partner-with-expansion",
       "request": {
         "cardName": "Nikara, Lair Scavenger",
         "typeLine": "Legendary Creature — Human Cleric",
@@ -443,12 +443,47 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.partner-with.trigger"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordExpansion"
+              },
+              {
+                "pointer": "/keyword",
+                "equals": "partner-with"
+              },
+              {
+                "pointer": "/parameters",
+                "equals": {
+                  "name": "Yannik, Scavenging Sentinel"
+                }
+              },
+              {
+                "pointer": "/rules/0",
+                "equals": {
+                  "kind": "keywordAbility",
+                  "source": {
+                    "kind": "self"
+                  },
+                  "ability": {
+                    "kind": "partner",
+                    "with": "Yannik, Scavenging Sentinel",
+                    "rulesScope": "deckConstruction"
+                  }
+                }
+              },
+              {
+                "pointer": "/rules/1/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
           }
         ]
       }
@@ -563,7 +598,7 @@
       }
     },
     {
-      "id": "known-gap-galvanoth-looked-at-card-antecedent",
+      "id": "galvanoth-looked-at-card-antecedent",
       "request": {
         "cardName": "Galvanoth",
         "typeLine": "Creature — Beast",
@@ -573,12 +608,34 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.object.antecedent"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "lookAtTopCards"
+              },
+              {
+                "pointer": "",
+                "contains": "withoutPayingManaCost"
+              },
+              {
+                "pointer": "",
+                "contains": "Sorcery"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
           }
         ]
       }

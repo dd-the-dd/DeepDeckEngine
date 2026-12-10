@@ -353,6 +353,14 @@ impl GameEngine {
         {
             reserved.insert(instance_id.to_string());
         }
+        // CR 702.180b: the creature tapped for harmonize is part of the total
+        // cost; it can't also tap for mana, convoke or improvise.
+        if let Some(instance_id) = decisions
+            .get(super::keyword_costs::HARMONIZE_TAP_DECISION)
+            .and_then(Value::as_str)
+        {
+            reserved.insert(instance_id.to_string());
+        }
         reserved
     }
 

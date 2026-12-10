@@ -112,6 +112,7 @@ pub(in crate::engine) fn permanent_filter_supported(filter: &Value) -> bool {
                     | "faceDown"
                     | "prepared"
                     | "saddled"
+                    | "solved"
             )
         ),
         // Battlefield states read from the permanent itself (CR 701.15b

@@ -1,7 +1,7 @@
 //! Lowering of the player clauses of `player_designation.rs` and
 //! `player_action.rs` whose primitive is a player's rules state: a player
 //! designation (CR 724, 725), the Ring's temptation (CR 701.54), a skipped
-//! turn part (CR 500.11) and a prohibition until end of turn (CR 101.2).
+//! turn part (CR 500.11) and a resolved player prohibition (CR 101.2).
 //! The acting player is the lowered player subject; a performer is put on
 //! the primitive by the sequence.
 use super::super::*;
@@ -39,20 +39,58 @@ pub(in crate::oracle::canonical) fn lower_skip_turn_part(
     })
 }
 
-/// `can't cast spells this turn`: the shared player action restriction.
+/// `can't ACTION [or ACTION] LIFETIME`: the shared player action
+/// restriction of the resolved acting player (CR 101.2, 611.2a). Bare
+/// `spells` prohibit every cast; a qualified spell collection is the
+/// restriction's card filter; `gain life` and `play lands` are the shared
+/// prohibited-action names of `prohibitPlayerAction`.
 pub(in crate::oracle::canonical) fn lower_player_prohibition(
-    prohibition: PlayerProhibition,
+    prohibition: &PlayerProhibition,
     player: Value,
-) -> Value {
-    match prohibition {
-        PlayerProhibition::CastSpells => json!({
-            "kind": "restrictPlayerActions",
-            "player": player,
-            "castSpells": true,
-            "activateAbilities": false,
-            "duration": { "kind": "untilEndOfCurrentTurn" },
-        }),
+) -> Result<Value, &'static str> {
+    let mut cast_spells = false;
+    let mut cast_filters = Vec::new();
+    let mut actions = Vec::new();
+    for action in &prohibition.actions {
+        match action {
+            ProhibitedPlayerActionNode::CastSpells { spells, .. } => {
+                match lower_spell_object_predicate(&spells.predicate) {
+                    // Only the whole spell domain widens to every cast; a
+                    // qualifier the spell lowering cannot express fails.
+                    None if spells.predicate == ObjectPredicate::ObjectKind(ObjectKind::Spell) => {
+                        cast_spells = true;
+                    }
+                    None => return Err("a spell qualifier a cast prohibition can express"),
+                    Some(filter) => cast_filters.push(filter),
+                }
+            }
+            ProhibitedPlayerActionNode::GainLife => actions.push("gainLife"),
+            ProhibitedPlayerActionNode::PlayLands => actions.push("playLand"),
+            _ => return Err("a prohibition a resolved player restriction runs"),
+        }
     }
+    let duration = match prohibition.duration {
+        PlayerProhibitionDuration::ThisTurn => json!({ "kind": "untilEndOfCurrentTurn" }),
+        PlayerProhibitionDuration::RestOfGame => json!({ "kind": "restOfGame" }),
+    };
+    let mut restriction = json!({
+        "kind": "restrictPlayerActions",
+        "player": player,
+        "castSpells": cast_spells,
+        "activateAbilities": false,
+        "duration": duration,
+    });
+    if !actions.is_empty() {
+        restriction["actions"] = json!(actions);
+    }
+    if !cast_spells && !cast_filters.is_empty() {
+        restriction["castSpellsWhere"] = if cast_filters.len() == 1 {
+            cast_filters.remove(0)
+        } else {
+            json!({ "kind": "or", "operands": cast_filters })
+        };
+    }
+    Ok(restriction)
 }
 
 /// A player's own status change: `loses the game` (CR 104.3a), or one

@@ -318,7 +318,7 @@ fn recognize_requantified_continuation(
     Ok(branch)
 }
 
-fn recognize_object_set_query_in_context(
+pub(in crate::oracle::canonical) fn recognize_object_set_query_in_context(
     cursor: &mut OracleTokenCursor<'_>,
     context: ObjectQueryContext,
 ) -> MachineResult<ObjectSetQuery> {

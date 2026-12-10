@@ -98,6 +98,14 @@ fn recognize_equip_quality(
     }
     if at_word(cursor, "creature") {
         cursor.consume("creature")?;
+        // Qualifiers after the noun (`creature token`, CR 702.6c) are the
+        // same shared atoms as those before it.
+        while !stop(cursor) {
+            atoms.push(recognize_object_predicate_atom(
+                cursor,
+                AcceptedForms::SingularOnly,
+            )?);
+        }
     }
     cursor.require(
         atoms.iter().all(|atom| {

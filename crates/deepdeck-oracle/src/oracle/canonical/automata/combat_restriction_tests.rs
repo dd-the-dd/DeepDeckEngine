@@ -55,7 +55,7 @@ fn rolls_back_before_prohibition_and_commits_after_it() {
         TemporaryCombatRestrictionParseAttempt::RejectedCandidate(_)
     ));
     assert!(matches!(
-        parse("Target creature can't be blocked this combat"),
+        parse("Target creature can't be blocked this upkeep"),
         TemporaryCombatRestrictionParseAttempt::FailedCommitted(_)
     ));
 }

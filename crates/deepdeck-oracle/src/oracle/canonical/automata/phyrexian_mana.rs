@@ -22,12 +22,14 @@ enum PhyrexianManaReminderState {
     Complete,
 }
 
+/// The one color of a single-color Phyrexian symbol, through the shared
+/// Phyrexian symbol reader of `ManaCostNode`. A hybrid Phyrexian symbol
+/// (`{G/U/P}`) has no single fixed-mana alternative for this reminder.
 fn phyrexian_component(cost: &ManaCostNode) -> Option<String> {
-    let raw = cost.as_oracle_cost();
-    let inner = raw.strip_prefix('{')?.strip_suffix('}')?;
-    let (color, marker) = inner.split_once('/')?;
-    (marker.eq_ignore_ascii_case("P") && matches!(color, "W" | "U" | "B" | "R" | "G"))
-        .then(|| color.to_string())
+    match cost.single_phyrexian_colors()?.as_slice() {
+        [only] => Some(only.to_string()),
+        _ => None,
+    }
 }
 
 fn fixed_color_component(cost: &ManaCostNode) -> Option<String> {

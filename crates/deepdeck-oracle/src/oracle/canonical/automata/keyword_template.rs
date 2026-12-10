@@ -125,6 +125,13 @@ pub(in crate::oracle::canonical) struct KeywordTemplate {
     /// band's type change.
     #[serde(default)]
     pub threshold_band: Option<KeywordThresholdBand>,
+    /// Where the definition pays its `[cost]` (CR 702.1): as the activation
+    /// costs of its abilities (`$cost: Return ...`, `$cost, Exile this card
+    /// ...`), which is the only kind of keyword that prints a cost sequence
+    /// after an em dash. `None` for a cost paid inside a sentence (`you may
+    /// pay $cost`), which is a mana cost.
+    #[serde(default)]
+    pub cost_slot: Option<KeywordCostSlot>,
     /// One Oracle ability per ability the keyword represents.
     pub abilities: Vec<String>,
     /// Accepted reminder renderings, without their parentheses.
@@ -210,6 +217,14 @@ pub(in crate::oracle::canonical) enum KeywordThresholdBand {
     /// it, it is a creature in addition to its other types, with the base
     /// power and toughness of its (only) power/toughness box.
     StationCreature,
+}
+
+/// Where a keyword definition pays its printed `[cost]`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::oracle::canonical) enum KeywordCostSlot {
+    /// The activation costs of the definition's activated abilities.
+    ActivationCosts,
 }
 
 /// The face kind a keyword definition requires.
@@ -327,27 +342,12 @@ fn parameter_starts(kind: KeywordTemplateParameter, next: Option<&RecognizedEnti
     }
 }
 
-/// Whether the definition pays its `[cost]` as activation costs: every
-/// `$cost` of the definition is followed by `:` or `,` (`$cost: Return
-/// ...`, `$cost, Exile this card ...`). Only such a keyword prints a cost
-/// sequence after an em dash; a cost paid inside a sentence (`you may pay
-/// $cost`) is a mana cost.
+/// Whether the definition pays its `[cost]` as activation costs: the
+/// row's typed cost slot (`costSlot`), checked against the definition's
+/// `$cost` placeholders when the catalog is tested.
 fn pays_cost_as_activation_costs(template: &KeywordTemplate) -> bool {
-    let mut occurrences = 0;
-    let every_activation = template
-        .abilities
-        .iter()
-        .chain(&template.activation_costs)
-        .all(|text| {
-            text.match_indices("$cost").all(|(index, placeholder)| {
-                occurrences += 1;
-                text[index + placeholder.len()..]
-                    .chars()
-                    .next()
-                    .is_some_and(|next| matches!(next, ':' | ','))
-            })
-        });
-    template.parameter == KeywordTemplateParameter::ManaCost && every_activation && occurrences > 0
+    template.parameter == KeywordTemplateParameter::ManaCost
+        && template.cost_slot == Some(KeywordCostSlot::ActivationCosts)
 }
 
 /// `—` after the lexeme of a cost keyword (CR 702.1): its cost is written
@@ -735,7 +735,8 @@ fn read_reminder(
             printed
                 .iter()
                 .filter(|token| {
-                    token.token_type == "manaSymbol" && phyrexian_colors(&token.raw).is_some()
+                    token.token_type == "manaSymbol"
+                        && phyrexian_symbol_colors(&token.raw).is_some()
                 })
                 .map(|token| Some(token.raw.clone())),
         )
@@ -785,27 +786,6 @@ fn read_reminder(
             phyrexian: phyrexian.clone(),
         })
         .unwrap_or_default())
-}
-
-/// The colored mana a Phyrexian symbol can be paid with instead of life
-/// (CR 107.4f): `{G/U/P}` is `[G, U]`, `{B/P}` is `[B]`. `None` for any
-/// other symbol.
-fn phyrexian_colors(symbol: &str) -> Option<Vec<char>> {
-    let inner = symbol.strip_prefix('{')?.strip_suffix('}')?;
-    let parts = inner.split('/').collect::<Vec<_>>();
-    let (last, colors) = parts.split_last()?;
-    if !last.eq_ignore_ascii_case("P") || colors.is_empty() || colors.len() > 2 {
-        return None;
-    }
-    colors
-        .iter()
-        .map(|color| {
-            let mut letters = color.chars();
-            let letter = letters.next()?.to_ascii_uppercase();
-            (letters.next().is_none() && matches!(letter, 'W' | 'U' | 'B' | 'R' | 'G'))
-                .then_some(letter)
-        })
-        .collect()
 }
 
 /// Instantiates a definition or reminder with the printed parameter. Every
@@ -899,7 +879,7 @@ fn instantiate_with_count(
             let symbol = arguments.phyrexian.as_deref().ok_or_else(|| {
                 "a printed Phyrexian mana symbol for `$phyrexianAlternatives`".to_string()
             })?;
-            let colors = phyrexian_colors(symbol)
+            let colors = phyrexian_symbol_colors(symbol)
                 .ok_or_else(|| format!("a Phyrexian mana symbol, got {symbol}"))?;
             Ok(match colors.as_slice() {
                 [only] => format!("{{{only}}} or"),

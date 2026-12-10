@@ -42,6 +42,9 @@ fn exile_link(map: &serde_json::Map<String, Value>) -> ExileLink {
         Some("exilePermanent") if map.contains_key("until") => ExileLink::LinkedByDuration,
         Some("exilePermanent") => ExileLink::Linkable,
         Some("exileTargetCards") => ExileLink::Linkable,
+        // `unless you exile another QUERY you control` (CR 702.72a): the
+        // permanent a resolution cost exiles is linked like an effect's.
+        Some("exileControlledPermanent") => ExileLink::Linkable,
         Some("moveCards" | "moveCard") if to_exile => ExileLink::Linkable,
         // A static replacement that exiles instead (`exile it instead`)
         // exiles with its source (CR 607.2a, 614.1a).

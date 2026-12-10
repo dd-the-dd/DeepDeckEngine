@@ -2,7 +2,7 @@
 //! object rather than a characteristic.
 //!
 //! - Designations (CR 701.37b monstrous, 702.112b renowned, 701.60b
-//!   suspected), the kicked status a permanent keeps from its kicked spell
+//!   suspected, 720.3b solved), the kicked status a permanent keeps from its kicked spell
 //!   (CR 702.33d) and the face-down status (CR 708.2): flags of the object,
 //!   kept until it leaves the battlefield.
 //! - Saddled (CR 702.171b): a flag of the permanent that also ends with the
@@ -34,6 +34,9 @@ pub(in crate::oracle::canonical) enum PermanentDesignation {
     /// A saddled Mount (CR 702.171b): it stays saddled until the end of the
     /// turn or until it leaves the battlefield.
     Saddled,
+    /// A solved Case (CR 720.3b): it stays solved until it leaves the
+    /// battlefield. Its `To solve` ability gives it (CR 720.3a).
+    Solved,
     /// A spell whose bargain cost was paid, and the permanent it became
     /// (CR 702.166b): a record of how the spell was cast.
     Bargained,
@@ -52,6 +55,7 @@ impl PermanentDesignation {
             "face-down" => Some(Self::FaceDown),
             "prepared" => Some(Self::Prepared),
             "saddled" => Some(Self::Saddled),
+            "solved" => Some(Self::Solved),
             "bargained" => Some(Self::Bargained),
             "foretold" => Some(Self::Foretold),
             _ => None,
@@ -68,6 +72,7 @@ impl PermanentDesignation {
             Self::FaceDown => "faceDown",
             Self::Prepared => "prepared",
             Self::Saddled => "saddled",
+            Self::Solved => "solved",
             Self::Bargained => "bargained",
             Self::Foretold => "foretold",
         }
@@ -78,7 +83,7 @@ impl PermanentDesignation {
     pub(in crate::oracle::canonical) const fn given_by_becomes(self) -> bool {
         matches!(
             self,
-            Self::Monstrous | Self::Renowned | Self::Prepared | Self::Saddled
+            Self::Monstrous | Self::Renowned | Self::Prepared | Self::Saddled | Self::Solved
         )
     }
 

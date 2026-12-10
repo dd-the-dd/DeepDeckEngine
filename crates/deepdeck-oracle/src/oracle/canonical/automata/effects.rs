@@ -322,6 +322,9 @@ enum DamageState {
 struct DamageMemory {
     amount: Option<NumericExpression>,
     recipients: Vec<DamageRecipientNode>,
+    /// `half AMOUNT damage, rounded up|down`: the amount is read before the
+    /// noun and its rounding (CR 107.1a) follows the noun.
+    rounding_follows: bool,
 }
 
 /// `equal to EXPR` after `damage`, either before or after the recipient
@@ -431,6 +434,7 @@ pub(in crate::oracle::canonical) fn recognize_damage_predicate(
         amount: arguments.amount,
         recipient: arguments.recipient,
         unpreventable: false,
+        excess_to_recipient_controller: false,
     })
 }
 
@@ -486,17 +490,31 @@ pub(in crate::oracle::canonical) fn recognize_gapped_damage_predicate(
             }),
         "an amount followed by `damage`",
     )?;
-    let arguments = super::with_damage_source_subject(cursor, &source, recognize_damage_frame)?;
+    let arguments = super::with_damage_source_subject(cursor, &source, |cursor| {
+        recognize_damage_frame_with(cursor, true)
+    })?;
     Ok(DamageEffectNode {
         source,
         amount: arguments.amount,
         recipient: arguments.recipient,
         unpreventable: false,
+        excess_to_recipient_controller: false,
     })
 }
 
 fn recognize_damage_frame(
     cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<DamageEffectArguments> {
+    recognize_damage_frame_with(cursor, false)
+}
+
+/// `AMOUNT damage to RECIPIENTS`. A gapped conjunct (`and 1 additional
+/// damage to R`) may mark its amount as further damage of the same source
+/// with `additional` before the noun; the first predicate of a clause never
+/// reads that marker.
+fn recognize_damage_frame_with(
+    cursor: &mut OracleTokenCursor<'_>,
+    gapped: bool,
 ) -> MachineResult<DamageEffectArguments> {
     let mut state = DamageState::Amount;
     let mut memory = DamageMemory::default();
@@ -506,7 +524,23 @@ fn recognize_damage_frame(
                 cursor.enter("effect.damage.amount");
                 // `deals damage equal to ...` defers the amount to its
                 // `equal to` clause; otherwise the amount precedes `damage`.
-                if !cursor
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("half"))
+                {
+                    // `half X damage, rounded up, to R` (CR 107.1a): the
+                    // operand precedes the noun, the stated rounding follows
+                    // it. The shared half reader owns the other order.
+                    cursor.enter("effect.damage.amount.half");
+                    cursor.consume("half")?;
+                    let operand = recognize_numeric_expression(cursor, None)?;
+                    memory.amount = Some(NumericExpression::Divide {
+                        left: Box::new(operand),
+                        right: Box::new(NumericExpression::from(2)),
+                        rounding: super::NumericRounding::Down,
+                    });
+                    memory.rounding_follows = true;
+                } else if !cursor
                     .peek()
                     .is_some_and(|raw| raw.eq_ignore_ascii_case("damage"))
                 {
@@ -518,7 +552,33 @@ fn recognize_damage_frame(
             }
             DamageState::Resource => {
                 cursor.enter("effect.damage.resource");
+                if gapped
+                    && memory.amount.is_some()
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("additional"))
+                {
+                    cursor.consume("additional")?;
+                }
                 cursor.consume("damage")?;
+                if std::mem::take(&mut memory.rounding_follows) {
+                    cursor.enter("effect.damage.amount.rounding");
+                    cursor.consume_phrase(&[",", "rounded"])?;
+                    let stated = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
+                        Some("up") => super::NumericRounding::Up,
+                        Some("down") => super::NumericRounding::Down,
+                        _ => return Err(cursor.fail("`rounded up` or `rounded down`")),
+                    };
+                    cursor.advance_to(cursor.position() + 1)?;
+                    // The comma closing the parenthetical rounding.
+                    if cursor.peek() == Some(",") {
+                        cursor.consume(",")?;
+                    }
+                    if let Some(NumericExpression::Divide { rounding, .. }) = memory.amount.as_mut()
+                    {
+                        *rounding = stated;
+                    }
+                }
                 if memory.amount.is_none()
                     && cursor
                         .peek()

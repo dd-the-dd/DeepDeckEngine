@@ -13,20 +13,33 @@ pub(super) fn node_requires_checkpoint(effect: &Value) -> bool {
 }
 
 impl GameEngine {
+    /// The player who creates the tokens, or none when the creator is the
+    /// controller or owner of a target that was unselected or illegal when
+    /// resolution began: that part of the effect does nothing (CR 608.2b).
     fn token_creator(
         &self,
         effect: &Value,
         stack: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
-    ) -> Result<String, EngineError> {
+    ) -> Result<Option<String>, EngineError> {
         let creator = match effect.get("controller") {
             None => stack.controller.clone(),
-            Some(reference) => self
-                .resolve_player(reference, stack, bindings)
-                .ok_or_else(|| EngineError::new("explicit token creator is unresolved"))?,
+            Some(reference) => {
+                let object = &reference["object"];
+                if matches!(value_kind(reference), Some("controllerOf" | "ownerOf"))
+                    && value_kind(object) == Some("chosenTarget")
+                    && object["id"]
+                        .as_str()
+                        .is_some_and(|id| self.property_target_illegal_at_start(stack, id))
+                {
+                    return Ok(None);
+                }
+                self.resolve_player(reference, stack, bindings)
+                    .ok_or_else(|| EngineError::new("explicit token creator is unresolved"))?
+            }
         };
         self.player_index(&creator)?;
-        Ok(creator)
+        Ok(Some(creator))
     }
 
     pub(super) fn token_creation_quantity(
@@ -107,7 +120,9 @@ impl GameEngine {
                 requested_quantity,
             );
         }
-        let token_controller = self.token_creator(effect, stack_object, bindings)?;
+        let Some(token_controller) = self.token_creator(effect, stack_object, bindings)? else {
+            return Ok(Vec::new());
+        };
         let controller_index = self.player_index(&token_controller)?;
         let token = &effect["token"];
         let catalog_definition = (value_kind(token) == Some("namedToken"))
@@ -704,7 +719,9 @@ impl GameEngine {
                 decisions,
             )?;
         }
-        let token_controller = self.token_creator(effect, stack_object, bindings)?;
+        let Some(token_controller) = self.token_creator(effect, stack_object, bindings)? else {
+            return Ok(Vec::new());
+        };
         let controller_index = self.player_index(&token_controller)?;
         let quantity = self.token_creation_quantity(
             requested_quantity,

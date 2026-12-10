@@ -110,8 +110,18 @@ pub(in crate::oracle::canonical) fn try_recognize_card_collection_reference(
             }
             CardCollectionReferenceNode::Antecedent
         }
+        // `that card` / `that duplicate`: the one card the program just
+        // observed (a conjured duplicate is the card the conjure produced).
         Some("that") => {
-            if let Err(f) = trial.consume_phrase(&["that", "card"]) {
+            let noun: &[&str] = if trial
+                .peek_ahead(1)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("duplicate"))
+            {
+                &["that", "duplicate"]
+            } else {
+                &["that", "card"]
+            };
+            if let Err(f) = trial.consume_phrase(noun) {
                 return CollectionOperandAttempt::RejectedCandidate(f);
             }
             CardCollectionReferenceNode::Selected

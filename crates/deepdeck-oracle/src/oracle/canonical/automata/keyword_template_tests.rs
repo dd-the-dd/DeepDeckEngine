@@ -370,3 +370,43 @@ fn a_station_reminder_names_the_creature_band_of_an_artifact_face() {
     assert!(render_rules_form("at $threshold+").is_err());
     assert!(instantiate("at $threshold+", &KeywordTemplateArguments::default()).is_err());
 }
+
+/// The typed cost slot of every row agrees with where its definition writes
+/// `$cost`: a row declares `activationCosts` exactly when every `$cost` of
+/// its abilities and quoted activation costs opens an activation cost
+/// (followed by `:` or `,`). The parser reads only the typed field; this
+/// check is the catalog's own consistency proof.
+#[test]
+fn every_cost_slot_matches_where_the_definition_pays_its_cost() {
+    for template in &keyword_template_document().templates {
+        let mut occurrences = 0;
+        let every_activation = template
+            .abilities
+            .iter()
+            .chain(&template.activation_costs)
+            .all(|text| {
+                text.match_indices("$cost").all(|(index, placeholder)| {
+                    occurrences += 1;
+                    matches!(
+                        text[index + placeholder.len()..].chars().next(),
+                        Some(':' | ',')
+                    )
+                })
+            });
+        let pays_activation = template.parameter == KeywordTemplateParameter::ManaCost
+            && every_activation
+            && occurrences > 0;
+        assert_eq!(
+            pays_cost_as_activation_costs(template),
+            pays_activation,
+            "{}: costSlot disagrees with its definition",
+            template.canonical_id
+        );
+    }
+    // `Recover—Sacrifice a creature.` pays inside a sentence: no cost slot.
+    let text = "Recover\u{2014}Sacrifice a creature.";
+    let tokens = recognize_oracle_entities(text);
+    if let Some(read) = recognize_keyword_template_line(&tokens, text, "Sorcery") {
+        assert!(read.is_err(), "a sentence-paid cost is a mana cost");
+    }
+}
