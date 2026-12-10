@@ -917,8 +917,9 @@ pub(in crate::oracle::canonical) fn actor_event_history_starts(
     past || causative || dealt
 }
 
-/// `this turn` or `last turn`. A result of this program (`this way`) is an
-/// action result, never a turn history: mixing both scopes fails here.
+/// `this turn`, `last turn`, `this combat` or `this game`. A result of this
+/// program (`this way`) is an action result, never a turn history: mixing
+/// both scopes fails here.
 pub(in crate::oracle::canonical) fn recognize_history_scope(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<HistoryScope> {
@@ -927,12 +928,16 @@ pub(in crate::oracle::canonical) fn recognize_history_scope(
         cursor.consume_phrase(&["this", "combat"])?;
         return Ok(HistoryScope::ThisCombat);
     }
+    if word_is(cursor, 0, "this") && word_is(cursor, 1, "game") {
+        cursor.consume_phrase(&["this", "game"])?;
+        return Ok(HistoryScope::ThisGame);
+    }
     let scope = if word_is(cursor, 0, "this") && word_is(cursor, 1, "turn") {
         HistoryScope::ThisTurn
     } else if word_is(cursor, 0, "last") {
         HistoryScope::LastTurn
     } else {
-        return Err(cursor.fail("`this turn`, `last turn` or `this combat`"));
+        return Err(cursor.fail("`this turn`, `last turn`, `this combat` or `this game`"));
     };
     consume_current(cursor)?;
     cursor.consume("turn")?;
@@ -2110,13 +2115,22 @@ pub(in crate::oracle::canonical) fn try_recognize_history_static_atom(
             .peek_ahead(2)
             .and_then(super::super::parse_ordinal_word)
             .is_some()
+        && word_is(cursor, 3, "combat")
+        && word_is(cursor, 4, "phase")
     {
-        if word_is(cursor, 3, "combat") && word_is(cursor, 4, "phase") {
-            return recognize_combat_phase_ordinal_atom(cursor).map(Some);
-        }
-        if spell_ordinal_you_offset(cursor).is_some() {
-            return recognize_spell_cast_ordinal_atom(cursor, context).map(Some);
-        }
+        return recognize_combat_phase_ordinal_atom(cursor).map(Some);
+    }
+    // The spell-countered history: `a creature spell you cast this turn was
+    // countered by a spell or ability an opponent controlled`.
+    if let Some(copula) = countered_spell_copula_offset(cursor) {
+        return recognize_countered_spell_history_atom(cursor, copula).map(Some);
+    }
+    // The spell's cast ordinal: `it's the second creature spell you cast
+    // this turn`, `this spell is the first spell you've cast this game`.
+    // The copula routes to the ordinal of the cast record, never to an
+    // object predicate (`the first spell` is not a characteristic).
+    if let Some(shape) = spell_ordinal_shape(cursor) {
+        return recognize_spell_cast_ordinal_atom(cursor, context, shape).map(Some);
     }
     if word_is(cursor, 0, "you") && word_is(cursor, 1, "have") {
         if word_is(cursor, 2, "a") && word_is(cursor, 3, "full") && word_is(cursor, 4, "party") {
@@ -2444,46 +2458,146 @@ fn recognize_combat_phase_ordinal_atom(
     }))
 }
 
-/// The offset of `you cast this turn` after `it's the ORDINAL ...`, before
-/// the clause ends.
-fn spell_ordinal_you_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
-    (4..12)
+/// The subject of a spell-cast ordinal: `it's` / `it is|was` (a pronoun,
+/// resolved below) or `this spell is|was` (the ability's own source).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SpellOrdinalSubject {
+    /// The width of the subject with its copula.
+    width: usize,
+    pronoun: bool,
+}
+
+fn spell_ordinal_subject_at(cursor: &OracleTokenCursor<'_>) -> Option<SpellOrdinalSubject> {
+    let copula = |offset| word_is(cursor, offset, "is") || word_is(cursor, offset, "was");
+    if contraction_is(cursor, 0, "it", "s") {
+        Some(SpellOrdinalSubject {
+            width: 1,
+            pronoun: true,
+        })
+    } else if word_is(cursor, 0, "it") && copula(1) {
+        Some(SpellOrdinalSubject {
+            width: 2,
+            pronoun: true,
+        })
+    } else if word_is(cursor, 0, "this") && word_is(cursor, 1, "spell") && copula(2) {
+        Some(SpellOrdinalSubject {
+            width: 3,
+            pronoun: false,
+        })
+    } else {
+        None
+    }
+}
+
+/// The width of the caster's cast verb at `offset`: `you cast`, `you've
+/// cast`, `you have cast`.
+fn controller_cast_verb_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if (word_is(cursor, offset, "you") || contraction_is(cursor, offset, "you", "ve"))
+        && word_is(cursor, offset + 1, "cast")
+    {
+        Some(2)
+    } else if word_is(cursor, offset, "you")
+        && word_is(cursor, offset + 1, "have")
+        && word_is(cursor, offset + 2, "cast")
+    {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// `this turn` or `this game` at `offset`: the period a cast ordinal counts.
+fn cast_history_period_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<super::CastHistoryPeriod> {
+    if !word_is(cursor, offset, "this") {
+        return None;
+    }
+    if word_is(cursor, offset + 1, "turn") {
+        Some(super::CastHistoryPeriod::Turn)
+    } else if word_is(cursor, offset + 1, "game") {
+        Some(super::CastHistoryPeriod::Game)
+    } else {
+        None
+    }
+}
+
+/// The lexical shape of `SUBJECT the ORDINAL SPELL-QUERY you['ve] cast this
+/// turn|game`: the subject, and the offset of the caster `you` after the
+/// query's head noun, before the clause ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SpellOrdinalShape {
+    subject: SpellOrdinalSubject,
+    you: usize,
+    verb_width: usize,
+}
+
+fn spell_ordinal_shape(cursor: &OracleTokenCursor<'_>) -> Option<SpellOrdinalShape> {
+    let subject = spell_ordinal_subject_at(cursor)?;
+    if !word_is(cursor, subject.width, "the")
+        || cursor
+            .peek_ahead(subject.width + 1)
+            .and_then(super::super::parse_ordinal_word)
+            .is_none()
+    {
+        return None;
+    }
+    let query = subject.width + 2;
+    (query + 1..query + 10)
         .take_while(|offset| {
             cursor
                 .peek_ahead(offset - 1)
                 .is_some_and(|raw| !matches!(raw, "," | "." | ";" | ":"))
         })
-        .find(|offset| {
-            word_is(cursor, *offset, "you")
-                && word_is(cursor, offset + 1, "cast")
-                && word_is(cursor, offset + 2, "this")
-                && word_is(cursor, offset + 3, "turn")
-                && word_is(cursor, offset - 1, "spell")
+        .find_map(|offset| {
+            let verb_width = controller_cast_verb_width(cursor, offset)?;
+            (word_is(cursor, offset - 1, "spell")
+                && cast_history_period_at(cursor, offset + verb_width).is_some())
+            .then_some(SpellOrdinalShape {
+                subject,
+                you: offset,
+                verb_width,
+            })
         })
 }
 
-/// `it's the second creature spell you cast this turn` (Vengevine): the
-/// spell a cast event observed is its caster's ORDINAL spell of the shared
-/// spell query this turn, counted on the cast records up to its own.
+/// `it's the second creature spell you cast this turn` (Vengevine), `this
+/// spell is the first spell you've cast this game` (CR 601.2i): the spell's
+/// position among its caster's spells of the shared spell query in one
+/// period, counted on the cast records up to its own. The spell is the one
+/// a cast event observed, or the ability's own source (`this spell`, `it`
+/// whose antecedent is the source): a permanent keeps the record of the
+/// spell it was, and a spell being cast has the next position.
 fn recognize_spell_cast_ordinal_atom(
     cursor: &mut OracleTokenCursor<'_>,
     context: &ConditionContext<'_>,
+    shape: SpellOrdinalShape,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.ordinal.spell.subject");
-    let offset = spell_ordinal_you_offset(cursor)
-        .ok_or_else(|| cursor.fail("`it's the ORDINAL SPELL you cast this turn`"))?;
-    let you = cursor.position() + offset;
+    let you = cursor.position() + shape.you;
     let event_spell = context
         .program
         .is_some_and(|program| program.effects.frame.event_spell)
         || cursor
             .binding_environment()
             .is_some_and(|environment| environment.frame.event_spell);
-    cursor.require(
-        event_spell,
-        "a cast event that records the spell `it` names",
-    )?;
-    consume_current(cursor)?;
+    let spell = if shape.subject.pronoun && event_spell {
+        super::CastSpellReference::EventSpell
+    } else if shape.subject.pronoun {
+        cursor.enter("condition.ordinal.spell.antecedent");
+        let object = super::resolve_object_anaphor(&mut cursor.clone(), context)?;
+        cursor.require(
+            object == super::ConditionObjectReference::SOURCE,
+            "a cast event that records the spell `it` names, or `it` naming the ability's own source",
+        )?;
+        super::CastSpellReference::Source(super::LocalObjectReference::SourceSelf)
+    } else {
+        super::CastSpellReference::Source(super::LocalObjectReference::SourceSelf)
+    };
+    for _ in 0..shape.subject.width {
+        consume_current(cursor)?;
+    }
     cursor.consume("the")?;
     cursor.enter("condition.ordinal.spell.ordinal");
     let ordinal = cursor
@@ -2503,14 +2617,140 @@ fn recognize_spell_cast_ordinal_atom(
         "an explicit spell-domain query whose caster is the history's subject",
     )?;
     cursor.enter("condition.ordinal.spell.history");
-    cursor.consume_phrase(&["you", "cast", "this", "turn"])?;
+    for _ in 0..shape.verb_width {
+        consume_current(cursor)?;
+    }
+    let period = cursor.require_value(
+        cast_history_period_at(cursor, 0),
+        "`this turn` or `this game`",
+    )?;
+    consume_current(cursor)?;
+    consume_current(cursor)?;
     Ok(ConditionAtom::SpellCastOrdinal(
         super::SpellCastOrdinalNode {
-            spell: super::CastSpellReference::EventSpell,
+            spell,
             ordinal,
             predicate: object_filter(query.predicate, ObjectKind::Spell),
+            period,
         },
     ))
+}
+
+/// The offset of `was countered` after `a|an SPELL-QUERY ...`, before the
+/// clause ends. Lexical lookahead only.
+fn countered_spell_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !(word_is(cursor, 0, "a") || word_is(cursor, 0, "an")) {
+        return None;
+    }
+    (2..16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "," | "." | ";" | ":"))
+        })
+        .find(|offset| {
+            word_is(cursor, *offset, "was")
+                && cursor.peek_ahead(offset + 1).is_some_and(|raw| {
+                    is_verb_form(raw, VerbLemma::Counter, VerbForm::PastParticiple)
+                })
+        })
+        .filter(|copula| (1..*copula).any(|offset| word_is(cursor, offset, "spell")))
+}
+
+/// The controller relation of `a spell or ability PLAYER controlled|controls`.
+fn recognize_counterer_controller(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<HistoryPlayer> {
+    cursor.enter("condition.history.countered.by");
+    cursor.consume_phrase(&["by", "a", "spell", "or", "ability"])?;
+    cursor.enter("condition.history.countered.by.controller");
+    let player = if word_is(cursor, 0, "you") {
+        cursor.consume("you")?;
+        HistoryPlayer::Controller
+    } else {
+        cursor.consume_phrase(&["an", "opponent"])?;
+        HistoryPlayer::Opponent
+    };
+    let verb = cursor
+        .peek()
+        .filter(|raw| {
+            raw.eq_ignore_ascii_case("controlled")
+                || raw.eq_ignore_ascii_case("controls")
+                || raw.eq_ignore_ascii_case("control")
+        })
+        .ok_or_else(|| cursor.fail("`controlled`"))?
+        .to_owned();
+    cursor.consume(&verb)?;
+    Ok(player)
+}
+
+/// `a creature spell you cast this turn was countered [by a spell or ability
+/// an opponent controlled]` (CR 701.6): the spell-countered history of the
+/// shared spell query, whose cast relation names the caster the record
+/// keeps and whose optional agent names the controller of the countering
+/// spell or ability. A spell countered this turn was cast this turn (the
+/// stack is empty when a step ends, CR 500.2), so the period is the turn.
+fn recognize_countered_spell_history_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    copula: usize,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.history.countered.subject");
+    let period = (1..copula)
+        .find(|offset| word_is(cursor, *offset, "this") && word_is(cursor, offset + 1, "turn"))
+        .map(|offset| cursor.position() + offset);
+    let copula = cursor.position() + copula;
+    consume_current(cursor)?;
+    let query_end = period.unwrap_or(copula);
+    cursor.enter("condition.history.countered.query");
+    let query = cursor.bounded(query_end, |cursor| {
+        super::recognize_object_noun_query(cursor, super::ObjectQueryContext::ORDINARY)?
+            .into_spell_cast_query(cursor)
+    })?;
+    cursor.require(
+        query.predicate.has_domain(ObjectKind::Spell)
+            && query.predicate.supports_domain(ObjectKind::Spell),
+        "an explicit spell-domain query",
+    )?;
+    let player = match query.caster {
+        None => HistoryPlayer::Any,
+        Some(super::SpellCasterScope::AbilityController) => HistoryPlayer::Controller,
+        Some(super::SpellCasterScope::OpponentOfAbilityController) => HistoryPlayer::Opponent,
+        Some(_) => {
+            return Err(cursor.fail("a spell cast by you, an opponent or any player"));
+        }
+    };
+    cursor.enter("condition.history.countered.period");
+    if period.is_some() {
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
+    cursor.enter("condition.history.countered.copula");
+    cursor.consume("was")?;
+    consume_current(cursor)?;
+    let counterer_controller = if word_is(cursor, 0, "by") {
+        Some(recognize_counterer_controller(cursor)?)
+    } else {
+        None
+    };
+    if period.is_none() {
+        cursor.enter("condition.history.countered.scope");
+        cursor.consume_phrase(&["this", "turn"])?;
+    }
+    Ok(ConditionAtom::EventHistory(EventHistoryNode {
+        pattern: EventHistoryPattern {
+            event: HistoryEvent::SpellCountered,
+            player,
+            object: object_filter(query.predicate, ObjectKind::Spell),
+            measure: HistoryMeasure::Occurrences,
+            qualifiers: HistoryQualifiers {
+                counterer_controller,
+                ..HistoryQualifiers::default()
+            },
+        },
+        scope: HistoryScope::ThisTurn,
+        aggregate: HistoryAggregate::Total,
+        operator: NumericComparisonOperator::GreaterThanOrEqual,
+        threshold: 1,
+    }))
 }
 
 /// `you have a full party` (CR 700.8): a party of four.

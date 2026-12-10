@@ -81,10 +81,14 @@ impl ConditionScope {
         if atom.reads_ability_history() {
             return self == Self::Program;
         }
-        // A spell's turn ordinal is read on the spell a cast event observed;
-        // only a parent that binds that event can resolve it.
-        if matches!(atom, ConditionAtom::SpellCastOrdinal(_)) {
-            return matches!(self, Self::Program | Self::TriggerGuard);
+        // A spell's ordinal is read on the spell a cast event observed;
+        // only a parent that binds that event can resolve it. The source's
+        // own ordinal is also a record the spell keeps (a permanent it
+        // became, or the spell being cast, whose ordinal is the next one),
+        // which a cast-time permission reads as a state.
+        if let ConditionAtom::SpellCastOrdinal(node) = atom {
+            return matches!(self, Self::Program | Self::TriggerGuard)
+                || (matches!(node.spell, CastSpellReference::Source(_)) && self == Self::Static);
         }
         self.allows(atom.family())
             || (matches!(self, Self::Static | Self::Unless) && atom.is_source_cast_record())
@@ -460,6 +464,10 @@ pub(in crate::oracle::canonical) enum HistoryEvent {
     /// A card left a graveyard (CR 400.7): one record per card, whose
     /// player is the graveyard's owner and whose object is the card.
     CardLeftGraveyard,
+    /// CR 701.6: a spell was countered. The record keeps the spell's caster
+    /// (the pattern's player) and the controller of the spell or ability
+    /// that countered it.
+    SpellCountered,
 }
 
 /// The casting mode a cast record keeps (`a spell was warped`).
@@ -508,6 +516,10 @@ pub(in crate::oracle::canonical) struct HistoryQualifiers {
     /// The event object is the ability's own source (`damage was dealt to
     /// it this turn`, `a counter was put on CARDNAME this turn`).
     pub object_is_source: bool,
+    /// The controller of the spell or ability that countered the spell
+    /// (`countered by a spell or ability an opponent controlled`, CR
+    /// 701.6): the recorded `counterSourceControllerId`.
+    pub counterer_controller: Option<HistoryPlayer>,
 }
 
 /// The player relation of the event's player (the actor, the recipient of
@@ -545,6 +557,9 @@ pub(in crate::oracle::canonical) enum HistoryScope {
     /// The current combat phase (`this combat`, CR 506.1): the records since
     /// the latest combat phase of this turn began.
     ThisCombat,
+    /// Every record of the current game (`this game`): the history a player
+    /// accumulates from the game's first turn (CR 103.8 ends the pregame).
+    ThisGame,
 }
 
 /// How the per-event measure is aggregated.
@@ -765,14 +780,28 @@ pub(in crate::oracle::canonical) struct CastChoiceNode {
     pub negated: bool,
 }
 
-/// The spell's position among the spells of one query its caster cast this
-/// turn (`the second creature spell you cast this turn`).
+/// The period whose cast records a spell's ordinal counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CastHistoryPeriod {
+    /// `this turn`: the caster's spells of the spell's own turn.
+    Turn,
+    /// `this game`: every spell the caster cast during the game.
+    Game,
+}
+
+/// The spell's position among the spells of one query its caster cast in
+/// one period (`the second creature spell you cast this turn`, `the first
+/// spell you've cast this game`), fixed when it became cast (CR 601.2i).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SpellCastOrdinalNode {
+    /// The spell a cast event observed, or the ability's own source (`this
+    /// spell`, `it` naming the source): the record that spell or the
+    /// permanent it became keeps.
     pub spell: CastSpellReference,
     pub ordinal: i64,
     /// The spell query; `None` counts every spell.
     pub predicate: Option<ObjectPredicate>,
+    pub period: CastHistoryPeriod,
 }
 
 /// An ordered zone whose top card a condition reads (CR 401.1, 404.1).

@@ -81,6 +81,16 @@ fn lower_temporary_rule_modifiers(
         // CR 601.3: the allowance's actor holds it while the rule lasts.
         TemporaryRuleNode::Casting(node) => lower_casting_permission_modifiers(node)
             .map_err(|_| TargetlessLoweringError::UnsupportedEffect),
+        // CR 701.6: the printed spell-set prohibition's modifier, read at
+        // each attempt to counter a matching spell while the rule lasts.
+        // `other spells` excludes the resolving source, which leaves the
+        // stack as the rule is made (CR 608.2n), so no spell is excluded.
+        TemporaryRuleNode::SpellCounterProhibition(subject) => {
+            let cursor = OracleTokenCursor::new("temporary-rule.lowering", &[]);
+            lower_spell_set_counter_prohibition(&cursor, subject)
+                .map(|modifier| vec![modifier])
+                .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
+        }
         TemporaryRuleNode::Players { subject, predicate } => {
             let players = match subject {
                 StaticPlayerSubjectNode::You => controller(),

@@ -36,6 +36,52 @@ fn recognize_spell_subject(
     recognize_spell_cast_collection(cursor).map(CounterProhibitionSubjectNode::CastSpells)
 }
 
+/// `SPELLS can't be countered` without its terminator, for a parent that
+/// owns the rest of the clause (a temporary rule's lifetime, CR 611.2a):
+/// the shared spell-set subject (`spells you control`, `creature spells
+/// you cast`, `other spells you control`) and the passive prohibition (CR
+/// 701.6). A determined subject (`target spell`, `that spell`, `this
+/// spell`) is a declared or referenced stack object, never a set: it is
+/// refused before any token is read.
+pub(in crate::oracle::canonical) fn recognize_spell_set_counter_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CounterProhibitionSubjectNode> {
+    cursor.enter("counter-prohibition.spell-set.subject");
+    cursor.require(
+        cursor.peek().is_some_and(|raw| {
+            ![
+                "target", "that", "this", "it", "the", "those", "a", "an", "each", "another",
+            ]
+            .iter()
+            .any(|determiner| raw.eq_ignore_ascii_case(determiner))
+        }),
+        "an undetermined spell set",
+    )?;
+    let subject = recognize_spell_subject(cursor)?;
+    cursor.enter("counter-prohibition.spell-set.negation");
+    let negation = cursor
+        .peek()
+        .filter(|_| negation_follows(cursor))
+        .ok_or_else(|| cursor.fail("`can't` or `cannot`"))?
+        .to_string();
+    cursor.consume(&negation)?;
+    cursor.consume("be")?;
+    cursor.enter("counter-prohibition.spell-set.action");
+    let participle = cursor
+        .peek()
+        .filter(|raw| {
+            super::is_verb_form(
+                raw,
+                super::VerbLemma::Counter,
+                super::VerbForm::PastParticiple,
+            )
+        })
+        .ok_or_else(|| cursor.fail("`countered`"))?
+        .to_string();
+    cursor.consume(&participle)?;
+    Ok(subject)
+}
+
 /// The passive action a stack-object prohibition forbids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ProhibitedStackAction {

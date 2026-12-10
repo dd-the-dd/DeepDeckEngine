@@ -797,7 +797,29 @@ impl GameEngine {
                 // A casting declaration reads the choices it already made.
                 None => declared_cast_choice(condition, decisions),
             },
-            Some(SPELL_CAST_ORDINAL) => self.spell_cast_ordinal_holds(condition, decisions),
+            Some(SPELL_CAST_ORDINAL) => {
+                let spell = if value_kind(&condition["spell"]) == Some("self") {
+                    match source {
+                        // A spell on the stack or the permanent it became
+                        // reads its own record; elsewhere it is being cast.
+                        Some(source)
+                            if source.flags.get("wasCast").copied().unwrap_or(false)
+                                || self.state.stack.iter().any(|object| {
+                                    stack_object_is_spell(object)
+                                        && object.card.instance_id == source.instance_id
+                                }) =>
+                        {
+                            event_history::OrdinalSpell::Recorded(self.own_cast_record(source))
+                        }
+                        _ => event_history::OrdinalSpell::Prospective {
+                            caster: controller_id,
+                        },
+                    }
+                } else {
+                    event_history::OrdinalSpell::Observed
+                };
+                self.spell_cast_ordinal_holds(condition, decisions, spell)
+            }
             Some(RING_BEARER_CHOSEN) => numeric_evaluation::source_relative_numeric_player(
                 &condition["player"],
                 controller_id,
@@ -890,7 +912,20 @@ impl GameEngine {
                     self.source_cast_choice_recorded(condition, &stack_object.card)
                 }
             }
-            Some(SPELL_CAST_ORDINAL) => self.spell_cast_ordinal_holds(condition, decisions),
+            Some(SPELL_CAST_ORDINAL) => {
+                // The resolving spell's own record, or the record the
+                // permanent source of a resolving ability keeps.
+                let spell = if value_kind(&condition["spell"]) != Some("self") {
+                    event_history::OrdinalSpell::Observed
+                } else if stack_object_is_spell(stack_object) {
+                    event_history::OrdinalSpell::Recorded(
+                        self.stack_object_cast_record(&stack_object.id),
+                    )
+                } else {
+                    event_history::OrdinalSpell::Recorded(self.own_cast_record(&stack_object.card))
+                };
+                self.spell_cast_ordinal_holds(condition, decisions, spell)
+            }
             Some(RING_BEARER_CHOSEN) => self
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| {

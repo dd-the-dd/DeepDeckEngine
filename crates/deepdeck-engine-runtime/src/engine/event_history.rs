@@ -28,9 +28,10 @@
 //!
 //! `measure: power` sums the power an attacker had as it was declared.
 //!
-//! `spellCastOrdinal { spell: triggeringSpell, ordinal, where? }` is the
-//! position of the observed spell among its caster's spells of `where`
-//! this turn, counted on the cast records up to its own (CR 601.2i).
+//! `spellCastOrdinal { spell: triggeringSpell | self, ordinal, where?,
+//! period? }` is the position of the observed spell (or the source's own
+//! spell) among its caster's spells of `where` this turn (`period: game`:
+//! this game), counted on the cast records up to its own (CR 601.2i).
 //!
 //! Soundness (no silent match): an unknown field value, an unevaluable
 //! filter or an unresolvable player makes the count `None` (the condition is
@@ -684,45 +685,113 @@ impl GameEngine {
     }
 }
 
-/// `spellCastOrdinal { spell: triggeringSpell, ordinal, where? }`.
+/// `spellCastOrdinal { spell: triggeringSpell | self, ordinal, where?,
+/// period? }`; `period: game` counts every cast record of the game.
 pub(super) fn spell_cast_ordinal_supported(condition: &Value) -> bool {
-    value_kind(&condition["spell"]) == Some("triggeringSpell")
-        && integer_value(&condition["ordinal"]).is_some_and(|ordinal| ordinal >= 1)
+    matches!(
+        value_kind(&condition["spell"]),
+        Some("triggeringSpell" | "self")
+    ) && integer_value(&condition["ordinal"]).is_some_and(|ordinal| ordinal >= 1)
         && condition.get("where").is_none_or(event_filter_supported)
+        && condition
+            .get("period")
+            .is_none_or(|period| period.as_str() == Some("game"))
+}
+
+/// The spell whose cast ordinal an atom reads.
+pub(super) enum OrdinalSpell<'a> {
+    /// The spell a cast trigger observed (its stack id in the decisions).
+    Observed,
+    /// The cast record of the ability's own source, when it has one.
+    Recorded(Option<&'a GameEvent>),
+    /// The source spell being cast by `caster`: its record does not exist
+    /// yet, so its position is the next one (CR 601.2i). Its predicate is
+    /// not read on a record; a filtered ordinal is refused here.
+    Prospective { caster: &'a str },
 }
 
 impl GameEngine {
-    /// Whether the spell a cast trigger observed (its stack id in the
-    /// trigger's decisions) is its caster's ORDINAL spell of `where` this
-    /// turn: the matching cast records of that player and turn up to its own
-    /// (CR 601.2i). The position is fixed when the spell becomes cast, so a
-    /// later spell does not change it. Without the observed record the atom
-    /// is false.
+    /// The latest cast record of the card `card` is now, when that object
+    /// was cast: the spell on the stack, or the permanent it became, which
+    /// keeps its cast flag (CR 400.7: a card that was not cast has no
+    /// record, even if an earlier incarnation was cast).
+    pub(super) fn own_cast_record(&self, card: &CardInstance) -> Option<&GameEvent> {
+        if let Some(object) = self.state.stack.iter().rev().find(|object| {
+            stack_object_is_spell(object) && object.card.instance_id == card.instance_id
+        }) {
+            return self.stack_object_cast_record(&object.id);
+        }
+        if !card.flags.get("wasCast").copied().unwrap_or(false) {
+            return None;
+        }
+        self.state.events.iter().rev().find(|event| {
+            event.kind == "spellCast"
+                && event.card_instance_id.as_deref() == Some(card.instance_id.as_str())
+        })
+    }
+
+    /// The cast record of the stack object `stack_id`.
+    pub(super) fn stack_object_cast_record(&self, stack_id: &str) -> Option<&GameEvent> {
+        self.state.events.iter().rev().find(|event| {
+            event.kind == "spellCast" && event.detail["stackId"].as_str() == Some(stack_id)
+        })
+    }
+
+    /// Whether the spell is its caster's ORDINAL spell of `where` this turn
+    /// (or this game): the matching cast records of that player and period
+    /// up to its own (CR 601.2i). The position is fixed when the spell
+    /// becomes cast, so a later spell does not change it. Without the
+    /// spell's record the atom is false; a spell being cast takes the next
+    /// position.
     pub(super) fn spell_cast_ordinal_holds(
         &self,
         condition: &Value,
         decisions: &BTreeMap<String, Value>,
+        spell: OrdinalSpell<'_>,
     ) -> bool {
-        let Some(stack_id) = decisions.get("triggeringStackId").and_then(Value::as_str) else {
-            return false;
-        };
-        let Some(record) = self.state.events.iter().rev().find(|event| {
-            event.kind == "spellCast" && event.detail["stackId"].as_str() == Some(stack_id)
-        }) else {
-            return false;
-        };
         let Some(ordinal) = integer_value(&condition["ordinal"]) else {
             return false;
         };
+        let whole_game = condition["period"].as_str() == Some("game");
         let filter = condition.get("where").unwrap_or(&Value::Null);
+        let record = match spell {
+            OrdinalSpell::Observed => {
+                let Some(stack_id) = decisions.get("triggeringStackId").and_then(Value::as_str)
+                else {
+                    return false;
+                };
+                self.stack_object_cast_record(stack_id)
+            }
+            OrdinalSpell::Recorded(record) => record,
+            OrdinalSpell::Prospective { caster } => {
+                if !filter.is_null() {
+                    return false;
+                }
+                let earlier = self
+                    .state
+                    .events
+                    .iter()
+                    .filter(|event| {
+                        event.kind == "spellCast"
+                            && event.player_id.as_deref() == Some(caster)
+                            && (whole_game || event.turn_number == self.state.turn_number)
+                    })
+                    .count();
+                return i64::try_from(earlier)
+                    .is_ok_and(|earlier| earlier.saturating_add(1) == ordinal);
+            }
+        };
+        let Some(record) = record else {
+            return false;
+        };
         if self.event_object_matches(record, filter) != Some(true) {
             return false;
         }
-        let mut position = 0_i32;
+        let mut position = 0_i64;
         for event in &self.state.events {
             if event.sequence > record.sequence
                 || event.kind != "spellCast"
-                || event.turn_number != record.turn_number
+                || (!whole_game && event.turn_number != record.turn_number)
                 || event.player_id != record.player_id
             {
                 continue;
