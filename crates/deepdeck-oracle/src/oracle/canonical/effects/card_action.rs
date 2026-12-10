@@ -2256,6 +2256,21 @@ impl CardCollectionMemory {
             owner => json!({"kind":query.zone.ir_name(),
                 "player":self.zone_owner_player(cursor, owner, target_decisions)?}),
         };
+        // `all but the bottom six cards of their library`: the complement
+        // of the library's end position, read on resolution (CR 401.2).
+        if let Some(exception) = &query.except_end {
+            cursor.require(
+                query.zone == CardZoneName::Library
+                    && query.predicate.is_none()
+                    && query.quantity.is_none()
+                    && query.additional_zones.is_empty(),
+                "every card of one library but those at one end",
+            )?;
+            let count = lower_targetless_numeric_expression(&exception.count, declarations)
+                .map_err(|error| cursor.fail(error.expectation()))?;
+            return Ok(json!({"kind":"libraryCardsExceptEnd", "zone":zone,
+                "end":exception.end.ir_name(), "count":count}));
+        }
         let mut objects = json!({"kind":"cardsInZone","zone":zone});
         if let Some(predicate) = &query.predicate {
             validate_object_predicate_numeric_expressions(predicate, declarations)

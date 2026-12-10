@@ -268,3 +268,76 @@ impl GameEngine {
         Ok(())
     }
 }
+
+/// `libraryCardsExceptEnd`: every card of one library (`player`) or of each
+/// library of a population (`players`) except `count` cards at its `end`
+/// (`all but the bottom six cards of their library`, CR 401.2).
+impl GameEngine {
+    pub(in crate::engine) fn library_cards_except_end_supported(expression: &Value) -> bool {
+        let zone = &expression["zone"];
+        value_kind(zone) == Some("library")
+            && match (zone.get("player"), zone.get("players")) {
+                (Some(player), None) => player_reference_supported(player),
+                (None, Some(population)) => {
+                    crate::engine::player_query::population_supported(population)
+                }
+                _ => false,
+            }
+            && matches!(expression["end"].as_str(), Some("top" | "bottom"))
+            && numeric_expression_supported(&expression["count"])
+    }
+
+    /// The cards of each library the expression names but the `count` at
+    /// its `end`, each library top first, libraries in the population's
+    /// player order. A library with no more than `count` cards contributes
+    /// none. An unresolved holder or count yields `None`.
+    pub(in crate::engine) fn library_cards_except_end_ids(
+        &self,
+        expression: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Option<Vec<String>> {
+        let zone = &expression["zone"];
+        let holders = match zone.get("players") {
+            Some(population) => {
+                crate::engine::player_query::PlayerQueryContext::runtime(stack_object, bindings)
+                    .resolve_population(self, population)
+                    .ok()?
+            }
+            None => vec![self.resolve_player(&zone["player"], stack_object, bindings)?],
+        };
+        let kept = self
+            .checked_runtime_numeric_expression(
+                &expression["count"],
+                stack_object,
+                bindings,
+                decisions,
+                "libraryCardsExceptEnd.count",
+            )
+            .ok()?
+            .max(0) as usize;
+        let from_top = match expression["end"].as_str()? {
+            "top" => true,
+            "bottom" => false,
+            _ => return None,
+        };
+        let mut cards = Vec::new();
+        for holder in holders {
+            let player_index = self.player_index(&holder).ok()?;
+            // The library vector's last element is its top card.
+            let library = &self.state.players[player_index].library;
+            let taken = library.len().saturating_sub(kept);
+            let slice = if from_top {
+                // Kept at the top: the cards below them.
+                &library[..taken]
+            } else {
+                // Kept at the bottom: the cards above them.
+                &library[library.len() - taken..]
+            };
+            // Top first, like every library collection.
+            cards.extend(slice.iter().rev().map(|card| card.instance_id.clone()));
+        }
+        Some(cards)
+    }
+}

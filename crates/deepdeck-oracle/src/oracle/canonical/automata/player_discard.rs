@@ -83,6 +83,15 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_discard_action_fr
             return Ok(quantity);
         }
         cursor.enter("effect.player-discard.count");
+        // `discard a number of cards equal to EXPR`: the shared deferred
+        // quantity, closed after its plural noun (CR 107.1).
+        if let Some(opened) =
+            crate::oracle::canonical::automata::recognize_deferred_quantity(cursor)?
+        {
+            cursor.enter("effect.player-discard.deferred-noun");
+            cursor.consume("cards")?;
+            return Ok(DiscardQuantity::Count(opened.close(cursor, None)?));
+        }
         // `discard cards equal to EXPR`: the shared `equal to` quantity
         // every action reads after its plural noun.
         if ["cards", "equal", "to"]

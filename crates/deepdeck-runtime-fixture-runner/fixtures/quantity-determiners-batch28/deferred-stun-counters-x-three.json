@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "deferred-stun-counters-three-minus-x-3-batch28",
+  "seed": 280113,
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "G",
+          "C",
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "deferred-stun-creature",
+            "name": "Deferred Stun Creature",
+            "typeLine": "Creature — Plant Beast",
+            "manaCost": "{X}{G}",
+            "power": "3",
+            "toughness": "3",
+            "rules": [
+              {
+                "kind": "replacementEffect",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "wouldEnterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "replacement": [
+                  {
+                    "kind": "putEnteringCounters",
+                    "counter": "stun",
+                    "count": {
+                      "kind": "subtract",
+                      "left": {
+                        "kind": "integer",
+                        "value": 3
+                      },
+                      "right": {
+                        "kind": "sourceCastXValue"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "deferred-stun-creature",
+      "declarationDecisions": {
+        "xValue": 3
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "deferred-stun-creature",
+      "equals": true
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "deferred-stun-creature",
+      "counter": "stun",
+      "equals": 0
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "deferred-stun-creature",
+      "equals": false
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": []
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

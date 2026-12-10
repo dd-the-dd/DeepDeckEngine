@@ -64,6 +64,7 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
         }
         Some("graveyardEndCards") => graveyard_position::graveyard_end_cards_supported(expression),
         Some("libraryTopCards") => card_selection::library_top_cards_supported(expression),
+        Some("libraryCardsExceptEnd") => GameEngine::library_cards_except_end_supported(expression),
         Some("opponentsOf") => player_reference_supported(&expression["player"]),
         Some("referencedObject") => referenced_object::referenced_object_supported(expression),
         Some("self" | "abilitySource") => true,

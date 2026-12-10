@@ -450,8 +450,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 3,
         "abilities": [
           {
@@ -462,24 +462,37 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "triggeredAbility"
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"libraryCardsExceptEnd\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"end\":\"bottom\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":6}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"faceDown\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"forEachPlayer\""
+              }
+            ]
           },
           {
             "index": 2,
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "generic-trigger-program",
-            "state": "selector.predicate.start",
-            "found": "but"
           }
         ]
       }

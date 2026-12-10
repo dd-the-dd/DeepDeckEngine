@@ -24,6 +24,110 @@ pub(in crate::oracle::canonical) struct CardZoneCollectionNode {
     /// `from your hand or graveyard`, `from your graveyard and/or library`:
     /// the other zones of the same owner, read as one union with `zone`.
     pub additional_zones: Vec<CardZoneName>,
+    /// `all but the bottom six cards of LIBRARY`: every card of the library
+    /// except the stated number at one end (CR 401.2); `None` names no
+    /// exception.
+    pub except_end: Option<CardLibraryEndExceptionNode>,
+}
+
+/// The cards a library collection leaves at one end (`all but the bottom
+/// six cards`, `all but the top card`): the complement of the shared end
+/// position within the same library (CR 401.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CardLibraryEndExceptionNode {
+    pub end: CardZoneEnd,
+    pub count: NumericExpression,
+}
+
+/// True at `all but the top|bottom`: the complement of a library end.
+fn library_end_exception_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["all", "but", "the"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+        && cursor.peek_ahead(3).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("top") || raw.eq_ignore_ascii_case("bottom")
+        })
+}
+
+/// `all but the top|bottom [N] card(s) of OWNER library` (CR 401.2): every
+/// card of the library except the N at the named end. The count is the
+/// shared numeric grammar (`the bottom card` is one); the owner is the
+/// controller (`their` in a performer frame), a declared player's, a bound
+/// player's, or a population's library (`each opponent's library`), one
+/// complement per library. A predicate, a chosen quantity, another zone or
+/// another end word is not this collection and fails explicitly.
+fn recognize_library_end_exception(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardZoneCollectionNode> {
+    cursor.enter("collection.zone.all-but.head");
+    cursor.consume_phrase(&["all", "but", "the"])?;
+    cursor.enter("collection.zone.all-but.end");
+    let end = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("top"))
+    {
+        cursor.consume("top")?;
+        CardZoneEnd::Top
+    } else {
+        cursor.consume("bottom")?;
+        CardZoneEnd::Bottom
+    };
+    cursor.enter("collection.zone.all-but.count");
+    let count = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("card"))
+    {
+        NumericExpression::from(1)
+    } else {
+        let count = recognize_numeric_expression(cursor, None)?;
+        if let NumericExpression::Atom(NumericAtom::Integer(value)) = &count {
+            cursor.require(
+                *value > 1,
+                "a plural count of cards left at the library end",
+            )?;
+        }
+        count
+    };
+    cursor.enter("collection.zone.all-but.noun");
+    cursor.consume(if count == NumericExpression::from(1) {
+        "card"
+    } else {
+        "cards"
+    })?;
+    cursor.consume("of")?;
+    cursor.enter("collection.zone.all-but.owner");
+    let owner = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("your"))
+    {
+        cursor.consume("your")?;
+        CardZoneOwnerNode::Player(LocalPlayerReference::Controller)
+    } else if starts_possessive_target_player(cursor) {
+        CardZoneOwnerNode::TargetPlayer(recognize_possessive_target_player(cursor)?)
+    } else if let Some(player) = super::try_recognize_bound_possessive_player(cursor)? {
+        CardZoneOwnerNode::Player(LocalPlayerReference::Bound(player))
+    } else if let Some(players) = super::recognize_library_owner_population(cursor)? {
+        CardZoneOwnerNode::Players(players)
+    } else {
+        return Err(cursor.fail(
+            "`your`, a target player's, a bound player's or each player's library after `all but the END`",
+        ));
+    };
+    cursor.enter("collection.zone.all-but.zone");
+    cursor.consume("library")?;
+    Ok(CardZoneCollectionNode {
+        zone: CardZoneName::Library,
+        owner,
+        predicate: None,
+        quantity: None,
+        additional_zones: Vec::new(),
+        except_end: Some(CardLibraryEndExceptionNode { end, count }),
+    })
 }
 
 /// `a|an|N|up to N|any number of ... card(s) from|in your|target player's
@@ -159,6 +263,21 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> CollectionOperandAttempt<CardZoneCollectionNode> {
     let mut trial = cursor.clone();
+    if library_end_exception_starts(&trial) {
+        // `all but the` claims the complement; any later failure is its own.
+        return match recognize_library_end_exception(&mut trial) {
+            Ok(node) => {
+                trial.enter("collection.zone.complete");
+                let end_position = trial.position();
+                *cursor = trial;
+                CollectionOperandAttempt::Recognized(RecognizedEffectFragment {
+                    node,
+                    end_position,
+                })
+            }
+            Err(failure) => CollectionOperandAttempt::FailedCommitted(failure),
+        };
+    }
     let explicit_cards = trial.peek().is_some_and(|v| v.eq_ignore_ascii_case("all"))
         || each_zone_card_starts(&trial);
     let direct_owner = trial
@@ -209,14 +328,31 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
             quantity = Some(count);
             Some(phrase.query.predicate().clone())
         } else if explicit_cards {
+            // `all the cards from your graveyard`: the predeterminer `all`
+            // before the definite article names the same universal as `all
+            // cards` (every member of the definite collection).
+            let predeterminer = trial
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("all"))
+                && trial
+                    .peek_ahead(1)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("the"));
+            if predeterminer {
+                trial.enter("collection.zone.all-the");
+                trial.consume_phrase(&["all", "the"])?;
+            }
             let phrase = recognize_object_noun_phrase(
                 &mut trial,
                 ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
             )?;
             trial.require(
-                matches!(phrase.determiner, Some(ObjectDeterminer::Universal { .. }))
-                    && !phrase.exclude_source,
-                "`all` or `each` cards of a zone without a source exclusion",
+                if predeterminer {
+                    // After `all the`, only the bare plural head follows.
+                    phrase.determiner.is_none()
+                } else {
+                    matches!(phrase.determiner, Some(ObjectDeterminer::Universal { .. }))
+                } && !phrase.exclude_source,
+                "`all`, `all the` or `each` cards of a zone without a source exclusion",
             )?;
             trial.require(
                 phrase.query.relations().is_empty() && phrase.domain == Some(ObjectKind::Card),
@@ -319,6 +455,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
             predicate,
             quantity,
             additional_zones,
+            except_end: None,
         })
     })();
     match result {

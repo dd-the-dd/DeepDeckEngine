@@ -1107,6 +1107,7 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
                 predicate: None,
                 quantity: None,
                 additional_zones: Vec::new(),
+                except_end: None,
             },
         )));
     }
@@ -2819,6 +2820,7 @@ fn try_recognize_permitted_card_query(
                     other => Some(other),
                 },
                 additional_zones: additional,
+                except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
                 return Err(trial.fail("`your commander` as the card cast from the command zone"));
@@ -3352,6 +3354,7 @@ fn recognize_card_permission_frame(
                 predicate: None,
                 quantity: None,
                 additional_zones: additional,
+                except_end: None,
             }),
             PermittedCardOrigin::CommandZone => {
                 return Err(cursor.fail("lands and spells from a hand, graveyard or exile"));

@@ -425,6 +425,28 @@ pub(in crate::oracle::canonical) fn recognize_numeric_expression(
     recognize_arithmetic_expression(cursor, antecedent)
 }
 
+/// The postposed `equal to AMOUNT` that states a deferred `a number of`
+/// quantity (CR 107.1, [`super::DeferredQuantity`]): read at the position
+/// the counting parent's operand continuation reached, after its noun and
+/// tails. The amount is the shared definition grammar of every `equal to`
+/// frame (counts, aggregates, possessive properties, arithmetic such as
+/// `three minus X`); `subject` is the parent's own object, the antecedent
+/// of `it` in the amount when the environment names none. Without the
+/// phrase the determiner stated no amount, and the read fails here.
+pub(in crate::oracle::canonical) fn recognize_postposed_equal_amount(
+    cursor: &mut OracleTokenCursor<'_>,
+    subject: Option<super::LocalObjectReference>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.postposed-amount.equal-to");
+    cursor.require(
+        word_is(cursor, 0, "equal") && word_is(cursor, 1, "to"),
+        "the postposed `equal to AMOUNT` stating a deferred `a number of` quantity",
+    )?;
+    cursor.consume_phrase(&["equal", "to"])?;
+    cursor.enter("numeric.postposed-amount.value");
+    super::recognize_equal_to_amount_expression(cursor, subject)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SourceCastXExpressionState {
     Start,
