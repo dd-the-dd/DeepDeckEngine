@@ -250,6 +250,7 @@ impl GameEngine {
                     &excluded_card_ids,
                     &mut self.rng,
                 );
+                self.forget_known_library_cards(&player_id);
                 self.record_event(
                     "zoneShuffled",
                     Some(player_id),

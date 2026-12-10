@@ -54,6 +54,10 @@ impl GameEngine {
                     )
                 })
                 .collect::<Vec<_>>();
+            let library_records_before = libraries_before
+                .iter()
+                .map(|(player_id, _)| self.known_library_records(player_id))
+                .collect::<Vec<_>>();
             let graveyards_before = if effect_domains::movement_is_owned_by_child_frames(effect) {
                 Vec::new()
             } else {
@@ -82,7 +86,10 @@ impl GameEngine {
             )?;
             self.check_quantity_failure()?;
             self.drain_linked_exile_returns(provider)?;
-            for (player_id, before) in libraries_before {
+            let arranger = self.library_arranger(effect, stack_object);
+            for ((player_id, before), records_before) in
+                libraries_before.into_iter().zip(library_records_before)
+            {
                 let changed = self
                     .player_index(&player_id)
                     .ok()
@@ -94,7 +101,12 @@ impl GameEngine {
                             .ne(before.iter().map(String::as_str))
                     });
                 if changed {
-                    self.forget_known_library_cards(&player_id);
+                    self.reconcile_known_library_cards(
+                        &player_id,
+                        &before,
+                        &records_before,
+                        &arranger,
+                    );
                 }
             }
             for (player_id, before) in graveyards_before {

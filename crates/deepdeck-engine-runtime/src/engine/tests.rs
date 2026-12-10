@@ -441,6 +441,8 @@ mod event_count_runtime;
 mod graveyard_departure_history_runtime;
 #[path = "tests/graveyard_source_return_runtime.rs"]
 mod graveyard_source_return_runtime;
+#[path = "tests/hideaway_runtime.rs"]
+mod hideaway_runtime;
 #[path = "tests/keyword_designations_batch16_runtime.rs"]
 mod keyword_designations_batch16_runtime;
 #[path = "tests/keyword_template_batch13_runtime.rs"]
@@ -20923,6 +20925,9 @@ mod keyword_rows_emdash_costs_b25_runtime;
 
 #[path = "tests/review_followups_b25_runtime.rs"]
 mod review_followups_b25_runtime;
+
+#[path = "tests/library_knowledge_runtime.rs"]
+mod library_knowledge_runtime;
 
 #[path = "tests/review_followups_b26_runtime.rs"]
 mod review_followups_b26_runtime;

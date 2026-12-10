@@ -684,6 +684,12 @@ impl GameEngine {
                                 *card.card.counters.entry(counter).or_default() += count;
                             }
                             self.state.players[destination_index].exile.push(card.card);
+                            if face_down && origin.zone == "library" {
+                                self.keep_library_knowledge_of_face_down_exile(
+                                    &exiled_id,
+                                    &stack_object.card.instance_id,
+                                );
+                            }
                             if until_source_leaves {
                                 // CR 610.3c: it returns to the zone it was
                                 // exiled from.
