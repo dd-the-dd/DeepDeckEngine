@@ -216,8 +216,32 @@ fn mentions_own_target(value: &Value, own_targets: &BTreeSet<String>) -> bool {
         }
 }
 
+/// Whether the action at `effect_index` of a sequence is an action of a
+/// created trigger whose event is the departure of an object the program
+/// followed (`When that creature dies this turn, ...`, CR 603.7c). Its card
+/// pronoun then names that trigger's event card (CR 400.7, 603.10a).
+pub(super) fn departure_frame_contains(frames: &[DelayedFrameNode], effect_index: usize) -> bool {
+    frames.iter().any(|frame| {
+        frame.first_effect <= effect_index
+            && effect_index < frame.end_effect
+            && matches!(
+                frame.rule,
+                EffectCreatedRuleNode::Trigger(EmbeddedDelayedTriggerNode {
+                    event: DelayedTriggerEventNode::BoundObjectDeparture { .. },
+                    ..
+                })
+            )
+    })
+}
+
+/// The last-known characteristics of a departed event object that its
+/// departure record carries (CR 608.2h, 603.10a): its power and toughness
+/// as it last existed on the battlefield.
+const DEPARTED_OBJECT_LKI_READS: &[&str] = &["powerOf", "toughnessOf"];
+
 /// True when an action uses the event object other than as the object of
-/// `its controller` / `its owner`.
+/// `its controller` / `its owner` or as the object of a last-known
+/// characteristic read (`equal to its power`).
 fn operates_on_event_object(value: &Value, parent: Option<&str>) -> bool {
     match value {
         Value::Array(items) => items
@@ -226,7 +250,10 @@ fn operates_on_event_object(value: &Value, parent: Option<&str>) -> bool {
         Value::Object(object) => {
             let kind = object.get("kind").and_then(Value::as_str);
             if kind == Some("triggeringPermanent") {
-                return !matches!(parent, Some("controllerOf" | "ownerOf"));
+                return !parent.is_some_and(|parent| {
+                    matches!(parent, "controllerOf" | "ownerOf")
+                        || DEPARTED_OBJECT_LKI_READS.contains(&parent)
+                });
             }
             object
                 .values()
@@ -408,6 +435,7 @@ pub(super) fn apply_delayed_frames(
     cursor: &mut OracleTokenCursor<'_>,
     frames: &[DelayedFrameNode],
     conditionals: &[SentenceConditionalNode],
+    iterations: &[IterationFrameNode],
     conditions: &mut [Option<Value>],
     target_bindings: &[(TargetBinding, String)],
     inherited_bindings: &BTreeSet<String>,
@@ -417,7 +445,9 @@ pub(super) fn apply_delayed_frames(
 ) -> Result<(), EffectSequenceLoweringFailure> {
     let mut frames = frames.to_vec();
     frames.sort_by_key(|frame| std::cmp::Reverse(frame.first_effect));
-    for frame in frames {
+    for mut frame in frames {
+        frame.end_effect =
+            result_reader_end(&frame, conditionals, iterations, action_starts, effects);
         let from = action_starts[frame.first_effect].0;
         let to = action_starts[frame.end_effect].0;
         let decisions_from = action_starts[frame.first_effect].1;
@@ -478,6 +508,74 @@ pub(super) fn apply_delayed_frames(
         "`prevent that damage` inside a created next-damage rule",
     )?;
     Ok(())
+}
+
+/// The end of a created trigger's range over its own sentence and the
+/// immediately following actions of the program that read a result its
+/// actions produce (`When that creature dies this turn, exile ... cards ...,
+/// then choose a card exiled this way. Until the end of your next turn, you
+/// may play that card.`). Such an action has no operand until the created
+/// trigger resolves, so it is an action of that trigger (CR 603.7, 608.2c),
+/// performed with the results its earlier actions bound. A reader that is
+/// not contiguous with the range, an action between that reads nothing it
+/// produced, or a conditional or iteration frame crossing the readers keeps
+/// the range unchanged, and the result-scope check refuses the reader. A
+/// replacement, a next-damage shield and a trigger with an intervening `if`
+/// (whose condition governs exactly the stated range) are never extended.
+fn result_reader_end(
+    frame: &DelayedFrameNode,
+    conditionals: &[SentenceConditionalNode],
+    iterations: &[IterationFrameNode],
+    action_starts: &[(usize, usize)],
+    effects: &[Value],
+) -> usize {
+    if frame.intervening.is_some()
+        || matches!(
+            frame.rule,
+            EffectCreatedRuleNode::Replacement(_) | EffectCreatedRuleNode::NextDamage(_)
+        )
+    {
+        return frame.end_effect;
+    }
+    // `action_starts` has one entry per action position and a final end.
+    let Some(positions) = action_starts.len().checked_sub(1) else {
+        return frame.end_effect;
+    };
+    let range = |position: usize| action_starts[position].0..action_starts[position + 1].0;
+    let crosses_frame = |position: usize| {
+        conditionals
+            .iter()
+            .any(|conditional| conditional.start() <= position && position < conditional.end())
+            || iterations.iter().any(|iteration| {
+                iteration.first_effect <= position && position < iteration.end_effect
+            })
+    };
+    let own = action_starts[frame.first_effect].0..action_starts[frame.end_effect].0;
+    let mut produced = binding_use(&effects[own]).produced;
+    let mut end = frame.end_effect;
+    let mut position = frame.end_effect;
+    while position < positions && !crosses_frame(position) {
+        let lowered = &effects[range(position)];
+        // A position an earlier fold emptied (the inner actions of a created
+        // rule already moved into its install) belongs to that rule's run.
+        if lowered.is_empty() {
+            position += 1;
+            continue;
+        }
+        let uses = binding_use(lowered);
+        if !uses
+            .read
+            .iter()
+            .chain(uses.decisions_read.iter())
+            .any(|binding| produced.contains(binding))
+        {
+            break;
+        }
+        produced.extend(uses.produced);
+        position += 1;
+        end = position;
+    }
+    end
 }
 
 /// The intervening `if` of a delayed step trigger (CR 603.4): the
@@ -628,6 +726,14 @@ fn lower_delayed_trigger(
             ..
         }) => {
             let followed = followed_object(cursor, *object, target_bindings)?;
+            // A card action on the followed object (`return that card to its
+            // owner's hand`) acts on the card it became in its public zone,
+            // which the departure record finds (CR 400.7, 603.10a).
+            let departed_card = json!({"kind": "referencedObject", "object": followed.clone()});
+            let event_card = json!({"kind": "triggeringCard"});
+            delayed
+                .iter_mut()
+                .for_each(|effect| replace_reference(effect, &departed_card, &event_card));
             let event_object = json!({"kind": "triggeringPermanent"});
             delayed
                 .iter_mut()

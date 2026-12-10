@@ -96,7 +96,7 @@
       }
     },
     {
-      "id": "known-gap-exact-end-blaze-epiphany-delayed-departed-object-power",
+      "id": "exact-end-blaze-epiphany-delayed-departed-object-power",
       "request": {
         "cardName": "End-Blaze Epiphany",
         "typeLine": "Instant",
@@ -106,12 +106,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPermanent\""
           }
         ]
       }

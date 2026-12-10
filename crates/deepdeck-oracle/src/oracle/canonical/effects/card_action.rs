@@ -205,6 +205,19 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// of that binding would name the earlier entry's permanents, so the
     /// program refuses one (`refuse_shadowed_battlefield_reader`).
     shadowed_battlefield_entry: bool,
+    /// The typed target slots of the enclosing program, with the selector
+    /// that declared each (`bind_numeric_targets`): a card-action count
+    /// reading a declared object's property (`a number of cards equal to
+    /// its power`) resolves against them through the shared target-numeric
+    /// lowering, never through a re-declared target (CR 608.2c, 608.2h).
+    numeric_targets: Vec<NumericTargetSlot>,
+    /// The card action being lowered belongs to a created trigger whose
+    /// event is the departure of an object the program followed (`When that
+    /// creature dies this turn, return it ...`, CR 603.7c). Without a nearer
+    /// observation, a singular card pronoun names the card that departed
+    /// object became in its public zone (CR 400.7, 603.10a), the trigger's
+    /// own event card.
+    departed_event_card: bool,
 }
 
 /// One entry of the restated-producer registry: the collection a verb
@@ -805,6 +818,68 @@ impl CardCollectionMemory {
             }
         }
         self.object_bindings = object_bindings;
+    }
+
+    /// Installs the typed target slots the enclosing program declared so
+    /// far, for the numeric reads of its card actions (`exile a number of
+    /// cards ... equal to its power`). The same binding environment the card
+    /// pronouns read: one declaration, one slot.
+    pub(in crate::oracle::canonical) fn bind_numeric_targets(
+        &mut self,
+        slots: Vec<NumericTargetSlot>,
+    ) {
+        self.numeric_targets = slots;
+    }
+
+    /// Marks whether the next card action is an action of a created
+    /// departure trigger (`departed_event_card`).
+    pub(in crate::oracle::canonical) fn set_departed_event_card(&mut self, departed: bool) {
+        self.departed_event_card = departed;
+    }
+
+    /// A numeric amount of a card action, over the enclosing binding
+    /// environment. An amount without a declared-object read lowers
+    /// targetless; a read of a declared object's property (`its power`,
+    /// `that spell's mana value`) lowers against the typed slot that declared
+    /// it, with the slot's own characteristic-domain and zone-change proofs.
+    /// Without such a slot the targetless diagnostic stands: a card action
+    /// never declares a target for its count.
+    fn lower_amount(
+        &self,
+        cursor: &OracleTokenCursor<'_>,
+        amount: &NumericExpression,
+        declarations: TargetlessDeclarationSupport,
+    ) -> MachineResult<Value> {
+        let error = match lower_targetless_numeric_expression(amount, declarations) {
+            Ok(value) => return Ok(value),
+            Err(error) => error,
+        };
+        if error != TargetlessLoweringError::RequiresTarget
+            || !amount.requires_target_binding()
+            || self.numeric_targets.is_empty()
+        {
+            return Err(cursor.fail(error.expectation()));
+        }
+        if amount.uses_x() && declarations == TargetlessDeclarationSupport::None {
+            return Err(cursor.fail(TargetlessLoweringError::RequiresDeclaration.expectation()));
+        }
+        lower_numeric_expression_for_targets(amount, &self.numeric_targets).map_err(|failure| {
+            cursor.fail(match failure {
+                TargetNumericLoweringError::MissingBinding => error.expectation(),
+                TargetNumericLoweringError::NominalMismatch => {
+                    "a required nominal implied by every branch of the original target slot"
+                }
+                TargetNumericLoweringError::UnprovedCharacteristicDomain => {
+                    "an original target slot guaranteed to be Creature for a proved power or toughness read"
+                }
+                TargetNumericLoweringError::PostZoneChangeLki => {
+                    "proved post-operation live-or-LKI properties of the original target incarnation"
+                }
+                TargetNumericLoweringError::UnsupportedExpression => {
+                    "a supported contextual numeric expression"
+                }
+            })
+        })
     }
 
     /// Enters a nested sequence of the current one (a `you may` sentence):
@@ -1519,6 +1594,17 @@ impl CardCollectionMemory {
             };
             return Ok((json!({"kind":"triggeringCard"}), maximum));
         }
+        // An action of a created departure trigger (`When that creature
+        // dies this turn, return it to the battlefield`): without a nearer
+        // observation, `it` / `that card` is the card the followed object
+        // became, the trigger's own event card (CR 400.7, 603.7c, 603.10a).
+        // The created trigger records it like a printed zone-change trigger.
+        if self.view.is_none()
+            && self.departed_event_card
+            && reference == CardCollectionReferenceNode::Selected
+        {
+            return Ok((json!({"kind":"triggeringCard"}), Some(1)));
+        }
         self.view.as_ref().ok_or_else(|| {
             cursor.fail("an observed card collection in the current lexical scope")
         })?;
@@ -1598,6 +1684,7 @@ impl CardCollectionMemory {
         body: &mut Vec<Value>,
         outer_names: &std::collections::BTreeSet<String>,
         nested_names: &mut std::collections::BTreeMap<String, usize>,
+        later_reads_observation: bool,
     ) -> MachineResult<Vec<Value>> {
         // The decisions and bindings the nested body defines from its own
         // action positions (not allocated by this scope) share the
@@ -1614,6 +1701,20 @@ impl CardCollectionMemory {
         )?;
         for (name, count) in local {
             *nested_names.entry(name).or_insert(0) += count;
+        }
+        // A new observation of the optional body that a later instruction
+        // reads (`You may search your library for an artifact card, reveal
+        // it, then shuffle. Put that card into your hand ...`): exported like
+        // a selection, as typed collections empty on the declined path.
+        if self.view != before.view
+            && self.view.is_some()
+            && later_reads_observation
+            && self.last_copies == before.last_copies
+            && let Some(initialize) = self.export_optional_observation(before, body)
+        {
+            // A producer of the optional body ran on one path only.
+            self.restore_restated(before);
+            return Ok(initialize);
         }
         if self.view != before.view {
             // What the optional body observed runs on one path only: it is
@@ -1732,6 +1833,93 @@ impl CardCollectionMemory {
             0
         };
         Ok(initialize)
+    }
+
+    /// Every card-collection value this scope's antecedents read.
+    fn observation_values(&self) -> Vec<&Value> {
+        let pairs = [
+            &self.complement_basis,
+            &self.singular_focus,
+            &self.plural_focus,
+            &self.last_revealed,
+            &self.last_exiled,
+        ];
+        self.view
+            .iter()
+            .chain(self.selected.iter())
+            .chain(self.complement_exclusions.iter())
+            .chain(pairs.into_iter().flatten().map(|(value, _)| value))
+            .chain(self.last_cast.iter())
+            .chain(self.shuffled_choice.iter())
+            .collect()
+    }
+
+    /// The new observation an optional body made, exported for the readers
+    /// after it (CR 608.2c): each collection value the scope reads that the
+    /// enclosing scope did not is bound to the typed empty card collection
+    /// before the optional block and rebound to its value as the body ends,
+    /// so a reader names exactly the observed cards when the option was
+    /// taken and no card when it was declined. A value whose cards were
+    /// fixed when bound (a choice, a search) keeps that fact. Returns the
+    /// initializers; the rebindings are appended to `body`. `None`, changing
+    /// nothing, when a value names no fixed cards (a library position or a
+    /// zone query would read other cards once rebound afterwards).
+    fn export_optional_observation(
+        &mut self,
+        before: &Self,
+        body: &mut Vec<Value>,
+    ) -> Option<Vec<Value>> {
+        let outer = before.observation_values();
+        let mut originals = Vec::<Value>::new();
+        for value in self.observation_values() {
+            if !outer.contains(&value) && !originals.contains(value) {
+                originals.push(value.clone());
+            }
+        }
+        if originals.is_empty()
+            || !originals
+                .iter()
+                .all(|value| fixed_identity_cards(value, &self.fixed_bindings))
+        {
+            return None;
+        }
+        // The typed empty card collection: a zone's cards minus themselves.
+        let zone = json!({"kind":"cardsInZone", "zone":{"kind":"exile", "player":controller()}});
+        let mut initialize = Vec::new();
+        let mut exports = Vec::new();
+        for original in originals {
+            let id = fresh("optionalCards", &mut self.next_export);
+            self.allocated_ids.insert(id.clone());
+            self.fixed_bindings.insert(id.clone());
+            initialize.push(
+                json!({"kind":"bind", "id":id, "value":difference(zone.clone(), zone.clone())}),
+            );
+            body.push(json!({"kind":"bind", "id":id, "value":original.clone()}));
+            exports.push((original, bound(&id)));
+        }
+        let replace = |value: &mut Value| replace_exported_values(value, &exports);
+        self.view.iter_mut().for_each(replace);
+        self.selected.iter_mut().for_each(replace);
+        self.complement_exclusions.iter_mut().for_each(replace);
+        for (value, _) in [
+            &mut self.complement_basis,
+            &mut self.singular_focus,
+            &mut self.plural_focus,
+            &mut self.last_revealed,
+            &mut self.last_exiled,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            replace(value);
+        }
+        self.last_cast.iter_mut().for_each(replace);
+        self.shuffled_choice.iter_mut().for_each(replace);
+        // Where the cards are is proved on the performed path only.
+        self.view_library_of_controller = false;
+        self.view_from_library_top = false;
+        self.view_relocated = None;
+        Some(initialize)
     }
 
     /// A collection a choice produced (`a card at random from your hand`, a
@@ -1923,8 +2111,7 @@ impl CardCollectionMemory {
             // population, read on resolution; the number of libraries is
             // not static, so the collection has no fixed size.
             if let CardLibraryOwnerNode::Players(players) = &top.owner {
-                let count_ir = lower_targetless_numeric_expression(&top.count, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let count_ir = self.lower_amount(cursor, &top.count, declarations)?;
                 let id = fresh("topCards", &mut self.next_view);
                 self.allocated_ids.insert(id.clone());
                 self.fixed_bindings.insert(id.clone());
@@ -1970,8 +2157,7 @@ impl CardCollectionMemory {
                     chosen_target(&id)
                 }
             };
-            let count_ir = lower_targetless_numeric_expression(&top.count, declarations)
-                .map_err(|error| cursor.fail(error.expectation()))?;
+            let count_ir = self.lower_amount(cursor, &top.count, declarations)?;
             let maximum = match &top.count {
                 NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
                 _ => None,
@@ -2025,14 +2211,12 @@ impl CardCollectionMemory {
                     // fewer exist; the amount is the shared expression the
                     // program binds, never a guessed literal.
                     CardSelectionQuantityNode::Exactly(amount) => {
-                        let value = lower_targetless_numeric_expression(amount, declarations)
-                            .map_err(|error| cursor.fail(error.expectation()))?;
+                        let value = self.lower_amount(cursor, amount, declarations)?;
                         choose["count"] = json!({"kind":"minimum", "operands":[value, available]});
                         None
                     }
                     CardSelectionQuantityNode::UpTo(amount) => {
-                        let value = lower_targetless_numeric_expression(amount, declarations)
-                            .map_err(|error| cursor.fail(error.expectation()))?;
+                        let value = self.lower_amount(cursor, amount, declarations)?;
                         choose["minimum"] = integer(0);
                         choose["maximum"] =
                             json!({"kind":"minimum", "operands":[value, available]});
@@ -2131,8 +2315,7 @@ impl CardCollectionMemory {
         let (minimum, maximum, exact, fixed) = match &selection.quantity {
             CardSelectionQuantityNode::Exactly(amount)
             | CardSelectionQuantityNode::UpTo(amount) => {
-                let value = lower_targetless_numeric_expression(amount, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let value = self.lower_amount(cursor, amount, declarations)?;
                 let fixed = match amount {
                     NumericExpression::Atom(NumericAtom::Integer(value)) => {
                         cursor.require(*value >= 0, "a nonnegative selection quantity")?;
@@ -2206,8 +2389,7 @@ impl CardCollectionMemory {
         let mut cursor = cursor.clone();
         cursor.enter("lower.card-action.graveyard-position");
         let player = self.zone_owner_player(&cursor, &position.owner, target_decisions)?;
-        let count_ir = lower_targetless_numeric_expression(&position.count, declarations)
-            .map_err(|error| cursor.fail(error.expectation()))?;
+        let count_ir = self.lower_amount(&cursor, &position.count, declarations)?;
         let maximum = match &position.count {
             NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
             _ => None,
@@ -2271,8 +2453,7 @@ impl CardCollectionMemory {
                     && query.additional_zones.is_empty(),
                 "every card of one library but those at one end",
             )?;
-            let count = lower_targetless_numeric_expression(&exception.count, declarations)
-                .map_err(|error| cursor.fail(error.expectation()))?;
+            let count = self.lower_amount(cursor, &exception.count, declarations)?;
             return Ok(json!({"kind":"libraryCardsExceptEnd", "zone":zone,
                 "end":exception.end.ir_name(), "count":count}));
         }
@@ -2384,13 +2565,11 @@ impl CardCollectionMemory {
         };
         let (minimum, maximum, fixed) = match &choice.quantity {
             CardSelectionQuantityNode::Exactly(amount) => {
-                let value = lower_targetless_numeric_expression(amount, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let value = self.lower_amount(&cursor, amount, declarations)?;
                 (value.clone(), value, literal(amount))
             }
             CardSelectionQuantityNode::UpTo(amount) => {
-                let value = lower_targetless_numeric_expression(amount, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let value = self.lower_amount(&cursor, amount, declarations)?;
                 (integer(0), value, literal(amount))
             }
             CardSelectionQuantityNode::AnyNumber | CardSelectionQuantityNode::All { .. } => {
@@ -2432,8 +2611,7 @@ impl CardCollectionMemory {
         let CardSelectionQuantityNode::Exactly(amount) = &choice.quantity else {
             return Err(cursor.fail("an exact number of cards picked at random"));
         };
-        let count = lower_targetless_numeric_expression(amount, declarations)
-            .map_err(|error| cursor.fail(error.expectation()))?;
+        let count = self.lower_amount(&cursor, amount, declarations)?;
         let fixed = match amount {
             NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
             _ => None,
@@ -3051,6 +3229,8 @@ impl CardCollectionMemory {
     ) -> MachineResult<Vec<Value>> {
         let lowered = self.lower_action_observing(cursor, action, declarations, target_decisions);
         self.observation_demanded = false;
+        // The created-trigger frame is published for one action only.
+        self.departed_event_card = false;
         let lowered = lowered?;
         self.record_restated();
         Ok(lowered)
@@ -3076,8 +3256,7 @@ impl CardCollectionMemory {
                     *owner == LocalPlayerReference::Controller,
                     "a supported explicit library owner",
                 )?;
-                let amount_ir = lower_targetless_numeric_expression(amount, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let amount_ir = self.lower_amount(cursor, amount, declarations)?;
                 let id = fresh("lookedCards", &mut self.next_view);
                 self.allocated_ids.insert(id.clone());
                 self.fixed_bindings.insert(id.clone());
@@ -3115,9 +3294,7 @@ impl CardCollectionMemory {
                             }
                         };
                         let player = self.zone_owner_player(cursor, &owner, target_decisions)?;
-                        let amount_ir =
-                            lower_targetless_numeric_expression(&top.count, declarations)
-                                .map_err(|error| cursor.fail(error.expectation()))?;
+                        let amount_ir = self.lower_amount(cursor, &top.count, declarations)?;
                         let maximum = match &top.count {
                             NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
                             _ => None,
@@ -3346,8 +3523,7 @@ impl CardCollectionMemory {
                     "a supported explicit library owner",
                 )?;
                 require_lowerable_stop_predicate(cursor, predicate, declarations)?;
-                let count_ir = lower_targetless_numeric_expression(quantity, declarations)
-                    .map_err(|error| cursor.fail(error.expectation()))?;
+                let count_ir = self.lower_amount(cursor, quantity, declarations)?;
                 let maximum = match quantity {
                     NumericExpression::Atom(NumericAtom::Integer(value)) => Some(*value),
                     _ => None,
@@ -4065,9 +4241,7 @@ impl CardCollectionMemory {
                         to["faceDown"] = json!(true);
                     }
                     if let Some(counters) = &destination.entering_counters {
-                        let count =
-                            lower_targetless_numeric_expression(&counters.count, declarations)
-                                .map_err(|error| cursor.fail(error.expectation()))?;
+                        let count = self.lower_amount(cursor, &counters.count, declarations)?;
                         to["enterWithCounters"] =
                             json!([{"counter": counters.counter.as_str(), "count": count}]);
                     }
@@ -4119,8 +4293,7 @@ impl CardCollectionMemory {
                 )?;
                 // `exile it with N KIND counters on it` (CR 702.62a).
                 if let Some(counters) = &destination.entering_counters {
-                    let count = lower_targetless_numeric_expression(&counters.count, declarations)
-                        .map_err(|error| cursor.fail(error.expectation()))?;
+                    let count = self.lower_amount(cursor, &counters.count, declarations)?;
                     to["enterWithCounters"] =
                         json!([{"counter": counters.counter.as_str(), "count": count}]);
                 }
@@ -4417,6 +4590,24 @@ fn fixed_identity_cards(cards: &Value, fixed: &std::collections::BTreeSet<String
 
 /// A decision result, or a union of decision results: cards a resolution
 /// choice fixed (CR 608.2c).
+/// Replaces each exported collection value, as a whole, by the binding that
+/// exports it; a value containing one is rewritten inside.
+fn replace_exported_values(value: &mut Value, exports: &[(Value, Value)]) {
+    if let Some((_, replacement)) = exports.iter().find(|(original, _)| original == value) {
+        *value = replacement.clone();
+        return;
+    }
+    match value {
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| replace_exported_values(item, exports)),
+        Value::Object(object) => object
+            .values_mut()
+            .for_each(|item| replace_exported_values(item, exports)),
+        _ => {}
+    }
+}
+
 fn is_choice_result(cards: &Value) -> bool {
     match value_kind_name(cards) {
         Some("decisionResult") => true,
