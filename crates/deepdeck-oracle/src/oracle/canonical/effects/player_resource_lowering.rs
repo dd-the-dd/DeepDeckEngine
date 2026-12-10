@@ -27,6 +27,16 @@ pub(in crate::oracle::canonical) fn lower_player_resource_action(
             "player": player,
             "partner": controller(),
         }),
+        // CR 701.12c: the two members of the subject's declared pair; a
+        // slot of several selections names each member `{id}:{index}`.
+        PlayerResourceAction::ExchangeLifeTotalsWithinDeclaredPair => {
+            let id = player["id"].as_str().unwrap_or_default();
+            json!({
+                "kind": "exchangeLifeTotals",
+                "player": chosen_target(&format!("{id}:0")),
+                "partner": chosen_target(&format!("{id}:1")),
+            })
+        }
         // CR 701.12g: the source's characteristic and the player's life.
         PlayerResourceAction::ExchangeLifeTotalWithSourceStat(stat) => json!({
             "kind": "exchangeLifeTotalWithStat",

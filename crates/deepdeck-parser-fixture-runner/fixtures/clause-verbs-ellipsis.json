@@ -551,12 +551,12 @@
       }
     },
     {
-      "id": "near-miss-turf-wound-play-lands",
+      "id": "near-miss-target-player-windowed-cast-prohibition",
       "request": {
         "cardName": "Clause Verb Witness",
         "typeLine": "Instant",
         "manaCost": "{0}",
-        "oracleText": "Target player can't play lands this turn.",
+        "oracleText": "Target player can't cast spells during combat this turn.",
         "layout": "normal",
         "faces": []
       },
@@ -572,7 +572,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "state": "player-action.prohibition.action"
+            "state": "player-action.prohibition.runtime-action"
           }
         ]
       }

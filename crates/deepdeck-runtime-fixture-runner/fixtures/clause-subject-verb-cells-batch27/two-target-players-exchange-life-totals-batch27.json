@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "two-target-players-exchange-life-totals-batch27",
+  "seed": 270103,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetPlayer",
+          "kind": "chooseTargets",
+          "minimum": 2,
+          "maximum": 2,
+          "candidates": {
+            "kind": "players"
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "exchangeLifeTotals",
+        "player": {
+          "kind": "chosenTarget",
+          "id": "targetPlayer:0"
+        },
+        "partner": {
+          "kind": "chosenTarget",
+          "id": "targetPlayer:1"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "life": 20,
+        "hand": [
+          {
+            "id": "pair-exchange",
+            "name": "Pair Exchange Witness",
+            "typeLine": "Sorcery",
+            "manaCost": "{0}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "First member",
+        "life": 3
+      },
+      {
+        "id": "player-2",
+        "name": "Second member",
+        "life": 31
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "pair-exchange",
+    "targets": {
+      "targetPlayer:0": {
+        "player": {
+          "playerId": "player-1"
+        }
+      },
+      "targetPlayer:1": {
+        "player": {
+          "playerId": "player-2"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 31
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-2",
+      "equals": 3
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 20
+    }
+  ]
+}
