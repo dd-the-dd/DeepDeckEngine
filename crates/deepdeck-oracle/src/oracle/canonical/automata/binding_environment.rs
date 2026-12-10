@@ -5222,6 +5222,20 @@ pub(in crate::oracle::canonical) fn condition_object_antecedent(
         }
         super::BooleanConditionNode::Atom(_) => None,
         super::BooleanConditionNode::Not(inner) => condition_object_antecedent(inner),
+        // `During your turn, as long as Kaito has a loyalty counter on him,
+        // he's ...`: a conjoined turn proposition (CR 500.1) is about no
+        // object, so the object the other conjuncts share stays the
+        // antecedent. A disjunction keeps every operand.
+        super::BooleanConditionNode::And(operands)
+            if operands.iter().any(turn_proposition) && !operands.iter().all(turn_proposition) =>
+        {
+            let about_objects = operands
+                .iter()
+                .filter(|operand| !turn_proposition(operand))
+                .cloned()
+                .collect::<Vec<_>>();
+            condition_object_antecedent(&super::BooleanConditionNode::And(about_objects))
+        }
         super::BooleanConditionNode::And(operands) | super::BooleanConditionNode::Or(operands) => {
             let (first, rest) = operands.split_first()?;
             let reference = condition_object_antecedent(first)?;
@@ -5229,6 +5243,16 @@ pub(in crate::oracle::canonical) fn condition_object_antecedent(
                 .all(|operand| condition_object_antecedent(operand) == Some(reference))
                 .then_some(reference)
         }
+    }
+}
+
+/// `it's [not] your turn` / `during your turn` (CR 500.1): a proposition
+/// about whose turn it is, which names no object.
+fn turn_proposition(condition: &super::ConditionNode) -> bool {
+    match condition {
+        super::BooleanConditionNode::Atom(super::ConditionAtom::TurnOwnership(_)) => true,
+        super::BooleanConditionNode::Not(inner) => turn_proposition(inner),
+        _ => false,
     }
 }
 
@@ -5262,10 +5286,8 @@ pub(in crate::oracle::canonical) fn recognize_condition_pronoun_subject(
     let Some(condition) = condition else {
         return Ok(None);
     };
-    if !cursor
-        .peek()
-        .is_some_and(|raw| raw.eq_ignore_ascii_case("it"))
-    {
+    // `it`, or the gendered `he` / `she` of the same lexicon row.
+    if !cursor.peek().is_some_and(super::singular_subject_pronoun) {
         return Ok(None);
     }
     cursor.enter("static.condition-antecedent.pronoun");
@@ -5279,7 +5301,8 @@ pub(in crate::oracle::canonical) fn recognize_condition_pronoun_subject(
         .ok_or_else(|| {
             cursor.fail("a leading condition about the source or its attached permanent for `it`")
         })?;
-    cursor.consume("it")?;
+    let raw = cursor.peek().unwrap_or("it").to_string();
+    cursor.consume(&raw)?;
     Ok(Some(reference))
 }
 

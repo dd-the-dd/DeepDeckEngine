@@ -881,6 +881,26 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             CardSelectionOperandAttempt::NotClaimed
             | CardSelectionOperandAttempt::RejectedCandidate(_) => {}
         }
+        // `Target opponent chooses one.` (Intuition), `Exile the top three
+        // cards of your library. Choose one.`: a bare count closing the
+        // sentence names that many members of the observed collection, the
+        // elided `of them` (CR 608.2d), as before a destination. A mode
+        // count is the modal parent's (`choose one —`); the lowerer proves
+        // the observed collection, and fails without one.
+        if let Some(count) = super::elided_collection_choice_count(&trial) {
+            trial.enter("card-action.choose.elided-collection");
+            trial.advance_to(trial.position() + 1)?;
+            *cursor = trial;
+            return Ok(Some(CardActionNode::Choose(CardSelectionOperandNode {
+                quantity: CardSelectionQuantityNode::Exactly(NumericExpression::Atom(
+                    NumericAtom::Integer(count),
+                )),
+                predicate: None,
+                from: CardCollectionReferenceNode::Antecedent,
+                via: None,
+                random: false,
+            })));
+        }
         // `choose an instant or sorcery card in your graveyard`: a chosen
         // quantity of a named zone's cards, read by the shared zone
         // collection. `all cards in ZONE` chooses nothing and stays unread.
