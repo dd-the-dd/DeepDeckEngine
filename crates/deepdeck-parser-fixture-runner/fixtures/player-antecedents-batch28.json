@@ -123,7 +123,7 @@
       }
     },
     {
-      "id": "ability-mimeofacture-choose-target-opponent-controls-that-player",
+      "id": "known-gap-mimeofacture-then-that-player-shuffles",
       "request": {
         "cardName": "Mimeofacture Probe",
         "typeLine": "Sorcery",

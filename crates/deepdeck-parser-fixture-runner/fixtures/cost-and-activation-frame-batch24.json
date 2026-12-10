@@ -945,7 +945,7 @@
       }
     },
     {
-      "id": "near-miss-echo-several-sacrificed-lands",
+      "id": "exact-skizzik-surger-echo-sacrifices-two-lands",
       "request": {
         "cardName": "Skizzik Surger",
         "typeLine": "Creature — Elemental",
@@ -956,7 +956,39 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"action\":\"sacrifice\",\"kind\":\"payChosenObjects\",\"maximum\":2,\"minimum\":2"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sourceNeedsEcho\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-echo-sacrifices-lands-an-opponent-controls",
+      "request": {
+        "cardName": "Synthetic Surger",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Haste\nEcho—Sacrifice two lands an opponent controls. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "cost.payment.sacrifice.controller"
+          }
+        ]
       }
     },
     {

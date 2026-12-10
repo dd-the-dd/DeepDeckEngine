@@ -695,7 +695,7 @@
       }
     },
     {
-      "id": "near-miss-another-spell-this-game-has-no-turn-history",
+      "id": "sibling-another-spell-this-game-reads-whole-game-history",
       "request": {
         "cardName": "History Probe",
         "typeLine": "Creature — Human",
@@ -711,6 +711,12 @@
           {
             "index": 0,
             "status": "canonical"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"event\":\"spellCast\",\"excludeObject\":{\"kind\":\"self\"},\"kind\":\"countEvents\""
           }
         ]
       }

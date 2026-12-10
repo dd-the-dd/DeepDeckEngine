@@ -898,7 +898,7 @@
       }
     },
     {
-      "id": "near-miss-quality-domain-noun-is-not-a-characteristic",
+      "id": "sibling-quality-source-domain-instant-spells",
       "request": {
         "cardName": "Generic Quality Probe",
         "typeLine": "Creature — Spirit",
@@ -910,7 +910,13 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "abilityCount": 1
+        "abilityCount": 1,
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"from\":[{\"domain\":\"spell\",\"kind\":\"sourceInDomain\",\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Instant\"}}]"
+          }
+        ]
       }
     },
     {

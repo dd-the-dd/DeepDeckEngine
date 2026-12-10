@@ -160,6 +160,14 @@
           {
             "pointer": "",
             "contains": "\"kind\":\"cardExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"exilePermanent\",\"permanent\":{\"id\":\"targetPermanent\",\"kind\":\"chosenTarget\"},\"until\":{\"kind\":\"sourceLeavesBattlefield\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\",\"object\":{\"kind\":\"cardExiledWithSource\",\"link\":\"pair\"}"
           }
         ]
       }
@@ -236,7 +244,7 @@
       }
     },
     {
-      "id": "exact-tazri-granted-any-of-this-creature-colors",
+      "id": "known-gap-exact-tazri-granted-ability-activation-restriction",
       "request": {
         "cardName": "Tazri, Stalwart Survivor",
         "typeLine": "Legendary Creature — Human Warrior",

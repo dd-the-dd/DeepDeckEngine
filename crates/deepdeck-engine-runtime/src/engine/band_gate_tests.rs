@@ -76,7 +76,7 @@ fn a_gate_is_supported_only_where_the_runtime_reads_it() {
 
 #[test]
 fn a_solved_band_opens_only_while_the_case_has_the_solved_designation() {
-    // CR 702.169b, 720.3b: `Solved — ...` applies only while this Case is
+    // CR 702.169b, 720.3c: `Solved — ...` applies only while this Case is
     // solved; the designation is the permanent's own flag.
     let rule = gated(
         "staticAbility",

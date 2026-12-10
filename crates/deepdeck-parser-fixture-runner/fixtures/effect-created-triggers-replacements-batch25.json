@@ -81,7 +81,7 @@
       }
     },
     {
-      "id": "known-gap-exact-disintegrate",
+      "id": "exact-disintegrate",
       "request": {
         "cardName": "Disintegrate",
         "typeLine": "Sorcery",
@@ -92,11 +92,29 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"dealDamage\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Creature\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"cantBeRegenerated\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"installDeathExileReplacement\",\"object\":{\"id\":\"targetDamageable\",\"kind\":\"chosenTarget\"}"
+          }
+        ]
       }
     },
     {
-      "id": "known-gap-exact-carbonize",
+      "id": "exact-carbonize",
       "request": {
         "cardName": "Carbonize",
         "typeLine": "Instant",
@@ -107,7 +125,25 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"dealDamage\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Creature\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"keyword\":\"cantBeRegenerated\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"installDeathExileReplacement\",\"object\":{\"id\":\"targetDamageable\",\"kind\":\"chosenTarget\"}"
+          }
+        ]
       }
     },
     {

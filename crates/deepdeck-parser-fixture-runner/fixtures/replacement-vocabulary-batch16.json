@@ -211,7 +211,7 @@
       }
     },
     {
-      "id": "b16-sibling-lotus-vale-two-lands-cost",
+      "id": "b16-exact-lotus-vale-two-untapped-lands-cost",
       "request": {
         "cardName": "Lotus Vale",
         "typeLine": "Land",
@@ -222,7 +222,39 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"action\":\"sacrifice\",\"kind\":\"payChosenObjects\",\"maximum\":2,\"minimum\":2,\"where\":{\"kind\":\"and\",\"operands\":[{\"kind\":\"not\",\"operand\":{\"kind\":\"isTapped\"}},{\"kind\":\"cardTypeContains\",\"value\":\"Land\"}]}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"destination\":\"graveyard\",\"kind\":\"replaceEntryDestination\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-entry-cost-sacrifices-lands-an-opponent-controls",
+      "request": {
+        "cardName": "Synthetic Vale",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice two untapped lands an opponent controls instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.payment.sacrifice.controller"
+          }
+        ]
       }
     },
     {

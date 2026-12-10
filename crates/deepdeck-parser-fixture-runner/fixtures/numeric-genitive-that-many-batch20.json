@@ -230,7 +230,7 @@
       }
     },
     {
-      "id": "known-gap-unused-combo-gain-life-equal-to-exiled-cards-toughness",
+      "id": "sibling-unused-combo-gain-life-equal-to-exiled-cards-toughness",
       "request": {
         "cardName": "Genitive Probe A",
         "typeLine": "Sorcery",
