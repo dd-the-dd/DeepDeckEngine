@@ -391,6 +391,19 @@ fn recognize_keyword_atom(
         recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
         return Ok(atom);
     }
+    if allow_parameterized && quoted_type_line.is_some() && super::hexproof_from_starts(cursor) {
+        // `hexproof from QUALITIES` (CR 702.11d): the granted object gets
+        // the keyword rule a printed `hexproof from` line lowers to.
+        let qualities = super::recognize_hexproof_from_qualities(cursor).inspect_err(|_| {
+            *resource_commitment = KeywordResourceCommitment::Failed;
+        })?;
+        return Ok(KeywordAtomNode::Quoted(granted_keyword_rule(
+            serde_json::json!({
+                "kind": "hexproofFrom",
+                "from": super::lower_protection_qualities(&qualities),
+            }),
+        )));
+    }
     let atom = KeywordAtomNode::Parameterless(recognize_parameterless_keyword(cursor)?);
     recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
     Ok(atom)

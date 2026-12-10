@@ -26,7 +26,13 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
         Some("grantPlayerKeyword") => {
             player_reference_supported(&effect["player"])
-                && matches!(effect["keyword"].as_str(), Some("hexproof" | "shroud"))
+                && match effect["keyword"].as_str() {
+                    Some("hexproof" | "shroud") => effect.get("from").is_none(),
+                    // CR 702.11d: the qualities the shared protection-quality
+                    // matcher reads about a source.
+                    Some("hexproofFrom") => hexproof_qualities_supported(&effect["from"]),
+                    _ => false,
+                }
                 && match value_kind(&effect["duration"]) {
                     Some("untilEndOfCurrentTurn") => true,
                     Some("untilNextTurn") => {
@@ -65,8 +71,13 @@ fn supports_known_effect(effect: &Value) -> bool {
 
 /// The rules-state kind of a keyword granted to a player by a one-shot
 /// effect (`you gain hexproof until end of turn`). `keyword` is the player
-/// keyword kind the static modifiers use (`playerHexproof`, `playerShroud`).
+/// keyword kind the static modifiers use (`playerHexproof`, `playerShroud`),
+/// or [`PLAYER_HEXPROOF_FROM`] with its `from` qualities.
 pub(in crate::engine) const GRANTED_PLAYER_KEYWORD: &str = "grantedPlayerKeyword";
+
+/// The player keyword `hexproof from QUALITIES` (CR 702.11d): its `from`
+/// lists the shared protection qualities read about the targeting source.
+pub(in crate::engine) const PLAYER_HEXPROOF_FROM: &str = "playerHexproofFrom";
 
 impl GameEngine {
     /// Whether a one-shot effect granted the player keyword `kind`
@@ -85,6 +96,32 @@ impl GameEngine {
                 && modifier["expiresAfterTurn"]
                     .as_u64()
                     .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+        })
+    }
+
+    /// Whether a resolved `hexproof from QUALITIES` grant of the player,
+    /// whose duration has not ended, covers spells and abilities from
+    /// `source` (CR 702.11d). The qualities are read about the source alone:
+    /// a player has no colors. Hexproof only stops opponents; the caller
+    /// checks the targeting player.
+    pub(in crate::engine) fn player_has_granted_hexproof_from(
+        &self,
+        player_id: &str,
+        source: &CardDefinition,
+    ) -> bool {
+        self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some(GRANTED_PLAYER_KEYWORD)
+                && modifier["keyword"].as_str() == Some(PLAYER_HEXPROOF_FROM)
+                && modifier["playerId"].as_str() == Some(player_id)
+                && modifier["expiresAfterTurn"]
+                    .as_u64()
+                    .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+                && card_matches_any_protection_quality(
+                    source,
+                    ProtectionSourceDomain::Unspecified,
+                    &modifier["from"],
+                    BTreeSet::<String>::new,
+                )
         })
     }
 
@@ -215,9 +252,10 @@ impl GameEngine {
                 let keyword = match effect["keyword"].as_str() {
                     Some("hexproof") => "playerHexproof",
                     Some("shroud") => "playerShroud",
+                    Some("hexproofFrom") => PLAYER_HEXPROOF_FROM,
                     _ => {
                         return Err(EngineError::new(
-                            "a granted player keyword requires hexproof or shroud",
+                            "a granted player keyword requires hexproof, hexproof from a quality or shroud",
                         ));
                     }
                 };
@@ -227,6 +265,11 @@ impl GameEngine {
                     "keyword": keyword,
                     "sourceCardInstanceId": stack_object.card.instance_id,
                 });
+                if keyword == PLAYER_HEXPROOF_FROM {
+                    // The qualities are fixed as the grant resolves (CR
+                    // 611.2c); targeting reads them about each source.
+                    modifier["from"] = effect["from"].clone();
+                }
                 if value_kind(&effect["duration"]) == Some("untilNextTurn") {
                     let Some(expiry_player_id) =
                         self.resolve_player(&effect["duration"]["player"], stack_object, bindings)
