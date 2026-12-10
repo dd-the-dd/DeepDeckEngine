@@ -47,7 +47,7 @@ pub(in crate::oracle::canonical) fn lower_skip_turn_part(
 pub(in crate::oracle::canonical) fn lower_player_prohibition(
     prohibition: &PlayerProhibition,
     player: Value,
-) -> Value {
+) -> Result<Value, &'static str> {
     let mut cast_spells = false;
     let mut cast_filters = Vec::new();
     let mut actions = Vec::new();
@@ -55,14 +55,18 @@ pub(in crate::oracle::canonical) fn lower_player_prohibition(
         match action {
             ProhibitedPlayerActionNode::CastSpells { spells, .. } => {
                 match lower_spell_object_predicate(&spells.predicate) {
-                    None => cast_spells = true,
+                    // Only the whole spell domain widens to every cast; a
+                    // qualifier the spell lowering cannot express fails.
+                    None if spells.predicate == ObjectPredicate::ObjectKind(ObjectKind::Spell) => {
+                        cast_spells = true;
+                    }
+                    None => return Err("a spell qualifier a cast prohibition can express"),
                     Some(filter) => cast_filters.push(filter),
                 }
             }
             ProhibitedPlayerActionNode::GainLife => actions.push("gainLife"),
             ProhibitedPlayerActionNode::PlayLands => actions.push("playLand"),
-            // The reader admits only the actions above.
-            _ => {}
+            _ => return Err("a prohibition a resolved player restriction runs"),
         }
     }
     let duration = match prohibition.duration {
@@ -86,7 +90,7 @@ pub(in crate::oracle::canonical) fn lower_player_prohibition(
             json!({ "kind": "or", "operands": cast_filters })
         };
     }
-    restriction
+    Ok(restriction)
 }
 
 /// A player's own status change: `loses the game` (CR 104.3a), or one

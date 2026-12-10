@@ -4,12 +4,13 @@
 //! player subject and a performer is put on the primitive by the sequence.
 use super::super::*;
 
-/// One resource cell of `player`.
+/// One resource cell of `player`, or the expected grammar when the cell
+/// needs a player form the subject does not provide.
 pub(in crate::oracle::canonical) fn lower_player_resource_action(
     action: &PlayerResourceAction,
     player: Value,
-) -> Value {
-    match action {
+) -> Result<Value, &'static str> {
+    Ok(match action {
         // CR 106.4: the player's mana pool empties now.
         PlayerResourceAction::LoseUnspentMana => {
             json!({ "kind": "loseUnspentMana", "player": player })
@@ -30,7 +31,11 @@ pub(in crate::oracle::canonical) fn lower_player_resource_action(
         // CR 701.12c: the two members of the subject's declared pair; a
         // slot of several selections names each member `{id}:{index}`.
         PlayerResourceAction::ExchangeLifeTotalsWithinDeclaredPair => {
-            let id = player["id"].as_str().unwrap_or_default();
+            let id = (player["kind"].as_str() == Some("chosenTarget"))
+                .then(|| player["id"].as_str())
+                .flatten()
+                .filter(|id| !id.is_empty())
+                .ok_or("the declared target pair of a reciprocal exchange")?;
             json!({
                 "kind": "exchangeLifeTotals",
                 "player": chosen_target(&format!("{id}:0")),
@@ -44,5 +49,5 @@ pub(in crate::oracle::canonical) fn lower_player_resource_action(
             "object": { "kind": "self" },
             "stat": stat.ir_name(),
         }),
-    }
+    })
 }

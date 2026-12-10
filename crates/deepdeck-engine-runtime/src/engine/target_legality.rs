@@ -406,8 +406,14 @@ impl GameEngine {
                 let Some(right) = right else {
                     return false;
                 };
+                // CR 208.3: a noncreature permanent (an uncrewed Vehicle)
+                // has no power or toughness to compare, as in
+                // `permanent_characteristic_comparison`.
                 let left = match value_kind(&filter["left"]) {
                     Some("manaValueOf") => mana_value(&permanent.definition),
+                    Some("powerOf" | "toughnessOf") if !self.permanent_is_creature(permanent) => {
+                        return false;
+                    }
                     Some("powerOf") => self.current_power(permanent),
                     Some("toughnessOf") => self.current_toughness(permanent),
                     Some("colorCountOf") => self.permanent_color_symbols(permanent).len() as i32,

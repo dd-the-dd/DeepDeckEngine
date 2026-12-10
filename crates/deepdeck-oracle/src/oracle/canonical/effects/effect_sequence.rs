@@ -1009,7 +1009,10 @@ fn lower_local_effect_sequence_with_collections(
                     }
                     SingularPlayerAction::Prohibition(prohibition) => {
                         cursor.enter("lower.player-action.prohibition");
-                        effects.push(lower_player_prohibition(prohibition, lowered.player));
+                        effects.push(
+                            lower_player_prohibition(prohibition, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     // `loses all unspent mana`, `exchange life totals with
@@ -1018,14 +1021,10 @@ fn lower_local_effect_sequence_with_collections(
                         cursor.enter("lower.player-action.resource");
                         // A reciprocal pair exchange names the members of
                         // its own declared slot.
-                        if *resource == PlayerResourceAction::ExchangeLifeTotalsWithinDeclaredPair
-                            && lowered.player["kind"].as_str() != Some("chosenTarget")
-                        {
-                            return Err(cursor
-                                .fail("the declared target pair of a reciprocal exchange")
-                                .into());
-                        }
-                        effects.push(lower_player_resource_action(resource, lowered.player));
+                        effects.push(
+                            lower_player_resource_action(resource, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     SingularPlayerAction::Status(status) => {

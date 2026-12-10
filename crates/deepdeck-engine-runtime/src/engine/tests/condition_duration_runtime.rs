@@ -204,9 +204,13 @@ fn a_keyword_grant_lasts_while_its_source_is_controlled() {
 /// `source`, and a 2/2 `bear`; the effect resolves at `step` of turn 3,
 /// player 0's turn.
 fn resolve_turn_window(oracle: &str, step: GameStep) -> GameEngine {
+    resolve_turn_window_in(test_engine(2), oracle, step)
+}
+
+/// `resolve_turn_window` on `engine`, keeping its recorded events.
+fn resolve_turn_window_in(mut engine: GameEngine, oracle: &str, step: GameStep) -> GameEngine {
     let rules = parsed_rules("Window Probe", "Artifact", oracle);
     let activated = rules[0].clone();
-    let mut engine = test_engine(2);
     let source = permanent("source", "Artifact", "player-0", rules);
     engine.state.players[0].battlefield = vec![
         source.clone(),
@@ -266,6 +270,51 @@ fn a_this_combat_grant_made_after_combat_lasts_until_the_turn_ends() {
     assert!(
         !has_keyword(&engine, "bear", "flying"),
         "the grant does not reach a later turn's combat"
+    );
+}
+
+#[test]
+fn an_end_of_combat_window_ends_before_an_additional_combat_phase() {
+    // CR 500.8, 511.3: an additional combat phase that directly follows the
+    // first is a new combat phase. A grant made during the first ends with
+    // it; a grant made after the first combat lasts into the next combat
+    // phase that begins and ends with that one.
+    let mut engine = test_engine(2);
+    engine.state.turn_number = 3;
+    engine.record_event("combatPhaseStarted", None, None, json!({}));
+    let mut during = resolve_turn_window_in(
+        engine,
+        "{1}: Target creature gains flying until end of combat.",
+        GameStep::CombatDamage,
+    );
+    assert!(has_keyword(&during, "bear", "flying"));
+    during.state.step = GameStep::BeginningOfCombat;
+    during.record_event("combatPhaseStarted", None, None, json!({}));
+    assert!(
+        !has_keyword(&during, "bear", "flying"),
+        "the grant does not survive into the additional combat phase"
+    );
+
+    let mut engine = test_engine(2);
+    engine.state.turn_number = 3;
+    engine.record_event("combatPhaseStarted", None, None, json!({}));
+    let mut after = resolve_turn_window_in(
+        engine,
+        "{1}: Target creature gains flying this combat.",
+        GameStep::PostcombatMain,
+    );
+    assert!(has_keyword(&after, "bear", "flying"));
+    after.state.step = GameStep::BeginningOfCombat;
+    after.record_event("combatPhaseStarted", None, None, json!({}));
+    after.state.step = GameStep::CombatDamage;
+    assert!(
+        has_keyword(&after, "bear", "flying"),
+        "the grant lasts through the next combat phase"
+    );
+    after.state.step = GameStep::PostcombatMain;
+    assert!(
+        !has_keyword(&after, "bear", "flying"),
+        "the grant ends with that combat phase"
     );
 }
 

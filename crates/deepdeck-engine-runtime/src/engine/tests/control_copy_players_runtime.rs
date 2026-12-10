@@ -220,6 +220,69 @@ fn parsed_exchange_control_swaps_two_targets() {
     assert_eq!(controller_of(&engine, "theirs"), "player-0");
 }
 
+/// Chooses the first option of every decision.
+struct FirstChoice;
+
+impl DecisionProvider for FirstChoice {
+    fn choose(&mut self, _: &GameState, _: &EngineDecisionRequest) -> Result<usize, EngineError> {
+        Ok(0)
+    }
+}
+
+#[test]
+fn parsed_declared_pair_exchange_reads_the_targets_the_cast_names() {
+    // CR 701.12c, 601.2c: `two target players` is one slot of two
+    // selections. The cast names each member `{id}:{index}`, and the parsed
+    // exchange reads exactly those two names, so the pair the caster chose
+    // swaps life totals.
+    let rules = parsed_rules(
+        "Pair Exchange Probe",
+        "Sorcery",
+        "Two target players exchange life totals.",
+    );
+    let mut definition = test_definition("pair-exchange", "Sorcery");
+    definition.mana_cost = "{0}".to_string();
+    definition.rules = rules;
+    let mut engine = test_engine(3);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.players[0].hand = vec![test_instance("pair-exchange", definition, "player-0")];
+    engine.state.players[0].life = 20;
+    engine.state.players[1].life = 7;
+    engine.state.players[2].life = 31;
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let names_pair = |action: &LegalAction| {
+        let chosen = action.targets.values().collect::<Vec<_>>();
+        chosen.len() == 2
+            && chosen.contains(&&player_target("player-1"))
+            && chosen.contains(&&player_target("player-2"))
+    };
+    let cast = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.card_instance_id.as_deref() == Some("pair-exchange")
+                && names_pair(action)
+        })
+        .expect("a cast names the two opponents as the pair");
+    engine
+        .apply_priority_action(&cast, &mut FirstChoice)
+        .expect("the spell is cast");
+    engine
+        .resolve_top_stack(&mut FirstChoice)
+        .expect("the spell resolves");
+    assert_eq!(
+        engine.state.players[0].life, 20,
+        "the caster is not in the pair"
+    );
+    assert_eq!(engine.state.players[1].life, 31);
+    assert_eq!(engine.state.players[2].life, 7);
+}
+
 #[test]
 fn parsed_control_magic_controls_the_enchanted_creature_while_attached() {
     let rules = parsed_rules(

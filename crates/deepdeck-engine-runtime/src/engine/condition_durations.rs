@@ -89,6 +89,11 @@ fn step_ordinal(step: &GameStep) -> u8 {
 /// The ordinal of the last step of the combat phase.
 const LAST_COMBAT_STEP: u8 = 7;
 
+/// Whether `step` is one of the combat phase's steps.
+fn in_combat_phase(step: &GameStep) -> bool {
+    (step_ordinal(&GameStep::BeginningOfCombat)..=LAST_COMBAT_STEP).contains(&step_ordinal(step))
+}
+
 /// The counter kind an affected-object window watches, when `duration` is
 /// one with a nonempty counter name.
 fn watched_counter(duration: &Value) -> Option<&str> {
@@ -190,10 +195,13 @@ impl GameEngine {
 
     /// The watch of a turn-structure window, or `None` for a source state.
     ///
-    /// - `untilEndOfCombat` records the turn and whether the effect began
-    ///   before that turn's combat phase ended. One that begins after it
-    ///   (a second main phase or end step) has no combat left to end in that
-    ///   turn, so it lasts until that turn ends.
+    /// - `untilEndOfCombat` records the turn and the ordinal, among that
+    ///   turn's combat phases, of the combat phase it ends with: the current
+    ///   one when the effect begins during combat, otherwise the next one to
+    ///   begin. Counting started combat phases (`combatPhaseStarted`) rather
+    ///   than reading the step keeps an additional combat phase (CR 500.8)
+    ///   from extending an effect of the previous one. An effect with no later
+    ///   combat phase that turn lasts until that turn ends.
     /// - `untilNextUpkeep` records the turn number of the named player's next
     ///   turn; a player who takes no more turns leaves nothing to start, so
     ///   the effect never starts rather than lasting forever.
@@ -204,11 +212,19 @@ impl GameEngine {
         stack_object: &StackObject,
     ) -> Option<WatchedDurationStart> {
         match state {
-            END_OF_COMBAT_KIND => Some(WatchedDurationStart::Watch(json!({
-                "state": END_OF_COMBAT_KIND,
-                "turn": self.state.turn_number,
-                "beforeCombatEnd": step_ordinal(&self.state.step) <= LAST_COMBAT_STEP,
-            }))),
+            END_OF_COMBAT_KIND => {
+                let started = self.combat_phases_started_this_turn();
+                let ends_with = if in_combat_phase(&self.state.step) {
+                    started
+                } else {
+                    started + 1
+                };
+                Some(WatchedDurationStart::Watch(json!({
+                    "state": END_OF_COMBAT_KIND,
+                    "turn": self.state.turn_number,
+                    "endsWithCombatPhase": ends_with,
+                })))
+            }
             NEXT_UPKEEP_KIND => Some(
                 self.resolve_player(&duration["player"], stack_object, &BTreeMap::new())
                     .and_then(|player_id| self.next_turn_number_for_player(&player_id))
@@ -223,6 +239,16 @@ impl GameEngine {
         }
     }
 
+    /// The number of combat phases begun this turn (CR 506.1, 500.8).
+    fn combat_phases_started_this_turn(&self) -> u64 {
+        let turn = self.state.turn_number;
+        self.state
+            .events
+            .iter()
+            .filter(|event| event.turn_number == turn && event.kind == "combatPhaseStarted")
+            .count() as u64
+    }
+
     /// Whether a turn-structure watch still holds, or `None` for another
     /// watch.
     fn turn_structure_watch_holds(&self, watch: &Value) -> Option<bool> {
@@ -231,7 +257,13 @@ impl GameEngine {
         match watch["state"].as_str() {
             Some(END_OF_COMBAT_KIND) => Some(
                 watch["turn"].as_u64() == Some(turn)
-                    && (step <= LAST_COMBAT_STEP || watch["beforeCombatEnd"] == json!(false)),
+                    && watch["endsWithCombatPhase"]
+                        .as_u64()
+                        .is_some_and(|ends_with| {
+                            let started = self.combat_phases_started_this_turn();
+                            started < ends_with
+                                || (started == ends_with && in_combat_phase(&self.state.step))
+                        }),
             ),
             Some(NEXT_UPKEEP_KIND) => Some(
                 watch["endsAtUpkeepOfTurn"]
