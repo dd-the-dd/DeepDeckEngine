@@ -108,6 +108,7 @@ fn is_declared_any_player(target: &super::TargetListNode) -> bool {
         [slot] if slot.selector == TargetSelector::Player(PlayerPredicate::Any)
             && slot.cardinality == TargetCardinality::EXACTLY_ONE
             && !slot.exclude_source
+            && slot.player_restriction.is_none()
     )
 }
 

@@ -70,8 +70,11 @@ fn member_histories_and_possessions_share_the_counted_population() {
 #[test]
 fn unread_relatives_and_disagreeing_verbs_fail_explicitly() {
     let unread = read("for each opponent who searches a library this way", false)
-        .expect_err("an untyped member action is not counted");
-    assert_eq!(unread.state, "player-set.relative.who.verb", "{unread}");
+        .expect_err("a restatement without a preceding population action");
+    assert_eq!(
+        unread.state, "player-set.relative.who.this-way.producer",
+        "{unread}"
+    );
     let disagreeing = read(
         "the number of opponents who was dealt damage this turn",
         true,

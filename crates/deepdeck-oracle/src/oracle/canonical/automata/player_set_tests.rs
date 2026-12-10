@@ -174,6 +174,7 @@ fn producer(players: PlayerSetReferenceNode, optional: bool) -> PlayerRelativeCo
             players,
             excluding_controller: false,
             optional,
+            searches_library: false,
         }),
         ..PlayerRelativeContext::default()
     }
@@ -283,10 +284,34 @@ fn elided_relatives_without_a_matching_producer_fail_explicitly() {
         let (result, _) = restriction_after(text, players, &context);
         assert_eq!(result.unwrap_err().state, state, "{text}");
     }
-    // A written-out relative verb is no ellipsis: the proposition grammar
-    // keeps its own diagnostic even after a population action.
-    let (result, _) = restriction_after(
+    // A written-out restatement is no ellipsis: it restates the producer's
+    // objects by its own verb, and needs that producer too.
+    let (result, next) = restriction_after(
         "who didn't discard a nonland card this way loses 3 life.",
+        opponents,
+        &producer(opponents, false),
+    );
+    assert!(
+        matches!(
+            result.unwrap().predicate,
+            Some(PlayerRelativePredicate::ActionResult(ref restated))
+                if restated.producer == 3 && restated.negated
+        ),
+        "a negated restated result"
+    );
+    assert_eq!(next.as_deref(), Some("loses"));
+    let (result, _) = restriction_after(
+        "who didn't discard a card this way loses 3 life.",
+        opponents,
+        &PlayerRelativeContext::default(),
+    );
+    assert_eq!(
+        result.unwrap_err().state,
+        "player-set.relative.who.this-way.producer"
+    );
+    // `this turn` is no restatement: the proposition grammar keeps it.
+    let (result, _) = restriction_after(
+        "who discarded a card this turn loses 3 life.",
         opponents,
         &producer(opponents, false),
     );

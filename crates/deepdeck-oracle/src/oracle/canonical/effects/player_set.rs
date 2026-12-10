@@ -101,6 +101,7 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
             );
         }
         PlayerRelativePredicate::Performance { .. }
+        | PlayerRelativePredicate::ActionResult(_)
         | PlayerRelativePredicate::Superlative { .. } => {
             return Err("a predicate about the member alone");
         }
@@ -152,7 +153,9 @@ pub(in crate::oracle::canonical) fn lower_player_population_query(
         // The members' performance of an earlier action is recorded by that
         // action's own player loop; only the performer lowering that marks
         // the loop (`lower_performance_population`) reads it.
-        Some(PlayerRelativePredicate::Performance { .. }) => {
+        Some(
+            PlayerRelativePredicate::Performance { .. } | PlayerRelativePredicate::ActionResult(_),
+        ) => {
             return Err(
                 "the recorded performance of the preceding population action, read by the performer lowering",
             );
