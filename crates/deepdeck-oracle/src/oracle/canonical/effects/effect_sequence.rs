@@ -77,6 +77,13 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         } => return None,
         // No continuous-effect primitive reads the end-of-next-turn window.
         EffectDurationNode::UntilEndOfNextTurn { .. } => return None,
+        // CR 511.3, 503.1: turn-structure windows the engine watches
+        // (`engine/condition_durations.rs`).
+        EffectDurationNode::UntilEndOfCombat => json!({ "kind": "untilEndOfCombat" }),
+        EffectDurationNode::UntilNextUpkeep {
+            player: LocalPlayerReference::Controller,
+        } => json!({ "kind": "untilNextUpkeep", "player": controller() }),
+        EffectDurationNode::UntilNextUpkeep { .. } => return None,
         // Only the keyword grant has an indefinite primitive so far.
         EffectDurationNode::Indefinite => return None,
         EffectDurationNode::WhileSourceControlled => json!({ "kind": "whileSourceControlled" }),
@@ -558,7 +565,9 @@ fn lower_local_effect_sequence_with_collections(
         .collect::<Vec<_>>();
     let mut decisions = Vec::new();
     let mut effects = Vec::new();
-    let mut target_bindings = Vec::<(TargetBinding, String)>::new();
+    // The permanent targets the enclosing sequence declared, when this is
+    // the `you may` sentence of its action (`OptionalSequence`).
+    let mut target_bindings = collections.inherited_permanent_targets();
     let mut used_target_base_ids = Vec::<&str>::new();
     let card_target_count = sequence
         .effects
@@ -1000,14 +1009,22 @@ fn lower_local_effect_sequence_with_collections(
                     }
                     SingularPlayerAction::Prohibition(prohibition) => {
                         cursor.enter("lower.player-action.prohibition");
-                        effects.push(lower_player_prohibition(*prohibition, lowered.player));
+                        effects.push(
+                            lower_player_prohibition(prohibition, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     // `loses all unspent mana`, `exchange life totals with
                     // ...`: `player_resource_lowering.rs`.
                     SingularPlayerAction::Resource(resource) => {
                         cursor.enter("lower.player-action.resource");
-                        effects.push(lower_player_resource_action(resource, lowered.player));
+                        // A reciprocal pair exchange names the members of
+                        // its own declared slot.
+                        effects.push(
+                            lower_player_resource_action(resource, lowered.player)
+                                .map_err(|expected| cursor.fail(expected))?,
+                        );
                         continue;
                     }
                     SingularPlayerAction::Status(status) => {
@@ -1432,6 +1449,23 @@ fn lower_local_effect_sequence_with_collections(
                     &declared_player_targets,
                 ));
                 let before = collections.clone();
+                // A permanent pronoun of the `you may` sentence names a
+                // target this sequence declared (`Tap target creature. You
+                // may put a stun counter on it.`, CR 601.2c, 608.2c): those
+                // bindings are read by the sentence, which declares none of
+                // its own (its own slots would share their keys).
+                let outer_permanent_targets = collections.inherited_permanent_targets();
+                collections.set_inherited_permanent_targets(
+                    if body
+                        .effects
+                        .iter()
+                        .all(|effect| declared_target_list(effect).is_none())
+                    {
+                        target_bindings.clone()
+                    } else {
+                        Vec::new()
+                    },
+                );
                 // A card pronoun of the `you may` sentence may name a slot
                 // this sequence declared (CR 608.2c).
                 let enclosing_objects = collections.enter_nested_object_scope(
@@ -1458,6 +1492,7 @@ fn lower_local_effect_sequence_with_collections(
                 );
                 collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
+                collections.set_inherited_permanent_targets(outer_permanent_targets);
                 let mut lowered = lowered?;
                 // `you may choose a card type. If you do, ...`: the type the
                 // optional sentence chose is the one later sentences read.
@@ -3174,6 +3209,15 @@ fn lower_local_effect_sequence_with_collections(
                         })?;
                 decisions.extend(lowered.decisions);
                 effects.push(lowered.effect);
+                // A later `each of those creatures` names the divided slot's
+                // chosen targets as a set (`prior_object_set_from`).
+                target_bindings.push((
+                    super::permanent_subject::target_set_binding_key(TargetBinding {
+                        effect_index,
+                        slot_index: 0,
+                    }),
+                    target_id,
+                ));
             }
             LocalEffectNode::DealDamage(damage) if damage.fixed_source().is_none() => {
                 // An object subject deals the damage (CR 120.1): its slots are
@@ -3257,7 +3301,7 @@ fn lower_local_effect_sequence_with_collections(
                         // A singular recipient is the antecedent a later
                         // reference names (`... to that creature`).
                         if let [slot] = targets.slots.as_slice()
-                            && slot.cardinality == TargetCardinality::EXACTLY_ONE
+                            && slot.cardinality.maximum == 1
                             && slot.count.is_none()
                         {
                             target_bindings.push((
@@ -3473,7 +3517,11 @@ fn lower_local_effect_sequence_with_collections(
                         effect_index,
                         slot_index: 0,
                     };
-                    if slot.cardinality == TargetCardinality::EXACTLY_ONE {
+                    if slot.cardinality == TargetCardinality::EXACTLY_ONE
+                        || (slot.cardinality.maximum == 1 && slot.count.is_none())
+                    {
+                        // `up to one target creature` is the same singular
+                        // antecedent; unchosen, it names no object.
                         target_bindings.push((binding, target_id.clone()));
                     } else if slot.cardinality.maximum > 1 {
                         // A plural recipient slot is the set a later `those
@@ -3518,8 +3566,15 @@ fn lower_local_effect_sequence_with_collections(
                     slot_decisions.as_slice(),
                     zone_change.target.slots.as_slice(),
                 ) {
+                    // One slot of at most one target (`destroy target
+                    // creature`, `exile up to one other target creature`):
+                    // its singular binding is the antecedent of `it`, `that
+                    // creature` and `its controller`, as for every ordinary
+                    // permanent action (`lower_ordinary_permanent_subject`).
+                    // An unchosen `up to one` slot names no object when read.
                     ([decision], [slot])
-                        if slot.cardinality.minimum == 1 && slot.cardinality.maximum == 1 =>
+                        if slot.cardinality.maximum == 1
+                            && (slot.cardinality.minimum == 1 || slot.count.is_none()) =>
                     {
                         decision["id"].as_str().map(str::to_string)
                     }
@@ -5822,6 +5877,17 @@ fn sequence_numeric_target_slots(
                     recipient: DamageRecipientNode::Targets(targets),
                     ..
                 }) if !matches!(source, PermanentOperandNode::Targets(_)) => (targets, false),
+                // `X damage divided as you choose among any number of target
+                // creatures. Each of those creatures deals damage equal to
+                // its power ...`: the divided slot is the declared set the
+                // member frame binds one object of at a time (CR 601.2d).
+                LocalEffectNode::DealDamage(DamageEffectNode {
+                    source,
+                    recipient: DamageRecipientNode::Divided(divided),
+                    ..
+                }) if !matches!(source, PermanentOperandNode::Targets(_)) => {
+                    (&divided.targets, false)
+                }
                 // The shield's one declared party and the second fighter of
                 // a fight whose first fighter declares none: the slots the
                 // lowering binds for a later anaphor.
@@ -5849,7 +5915,16 @@ fn sequence_numeric_target_slots(
                 .count
                 .as_ref()
                 .map_or(slot.cardinality.maximum > 1, TargetCount::is_plural);
-            if !plural && (slot.cardinality.minimum != 1 || slot.cardinality.maximum != 1) {
+            // `up to one target creature`: the slot is still one declared
+            // object whenever a target is chosen (CR 601.2c); a later read of
+            // it applies to that object only, as the slot's own action does.
+            let optional_singular = slot.count.is_none()
+                && slot.cardinality.minimum == 0
+                && slot.cardinality.maximum == 1;
+            if !plural
+                && !optional_singular
+                && (slot.cardinality.minimum != 1 || slot.cardinality.maximum != 1)
+            {
                 return None;
             }
             Some(NumericTargetSlot {

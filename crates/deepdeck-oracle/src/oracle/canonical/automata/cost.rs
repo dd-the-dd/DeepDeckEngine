@@ -100,6 +100,15 @@ impl ManaCostNode {
         self.symbols.concat()
     }
 
+    /// The colors of this cost when it is exactly one Phyrexian mana symbol
+    /// (CR 107.4f), read through the shared symbol reader.
+    pub(in crate::oracle::canonical) fn single_phyrexian_colors(&self) -> Option<Vec<char>> {
+        match self.symbols.as_slice() {
+            [only] => phyrexian_symbol_colors(only),
+            _ => None,
+        }
+    }
+
     /// The one whole-mana symbol (`W`, `U`, `B`, `R`, `G` or `C`) this cost
     /// repeats, with its multiplicity. Mixed or non-whole symbols are `None`.
     pub(in crate::oracle::canonical) fn repeated_mana_symbol(&self) -> Option<(char, usize)> {
@@ -215,6 +224,28 @@ enum ManaCostState {
 /// Symbol validation belongs to the shared mana contract used by the engine;
 /// this lexical child preserves the exact Oracle representation without
 /// reconstructing or reparsing the source text.
+/// The colored mana one Phyrexian mana symbol can be paid with instead of
+/// 2 life (CR 107.4f): `{G/U/P}` is `[G, U]`, `{B/P}` is `[B]`. `None` for
+/// any other symbol. The one Phyrexian symbol reader of the parser: keyword
+/// templates and Phyrexian reminders both read through it.
+pub(in crate::oracle::canonical) fn phyrexian_symbol_colors(symbol: &str) -> Option<Vec<char>> {
+    let inner = symbol.strip_prefix('{')?.strip_suffix('}')?;
+    let parts = inner.split('/').collect::<Vec<_>>();
+    let (last, colors) = parts.split_last()?;
+    if !last.eq_ignore_ascii_case("P") || colors.is_empty() || colors.len() > 2 {
+        return None;
+    }
+    colors
+        .iter()
+        .map(|color| {
+            let mut letters = color.chars();
+            let letter = letters.next()?.to_ascii_uppercase();
+            (letters.next().is_none() && matches!(letter, 'W' | 'U' | 'B' | 'R' | 'G'))
+                .then_some(letter)
+        })
+        .collect()
+}
+
 pub(in crate::oracle::canonical) fn recognize_mana_cost(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ManaCostNode> {

@@ -80,6 +80,12 @@ pub(in crate::oracle::canonical) enum ObjectStatus {
     /// `double-faced` (CR 712.1): a card with two faces, or the permanent
     /// it represents. A printed fact of the card, read in every domain.
     DoubleFaced,
+    /// `dies this way` of one referenced permanent (CR 700.4): its latest
+    /// departure from the battlefield put it into a graveyard. A fact of a
+    /// departure record only (CR 608.2h); a permanent still on the
+    /// battlefield did not die. No adjective names it: only the restated
+    /// death of a departed target builds it.
+    DepartedToGraveyard,
 }
 
 impl ObjectStatus {
@@ -133,6 +139,7 @@ impl ObjectStatus {
             Self::Suspended => ("isSuspended", false),
             Self::FaceUp => ("isFaceUp", false),
             Self::DoubleFaced => ("isDoubleFaced", false),
+            Self::DepartedToGraveyard => ("departedToGraveyard", false),
         }
     }
 
@@ -568,6 +575,14 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
         player: DamagedPlayer,
         planeswalkers: bool,
     },
+    /// `attacked during your last turn`, `entered since your last turn
+    /// ended`, `blocked since its controller's last upkeep`: an attack,
+    /// block or entry fact of this incarnation of the permanent within a
+    /// window bounded by one player's turns (CR 500.1, 503.1, 400.7).
+    HistoryInPeriod {
+        fact: ObjectStatus,
+        period: super::HistoryPeriod,
+    },
     /// `with toughness greater than its power`: one property of the
     /// candidate compared with another property of the same candidate (CR
     /// 208.1). It depends on nothing but the candidate.
@@ -596,7 +611,8 @@ impl ObjectQualifier {
             | Self::DistinctControllers
             | Self::SameController
             | Self::EnteredUnderControlThisTurn(_)
-            | Self::AttackingPlayer { .. } => domain == ObjectKind::Permanent,
+            | Self::AttackingPlayer { .. }
+            | Self::HistoryInPeriod { .. } => domain == ObjectKind::Permanent,
         }
     }
 

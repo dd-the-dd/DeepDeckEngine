@@ -1142,7 +1142,7 @@
       }
     },
     {
-      "id": "near-miss-outside-game-without-owner",
+      "id": "sibling-outside-game-without-stated-owner",
       "request": {
         "cardName": "Frame Witness",
         "typeLine": "Sorcery",
@@ -1152,12 +1152,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

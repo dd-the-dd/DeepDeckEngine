@@ -55,6 +55,11 @@ enum DamageSourcePattern<'a> {
     /// card), related to the observer by the controller the record keeps
     /// (its last known information) and an optional `excludeSource`.
     Objects(&'a Value),
+    /// A spell on the stack dealing the damage as it resolves (CR 120.1,
+    /// 608.2), related to the observer by the controller the record keeps
+    /// and filtered on the spell card's characteristics
+    /// (`{kind: spells, controller?, where?}`).
+    Spells(&'a Value),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -244,8 +249,24 @@ fn damage_source_pattern(source: &Value) -> Option<DamageSourcePattern<'_>> {
         Some("objects") if damage_objects_source_supported(source) => {
             Some(DamageSourcePattern::Objects(source))
         }
+        Some("spells") if damage_spells_source_supported(source) => {
+            Some(DamageSourcePattern::Spells(source))
+        }
         _ => None,
     }
+}
+
+/// `{kind: spells, controller?, where?}`: a spell source with an optional
+/// controller relation and a filter on its card's characteristics.
+fn damage_spells_source_supported(source: &Value) -> bool {
+    source.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "kind" | "controller" | "where"))
+    }) && source
+        .get("controller")
+        .is_none_or(player_action_events::event_player_reference_supported)
+        && source.get("where").is_none_or(card_filter_supported)
 }
 
 /// `{kind: objects, controller?, excludeSource?}`: no characteristic filter,
@@ -515,6 +536,32 @@ impl GameEngine {
                             })
                     })
             }
+            // The resolving spell is still on the stack while it deals its
+            // damage (CR 608.2); an ability or a permanent never matches.
+            Some(DamageSourcePattern::Spells(query)) => self
+                .state
+                .stack
+                .iter()
+                .find(|object| object.card.instance_id == record.source)
+                .is_some_and(|spell| {
+                    stack_object_is_spell(spell)
+                        && query.get("controller").is_none_or(|relation| {
+                            record
+                                .source_controller
+                                .as_deref()
+                                .is_some_and(|controller| {
+                                    self.event_player_reference_matches(
+                                        relation, observer, controller,
+                                    )
+                                })
+                        })
+                        && query.get("where").is_none_or(|filter| {
+                            matches_card_filter(
+                                object_predicate::DefinitionView::new(&spell.card.definition),
+                                filter,
+                            )
+                        })
+                }),
         };
         source_matches
             && match (pattern.recipient, &record.recipient) {

@@ -13,10 +13,20 @@
 //!           | "this spell" | "it"               (the source spell itself)
 //!           | "that spell" ["or ability"]       (a declared stack target or
 //!                                                the targeting event's object)
+//!           | "the next" SPELLS "you cast this turn when you cast it"
+//!                                               (the spell the created
+//!                                                next-cast trigger binds)
 //! COUNT    := "twice" | "thrice" | N "times"    (literal copies)
 //!           | "X" "times" | "for each" COUNTABLE (the shared quantity slot,
 //!                                                evaluated at resolution)
+//!           | "for each other" QUERY ["that"] OBJECT "could target"
+//!                                               (one copy per other legal
+//!                                                target, CR 707.10c)
 //! ```
+//!
+//! A copy for each other object its spell could target is distributed by
+//! the following sentence `Each copy targets a different one of those
+//! NOUNS.`, which amends it like the new-targets permission does.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     TargetCardinality, TargetListNode, TokenCopyExceptionsNode, recognize_copy_exceptions,
@@ -53,6 +63,30 @@ pub(in crate::oracle::canonical) struct CopyStackObjectEffectNode {
     /// spell. Copy that spell`, CR 608.2c): the target list is then empty
     /// and neither `event_spell` nor `resolving_spell` is set.
     pub bound: Option<super::BoundStackObjectNode>,
+    /// `copy the next instant spell you cast this turn when you cast it`
+    /// (CR 603.7c): the instruction is performed by the created trigger of
+    /// that next cast, whose cast record binds the copied spell
+    /// (`event_spell`). The enclosing sequence governs exactly this action
+    /// with the rule (`EffectCreatedRuleNode::next_spell_cast_this_turn`).
+    pub created_rule: Option<super::EffectCreatedRuleNode>,
+    /// `for each other QUERY that spell could target`: one copy for each
+    /// other object the copied spell's one target could be changed to,
+    /// each copy targeting a different one of them (CR 707.10c).
+    pub per_target: Option<CopyPerTargetNode>,
+}
+
+/// `for each other QUERY [that] OBJECT could target. Each copy targets a
+/// different one of those NOUNS.`: the objects each copy targets one of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CopyPerTargetNode {
+    /// The other objects, read by the shared object query.
+    pub objects: super::ObjectQueryNode,
+    /// The lowercased words the query was written with: the plural anaphor
+    /// of the distribution sentence restates one of its nouns.
+    pub nouns: Vec<String>,
+    /// Set by the distribution sentence `Each copy targets a different one
+    /// of those NOUNS.`; a copy count without it is refused when lowered.
+    pub distributed: bool,
 }
 
 /// `you control` after a stack-ability target: the stack-item selector
@@ -95,7 +129,7 @@ fn recognize_coordinated_new_targets(
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
         && probe.consume("and").is_ok()
-        && (copy_new_targets_amendment_starts(&probe) || shared_subject_new_targets_starts(&probe)))
+        && (new_targets_permission_starts(&probe) || shared_subject_new_targets_starts(&probe)))
     {
         return Ok(());
     }
@@ -104,7 +138,7 @@ fn recognize_coordinated_new_targets(
     // `copy it and you may choose new targets for the copy`: a written
     // subject of the coordinated permission names the copy instruction's
     // own player, the `you` of the clause that copies (CR 707.10c).
-    if copy_new_targets_amendment_starts(cursor) {
+    if new_targets_permission_starts(cursor) {
         cursor.enter("effect.copy-stack-object.coordinated-new-targets.subject");
         let (width, written) = cursor.require_value(
             new_targets_subject(cursor, 0),
@@ -227,7 +261,9 @@ fn event_spell_object_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Optio
             .peek_ahead(offset + delta)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    if word(0, "that") && word(1, "spell") {
+    // `the spell`: the one spell the cast record binds, named by its
+    // definite description (`copy the spell for each other creature ...`).
+    if (word(0, "that") || word(0, "the")) && word(1, "spell") && !word(2, "or") {
         Some(2)
     } else if word(0, "it") && environment.object.is_none() {
         Some(1)
@@ -288,7 +324,148 @@ pub(in crate::oracle::canonical) fn copy_stack_object_starts(
             .is_some_and(|raw| raw.eq_ignore_ascii_case("target"))
             || event_spell_object_at(cursor, 1).is_some()
             || source_spell_object_at(cursor, 1).is_some()
-            || bound_stack_object_starts(cursor, 1))
+            || bound_stack_object_starts(cursor, 1)
+            || next_spell_copy_relation(cursor, 1).is_some())
+}
+
+/// The words closing a copy of the controller's next matching cast: the
+/// cast relation, its period and the restated moment of the copy (`you
+/// cast this turn when you cast it`, CR 603.7c).
+const NEXT_SPELL_COPY_RELATION: [&str; 8] =
+    ["you", "cast", "this", "turn", "when", "you", "cast", "it"];
+
+/// `the next SPELLS you cast this turn when you cast it` at `offset`: the
+/// offset of the closing relation from the cursor. Lexical lookahead within
+/// the sentence; the spell query between is read by the shared query.
+fn next_spell_copy_relation(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
+    if !words_at(cursor, offset, &["the", "next"]) {
+        return None;
+    }
+    (offset + 3..)
+        .take_while(|at| {
+            cursor
+                .peek_ahead(*at)
+                .is_some_and(|raw| raw != "." && raw != "," && raw != "(")
+        })
+        .find(|at| words_at(cursor, *at, &NEXT_SPELL_COPY_RELATION))
+}
+
+/// `copy the next SPELLS you cast this turn when you cast it` once `copy`
+/// is read: the next matching cast of the controller this turn creates the
+/// trigger that performs this copy of the cast spell (CR 603.7c, 707.10).
+/// The spell query is the shared object query; the created rule is the one
+/// the written `When you next cast SPELLS this turn, copy that spell` reads.
+fn recognize_next_spell_copy(
+    cursor: &mut OracleTokenCursor<'_>,
+    relation: usize,
+) -> MachineResult<CopyStackObjectEffectNode> {
+    cursor.enter("effect.copy-stack-object.next-spell");
+    let end = cursor.position() + relation;
+    cursor.consume_phrase(&["the", "next"])?;
+    let query = cursor.bounded(end, |query_cursor| {
+        super::recognize_object_noun_query(query_cursor, super::ObjectQueryContext::ORDINARY)?
+            .into_spell_cast_query(query_cursor)
+    })?;
+    cursor.enter("effect.copy-stack-object.next-spell.query");
+    cursor.require(
+        query.predicate.is_in_domain(super::ObjectKind::Spell)
+            && query.caster.is_none()
+            && !super::object_predicate_uses_x(&query.predicate),
+        "an explicit spell query without its own caster or an undeclared numeric producer",
+    )?;
+    cursor.enter("effect.copy-stack-object.next-spell.timing");
+    cursor.consume_phrase(&NEXT_SPELL_COPY_RELATION)?;
+    let mut node = recognize_copy_tail(
+        cursor,
+        TargetListNode { slots: Vec::new() },
+        true,
+        false,
+        None,
+    )?;
+    cursor.enter("effect.copy-stack-object.next-spell.count");
+    cursor.require(
+        node.per_target.is_none(),
+        "a copy of the next cast spell without a copy for each other target",
+    )?;
+    node.created_rule = Some(super::EffectCreatedRuleNode::next_spell_cast_this_turn(
+        query.predicate,
+    ));
+    Ok(node)
+}
+
+/// The width of the copied object restated before `could target` and
+/// ending just before `at` (`it`, `that spell`, `the spell or ability`).
+fn restated_copied_object_width(cursor: &OracleTokenCursor<'_>, at: usize) -> Option<usize> {
+    let definite =
+        |offset: usize| words_at(cursor, offset, &["that"]) || words_at(cursor, offset, &["the"]);
+    if at >= 4 && definite(at - 4) && words_at(cursor, at - 3, &["spell", "or", "ability"]) {
+        return Some(4);
+    }
+    if at >= 2
+        && definite(at - 2)
+        && (words_at(cursor, at - 1, &["spell"]) || words_at(cursor, at - 1, &["ability"]))
+    {
+        return Some(2);
+    }
+    (at >= 1 && words_at(cursor, at - 1, &["it"])).then_some(1)
+}
+
+/// `for each other QUERY [that] OBJECT could target` at the cursor: the
+/// offset where the query ends. Lexical lookahead within the sentence.
+fn per_target_copy_query_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !words_at(cursor, 0, &["for", "each", "other"]) {
+        return None;
+    }
+    let could = (4..)
+        .take_while(|at| cursor.peek_ahead(*at).is_some_and(|raw| raw != "."))
+        .find(|at| words_at(cursor, *at, &["could", "target"]))?;
+    let object = restated_copied_object_width(cursor, could)?;
+    let mut end = could - object;
+    // `creature you control that the spell could target`: the relativizer
+    // before a restated object that does not start with `that` itself.
+    if end > 3 && words_at(cursor, end - 1, &["that"]) && !words_at(cursor, end, &["that"]) {
+        end -= 1;
+    }
+    (end > 3).then_some(end)
+}
+
+/// `for each other QUERY [that] OBJECT could target` (CR 707.10c, 115.7):
+/// one copy for each other object of the shared query that the copied
+/// spell's one target could be changed to. The distribution sentence that
+/// follows sets `distributed`.
+fn recognize_per_target_copies(
+    cursor: &mut OracleTokenCursor<'_>,
+    end: usize,
+) -> MachineResult<CopyPerTargetNode> {
+    cursor.enter("effect.copy-stack-object.per-target");
+    let end = cursor.position() + end;
+    cursor.consume_phrase(&["for", "each", "other"])?;
+    let nouns = (0..end - cursor.position())
+        .filter_map(|offset| cursor.peek_ahead(offset))
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>();
+    let objects = cursor.bounded(end, super::recognize_object_query)?;
+    cursor.enter("effect.copy-stack-object.per-target.restated-object");
+    if words_at(cursor, 0, &["that"])
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("the") || raw.eq_ignore_ascii_case("it"))
+    {
+        cursor.consume("that")?;
+    }
+    let width = cursor.require_value(
+        (1..=4)
+            .find(|at| words_at(cursor, *at, &["could", "target"]))
+            .and_then(|at| restated_copied_object_width(cursor, at).filter(|width| *width == at)),
+        "the copied spell restated as the subject of `could target`",
+    )?;
+    cursor.advance_to(cursor.position() + width)?;
+    cursor.consume_phrase(&["could", "target"])?;
+    Ok(CopyPerTargetNode {
+        objects,
+        nouns,
+        distributed: false,
+    })
 }
 
 /// `that spell [or ability]` at `offset` while the program declared a
@@ -320,8 +497,19 @@ fn recognize_copy_tail(
     resolving_spell: bool,
     controller: Option<super::ObjectControllerScope>,
 ) -> MachineResult<CopyStackObjectEffectNode> {
-    let count = recognize_copy_count(cursor)?;
-    let exceptions = recognize_stack_copy_exceptions(cursor, count.plural())?;
+    // `for each other QUERY that spell could target` is no countable: the
+    // copies are counted by the copied spell's other legal targets.
+    let per_target = match per_target_copy_query_end(cursor) {
+        Some(end) => Some(recognize_per_target_copies(cursor, end)?),
+        None => None,
+    };
+    let count = if per_target.is_some() {
+        CopyCount::Literal(1)
+    } else {
+        recognize_copy_count(cursor)?
+    };
+    let exceptions =
+        recognize_stack_copy_exceptions(cursor, count.plural() || per_target.is_some())?;
     let (count, variable_count) = count.split();
     let mut node = CopyStackObjectEffectNode {
         target,
@@ -333,6 +521,8 @@ fn recognize_copy_tail(
         exceptions,
         controller,
         bound: None,
+        created_rule: None,
+        per_target,
     };
     recognize_coordinated_new_targets(cursor, &mut node)?;
     Ok(node)
@@ -363,6 +553,9 @@ pub(in crate::oracle::canonical) fn recognize_copy_stack_object_effect(
                 Ok(node)
             }
         };
+    }
+    if let Some(relation) = next_spell_copy_relation(cursor, 0) {
+        return recognize_next_spell_copy(cursor, relation);
     }
     if let Some(width) = event_spell_object_at(cursor, 0) {
         cursor.enter("effect.copy-stack-object.event-spell");
@@ -500,6 +693,12 @@ pub(in crate::oracle::canonical) fn recognize_program_copy_new_targets_amendment
     cursor: &mut OracleTokenCursor<'_>,
     effects: &mut [super::LocalEffectNode],
 ) -> MachineResult<()> {
+    if copy_distribution_amendment_starts(cursor) {
+        return recognize_copy_distribution_amendment(
+            cursor,
+            last_copy_instruction_mut(effects).map(|(copy, _)| copy),
+        );
+    }
     // The permission amends the sentence just closed: its last effect must
     // be the copy instruction (`Copy it. Draw a card. You may choose new
     // targets for the copy.` names no copy of the closed sentence).
@@ -574,7 +773,8 @@ pub(in crate::oracle::canonical) fn last_program_copy_instruction_mut(
         | super::EffectProgramNode::CreatedReplacement { .. }
         | super::EffectProgramNode::OncePerTurn { .. }
         | super::EffectProgramNode::Modal { .. }
-        | super::EffectProgramNode::TurnOrder { .. } => None,
+        | super::EffectProgramNode::TurnOrder { .. }
+        | super::EffectProgramNode::ChoiceProcedure(_) => None,
     }
 }
 
@@ -622,14 +822,79 @@ fn new_targets_subject(
     }
 }
 
-/// True at `SUBJECT may choose new targets for` / `SUBJECT may choose a new
-/// target for`, the subject being one [`new_targets_subject`] reads.
+/// True at a sentence amending the targets of the copy instruction just
+/// closed (CR 707.10c): the new-targets permission, or the distribution of
+/// a copy for each other object the spell could target over those objects.
 pub(in crate::oracle::canonical) fn copy_new_targets_amendment_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
+    new_targets_permission_starts(cursor) || copy_distribution_amendment_starts(cursor)
+}
+
+/// True at `SUBJECT may choose new targets for` / `SUBJECT may choose a new
+/// target for`, the subject being one [`new_targets_subject`] reads.
+fn new_targets_permission_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     new_targets_subject(cursor, 0).is_some_and(|(width, _)| {
         words_at(cursor, width, &["may"]) && choose_new_targets_width(cursor, width + 1).is_some()
     })
+}
+
+/// The distribution sentence of a copy for each other legal target.
+const COPY_DISTRIBUTION: [&str; 7] = ["each", "copy", "targets", "a", "different", "one", "of"];
+
+/// True at `Each copy targets a different one of those NOUNS|them`.
+fn copy_distribution_amendment_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    words_at(cursor, 0, &COPY_DISTRIBUTION)
+}
+
+/// `Each copy targets a different one of those NOUNS.` (CR 707.10c) after a
+/// copy for each other object its spell could target: each copy's target is
+/// changed to a different one of those objects. `those NOUNS` restates the
+/// nouns of the copy's object query (`those Golems`, `those permanents and
+/// players`); `them` names that set directly. The sentence terminator stays
+/// with the enclosing sequence.
+fn recognize_copy_distribution_amendment(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut CopyStackObjectEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("effect.copy-stack-object.distribution");
+    let copy = antecedent.ok_or_else(|| {
+        cursor
+            .fail("a copy instruction in the preceding sentence for the distribution of its copies")
+    })?;
+    let per_target = copy
+        .per_target
+        .as_mut()
+        .filter(|per_target| !per_target.distributed)
+        .ok_or_else(|| {
+            cursor.fail("a copy for each other object its spell could target, not yet distributed")
+        })?;
+    cursor.consume_phrase(&COPY_DISTRIBUTION)?;
+    cursor.enter("effect.copy-stack-object.distribution.anaphor");
+    if words_at(cursor, 0, &["them"]) {
+        cursor.consume("them")?;
+    } else {
+        cursor.consume("those")?;
+        let mut nouns = 0;
+        while let Some(raw) = cursor.peek().filter(|raw| *raw != ".").map(str::to_owned) {
+            let word = raw.to_ascii_lowercase();
+            if word != "and" && word != "or" {
+                let singular = word.strip_suffix('s').unwrap_or(&word);
+                cursor.require(
+                    per_target
+                        .nouns
+                        .iter()
+                        .any(|noun| noun == singular || *noun == word),
+                    "a plural noun restating the objects each copy targets one of",
+                )?;
+                nouns += 1;
+            }
+            cursor.consume(&raw)?;
+        }
+        cursor.require(nouns > 0, "the objects each copy targets one of")?;
+    }
+    per_target.distributed = true;
+    Ok(())
 }
 
 /// `may choose a new target for ...` after `and`: the permission shares the
@@ -649,6 +914,9 @@ pub(in crate::oracle::canonical) fn recognize_copy_new_targets_amendment(
     cursor: &mut OracleTokenCursor<'_>,
     antecedent: Option<(&mut CopyStackObjectEffectNode, CopyingPlayer)>,
 ) -> MachineResult<()> {
+    if copy_distribution_amendment_starts(cursor) {
+        return recognize_copy_distribution_amendment(cursor, antecedent.map(|(copy, _)| copy));
+    }
     cursor.enter("effect.copy-stack-object.new-targets");
     let (antecedent, copier) = antecedent.ok_or_else(|| {
         cursor.fail("a copy instruction in the preceding sentence for the new-targets permission")
@@ -708,7 +976,10 @@ fn recognize_new_targets_permission(
             "the".to_string()
         };
     cursor.consume(&determiner)?;
-    let plural = antecedent.count != 1 || antecedent.variable_count.is_some() || sibling_copies > 0;
+    let plural = antecedent.count != 1
+        || antecedent.variable_count.is_some()
+        || antecedent.per_target.is_some()
+        || sibling_copies > 0;
     cursor.consume(if plural { "copies" } else { "copy" })?;
     antecedent.may_choose_new_targets = true;
     Ok(())

@@ -295,6 +295,9 @@ pub(super) fn supported(condition: &Value) -> bool {
         Some(OBJECT_WAS_CAST) => {
             object_condition::object_condition_reference_supported(&condition["object"])
                 && condition.get("fromHand").is_none_or(Value::is_boolean)
+                && condition
+                    .get("caster")
+                    .is_none_or(singular_player_reference_supported)
         }
         Some(TOP_CARD) => {
             singular_player_reference_supported(&condition["player"])
@@ -460,6 +463,7 @@ pub(super) fn departure_record_atom(kind: &str) -> bool {
             | "colorDoesNotContain"
             | "wasDealtDamageThisTurn"
             | "dealtDamageThisTurn"
+            | "departedToGraveyard"
     )
 }
 
@@ -536,6 +540,9 @@ pub(super) fn departure_record_matches(
         Some(kind @ ("wasDealtDamageThisTurn" | "dealtDamageThisTurn")) => {
             state.get(kind)?.as_bool()
         }
+        // `dies this way` of one departed target (CR 700.4): the departure
+        // put it into a graveyard.
+        Some("departedToGraveyard") => Some(detail["destination"].as_str()? == "graveyard"),
         _ => event_history::type_line_filter(
             detail["typeLine"].as_str()?,
             detail["wasCreature"].as_bool(),
@@ -567,10 +574,18 @@ impl GameEngine {
     }
 
     /// `objectWasCast` for one object: the cast record the permanent keeps
-    /// from the spell it was (CR 601.2a), `fromHand` for its hand origin. A
-    /// card that left the battlefield is a new object that keeps no such
-    /// record (CR 400.7), so the condition is false for it.
-    fn object_was_cast(&self, instance_id: &str, condition: &Value) -> bool {
+    /// from the spell it was (CR 601.2a), `fromHand` for its hand origin and
+    /// `caster` for the player who cast it (`you cast it`), whoever controls
+    /// the permanent now. `caster_id` is that player, resolved by the caller;
+    /// a `caster` that names no player matches nothing. A card that left the
+    /// battlefield is a new object that keeps no such record (CR 400.7), so
+    /// the condition is false for it.
+    fn object_was_cast(
+        &self,
+        instance_id: &str,
+        condition: &Value,
+        caster_id: Option<&str>,
+    ) -> bool {
         let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
             return false;
         };
@@ -579,11 +594,18 @@ impl GameEngine {
         } else {
             "wasCast"
         };
-        self.state.players[player_index].battlefield[card_index]
-            .flags
-            .get(flag)
-            .copied()
-            .unwrap_or(false)
+        let flags = &self.state.players[player_index].battlefield[card_index].flags;
+        let recorded = flags.get(flag).copied().unwrap_or(false);
+        if condition.get("caster").is_none() {
+            return recorded;
+        }
+        recorded
+            && caster_id.is_some_and(|caster| {
+                flags
+                    .get(&cast_events::caster_flag(caster))
+                    .copied()
+                    .unwrap_or(false)
+            })
     }
 
     fn instance_in_zones(&self, instance_id: &str, zones: &Value) -> bool {
@@ -801,8 +823,11 @@ impl GameEngine {
                 matches!(
                     value_kind(&condition["object"]),
                     Some("self" | "abilitySource")
-                ) && source
-                    .is_some_and(|source| self.object_was_cast(&source.instance_id, condition))
+                ) && source.is_some_and(|source| {
+                    let caster =
+                        continuous_player(&condition["caster"], controller_id, Some(source));
+                    self.object_was_cast(&source.instance_id, condition, caster)
+                })
             }
             Some(PLAYER_IS_OPPONENT_OF) => {
                 continuous_player(&condition["player"], controller_id, source)
@@ -830,9 +855,20 @@ impl GameEngine {
                 .is_some_and(|instance_id| {
                     self.instance_in_zones(&instance_id, &condition["zones"])
                 }),
-            Some(OBJECT_WAS_CAST) => self
-                .condition_object_instance(&condition["object"], stack_object, bindings, decisions)
-                .is_some_and(|instance_id| self.object_was_cast(&instance_id, condition)),
+            Some(OBJECT_WAS_CAST) => {
+                let caster = condition
+                    .get("caster")
+                    .and_then(|caster| self.resolve_player(caster, stack_object, bindings));
+                self.condition_object_instance(
+                    &condition["object"],
+                    stack_object,
+                    bindings,
+                    decisions,
+                )
+                .is_some_and(|instance_id| {
+                    self.object_was_cast(&instance_id, condition, caster.as_deref())
+                })
+            }
             Some(TOP_CARD) => self
                 .resolve_player(&condition["player"], stack_object, bindings)
                 .is_some_and(|player_id| self.top_card_matches(condition, &player_id)),

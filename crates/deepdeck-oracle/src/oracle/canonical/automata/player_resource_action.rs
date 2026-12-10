@@ -15,6 +15,7 @@
 //! ResourceCell := Lose "all" "unspent" "mana"
 //!               | Lose "all" COUNTER_NAME "counters"
 //!               | Exchange "life" "totals" "with" PLAYER
+//! PairExchange := "two" "target" "players" Exchange "life" "totals"
 //!               | Exchange LIFE_OWNER "life" "total" "with" SOURCE_STAT
 //! LIFE_OWNER   := "your" | "target" ("player's" | "opponent's")
 //! SOURCE_STAT  := "this" NOUN's ("power" | "toughness") | NAME's ("power" | "toughness")
@@ -51,6 +52,11 @@ pub(in crate::oracle::canonical) enum PlayerResourceAction {
     /// the ability's source trade values. The life total changes by gains or
     /// losses; the characteristic is set by a layer-7b effect (CR 613.4b).
     ExchangeLifeTotalWithSourceStat(ExchangedStat),
+    /// `two target players exchange life totals` (CR 701.12c): the acting
+    /// subject is one declaration of exactly two target players, who
+    /// exchange life totals with each other. The reciprocal verb has no
+    /// `with` partner; the pair is the subject's own target slot.
+    ExchangeLifeTotalsWithinDeclaredPair,
 }
 
 /// The characteristic a life total is exchanged with (CR 701.12g).
@@ -241,5 +247,52 @@ pub(in crate::oracle::canonical) fn recognize_player_resource_fragment(
     Ok(PlayerResourceFrame {
         player,
         action: PlayerResourceAction::ExchangeLifeTotalWithSourceStat(stat),
+    })
+}
+
+/// `two target players exchange life totals` at the cursor, the reciprocal
+/// exchange of one declared pair (CR 701.12c). Lexical lookahead only; a
+/// written `with` partner is the singular cell's.
+pub(in crate::oracle::canonical) fn declared_player_pair_exchange_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_at(cursor, 0, "two")
+        && word_at(cursor, 1, "target")
+        && word_at(cursor, 2, "players")
+        && cursor
+            .peek_ahead(3)
+            .is_some_and(|raw| lookup_verb(raw, &[VerbLemma::Exchange]).is_some())
+        && word_at(cursor, 4, "life")
+        && word_at(cursor, 5, "totals")
+        && !word_at(cursor, 6, "with")
+}
+
+/// Reads `two target players exchange life totals`: one target declaration
+/// of exactly two players (the shared target list) under `binding`, then
+/// the base-form reciprocal verb. The plural subject takes the base form
+/// in a finite clause and after a causative `have` alike.
+pub(in crate::oracle::canonical) fn recognize_declared_player_pair_exchange(
+    cursor: &mut OracleTokenCursor<'_>,
+    binding: PlayerBinding,
+) -> MachineResult<PlayerResourceFrame> {
+    cursor.enter("player-action.resource.pair-exchange.subject");
+    let target = super::recognize_target_list(cursor)?;
+    cursor.require(
+        matches!(
+            target.slots.as_slice(),
+            [slot] if matches!(slot.selector, super::TargetSelector::Player(_))
+                && !slot.exclude_source
+                && slot.count.is_none()
+                && slot.cardinality.minimum == 2
+                && slot.cardinality.maximum == 2
+        ),
+        "one declaration of exactly two target players",
+    )?;
+    cursor.enter("player-action.resource.pair-exchange.verb");
+    cursor.consume(verb_entry(VerbLemma::Exchange).surface(VerbAgreement::Base.form()))?;
+    cursor.consume_phrase(&["life", "totals"])?;
+    Ok(PlayerResourceFrame {
+        player: PlayerEffectSubject::DeclaredTarget { target, binding },
+        action: PlayerResourceAction::ExchangeLifeTotalsWithinDeclaredPair,
     })
 }

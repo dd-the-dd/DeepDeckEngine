@@ -111,6 +111,7 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> LaterLibraryShuf
         }
         | EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => LaterLibraryShuffles::default(),
     }
@@ -149,6 +150,7 @@ pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgr
         }
         EffectProgramNode::Alternatives { .. }
         | EffectProgramNode::Offer { .. }
+        | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
         | EffectProgramNode::Modal { .. } => return false,
     };
@@ -454,6 +456,13 @@ fn lower_unlimited_program_step<E>(
     if let EffectProgramNode::CreatedReplacement { replacement, .. } = step {
         return lower_created_replacement_step(cursor, replacement).map_err(program_failure);
     }
+    // `FACING faces a villainous choice — OPTION, or OPTION.`: two isolated
+    // programs, one chosen by the facing player (the frame reads no cards).
+    if let EffectProgramNode::ChoiceProcedure(frame) = step
+        && let ChoiceProcedureNode::Villainous(choice) = frame.as_ref()
+    {
+        return lower_villainous_choice(cursor, choice, &mut lower_isolated, &program_failure);
+    }
     // Every other sentence reads the program's lexical scope.
     let mut lower = |cursor: &mut OracleTokenCursor<'_>,
                      sequence: &EffectSequenceNode,
@@ -469,6 +478,14 @@ fn lower_unlimited_program_step<E>(
         }
         Ok(lowered)
     };
+    // `PRODUCER. ACTOR separates those cards into two piles. ...`: the
+    // producer reads the program's scope, and the procedure consumes the
+    // cards it observed.
+    if let EffectProgramNode::ChoiceProcedure(frame) = step
+        && let ChoiceProcedureNode::Piles(piles) = frame.as_ref()
+    {
+        return lower_pile_procedure(cursor, piles, scope, &mut lower, &program_failure);
+    }
     if let EffectProgramNode::Outcome {
         permission,
         producer: OutcomeProducer::Cost(cost),
@@ -901,6 +918,43 @@ fn lower_gated_outcome(
             effects: vec![gate],
         });
     }
+    // `ACTION, then you may VERB. When you VERB ... this way, BODY.` / `When
+    // you do, BODY.` (CR 603.12, 608.2c): the permission that closes the
+    // producing sentence is the instruction the outcome restates; the
+    // mandatory actions before it run unmeasured. A reflexive event whose
+    // verb the permission does not perform keeps reading the whole sentence.
+    if player.is_none()
+        && let Some((last, prefix)) = effects.split_last()
+        && !prefix.is_empty()
+        && single_decider_permission(last).is_some_and(|inner| {
+            result.is_none_or(|result| {
+                inner
+                    .iter()
+                    .any(|member| result.verb.records_result(member))
+            })
+        })
+        && !prefix
+            .iter()
+            .any(|member| single_decider_permission(member).is_some())
+    {
+        cursor.enter("lower.program.outcome.closing-permission");
+        let prefix = prefix.to_vec();
+        let lowered = lower_gated_outcome(
+            cursor,
+            None,
+            vec![last.clone()],
+            result,
+            outcome,
+            body,
+            otherwise,
+        )?;
+        let mut program = prefix;
+        program.extend(lowered.effects);
+        return Ok(LoweredEffectSequence {
+            decisions: lowered.decisions,
+            effects: program,
+        });
+    }
     // One player decides; a population's permission (`each opponent may`)
     // has no single outcome and stays a measured-performance failure.
     if player.is_none()
@@ -1053,6 +1107,22 @@ fn lower_reflexive_result(
         decisions: Vec::new(),
         effects,
     })
+}
+
+/// The inner instructions of one player's permission (`you may VERB`), the
+/// only optional instruction with a single performance an outcome observes.
+/// A population's permission (`each opponent may`) has none.
+fn single_decider_permission(effect: &Value) -> Option<&Vec<Value>> {
+    (effect["kind"] == "optionalEffects"
+        && effect.get("revealSource").is_none()
+        && effect.get("onDeclined").is_none()
+        && effect["player"].is_object()
+        && !matches!(
+            effect["player"]["kind"].as_str(),
+            Some("opponentsOf" | "eachPlayer" | "chosenTargets" | "eachOpponent")
+        ))
+    .then(|| effect["effects"].as_array())
+    .flatten()
 }
 
 /// True when the action affects at most one object: a literal count of one,
@@ -1754,6 +1824,10 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
             cursor.enter("lower.program.alternatives");
             Err(cursor.fail("coordinated alternatives lowered with their options"))
         }
+        EffectProgramNode::ChoiceProcedure(_) => {
+            cursor.enter("lower.program.choice-procedure");
+            Err(cursor.fail("a choice procedure lowered as its own program step"))
+        }
         EffectProgramNode::Offer { .. } => {
             cursor.enter("lower.program.offer");
             Err(cursor.fail("an offer lowered with its outcome sentences"))
@@ -1987,6 +2061,19 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
         } => {
             let mut value = json!({
                 "kind": "returnPermanentToOwnersHand",
+                "where": lower_permanent_object_predicate(&object.predicate),
+            });
+            if *exclude_source {
+                value["excludeSource"] = json!(true);
+            }
+            value
+        }
+        ResolutionCostNode::ExilePermanent {
+            object,
+            exclude_source,
+        } => {
+            let mut value = json!({
+                "kind": "exileControlledPermanent",
                 "where": lower_permanent_object_predicate(&object.predicate),
             });
             if *exclude_source {

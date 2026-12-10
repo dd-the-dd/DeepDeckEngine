@@ -16,12 +16,60 @@
 //! milling, discarding and the batched graveyard arrival. The card was put
 //! into its zone from the battlefield this turn when its latest arrival of
 //! this turn is a battlefield departure.
-
+//!
+//! The same per-object history answers `for the first time each turn` on an
+//! event that only the trigger source itself undergoes or performs (`this
+//! creature is dealt damage`, `counters are put on this creature`, `this
+//! creature deals combat damage to a player`): every such occurrence happens
+//! while the source object exists and is observed by its rule, so the first
+//! occurrence of the turn is the first one this rule observes for that
+//! object. A marker record per source object, rule and turn keeps it; a card
+//! that changed zones is a new object with a new history (CR 400.7).
 use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use serde_json::{Value, json};
 
-use super::{GameEngine, GameEvent, value_kind};
+use super::{CardInstance, GameEngine, GameEvent, value_kind};
+
+/// The record a source-scoped first occurrence leaves in the action log.
+const SOURCE_FIRST_OCCURRENCE: &str = "sourceFirstOccurrenceObserved";
+
+/// Whether `event` observes an occurrence only its own source undergoes or
+/// performs: damage dealt to the source, counters put on the source, combat
+/// damage the source deals to a player.
+fn source_scoped_occurrence(event: &Value) -> bool {
+    match value_kind(event) {
+        Some("permanentDealtDamage" | "countersPlaced") => {
+            value_kind(&event["object"]) == Some("self")
+        }
+        Some("combatDamageToPlayer") => {
+            matches!(value_kind(&event["source"]), Some("self" | "abilitySource"))
+        }
+        _ => false,
+    }
+}
+
+/// Support of `firstTimeEachTurn` on a source-scoped event: the rest of the
+/// pattern must itself be supported. `None` for any other event, whose
+/// first occurrence another history answers (or none does).
+pub(super) fn source_first_occurrence_supported(event: &Value) -> Option<bool> {
+    if event["firstTimeEachTurn"].as_bool() != Some(true) || !source_scoped_occurrence(event) {
+        return None;
+    }
+    let mut rest = event.clone();
+    rest.as_object_mut()?.remove("firstTimeEachTurn");
+    Some(super::triggered_event_supported(&rest))
+}
+
+/// A stable identity of one rule of one source for the marker record.
+fn source_rule_identity(rule: &Value) -> String {
+    let mut hasher = DefaultHasher::new();
+    rule.to_string().hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
 
 /// The history atom of a card in a zone.
 pub(super) const PUT_THERE_FROM_BATTLEFIELD: &str = "putThereFromBattlefieldThisTurn";
@@ -192,6 +240,108 @@ impl GameEngine {
             CYCLED_THIS_TURN => self.latest_discard_this_turn(instance_id) == Some(true),
             _ => return None,
         })
+    }
+
+    /// `firstTimeEachTurn` on a source-scoped event: `Some(true)` when this
+    /// rule already observed an occurrence for this source object this turn
+    /// (the publication is suppressed), `Some(false)` for the first one,
+    /// whose marker is recorded. `None` when the rule's event is not
+    /// source-scoped (another history decides).
+    pub(super) fn source_first_occurrence_suppresses(
+        &mut self,
+        rule: &Value,
+        source: &CardInstance,
+    ) -> Option<bool> {
+        let event = &rule["event"];
+        if event["firstTimeEachTurn"].as_bool() != Some(true) || !source_scoped_occurrence(event) {
+            return None;
+        }
+        let identity = source_rule_identity(rule);
+        // CR 400.7: an untracked card is one object; a tracked one is the
+        // incarnation the source currently is.
+        let incarnation = Self::tracked_zone_identity(source)
+            .filter(|incarnation| !incarnation.is_empty())
+            .map(str::to_owned);
+        let turn = self.state.turn_number;
+        let observed = self.state.events.iter().any(|logged| {
+            logged.turn_number == turn
+                && logged.kind == SOURCE_FIRST_OCCURRENCE
+                && logged.card_instance_id.as_deref() == Some(source.instance_id.as_str())
+                && logged.detail["rule"].as_str() == Some(identity.as_str())
+                && logged.detail["sourceIncarnation"].as_str() == incarnation.as_deref()
+        });
+        if observed {
+            return Some(true);
+        }
+        self.record_event(
+            SOURCE_FIRST_OCCURRENCE,
+            Some(source.controller.clone()),
+            Some(source.instance_id.clone()),
+            json!({ "rule": identity, "sourceIncarnation": incarnation }),
+        );
+        Some(false)
+    }
+
+    /// `countPermanents` with `excludeEventObject` (`Whenever a Mountain you
+    /// control enters, if you control at least five other Mountains`, CR
+    /// 603.4): `other` excludes the triggering event's object. The count
+    /// drops it only while it is the incarnation the event saw (CR 400.7)
+    /// and a member of the counted set; otherwise nothing is excluded.
+    /// `None` for any other expression.
+    pub(super) fn count_excluding_event_object(
+        &self,
+        expression: &Value,
+        stack_object: &super::StackObject,
+        bindings: &BTreeMap<String, super::RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Option<Option<i32>> {
+        if value_kind(expression) != Some("countPermanents")
+            || expression["excludeEventObject"].as_bool() != Some(true)
+        {
+            return None;
+        }
+        let mut counted = expression.clone();
+        if let Some(fields) = counted.as_object_mut() {
+            fields.remove("excludeEventObject");
+        }
+        let Some(count) =
+            self.runtime_numeric_expression(&counted, stack_object, bindings, decisions)
+        else {
+            return Some(None);
+        };
+        let Some(super::TargetRef::Permanent { instance_id }) =
+            self.event_object_target(stack_object)
+        else {
+            return Some(Some(count));
+        };
+        let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
+            return Some(Some(count));
+        };
+        let player = &self.state.players[player_index];
+        let current = &player.battlefield[card_index];
+        let counter_id = expression
+            .get("player")
+            .and_then(|reference| self.resolve_player(reference, stack_object, bindings))
+            .unwrap_or_else(|| stack_object.controller.clone());
+        let player_in_scope = if expression["allPlayers"].as_bool() == Some(true) {
+            !player.has_lost
+        } else {
+            player.id == counter_id
+        };
+        let ownership_matches = match expression["ownership"].as_str() {
+            Some("owned") => current.owner == counter_id,
+            Some("notOwned") => current.owner != counter_id,
+            _ => true,
+        };
+        if player_in_scope
+            && ownership_matches
+            && self.permanent_state_matches(current, &expression["where"])
+        {
+            // A member of the counted set contributes exactly one.
+            Some(count.checked_sub(1).filter(|value| *value >= 0))
+        } else {
+            Some(Some(count))
+        }
     }
 
     /// `filter` with every card history leaf replaced by its value for

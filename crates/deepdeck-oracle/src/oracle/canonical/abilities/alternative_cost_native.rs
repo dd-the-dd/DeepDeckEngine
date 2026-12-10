@@ -433,6 +433,75 @@ fn controller_cast_another_spell_this_turn() -> Value {
     )))
 }
 
+/// `a player was dealt combat damage this turn by a source that was under your
+/// control as it dealt the damage` (CR 702.76a, 702.173a), restricted to a
+/// source with the recorded characteristics `object` and, with `commander`,
+/// to a commander. One damage-history atom; the keyword rows compose it.
+fn combat_damage_by_controlled_source(
+    object: Option<ObjectPredicate>,
+    commander: bool,
+) -> BooleanConditionNode {
+    BooleanConditionNode::Atom(ConditionAtom::EventHistory(EventHistoryNode {
+        pattern: EventHistoryPattern {
+            event: HistoryEvent::DamageDealtToPlayer,
+            player: HistoryPlayer::Any,
+            object,
+            measure: HistoryMeasure::Occurrences,
+            qualifiers: HistoryQualifiers {
+                combat_damage: Some(true),
+                source_controller: Some(HistoryPlayer::Controller),
+                source_commander: commander,
+                ..HistoryQualifiers::default()
+            },
+        },
+        scope: HistoryScope::ThisTurn,
+        aggregate: HistoryAggregate::Total,
+        operator: NumericComparisonOperator::GreaterThanOrEqual,
+        threshold: 1,
+    }))
+}
+
+/// The creature types of a face: the words after the type line's em dash.
+fn face_creature_types(face_type_line: &str) -> Vec<String> {
+    face_type_line
+        .split_once('\u{2014}')
+        .map(|(_, subtypes)| subtypes.split_whitespace().map(ToOwned::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// A union of subtype predicates; one subtype is its own predicate.
+fn subtype_union(types: &[String]) -> Option<ObjectPredicate> {
+    match types {
+        [] => None,
+        [single] => Some(ObjectPredicate::Subtype(single.clone())),
+        several => Some(ObjectPredicate::Union(
+            several
+                .iter()
+                .map(|name| ObjectPredicate::Subtype(name.clone()))
+                .collect(),
+        )),
+    }
+}
+
+/// The payments of a keyword's alternative cost, in printed order: the
+/// printed mana cost, or the shared cost sequence's payments read by the
+/// alternative-cost lowering (CR 118.9).
+fn alternative_keyword_payments(
+    cursor: &OracleTokenCursor<'_>,
+    node: &CastingKeywordNode,
+    expected: &str,
+) -> MachineResult<Vec<Value>> {
+    match node.cost.as_ref() {
+        Some(KeywordCostNode::Mana(mana)) => Ok(vec![lower_resource_mana_payment(mana)]),
+        Some(KeywordCostNode::Sequence(sequence)) if !sequence.costs.is_empty() => sequence
+            .costs
+            .iter()
+            .map(|cost| lower_alternative_cast_payment(cursor, cost))
+            .collect(),
+        _ => Err(cursor.fail(expected)),
+    }
+}
+
 /// Escape (CR 702.138a): `{mana}, Exile N other cards from your graveyard`.
 fn escape_ability(
     cursor: &OracleTokenCursor<'_>,
@@ -491,6 +560,54 @@ fn lower_casting_keyword(
             vec![keyword_mana(cursor, node, "a surge mana cost")?],
             Some(controller_cast_another_spell_this_turn()),
         ),
+        // CR 702.76a: pay [cost] rather than the mana cost if a player was
+        // dealt combat damage this turn by a source that was under your
+        // control and had any of this spell's creature types.
+        CastingKeyword::Prowl => {
+            let types = face_creature_types(face_type_line);
+            let source = cursor.require_value(
+                subtype_union(&types),
+                "a creature type on the prowl spell (CR 702.76a reads the spell's creature types)",
+            )?;
+            cursor.require(
+                node.reminder_types.is_empty()
+                    || (node
+                        .reminder_types
+                        .iter()
+                        .all(|word| types.iter().any(|ty| ty.eq_ignore_ascii_case(word)))
+                        && types.iter().all(|ty| {
+                            node.reminder_types
+                                .iter()
+                                .any(|word| word.eq_ignore_ascii_case(ty))
+                        })),
+                "a prowl reminder naming exactly the spell's creature types",
+            )?;
+            lower_alternative_cast_permission(
+                Some("prowl"),
+                alternative_keyword_payments(cursor, node, "a prowl mana cost")?,
+                Some(lower_condition(&combat_damage_by_controlled_source(
+                    Some(source),
+                    false,
+                ))),
+            )
+        }
+        // CR 702.173a: pay [cost] rather than the mana cost if a player was
+        // dealt combat damage this turn by an Assassin creature or a
+        // commander under your control.
+        CastingKeyword::Freerunning => lower_alternative_cast_permission(
+            Some("freerunning"),
+            alternative_keyword_payments(cursor, node, "a freerunning cost")?,
+            Some(lower_condition(&BooleanConditionNode::Or(vec![
+                combat_damage_by_controlled_source(
+                    Some(ObjectPredicate::Intersection(vec![
+                        ObjectPredicate::CardType(ObjectCardType::Creature),
+                        ObjectPredicate::Subtype("Assassin".to_string()),
+                    ])),
+                    false,
+                ),
+                combat_damage_by_controlled_source(None, true),
+            ]))),
+        ),
         // CR 702.188a: pay [cost] and return a tapped creature you control
         // to its owner's hand rather than pay the mana cost.
         CastingKeyword::WebSlinging => lower_alternative_cast_permission(
@@ -521,15 +638,11 @@ fn lower_casting_keyword(
         }
         // CR 702.190a: pay [cost] and return an unblocked creature you
         // control rather than the mana cost, any time an instant could be
-        // cast during your declare blockers step.
+        // cast during your declare blockers step: the alternative cost
+        // grants that timing to a permanent or sorcery spell too, and a
+        // permanent spell enters tapped and attacking (CR 702.190b).
         CastingKeyword::Sneak => {
-            cursor.require(
-                face_type_line
-                    .split(|character: char| !character.is_alphanumeric())
-                    .any(|word| word.eq_ignore_ascii_case("instant")),
-                "an instant face for sneak (a sneak permanent or sorcery spell needs the declare-blockers cast timing and the attacking entry of CR 702.190b, which the casting runtime lacks)",
-            )?;
-            lower_alternative_cast_permission(
+            let mut ability = lower_alternative_cast_permission(
                 Some("sneak"),
                 vec![
                     keyword_mana(cursor, node, "a sneak mana cost")?,
@@ -545,7 +658,51 @@ fn lower_casting_keyword(
                         { "kind": "duringSteps", "steps": ["declareBlockers"] },
                     ],
                 })),
-            )
+            );
+            ability["timing"] = json!("instant");
+            ability
+        }
+        // CR 702.196a: cast from the graveyard by paying [cost] and
+        // returning a creature you control to its owner's hand rather than
+        // the mana cost, then exiled whenever it leaves the stack. The
+        // graveyard-cast runtime pays that composite as its one graveyard
+        // payment and exiles the spell.
+        CastingKeyword::BeamMeUp => {
+            cursor.require(
+                spell_face(face_type_line),
+                "an instant or sorcery face for beam me up (CR 702.196a)",
+            )?;
+            json!({
+                "kind": "flashback",
+                "keyword": "beamMeUp",
+                "cost": {
+                    "kind": "compositeCost",
+                    "costs": [
+                        keyword_mana(cursor, node, "a beam me up mana cost")?,
+                        alternative_return_payment(&ObjectPredicate::CardType(
+                            ObjectCardType::Creature,
+                        )),
+                    ],
+                },
+            })
+        }
+        // CR 702.180a: cast from the graveyard by paying [cost] rather than
+        // the mana cost, optionally tapping an untapped creature whose power
+        // reduces the total cost by that much generic mana (CR 702.180b),
+        // then exiled whenever it leaves the stack: the graveyard-cast cost
+        // with its tapped-creature reduction. A variable cost is refused by
+        // the fixed mana support above.
+        CastingKeyword::Harmonize => {
+            cursor.require(
+                spell_face(face_type_line),
+                "an instant or sorcery face for harmonize (CR 702.180a)",
+            )?;
+            json!({
+                "kind": "flashback",
+                "keyword": "harmonize",
+                "cost": keyword_mana(cursor, node, "a harmonize mana cost")?,
+                "reduction": "tappedCreaturePower",
+            })
         }
         CastingKeyword::Escape => escape_ability(cursor, node)?,
         // CR 702.103a-b: cast for the bestow cost as an Aura spell with

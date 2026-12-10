@@ -131,6 +131,26 @@ pub(in crate::oracle::canonical) fn recognize_owned_ability_reminder(
         cursor.consume(")")?;
         return Ok(AbilityReminderOwner::ManaSymbol);
     }
+    // CR 107.6: the untap symbol an activation cost prints owns its glossary.
+    if let Some(symbol) = cursor
+        .peek_token()
+        .filter(|token| token.token_type == "tapSymbol")
+        .map(|token| token.raw.clone())
+    {
+        cursor.enter("activation.reminder.cost-symbol");
+        cursor.require(
+            symbol.eq_ignore_ascii_case("{Q}")
+                && before.iter().any(|token| {
+                    token.token_type == "tapSymbol" && token.raw.eq_ignore_ascii_case(&symbol)
+                }),
+            "a reminder for the untap symbol {Q} this ability's cost uses",
+        )?;
+        cursor.advance_to(cursor.position() + 1)?;
+        cursor.consume_phrase(&["is", "the", "untap", "symbol", "."])?;
+        cursor.enter("activation.reminder.close");
+        cursor.consume(")")?;
+        return Ok(AbilityReminderOwner::DefinedTerm);
+    }
     let owned_glossaries = DEFINED_TERM_GLOSSARIES
         .iter()
         .filter(|entry| {

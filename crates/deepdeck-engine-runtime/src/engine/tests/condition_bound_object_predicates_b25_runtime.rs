@@ -150,6 +150,7 @@ enum EntryRecord {
 fn entering_creature(
     instance_id: &str,
     controller: &str,
+    caster: &str,
     power: &str,
     toughness: &str,
     record: EntryRecord,
@@ -164,6 +165,12 @@ fn entering_creature(
         EntryRecord::NotCast => (false, false),
     };
     entering.flags.insert("wasCast".to_string(), cast);
+    if cast {
+        // The caster the cast record keeps (CR 601.2a).
+        entering
+            .flags
+            .insert(crate::engine::cast_events::caster_flag(caster), true);
+    }
     entering
         .flags
         .insert("wasCastFromHand".to_string(), from_hand);
@@ -174,6 +181,18 @@ fn entering_creature(
 /// `controller`, enters while the observer with `oracle` is on player 0's
 /// battlefield; `published` is whether the trigger was put on the stack.
 fn entry_life_gain(oracle: &str, controller: &str, record: EntryRecord) -> (bool, i64) {
+    entry_life_gain_cast_by(oracle, controller, controller, record)
+}
+
+/// [`entry_life_gain`] for a creature `caster` cast that `controller`
+/// controls as it enters (its control changed while it was a spell, or an
+/// effect put it onto the battlefield under another player's control).
+fn entry_life_gain_cast_by(
+    oracle: &str,
+    controller: &str,
+    caster: &str,
+    record: EntryRecord,
+) -> (bool, i64) {
     let mut definition = test_definition("probe-observer", "Enchantment");
     definition.name = "Probe Observer".to_string();
     definition.rules = parsed_rules("Probe Observer", "Enchantment", "{1}{G}", oracle);
@@ -183,7 +202,7 @@ fn entry_life_gain(oracle: &str, controller: &str, record: EntryRecord) -> (bool
         player.battlefield.clear();
     }
     engine.state.players[0].battlefield.push(observer);
-    let entering = entering_creature("entering-bear", controller, "2", "2", record);
+    let entering = entering_creature("entering-bear", controller, caster, "2", "2", record);
     let index = usize::from(controller == "player-1");
     engine.state.players[index]
         .battlefield
@@ -219,6 +238,15 @@ fn you_cast_it_from_your_hand_reads_the_entering_permanents_record() {
         rule["condition"].to_string().contains("objectWasCast"),
         "{rule:#}"
     );
+    // The caster is the typed record's own field, never the controller.
+    assert!(
+        rule["condition"].to_string().contains("\"caster\""),
+        "{rule:#}"
+    );
+    assert!(
+        !rule["condition"].to_string().contains("playersEqual"),
+        "{rule:#}"
+    );
     assert_eq!(
         entry_life_gain(oracle, "player-0", EntryRecord::CastFromHand),
         (true, 1)
@@ -235,6 +263,17 @@ fn you_cast_it_from_your_hand_reads_the_entering_permanents_record() {
     assert_eq!(
         entry_life_gain(oracle, "player-1", EntryRecord::CastFromHand),
         (false, 0)
+    );
+    // `you cast it` names the caster, not the current controller: a
+    // creature the opponent cast that player 0 controls was not cast by
+    // player 0, and one player 0 cast that the opponent controls was.
+    assert_eq!(
+        entry_life_gain_cast_by(oracle, "player-0", "player-1", EntryRecord::CastFromHand),
+        (false, 0)
+    );
+    assert_eq!(
+        entry_life_gain_cast_by(oracle, "player-1", "player-0", EntryRecord::CastFromHand),
+        (true, 1)
     );
 }
 

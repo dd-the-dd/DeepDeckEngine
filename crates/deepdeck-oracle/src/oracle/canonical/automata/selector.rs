@@ -1151,7 +1151,7 @@ fn recognize_object_query_frame_from(
                     let predicate = qualifiers::recognize_comparative_with(
                         cursor,
                         form,
-                        context.comparison_admission(),
+                        context.comparison_admission_for(&frame.union_branches),
                     )?;
                     frame.postnominal_qualifiers.push(PostnominalQualifier {
                         predicate,
@@ -1219,7 +1219,7 @@ fn recognize_object_query_frame_from(
                         (
                             recognize_numeric_comparison_qualifier(
                                 cursor,
-                                context.comparison_admission(),
+                                context.comparison_admission_for(&frame.union_branches),
                             )?,
                             PostnominalQualifierScope::WholeQuery,
                         )
@@ -2625,7 +2625,7 @@ fn player_relation_subject_starts(cursor: &OracleTokenCursor<'_>) -> bool {
             || (token.eq_ignore_ascii_case("your") && !zone_possessive)
     }) || bound_player_relation_starts(cursor)
         || declared_player_relation_starts(cursor)
-        || they_relation_scope(cursor).is_some()
+        || anaphoric_subject(cursor).is_some()
         || distributive_opponent_relation_starts(cursor)
 }
 
@@ -2643,36 +2643,88 @@ fn distributive_opponent_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool
     word(0, "each") && word(1, "opponent") && (word(2, "controls") || word(2, "owns"))
 }
 
-/// `they control|own|cast` after an object noun: the plural pronoun of the
-/// player `that player` would name (CR 608.2c), with the base verb form.
-/// The relation is claimed only when the binding environment names that
-/// player without a declaration of this program: the player the triggering
-/// event records, when no player of the program is a nearer antecedent.
-/// Otherwise the pronoun stays with the parent (a superlative population
-/// `among creatures they control` reads its own candidate controller, a
-/// performer's restated `they` its own player), whose diagnostic stands.
-fn they_relation_scope(cursor: &OracleTokenCursor<'_>) -> Option<QuerySubjectScope> {
+/// The player an anaphoric relation subject (`they control`, `that opponent
+/// controls`) names, or the refusal to guess between two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AnaphoricRelation {
+    Scope(QuerySubjectScope),
+    Ambiguous,
+}
+
+/// The anaphoric player subject of a relation clause at the cursor, with
+/// the tokens it spells and the verb agreement it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AnaphoricSubject {
+    relation: AnaphoricRelation,
+    words: &'static [&'static str],
+    /// `that opponent controls` agrees in the third person singular,
+    /// `they control` in the plural.
+    third_person: bool,
+    state: &'static str,
+}
+
+/// `they control|own|cast` or `that opponent controls|owns|casts` after an
+/// object noun: the plural pronoun of the player `that player` would name,
+/// or the role anaphor of the opponent a loop, a declaration or the
+/// triggering event names (CR 608.2c). Either is claimed only when the
+/// binding environment's player antecedents name exactly one player, or
+/// refuse to name one ([`anaphoric_relation`]); when none exists the words
+/// stay with the parent (a performer's restated `they` reads its own
+/// player), whose diagnostic stands. A superlative population (`among
+/// creatures they control`) reads its own candidate controller and shadows
+/// the program's declared players while it does.
+fn anaphoric_subject(cursor: &OracleTokenCursor<'_>) -> Option<AnaphoricSubject> {
     let word = |offset: usize, expected: &str| {
         cursor
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    if !(word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast"))) {
-        return None;
+    const THEY: &[&str] = &["they"];
+    const THAT_OPPONENT: &[&str] = &["that", "opponent"];
+    let (words, third_person, state) =
+        if word(0, "they") && (word(1, "control") || word(1, "own") || word(1, "cast")) {
+            (THEY, false, "selector.controller-qualifier.they")
+        } else if word(0, "that")
+            && word(1, "opponent")
+            && (word(2, "controls") || word(2, "owns") || word(2, "casts"))
+        {
+            (
+                THAT_OPPONENT,
+                true,
+                "selector.controller-qualifier.that-opponent",
+            )
+        } else {
+            return None;
+        };
+    anaphoric_relation(&super::installed_binding_environment(cursor)).map(|relation| {
+        AnaphoricSubject {
+            relation,
+            words,
+            third_person,
+            state,
+        }
+    })
+}
+
+/// The relation subject the shared player-anaphor resolution names
+/// (`resolve_player_anaphor`): the acting member of a population, the
+/// declared player, or the event's player. `None` without an antecedent.
+fn anaphoric_relation(environment: &super::BindingEnvironment) -> Option<AnaphoricRelation> {
+    match super::resolve_player_anaphor(environment) {
+        super::PlayerAnaphorAntecedent::ActingPlayer => {
+            Some(AnaphoricRelation::Scope(QuerySubjectScope::Player(
+                RelatedPlayer::Bound(super::BoundPlayerReference::ActingPlayer),
+            )))
+        }
+        super::PlayerAnaphorAntecedent::EventPlayer => {
+            Some(AnaphoricRelation::Scope(QuerySubjectScope::EventPlayer))
+        }
+        super::PlayerAnaphorAntecedent::Declared(reference) => Some(AnaphoricRelation::Scope(
+            QuerySubjectScope::Player(RelatedPlayer::Bound(reference)),
+        )),
+        super::PlayerAnaphorAntecedent::Ambiguous => Some(AnaphoricRelation::Ambiguous),
+        super::PlayerAnaphorAntecedent::Absent => None,
     }
-    let environment = super::installed_binding_environment(cursor);
-    // The distributive `they` of an action whose player slot names it
-    // (`each player loses 1 life for each creature they control`): the
-    // nearest antecedent, the player of the action being read.
-    if environment.acting_player {
-        return Some(QuerySubjectScope::Player(RelatedPlayer::Bound(
-            super::BoundPlayerReference::ActingPlayer,
-        )));
-    }
-    (environment.player.is_none()
-        && environment.player_target.is_none()
-        && environment.frame.event_player)
-        .then_some(QuerySubjectScope::EventPlayer)
 }
 
 /// `target player controls` / `target opponent controls`: a possessor
@@ -2714,12 +2766,20 @@ fn recognize_player_relation(
         state = match state {
             PlayerRelationState::Subject => {
                 cursor.enter("selector.controller-qualifier.subject");
-                if let Some(player) = they_relation_scope(cursor) {
-                    // `Swamps they control`: the event's player, with the
-                    // plural verb agreement of the pronoun.
-                    cursor.enter("selector.controller-qualifier.they");
-                    cursor.consume("they")?;
+                if let Some(subject) = anaphoric_subject(cursor) {
+                    // `Swamps they control`, `target creature that opponent
+                    // controls`: the player the registry names, with the
+                    // verb agreement of the pronoun or role noun.
+                    let AnaphoricRelation::Scope(player) = subject.relation else {
+                        // A declared player and the event's player both
+                        // qualify: refused, never guessed.
+                        cursor.enter("selector.controller-qualifier.anaphor.antecedent");
+                        return Err(cursor.fail(super::AMBIGUOUS_PLAYER_ANAPHOR));
+                    };
+                    cursor.enter(subject.state);
+                    cursor.consume_phrase(subject.words)?;
                     scope = Some(player);
+                    third_person = subject.third_person;
                     PlayerRelationState::Verb
                 } else if bound_player_relation_starts(cursor) {
                     // `defending player controls`, `that player owns`, `its
@@ -3591,9 +3651,15 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     DeclaredTarget,
     /// A resolution-owned query, prepared with the resolving ability before
     /// its candidates are enumerated. `source_available` proves the source's
-    /// own counters and characteristics; a candidate property other than
-    /// mana value has no checked evaluator in these consumers.
-    Resolution { source_available: bool },
+    /// own counters and characteristics. `permanents` states that the
+    /// compared candidates are battlefield permanents, whose power and
+    /// toughness the engine reads after every layer (CR 613.4); a card's
+    /// power or toughness outside the battlefield has no checked evaluator
+    /// in these consumers (a characteristic-defining ability, CR 604.3).
+    Resolution {
+        source_available: bool,
+        permanents: bool,
+    },
     /// The objects of an event matched for the ability's source (CR
     /// 603.2): the amounts the declared-target binder reads, bound by the
     /// engine for that source each time the event is checked.
@@ -3608,12 +3674,34 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
 impl ObjectQueryContext {
     fn comparison_admission(self) -> ComparisonRhsAdmission {
         match self.source_available {
-            Some(source_available) => ComparisonRhsAdmission::Resolution { source_available },
+            Some(source_available) => ComparisonRhsAdmission::Resolution {
+                source_available,
+                permanents: false,
+            },
             None if self.card_resolution => ComparisonRhsAdmission::CardResolution,
             None if self.stack_targets => ComparisonRhsAdmission::DeclaredTarget,
 
             None if self.source_bound => ComparisonRhsAdmission::SourceBound,
             None => ComparisonRhsAdmission::Literal,
+        }
+    }
+
+    /// The admission of a comparison qualifying the heads `branches` read so
+    /// far: a resolution consumer whose every head names battlefield
+    /// permanents (`each creature with power ...`) compares their power and
+    /// toughness too.
+    fn comparison_admission_for(self, branches: &[SelectorPredicate]) -> ComparisonRhsAdmission {
+        match self.comparison_admission() {
+            ComparisonRhsAdmission::Resolution {
+                source_available, ..
+            } => ComparisonRhsAdmission::Resolution {
+                source_available,
+                permanents: !branches.is_empty()
+                    && branches
+                        .iter()
+                        .all(|branch| branch.is_in_domain(ObjectKind::Permanent)),
+            },
+            admission => admission,
         }
     }
 }
@@ -3670,97 +3758,165 @@ fn controller_relative_amount(expression: &super::NumericExpression) -> bool {
     }
 }
 
-/// The right-hand sides a resolution-prepared consumer evaluates: every
-/// controller-relative amount, the turn's departures, the source's own
-/// counters and characteristics when the source is proved, and a
-/// characteristic of the permanent sacrificed to pay a cost (a value the
-/// cost payment binds, CR 608.2h).
-fn resolution_amount(expression: &super::NumericExpression, source_available: bool) -> bool {
+/// When the value of a comparison operand exists, from the earliest moment
+/// to the latest (CR 107.1, 601.2c, 603.3d, 608.2b-h). A consumer evaluates
+/// its candidates at one moment and admits every operand that has a value
+/// by then; the operand grammar is shared and never consumer-specific.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum OperandMoment {
+    /// A literal, or a characteristic or counter count of the ability
+    /// source, read for the source each time the candidates are enumerated.
+    Source,
+    /// An amount relative to the player choosing the candidates (or every
+    /// player), read each time the candidates are enumerated
+    /// (`controller_relative_amount`).
+    ControllerRelative,
+    /// A value the triggering event recorded (the cast spell's mana value,
+    /// the damage dealt, the event's permanent): fixed when the triggered
+    /// ability is put on the stack, where its targets are chosen (CR
+    /// 603.3d), and kept with the stack object for the recheck (CR 608.2b).
+    TriggerEvent,
+    /// A value only the resolving program binds: an earlier action's
+    /// result, a cost payment, an announced `X`, the turn's history.
+    Resolution,
+}
+
+/// The moment every leaf of `expression` has a value, or `None` when it has
+/// no value at any consumer's moment: an amount bound per recipient, a
+/// replacement's own quantity, or a declared target's property, whose
+/// declaration only the reading action owns. An operand naming the candidate
+/// itself never reaches here (`selector.numeric-comparison.candidate-possessive`).
+fn operand_moment(expression: &super::NumericExpression) -> Option<OperandMoment> {
     use super::NumericExpression;
-    match expression {
-        NumericExpression::Atom(_) => true,
-        // The resolving ability's own count reads its source (`other
-        // creatures you control`) and every measure.
-        NumericExpression::PermanentCount(count) => {
-            matches!(
-                count.controller,
-                None | Some(
-                    ObjectControllerScope::AbilityController
-                        | ObjectControllerScope::OpponentOfAbilityController
-                )
-            ) && crate::oracle::canonical::effects::lower_permanent_count(count).is_some()
-        }
-        NumericExpression::CountCounters { .. }
-        | NumericExpression::ObjectProperty {
-            object: super::LocalObjectReference::SourceSelf,
+    Some(match expression {
+        NumericExpression::Atom(super::NumericAtom::Integer(_))
+        | NumericExpression::ObjectProperty { .. }
+        | NumericExpression::CountCounters { .. } => OperandMoment::Source,
+        NumericExpression::EventValue(super::EventNumericBinding::ReplacementQuantity)
+        | NumericExpression::CountersOnRecipient { .. }
+        | NumericExpression::PowerOf(_)
+        | NumericExpression::ManaValueOf(_)
+        | NumericExpression::QualifiedTargetProperty { .. } => return None,
+        NumericExpression::EventValue(_)
+        | NumericExpression::BoundObjectProperty {
+            object:
+                super::PermanentEffectReference::Observed(
+                    super::TypedObservedEventObject::EventPermanent
+                    | super::TypedObservedEventObject::EnteringPermanent,
+                ),
             ..
-        } => source_available,
-        NumericExpression::CountQuery(query) => {
-            crate::oracle::canonical::effects::lower_scoped_object_query_amount(query).is_some()
-        }
-        // One property of an object the resolving ability binds (`that
-        // creature's power`, the triggering spell's mana value), read from
-        // its bindings or the event it records (CR 608.2h).
-        NumericExpression::BoundObjectProperty { .. }
-        | NumericExpression::EventValue(super::EventNumericBinding::CastSpellManaValue) => true,
-        // The spell's own payment, read from the resolving spell (the card
-        // context keeps it in spell abilities).
-        NumericExpression::SacrificedCostObjectProperty(_)
-        | NumericExpression::ColorsOfManaSpentToCastSource => true,
+        } => OperandMoment::TriggerEvent,
         NumericExpression::Add { left, right }
         | NumericExpression::Subtract { left, right }
         | NumericExpression::Multiply { left, right }
         | NumericExpression::Divide { left, right, .. } => {
-            resolution_amount(left, source_available) && resolution_amount(right, source_available)
+            operand_moment(left)?.max(operand_moment(right)?)
         }
-        other => controller_relative_amount(other),
+        leaf if controller_relative_amount(leaf) => OperandMoment::ControllerRelative,
+        _ => OperandMoment::Resolution,
+    })
+}
+
+/// Whether `expression` reads the ability source's own state (its power,
+/// toughness or counters), which only a consumer that proves its source,
+/// or the source binder of a target or event consumer, evaluates.
+fn reads_source_state(expression: &super::NumericExpression) -> bool {
+    use super::NumericExpression;
+    match expression {
+        NumericExpression::ObjectProperty { .. } | NumericExpression::CountCounters { .. } => true,
+        NumericExpression::Add { left, right }
+        | NumericExpression::Subtract { left, right }
+        | NumericExpression::Multiply { left, right }
+        | NumericExpression::Divide { left, right, .. } => {
+            reads_source_state(left) || reads_source_state(right)
+        }
+        _ => false,
     }
 }
 
+/// The source's own power or toughness alone, or the number of its counters
+/// of one kind: the operands the engine's source binder reads for a target
+/// or event consumer (`source_bound_operands`).
+fn lone_source_operand(expression: &super::NumericExpression) -> bool {
+    matches!(
+        expression,
+        super::NumericExpression::ObjectProperty { .. }
+            | super::NumericExpression::CountCounters { .. }
+    )
+}
+
 impl ComparisonRhsAdmission {
+    /// One rule for every consumer: the operand is admitted when it has a
+    /// value at the consumer's evaluation moment and lowers to one runtime
+    /// numeric expression, which the consumer's engine binder evaluates
+    /// before its candidates are enumerated. A literal threshold (`3`, the
+    /// declared `X`) is fixed by the rule text and admitted everywhere.
     fn admits(self, expression: &super::NumericExpression) -> bool {
-        use super::NumericExpression;
-        let literal = matches!(
-            expression,
-            NumericExpression::Atom(_)
-                | NumericExpression::ObjectProperty {
-                    object: super::LocalObjectReference::SourceSelf,
-                    ..
-                }
-        );
+        if matches!(expression, super::NumericExpression::Atom(_)) {
+            return true;
+        }
+        let Some(moment) = operand_moment(expression) else {
+            return false;
+        };
+        // An operand without a runtime expression would be dropped from the
+        // lowered predicate and widen it; it is refused here instead.
+        if crate::oracle::canonical::effects::lower_numeric_expression(expression).is_none() {
+            return false;
+        }
         match self {
-            Self::Literal => literal,
-            // The source's own counters (`with power less than or equal to
-            // the number of treasure counters on this enchantment`) are read
-            // by the target binder from the source, or its last known
-            // information, each time the candidates are enumerated (CR
-            // 601.2c, 608.2b, 608.2h), as its power and toughness are.
-            Self::DeclaredTarget | Self::SourceBound => {
-                literal
+            // Only the source's own power or toughness, which the target
+            // binder of every candidate consumer reads (CR 601.2c, 608.2b).
+            Self::Literal => matches!(expression, super::NumericExpression::ObjectProperty { .. }),
+            // Read each time the candidates are enumerated, for the player
+            // choosing them: the source's own operand, an amount relative
+            // to that player; for a triggered ability, also any amount whose
+            // latest leaf the triggering event recorded, which the engine
+            // reads from the stack object as the targets are chosen and
+            // again when they are rechecked (CR 603.3d, 608.2b).
+            Self::DeclaredTarget => {
+                lone_source_operand(expression)
                     || controller_relative_amount(expression)
-                    || matches!(
-                        expression,
-                        NumericExpression::CountCounters {
-                            object: super::LocalObjectReference::SourceSelf,
-                            ..
-                        }
-                    )
+                    || moment == OperandMoment::TriggerEvent
             }
-            Self::Resolution { source_available } => {
-                resolution_amount(expression, source_available)
+            // The objects of an event matched for the ability's source, each
+            // time the event is checked (CR 603.2): the source's operand or
+            // an amount relative to its controller.
+            Self::SourceBound => {
+                lone_source_operand(expression) || controller_relative_amount(expression)
             }
-            Self::CardResolution => literal || resolution_amount(expression, true),
+            // Prepared with the resolving ability before its candidates are
+            // enumerated (CR 608.2c): every operand with a value by then,
+            // the source's own state only when the parent proves the source
+            // or its last known information (CR 608.2h).
+            Self::Resolution {
+                source_available, ..
+            } => source_available || !reads_source_state(expression),
+            // Cards chosen at resolution from a zone, whose source is the
+            // resolving ability's (CR 701.23).
+            Self::CardResolution => true,
         }
     }
 
-    /// Whether the compared candidate property may be power or toughness.
-    /// A resolution-owned permanent query has no checked evaluator of the
-    /// effective power of a candidate in every zone.
+    /// Whether the candidate's own `property` may be compared: its mana
+    /// value everywhere; its power and toughness wherever the consumer reads
+    /// them, which a resolution consumer does only for battlefield
+    /// permanents (after every layer, CR 613.4).
     fn admits_property(self, property: SelectorNumericProperty) -> bool {
         match self {
-            Self::Resolution { .. } => property == SelectorNumericProperty::ManaValue,
+            Self::Resolution { permanents, .. } => {
+                permanents || property == SelectorNumericProperty::ManaValue
+            }
             Self::Literal | Self::DeclaredTarget | Self::SourceBound | Self::CardResolution => true,
         }
+    }
+
+    /// Whether two properties of one candidate may be compared with each
+    /// other (`with toughness greater than its power`). A resolution
+    /// consumer prepares each operand before its candidates are
+    /// enumerated, so an operand reading the candidate itself has no value
+    /// there.
+    fn admits_candidate_property_pair(self) -> bool {
+        !matches!(self, Self::Resolution { .. })
     }
 }
 
@@ -3923,7 +4079,8 @@ fn recognize_numeric_comparison_from(
                     )?;
                     cursor.enter("selector.numeric-comparison.property-context");
                     cursor.require(
-                        admission.admits_property(properties[0])
+                        admission.admits_candidate_property_pair()
+                            && admission.admits_property(properties[0])
                             && admission.admits_property(right),
                         "candidate properties this consumer evaluates",
                     )?;

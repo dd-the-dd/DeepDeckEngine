@@ -82,8 +82,9 @@ pub(in crate::oracle::canonical) enum SingularPlayerAction {
     /// (CR 500.11): that part of the acting player's future turns does not
     /// happen.
     Skip(SkipTurnPartNode),
-    /// `can't cast spells this turn` (CR 101.2): a prohibition on the acting
-    /// player for the rest of the turn.
+    /// `can't ACTION LIFETIME` (CR 101.2, 611.2a): a prohibition on the
+    /// acting player (`can't cast creature spells this turn`, `can't gain
+    /// life for the rest of the game`).
     Prohibition(PlayerProhibition),
     /// A change of the acting player's own game status: `loses the game`
     /// (CR 104.3a) or `gains hexproof|shroud|protection from everything
@@ -315,12 +316,23 @@ pub(in crate::oracle::canonical) struct SkipTurnPartNode {
     pub this_turn: bool,
 }
 
-/// A rule-changing prohibition on the acting player until end of turn
-/// (CR 101.2, 611.2a). Only prohibitions the engine runs are read.
+/// A rule-changing prohibition on the acting player (CR 101.2, 611.2a):
+/// the coordinated actions of the shared static prohibition vocabulary
+/// (`static_player_predicate.rs`) with the lifetime of the resolving
+/// effect. Only actions a resolved player restriction runs are read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct PlayerProhibition {
+    pub actions: Vec<super::ProhibitedPlayerActionNode>,
+    pub duration: PlayerProhibitionDuration,
+}
+
+/// The written lifetime of a resolved player prohibition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(in crate::oracle::canonical) enum PlayerProhibition {
-    /// `can't cast spells this turn`.
-    CastSpells,
+pub(in crate::oracle::canonical) enum PlayerProhibitionDuration {
+    /// `this turn`, or a preposed `until end of turn` (CR 514.2).
+    ThisTurn,
+    /// `for the rest of the game` (CR 611.2a).
+    RestOfGame,
 }
 
 /// Counters a player gets: the canonical counter name and the amount.
@@ -619,6 +631,16 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             ),
         }));
     }
+    // `[have] two target players exchange life totals` (CR 701.12c): a
+    // declared pair is the reciprocal subject of one exchange. The clause
+    // owns its failures once the lookahead holds.
+    if super::declared_player_pair_exchange_starts(cursor) {
+        let frame = super::recognize_declared_player_pair_exchange(cursor, binding)?;
+        return Ok(Some(PlayerActionNode {
+            player: frame.player,
+            action: SingularPlayerAction::Resource(frame.action),
+        }));
+    }
     // After a causative `have`, the explicit subject takes a bare verb and
     // keeps every other argument of the same action (`have target player
     // lose 3 life`, `have that player discard a card`).
@@ -874,7 +896,10 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     } else if is_skip {
         SingularPlayerAction::Skip(recognize_skip_turn_part_fragment(cursor, form, possessive)?)
     } else if is_prohibition {
-        SingularPlayerAction::Prohibition(recognize_player_prohibition_fragment(cursor)?)
+        SingularPlayerAction::Prohibition(recognize_player_prohibition_fragment(
+            cursor,
+            context.preposed_duration.as_ref(),
+        )?)
     } else if is_create {
         cursor.enter("player-action.create-tokens.verb");
         cursor.consume(
@@ -1370,7 +1395,8 @@ pub(in crate::oracle::canonical) fn recognize_skip_turn_part_fragment(
 }
 
 /// True when `can't VERB` at the cursor is a prohibition on the acting
-/// player's own action (`can't cast spells`, `can't play lands`).
+/// player's own action (`can't cast spells`, `can't play lands`, `can't
+/// gain life`).
 pub(in crate::oracle::canonical) fn player_prohibition_follows(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
@@ -1378,17 +1404,37 @@ pub(in crate::oracle::canonical) fn player_prohibition_follows(
         .peek()
         .and_then(super::lookup_auxiliary)
         .is_some_and(|(auxiliary, _)| auxiliary == super::Auxiliary::Cannot)
-        && cursor.peek_ahead(1).is_some_and(|raw| {
+        && (cursor.peek_ahead(1).is_some_and(|raw| {
             lookup_verb(raw, &[VerbLemma::Cast, VerbLemma::Play])
                 .is_some_and(|(_, forms)| forms.contains(&VerbForm::Base))
-        })
+        }) || (cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Gain, VerbForm::Base))
+            && cursor
+                .peek_ahead(2)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("life"))))
 }
 
-/// Subject-free `can't cast spells this turn` (CR 101.2): the acting
-/// player's prohibition for the rest of the turn. A prohibition the engine
-/// does not run (`can't play lands`, a qualified spell) fails explicitly.
+/// Whether a resolved player restriction runs this prohibited action: gain
+/// life, play lands, or cast a spell collection without a cast window.
+fn resolved_prohibition_supported(action: &super::ProhibitedPlayerActionNode) -> bool {
+    matches!(
+        action,
+        super::ProhibitedPlayerActionNode::GainLife
+            | super::ProhibitedPlayerActionNode::PlayLands
+            | super::ProhibitedPlayerActionNode::CastSpells { window: None, .. }
+    )
+}
+
+/// Subject-free `can't ACTION [or ACTION] LIFETIME` (CR 101.2, 611.2a): the
+/// acting player's prohibition. The actions are the shared static
+/// prohibition reader's; the lifetime is `this turn`, `for the rest of the
+/// game`, or the sentence's preposed `until end of turn`. An action a
+/// resolved restriction does not run, a missing lifetime, or a second
+/// lifetime after a preposed one fails explicitly.
 pub(in crate::oracle::canonical) fn recognize_player_prohibition_fragment(
     cursor: &mut OracleTokenCursor<'_>,
+    preposed: Option<&super::EffectDurationNode>,
 ) -> MachineResult<PlayerProhibition> {
     cursor.enter("player-action.prohibition.modal");
     cursor.require(
@@ -1397,18 +1443,45 @@ pub(in crate::oracle::canonical) fn recognize_player_prohibition_fragment(
     )?;
     cursor.advance_to(cursor.position() + 1)?;
     cursor.enter("player-action.prohibition.action");
+    // The acting player is one player: no possessive untap-step reading of
+    // the static frame is accepted below.
+    let actions =
+        super::recognize_prohibited_player_actions(cursor, super::StaticPlayerSubjectNode::You)?;
+    cursor.enter("player-action.prohibition.runtime-action");
     cursor.require(
-        cursor
-            .peek()
-            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Cast, VerbForm::Base)),
-        "`cast spells`, the player prohibition the runtime installs",
+        actions.iter().all(resolved_prohibition_supported),
+        "a prohibition a resolved player restriction runs: gain life, play lands, or cast SPELLS",
     )?;
-    cursor.advance_to(cursor.position() + 1)?;
-    cursor.enter("player-action.prohibition.spells");
-    cursor.consume("spells")?;
     cursor.enter("player-action.prohibition.duration");
-    cursor.consume_phrase(&["this", "turn"])?;
-    Ok(PlayerProhibition::CastSpells)
+    // The shared lifetime readers (`duration.rs`): `for the rest|remainder
+    // of the game` is read once for every consumer.
+    let rest_of_game = super::rest_of_game_width(cursor).is_some();
+    let this_turn = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"));
+    let duration = match preposed {
+        Some(super::EffectDurationNode::UntilEndOfCurrentTurn) => {
+            cursor.require(
+                !rest_of_game && !this_turn,
+                "no second duration after a sentence-level preposed duration",
+            )?;
+            PlayerProhibitionDuration::ThisTurn
+        }
+        Some(_) => {
+            return Err(cursor.fail(
+                "a preposed `until end of turn`, the preposed lifetime a resolved player restriction runs",
+            ));
+        }
+        None if rest_of_game => {
+            super::recognize_rest_of_game(cursor)?;
+            PlayerProhibitionDuration::RestOfGame
+        }
+        None => {
+            cursor.consume_phrase(&["this", "turn"])?;
+            PlayerProhibitionDuration::ThisTurn
+        }
+    };
+    Ok(PlayerProhibition { actions, duration })
 }
 
 /// `venture into` opens the imperative keyword action (CR 701.49).

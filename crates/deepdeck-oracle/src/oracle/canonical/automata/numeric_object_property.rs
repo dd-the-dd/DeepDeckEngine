@@ -43,6 +43,12 @@ pub(in crate::oracle::canonical) fn recognize_source_object_property(
             }
             SourcePropertyState::Property => {
                 cursor.enter("numeric.object-property.property");
+                if loyalty_property_at(cursor, 0) {
+                    // `this planeswalker's loyalty`: the loyalty counters
+                    // on the source (CR 306.5b).
+                    cursor.consume("loyalty")?;
+                    return source_loyalty(cursor);
+                }
                 let token = cursor.consume_type("propertyWord")?;
                 property = Some(if token.raw.eq_ignore_ascii_case("power") {
                     NumericObjectProperty::Power
@@ -95,11 +101,14 @@ pub(in crate::oracle::canonical) fn source_name_possessive_property_starts(
         cursor
             .token_slice(end, end + 1)
             .first()
-            .is_some_and(|token| object_property_word(&token.raw).is_some())
+            .is_some_and(|token| {
+                object_property_word(&token.raw).is_some()
+                    || token.raw.eq_ignore_ascii_case("loyalty")
+            })
     })
 }
 
-/// `NAME's power|toughness` (CR 201.5): the source named by its own printed
+/// `NAME's power|toughness|loyalty` (CR 201.5): the source named by its own printed
 /// name, the same object `this creature's power` reads (live, or as last
 /// known information once it left, CR 608.2h).
 pub(in crate::oracle::canonical) fn recognize_source_name_possessive_property(
@@ -112,6 +121,11 @@ pub(in crate::oracle::canonical) fn recognize_source_name_possessive_property(
     )?;
     cursor.advance_to(end)?;
     cursor.enter("numeric.source-name-possessive.property");
+    if loyalty_property_at(cursor, 0) {
+        // `Nissa's loyalty`: the loyalty counters on the source (CR 306.5b).
+        cursor.consume("loyalty")?;
+        return source_loyalty(cursor);
+    }
     let property = cursor
         .peek()
         .and_then(object_property_word)
@@ -124,6 +138,122 @@ pub(in crate::oracle::canonical) fn recognize_source_name_possessive_property(
     })
 }
 
+/// Whether `loyalty` is the word at `offset`. A permanent's loyalty is the
+/// number of loyalty counters on it (CR 306.5b): it is no characteristic
+/// of its own, so every possessive read of it is a counter count of the
+/// object the possessive names.
+pub(in crate::oracle::canonical) fn loyalty_property_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("loyalty"))
+}
+
+fn loyalty_counter(
+    cursor: &OracleTokenCursor<'_>,
+) -> MachineResult<crate::oracle::counter_name::CounterName> {
+    cursor.require_value(
+        crate::oracle::counter_name::CounterName::from_parts(["loyalty"]),
+        "the loyalty counter name",
+    )
+}
+
+/// The source's loyalty: the loyalty counters on it (CR 306.5b), the same
+/// count `the number of loyalty counters on this planeswalker` reads.
+fn source_loyalty(cursor: &OracleTokenCursor<'_>) -> MachineResult<NumericExpression> {
+    Ok(NumericExpression::CountCounters {
+        object: LocalObjectReference::SourceSelf,
+        counter: loyalty_counter(cursor)?,
+    })
+}
+
+/// The loyalty of one object a possessive names (`its loyalty`, CR
+/// 306.5b): the loyalty counters on it, read live while it is the same
+/// permanent, else from its last known information (CR 608.2h). The source
+/// reads its own counters; a set of objects has no single loyalty.
+pub(in crate::oracle::canonical) fn object_loyalty(
+    cursor: &OracleTokenCursor<'_>,
+    reference: super::PermanentEffectReference,
+) -> MachineResult<NumericExpression> {
+    cursor.require(
+        super::singular_reference(reference),
+        "one object whose loyalty the possessive reads, not a set of objects",
+    )?;
+    if reference == super::PermanentEffectReference::Source(LocalObjectReference::SourceSelf) {
+        return source_loyalty(cursor);
+    }
+    Ok(NumericExpression::Quantity(Box::new(
+        super::NumericQuantity::Counters {
+            counter: Some(loyalty_counter(cursor)?),
+            holder: super::CounterHolder::Object(reference),
+        },
+    )))
+}
+
+/// The reference a read of the program's moved card target uses: a card a
+/// card zone change of the program declared and moved is no permanent slot
+/// of the reader, but the object that move produced (CR 400.7, 608.2c), the
+/// same object `that card's` names. Any other reference is unchanged.
+fn moved_card_target_read(
+    environment: &super::BindingEnvironment,
+    reference: super::PermanentEffectReference,
+) -> super::PermanentEffectReference {
+    match reference {
+        super::PermanentEffectReference::Target(binding)
+            if environment
+                .card_target
+                .as_ref()
+                .is_some_and(|target| target.binding == binding) =>
+        {
+            super::PermanentEffectReference::ActionResult(super::ActionResultReference {
+                effect_index: binding.effect_index,
+                permanent: false,
+            })
+        }
+        reference => reference,
+    }
+}
+
+/// Lexical lookahead for `this NOUN's loyalty` naming the source (CR
+/// 306.5b); the source-property reader proves the possessive noun.
+pub(in crate::oracle::canonical) fn source_loyalty_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+        && cursor
+            .token_slice(cursor.position() + 1, cursor.position() + 2)
+            .first()
+            .is_some_and(|token| token.token_type == "possessiveTypeWord")
+        && loyalty_property_at(cursor, 2)
+}
+
+/// `its PROPERTY` naming a card target a card zone change of the program
+/// declared and moved (`Return target creature card from your graveyard to
+/// your hand. You gain life equal to its mana value`): the card that move
+/// produced, read as `that card's` reads it (CR 400.7, 608.2c). The parent
+/// proves that `binding` is the program's moved card target. A card that
+/// left the battlefield keeps no counters (CR 122.2), so loyalty is no
+/// property of it here.
+pub(in crate::oracle::canonical) fn recognize_moved_card_possessive_property(
+    cursor: &mut OracleTokenCursor<'_>,
+    binding: super::TargetBinding,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.possessive.moved-card");
+    cursor.consume("its")?;
+    let property = super::recognize_selector_numeric_property(cursor)?;
+    super::bound_object_numeric_property(
+        super::PermanentEffectReference::ActionResult(super::ActionResultReference {
+            effect_index: binding.effect_index,
+            permanent: false,
+        }),
+        property,
+        super::ObjectPredicate::ObjectKind(super::ObjectKind::Card),
+    )
+    .map_err(|expected| cursor.fail(expected))
+}
+
 fn object_property_word(raw: &str) -> Option<NumericObjectProperty> {
     if raw.eq_ignore_ascii_case("power") {
         Some(NumericObjectProperty::Power)
@@ -132,6 +262,28 @@ fn object_property_word(raw: &str) -> Option<NumericObjectProperty> {
     } else {
         None
     }
+}
+
+/// The index space of the object a static modifier is being applied to
+/// (`Each creature you control gets +1/+1 for each +1/+1 counter on it`,
+/// `Equipped creature gets +X/+X, where X is its mana value`, CR 611.3a): one
+/// reserved action-result key, disjoint from every action index, from the
+/// outcome producer space (`PRIOR_STEP_RESULT_OFFSET`), from the moved and
+/// event sets and from loop variables (`ITERATION_MEMBER_OFFSET`). The
+/// lowering reads it as `{"kind":"affectedObject"}`, which the engine
+/// evaluates once per affected object; it is never an action's result.
+pub(in crate::oracle::canonical) const AFFECTED_OBJECT_MEMBER: usize = (1 << 21) + 2;
+
+/// The singular reference a static modifier's amount reads for the object it
+/// applies to: the clause subject its pronoun names when the modified object
+/// is not the source itself (an attached permanent, each member of a
+/// distributed collection).
+pub(in crate::oracle::canonical) fn affected_object_member_reference()
+-> super::PermanentEffectReference {
+    super::PermanentEffectReference::ActionResult(super::ActionResultReference {
+        effect_index: AFFECTED_OBJECT_MEMBER,
+        permanent: true,
+    })
 }
 
 /// The gendered possessives Oracle uses for a named legendary source (`Storm
@@ -199,7 +351,7 @@ pub(in crate::oracle::canonical) fn environment_possessive_property_starts(
     cursor.peek().is_some_and(|raw| {
         raw.eq_ignore_ascii_case("its")
             || (raw.eq_ignore_ascii_case("their") && distributive_member_subject(cursor))
-    }) && super::numeric_property_starts_at(cursor, 1)
+    }) && (super::numeric_property_starts_at(cursor, 1) || loyalty_property_at(cursor, 1))
 }
 
 /// Lexical lookahead for `their PROPERTY` naming the iterated member of a
@@ -240,6 +392,19 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
         cursor.consume("its")?;
     }
     cursor.enter("numeric.possessive.property");
+    if loyalty_property_at(cursor, 0) {
+        cursor.consume("loyalty")?;
+        cursor.enter("numeric.possessive.loyalty-antecedent");
+        // The same singular antecedent every possessive read names; the
+        // property-specific fallbacks below (a cast record, a paid cost)
+        // record no counters.
+        let reference = match super::prior_step_possessive_antecedent(environment) {
+            Some(reference) => reference,
+            None => super::resolve_possessive_antecedent(environment)
+                .map_err(|expected| cursor.fail(expected))?,
+        };
+        return object_loyalty(cursor, moved_card_target_read(environment, reference));
+    }
     let property = super::recognize_selector_numeric_property(cursor)?;
     cursor.enter("numeric.possessive.antecedent");
     // The one possessive resolver: the clause subject, else the program's
@@ -280,6 +445,10 @@ pub(in crate::oracle::canonical) fn recognize_environment_possessive_property(
             }
         },
     };
+    // The card target a card zone change of the program moved is read as
+    // the card that move produced (`Return target creature card ... You
+    // gain life equal to its mana value`), as `that card's` reads it.
+    let reference = moved_card_target_read(environment, reference);
     // A declared target keeps the declared-slot property, validated against
     // its selector on lowering; a toughness read requires the creature
     // nominal its power and toughness are a creature's (CR 208.3).

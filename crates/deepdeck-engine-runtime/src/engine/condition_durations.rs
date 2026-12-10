@@ -25,8 +25,17 @@
 //!   that create one record per object read it
 //!   ([`GameEngine::begin_object_watched_duration`]).
 //!
-//! The turn-structure durations (`untilEndOfCurrentTurn`, `untilNextTurn`)
-//! stay with their primitives; this module only owns watched states.
+//! Two turn-structure windows are watched here too, because they end inside
+//! a turn rather than at a turn boundary the primitives' expiry turn can
+//! express:
+//!
+//! - `untilEndOfCombat` (CR 506.4, 511.3): ends as the combat phase of the
+//!   turn it began in ends;
+//! - `untilNextUpkeep` (CR 503.1): ends as that player's next upkeep begins.
+//!
+//! Neither watches an object, so they hold whatever happens to the source.
+//! The whole-turn durations (`untilEndOfCurrentTurn`, `untilNextTurn`) stay
+//! with their primitives.
 use super::*;
 
 /// The rule-modifier field holding the watch of a state-bounded duration.
@@ -44,8 +53,45 @@ fn watched_state(duration: &Value) -> Option<&'static str> {
         Some("whileSourceTapped") => Some("tapped"),
         Some("whileSourceOnBattlefield") => Some("onBattlefield"),
         Some("whileSourceControlled") => Some("controlled"),
+        Some(END_OF_COMBAT_KIND) => Some(END_OF_COMBAT_KIND),
+        Some(NEXT_UPKEEP_KIND) => Some(NEXT_UPKEEP_KIND),
         _ => None,
     }
+}
+
+/// The IR kind, and watch state, of `until end of combat` / `this combat`.
+const END_OF_COMBAT_KIND: &str = "untilEndOfCombat";
+
+/// The IR kind, and watch state, of `until [the beginning of] PLAYER's next
+/// upkeep`.
+const NEXT_UPKEEP_KIND: &str = "untilNextUpkeep";
+
+/// The position of a step in the turn (CR 500.1). The combat phase is the
+/// steps from the beginning of combat through combat damage; the engine
+/// models no separate end-of-combat step, so the combat phase has ended once
+/// a later step begins.
+fn step_ordinal(step: &GameStep) -> u8 {
+    match step {
+        GameStep::Untap => 0,
+        GameStep::Upkeep => 1,
+        GameStep::Draw => 2,
+        GameStep::PrecombatMain => 3,
+        GameStep::BeginningOfCombat => 4,
+        GameStep::DeclareAttackers => 5,
+        GameStep::DeclareBlockers => 6,
+        GameStep::CombatDamage => 7,
+        GameStep::PostcombatMain => 8,
+        GameStep::EndStep => 9,
+        GameStep::Cleanup => 10,
+    }
+}
+
+/// The ordinal of the last step of the combat phase.
+const LAST_COMBAT_STEP: u8 = 7;
+
+/// Whether `step` is one of the combat phase's steps.
+fn in_combat_phase(step: &GameStep) -> bool {
+    (step_ordinal(&GameStep::BeginningOfCombat)..=LAST_COMBAT_STEP).contains(&step_ordinal(step))
 }
 
 /// The counter kind an affected-object window watches, when `duration` is
@@ -100,6 +146,9 @@ impl GameEngine {
         let Some(state) = watched_state(duration) else {
             return WatchedDurationStart::Unwatched;
         };
+        if let Some(watch) = self.turn_structure_watch(state, duration, stack_object) {
+            return watch;
+        }
         let watch = json!({
             "state": state,
             "sourceCardInstanceId": stack_object.card.instance_id,
@@ -144,11 +193,96 @@ impl GameEngine {
         }
     }
 
+    /// The watch of a turn-structure window, or `None` for a source state.
+    ///
+    /// - `untilEndOfCombat` records the turn and the ordinal, among that
+    ///   turn's combat phases, of the combat phase it ends with: the current
+    ///   one when the effect begins during combat, otherwise the next one to
+    ///   begin. Counting started combat phases (`combatPhaseStarted`) rather
+    ///   than reading the step keeps an additional combat phase (CR 500.8)
+    ///   from extending an effect of the previous one. An effect with no later
+    ///   combat phase that turn lasts until that turn ends.
+    /// - `untilNextUpkeep` records the turn number of the named player's next
+    ///   turn; a player who takes no more turns leaves nothing to start, so
+    ///   the effect never starts rather than lasting forever.
+    fn turn_structure_watch(
+        &self,
+        state: &str,
+        duration: &Value,
+        stack_object: &StackObject,
+    ) -> Option<WatchedDurationStart> {
+        match state {
+            END_OF_COMBAT_KIND => {
+                let started = self.combat_phases_started_this_turn();
+                let ends_with = if in_combat_phase(&self.state.step) {
+                    started
+                } else {
+                    started + 1
+                };
+                Some(WatchedDurationStart::Watch(json!({
+                    "state": END_OF_COMBAT_KIND,
+                    "turn": self.state.turn_number,
+                    "endsWithCombatPhase": ends_with,
+                })))
+            }
+            NEXT_UPKEEP_KIND => Some(
+                self.resolve_player(&duration["player"], stack_object, &BTreeMap::new())
+                    .and_then(|player_id| self.next_turn_number_for_player(&player_id))
+                    .map_or(WatchedDurationStart::NeverStarts, |turn| {
+                        WatchedDurationStart::Watch(json!({
+                            "state": NEXT_UPKEEP_KIND,
+                            "endsAtUpkeepOfTurn": turn,
+                        }))
+                    }),
+            ),
+            _ => None,
+        }
+    }
+
+    /// The number of combat phases begun this turn (CR 506.1, 500.8).
+    fn combat_phases_started_this_turn(&self) -> u64 {
+        let turn = self.state.turn_number;
+        self.state
+            .events
+            .iter()
+            .filter(|event| event.turn_number == turn && event.kind == "combatPhaseStarted")
+            .count() as u64
+    }
+
+    /// Whether a turn-structure watch still holds, or `None` for another
+    /// watch.
+    fn turn_structure_watch_holds(&self, watch: &Value) -> Option<bool> {
+        let turn = u64::from(self.state.turn_number);
+        let step = step_ordinal(&self.state.step);
+        match watch["state"].as_str() {
+            Some(END_OF_COMBAT_KIND) => Some(
+                watch["turn"].as_u64() == Some(turn)
+                    && watch["endsWithCombatPhase"]
+                        .as_u64()
+                        .is_some_and(|ends_with| {
+                            let started = self.combat_phases_started_this_turn();
+                            started < ends_with
+                                || (started == ends_with && in_combat_phase(&self.state.step))
+                        }),
+            ),
+            Some(NEXT_UPKEEP_KIND) => Some(
+                watch["endsAtUpkeepOfTurn"]
+                    .as_u64()
+                    .is_some_and(|end| turn < end || (turn == end && step == 0)),
+            ),
+            _ => None,
+        }
+    }
+
     /// Whether the watch of `watch` still holds: the same watched object is
-    /// on the battlefield and keeps the watched state.
+    /// on the battlefield and keeps the watched state, or the turn-structure
+    /// window has not ended.
     fn watch_holds(&self, watch: &Value) -> bool {
         if watch["state"].as_str() == Some("hasCounter") {
             return self.counter_watch_holds(watch);
+        }
+        if let Some(holds) = self.turn_structure_watch_holds(watch) {
+            return holds;
         }
         let Some(source_id) = watch["sourceCardInstanceId"].as_str() else {
             return false;

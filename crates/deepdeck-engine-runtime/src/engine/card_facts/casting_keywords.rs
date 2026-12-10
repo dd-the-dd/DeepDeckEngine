@@ -226,6 +226,16 @@ pub(in crate::engine) fn flashback_cost(card: &CardDefinition) -> Option<&Value>
         })
 }
 
+/// Whether the card's graveyard-cast cost is reduced by a tapped creature's
+/// power (harmonize, CR 702.180a).
+pub(in crate::engine) fn flashback_taps_creature_for_reduction(card: &CardDefinition) -> bool {
+    card.printed_rules().iter().any(|rule| {
+        value_kind(rule) == Some("keywordAbility")
+            && flashback_ability_supported(&rule["ability"])
+            && rule["ability"]["reduction"].as_str() == Some(HARMONIZE_REDUCTION)
+    })
+}
+
 pub(in crate::engine) fn flashback_mana_cost(card: &CardDefinition) -> Option<&str> {
     flashback_cost(card).and_then(|cost| {
         cost["manaCost"].as_str().or_else(|| {

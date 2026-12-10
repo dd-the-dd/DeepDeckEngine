@@ -8,6 +8,8 @@ pub(in crate::engine) fn sacrifice_creature_alternative_cost_supported(value: &V
 pub(in crate::engine) fn alternative_cost_supported(value: &Value) -> bool {
     value_kind(value) == Some("alternativeCost")
         && value.get("mode").is_none_or(Value::is_string)
+        // The one timing an alternative cost grants: instant timing.
+        && value.get("timing").is_none_or(|timing| timing.as_str() == Some("instant"))
         && value.get("condition").is_none_or(condition_supported)
         && value["costs"].as_array().is_some_and(|costs| {
             costs.iter().all(|cost| match value_kind(cost) {
@@ -88,6 +90,8 @@ pub(in crate::engine) fn cost_supported(cost: &Value) -> bool {
                 || target_reference_supported(&cost["object"])
                 || cost.get("where").is_some_and(permanent_filter_supported)
         }
+        // CR 107.6: `{Q}` untaps the ability's tapped source as a cost.
+        Some("untap") => matches!(value_kind(&cost["object"]), Some("self" | "abilitySource")),
         Some("tapPermanents") => {
             card_filter_supported(&cost["where"])
                 && integer_value(&cost["count"]).is_some_and(|count| count > 0)

@@ -416,8 +416,10 @@ mana (liaison de coût moteur absente) ; lecteur source-ou-anaphore typé
 - Ensembles pluriels : une action `Choose` ou de dégâts avec un seul
   emplacement pluriel publie `TargetSet` (`those creatures`, `each of them`).
 - Garde `another`/`other` : compte excluant l'incarnation courante de la
-  source (vérifiée à la publication et à la résolution, CR 603.4) ; un
-  événement qui lie un autre objet reste refusé
+  source (vérifiée à la publication et à la résolution, CR 603.4). Quand
+  `other` désigne l'objet déclencheur, un compte de permanents l'exclut
+  (`countPermanents.excludeEventObject`, tant que c'est le même objet) ; tout
+  autre mélange d'exclusions de la source dans la garde reste refusé
   (`trigger.program.guard-other-event-object`).
 
 ## Suite

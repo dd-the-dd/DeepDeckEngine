@@ -470,8 +470,11 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
                 super::become_types::recognize_become_types_subject(
                     trial,
                     |_| Ok(subject.clone()),
+                    // A copy reads only copiable values (CR 707.2), in any
+                    // zone: the shared copied-object reference also names a
+                    // card the program moved or a departed event object.
                     |cursor| {
-                        recognize_contextual_permanent_operand(
+                        super::permanent_subject::recognize_copied_object_operand(
                             cursor,
                             name_links,
                             name_failure,

@@ -134,6 +134,69 @@ impl EffectiveCharacteristics {
     }
 }
 
+/// The card types and subtypes of a damage source as it dealt damage
+/// (CR 603.10a), kept in the damage record so a later history condition
+/// (prowl, CR 702.76a; freerunning) reads them instead of the printed line.
+pub(super) fn type_record(characteristics: &EffectiveCharacteristics) -> Value {
+    json!({
+        "cardTypes": characteristics.card_types,
+        "subtypes": characteristics.subtypes,
+        "allCreatureTypes": characteristics.all_creature_types,
+    })
+}
+
+/// A type atom answered from a `type_record`; `None` for any other atom or a
+/// malformed record.
+pub(super) fn type_record_atom(record: &Value, atom: &Value) -> Option<bool> {
+    let value = atom["value"].as_str()?;
+    let listed = |field: &str| -> Option<bool> {
+        Some(
+            record[field]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|entry| entry.eq_ignore_ascii_case(value)),
+        )
+    };
+    match value_kind(atom)? {
+        "cardTypeContains" => listed("cardTypes"),
+        "subtypeContains" => Some(
+            listed("subtypes")?
+                || (record["allCreatureTypes"].as_bool()?
+                    && object_predicate::is_creature_subtype(value)),
+        ),
+        _ => None,
+    }
+}
+
+impl EffectiveCharacteristics {
+    /// The printed types of a card off the battlefield (a spell, or a source
+    /// with no departure snapshot): its type line, and every creature type
+    /// when it has changeling (CR 702.73a, which works in every zone).
+    pub(super) fn printed_types(card: &CardInstance) -> Self {
+        let type_line = &card.definition.type_line;
+        let (types, subtypes) = type_line
+            .split_once('—')
+            .or_else(|| type_line.split_once(" - "))
+            .unwrap_or((type_line.as_str(), ""));
+        Self {
+            card_types: CARD_TYPES
+                .iter()
+                .filter(|card_type| {
+                    types
+                        .split_whitespace()
+                        .any(|word| word.eq_ignore_ascii_case(card_type))
+                })
+                .map(|card_type| card_type.to_string())
+                .collect(),
+            subtypes: subtypes.split_whitespace().map(str::to_string).collect(),
+            all_creature_types: object_predicate::DefinitionView::new(&card.definition)
+                .has_keyword("changeling"),
+            ..Self::default()
+        }
+    }
+}
+
 impl GameEngine {
     /// The effective characteristics of a battlefield permanent now.
     pub(super) fn effective_characteristics(

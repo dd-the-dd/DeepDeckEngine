@@ -427,6 +427,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
         || super::this_object_nominal_at(cursor).is_some()
+        || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
             && cursor
                 .peek_ahead(1)
@@ -444,7 +445,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///
 /// ```text
 /// Reference := "itself"                                  -- the clause subject
-///            | "this" NOUN                               -- the ability source
+///            | "this" NOUN | SOURCE-NAME                 -- the ability source
 ///            | "the" "player" "or" "planeswalker" ATTACKER "attacking"
 ///            | "them"                                    -- the event's player
 /// ATTACKER  := "it's" | "it" "is" | "that" NOUN "is"
@@ -488,6 +489,17 @@ fn read_damage_recipient_reference(
         cursor.consume("them")?;
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
+        ));
+    }
+    // `... deals damage equal to its power to Polukranos`: the card's own
+    // name names the source object (CR 201.5), the same recipient as
+    // `this creature`.
+    if super::current_source_name_at(cursor) {
+        cursor.enter("effect.damage.recipient.source-name");
+        let names = cursor.source_names().to_vec();
+        let source = super::recognize_source_reference(cursor, &names, None)?;
+        return Ok(super::DamageRecipientNode::BoundObject(
+            super::PermanentEffectReference::Source(source),
         ));
     }
     if super::this_object_nominal_at(cursor).is_some() {
@@ -691,6 +703,7 @@ pub(in crate::oracle::canonical) fn recognize_distributive_member_damage(
         amount: arguments.amount,
         recipient: arguments.recipient,
         unpreventable: false,
+        excess_to_recipient_controller: false,
     })
 }
 
@@ -845,6 +858,117 @@ pub(in crate::oracle::canonical) fn recognize_damage_prevention_rider(
     Ok(())
 }
 
+/// True at `Excess damage is dealt to ...`: the sentence that redirects the
+/// damage beyond lethal of the damage instruction before it (CR 120.4a).
+/// Lexical claim only; the reader validates the recipient and its antecedent.
+pub(in crate::oracle::canonical) fn excess_damage_redirect_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    ["excess", "damage", "is", "dealt", "to"]
+        .iter()
+        .enumerate()
+        .all(|(offset, expected)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+        })
+}
+
+/// `Excess damage is dealt to that NOUN's controller instead.` (CR 120.4a):
+/// the rider of the directly preceding damage instruction, whose one
+/// declared permanent recipient is dealt only lethal damage while its
+/// controller is dealt the rest. The enclosing sequence consumes the final
+/// period. Any other antecedent, recipient or possessor fails here.
+///
+/// ```text
+/// Rider := "excess" "damage" "is" "dealt" "to" "that" NOUN "'s" "controller" "instead"
+/// ```
+pub(in crate::oracle::canonical) fn recognize_excess_damage_redirect(
+    cursor: &mut OracleTokenCursor<'_>,
+    antecedent: Option<&mut super::LocalEffectNode>,
+) -> MachineResult<()> {
+    cursor.enter("sequence.excess-damage-redirect.antecedent");
+    let Some(super::LocalEffectNode::DealDamage(damage)) = antecedent else {
+        return Err(cursor.fail("a damage instruction directly before `excess damage`"));
+    };
+    cursor.require(
+        !damage.excess_to_recipient_controller,
+        "damage whose excess is not already redirected",
+    )?;
+    cursor.enter("sequence.excess-damage-redirect.recipient");
+    cursor.require(
+        match &damage.recipient {
+            super::DamageRecipientNode::Targets(targets) => matches!(
+                targets.slots.as_slice(),
+                [slot] if slot.cardinality.maximum == 1
+                    && slot.count.is_none()
+                    && matches!(
+                        slot.selector,
+                        super::TargetSelector::Object(_)
+                            | super::TargetSelector::ControlledObject { .. }
+                    )
+            ),
+            _ => false,
+        },
+        "a damage instruction with one declared permanent recipient",
+    )?;
+    cursor.consume_phrase(&["excess", "damage", "is", "dealt", "to", "that"])?;
+    cursor.enter("sequence.excess-damage-redirect.possessor");
+    let possessive = cursor.consume_type("possessiveTypeWord")?;
+    let nominal = super::possessive_nominal(&possessive.raw).filter(|nominal| {
+        matches!(
+            nominal,
+            super::TargetNominal::CardType(_)
+                | super::TargetNominal::Domain(super::ObjectKind::Permanent)
+        )
+    });
+    cursor.require(
+        nominal.is_some(),
+        "a card type or `permanent` naming the damaged permanent (`that creature's`)",
+    )?;
+    // `that NOUN's` is an anaphor of the declared recipient: `permanent`
+    // names any damaged permanent, a card type only a recipient slot every
+    // branch of whose selector it names (`target creature or planeswalker`
+    // is not `that creature`).
+    let names_recipient = match (&damage.recipient, nominal) {
+        (_, Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))) => true,
+        (super::DamageRecipientNode::Targets(targets), Some(nominal)) => targets
+            .slots
+            .first()
+            .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[nominal])),
+        _ => false,
+    };
+    cursor.require(
+        names_recipient,
+        "a possessive noun that names the declared damage recipient's selector",
+    )?;
+    // CR 120.4a measures excess against lethal damage for a creature, but
+    // against loyalty or defense for a planeswalker or battle; the split
+    // the runtime performs is the creature one, so every branch of the
+    // recipient must be a creature.
+    let creature = super::TargetNominal::CardType(super::ObjectCardType::Creature);
+    cursor.require(
+        match &damage.recipient {
+            super::DamageRecipientNode::Targets(targets) => targets
+                .slots
+                .first()
+                .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[creature])),
+            _ => false,
+        },
+        "a creature recipient (excess over loyalty or defense is not read)",
+    )?;
+    cursor.enter("sequence.excess-damage-redirect.relation");
+    cursor.consume("controller")?;
+    cursor.consume("instead")?;
+    cursor.enter("sequence.excess-damage-redirect.end");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the excess damage rider",
+    )?;
+    damage.excess_to_recipient_controller = true;
+    Ok(())
+}
+
 /// `deals X damage to target player and each creature that player
 /// controls.`: the conjunct after `and` is a recipient group whose verb,
 /// source and amount are the previous damage action's (coordination
@@ -897,5 +1021,6 @@ pub(in crate::oracle::canonical) fn recognize_gapped_damage_recipient(
         amount: previous.amount.clone(),
         recipient,
         unpreventable: previous.unpreventable,
+        excess_to_recipient_controller: false,
     })
 }

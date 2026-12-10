@@ -2,7 +2,7 @@
 //! the object the ability is about. When that object is the ability's own
 //! source, the lowered count excludes the source (`excludeSource`), which
 //! the runtime authenticates by incarnation; when the event binds another
-//! object, the exclusion is refused with its own diagnostic.
+//! object, the count excludes that object instead (`excludeEventObject`).
 use super::*;
 use crate::oracle::{model::AbilitySource, syntax::recognize_entities};
 
@@ -74,13 +74,43 @@ fn other_counts_compose_with_thresholds_and_events_without_an_object() {
 }
 
 #[test]
-fn other_naming_the_event_object_stays_an_explicit_failure() {
-    // Valakut, the Molten Pinnacle: `other` excludes the entering Mountain.
-    let GenericTriggerProgramAttempt::FailedCommitted(failure) = attempt(
+fn other_naming_the_event_object_excludes_that_object() {
+    // Valakut, the Molten Pinnacle: `other` excludes the entering Mountain,
+    // not the land whose ability this is.
+    let GenericTriggerProgramAttempt::Parsed(draft) = attempt(
         "Whenever a Mountain you control enters, if you control at least five other Mountains, draw a card.",
         "Land",
     ) else {
-        panic!("the event-object exclusion must stay an owned failure")
+        panic!("the event-object exclusion is a typed count")
     };
-    assert_eq!(failure.state, "trigger.program.guard-other-event-object");
+    let condition = &draft.rule["condition"];
+    assert_eq!(condition["right"], json!({"kind":"integer","value":5}));
+    assert_eq!(counted(condition)["excludeEventObject"], json!(true));
+    assert!(
+        counted(condition).get("excludeSource").is_none(),
+        "{condition}"
+    );
+    // The source's own entry keeps the source exclusion (near-miss).
+    let condition = guard(
+        "When this creature enters, if you control two or more other creatures, draw a card.",
+    );
+    assert_eq!(counted(&condition)["excludeSource"], json!(true));
+    assert!(counted(&condition).get("excludeEventObject").is_none());
+}
+
+#[test]
+fn only_a_permanent_count_rebinds_other_to_the_event_object() {
+    let mut count = json!({"kind":"compare", "operator":">=",
+        "left":{"kind":"countPermanents", "excludeSource":true, "where":null},
+        "right":{"kind":"integer","value":5}});
+    assert!(exclude_event_object_instead_of_source(&mut count));
+    assert_eq!(count["left"]["excludeEventObject"], json!(true));
+    // Another exclusion of the source cannot be rebound: refused whole.
+    let mut mixed = json!({"kind":"and", "operands":[
+        {"kind":"controlsPermanent", "excludeSource":true, "where":null},
+        {"kind":"compare", "left":{"kind":"countPermanents", "excludeSource":true}}]});
+    assert!(!exclude_event_object_instead_of_source(&mut mixed));
+    // A guard without `other` has nothing to rebind.
+    let mut plain = json!({"kind":"compare", "left":{"kind":"countPermanents"}});
+    assert!(!exclude_event_object_instead_of_source(&mut plain));
 }

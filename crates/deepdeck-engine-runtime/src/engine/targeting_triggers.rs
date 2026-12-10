@@ -316,6 +316,15 @@ impl GameEngine {
                     .ability_rule
                     .as_ref()
                     .expect("pending triggered declaration has its rule");
+                // Comparison amounts the triggering event recorded are read
+                // as the targets are chosen (CR 603.3d).
+                let bound_rule = self.bind_trigger_declaration_amounts(
+                    rule,
+                    &stack_object,
+                    &BTreeMap::new(),
+                    &stack_object.decisions,
+                );
+                let rule: &Value = &bound_rule;
                 let declarations = self
                     .declarations_for_triggered_rule(
                         rule,

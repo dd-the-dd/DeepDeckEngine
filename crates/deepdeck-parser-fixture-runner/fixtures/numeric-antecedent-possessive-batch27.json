@@ -1,0 +1,528 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-antecedent-possessive-batch27",
+  "cases": [
+    {
+      "id": "exact-nissa-ascended-animist-source-name-loyalty",
+      "request": {
+        "cardName": "Nissa, Ascended Animist",
+        "typeLine": "Legendary Planeswalker — Nissa",
+        "manaCost": "{3}{G}{G}{G/P}{G/P}",
+        "oracleText": "Compleated ({G/P} can be paid with {G} or 2 life. For each {G/P} paid with life, this planeswalker enters with two fewer loyalty counters.)\n+1: Create an X/X green Phyrexian Horror creature token, where X is Nissa's loyalty.\n−1: Destroy target artifact or enchantment.\n−7: Until end of turn, creatures you control get +1/+1 for each Forest you control and gain trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-compel-brutality-target-loyalty",
+      "request": {
+        "cardName": "Compel Brutality",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose one —\n• Target creature you control deals damage equal to its power to target creature or planeswalker an opponent controls.\n• Target planeswalker you control deals damage equal to its loyalty to target creature or planeswalker an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countObjectCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sita-varma-optional-body-source-name",
+      "request": {
+        "cardName": "Sita Varma, Masked Racer",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{G}{U}",
+        "oracleText": "Exhaust — {X}{G}{G}{U}: Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn. (Activate each exhaust ability only once.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "known-gap-exact-yuffie-optional-attach-chosen-equipment",
+      "request": {
+        "cardName": "Yuffie, Materia Hunter",
+        "typeLine": "Legendary Creature — Human Ninja",
+        "manaCost": "{2}{R}",
+        "oracleText": "Ninjutsu {1}{R} ({1}{R}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhen Yuffie enters, gain control of target noncreature artifact for as long as you control Yuffie. Then you may attach an Equipment you control to Yuffie.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.choose.objects.consumer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-this-planeswalker-loyalty-gain-life",
+      "request": {
+        "cardName": "Probe Walker",
+        "typeLine": "Legendary Planeswalker — Test",
+        "manaCost": "{3}",
+        "oracleText": "+1: You gain life equal to this planeswalker's loyalty.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-chosen-planeswalker-its-loyalty",
+      "request": {
+        "cardName": "Probe Loyalty Reading",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target planeswalker. You gain life equal to its loyalty.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"countObjectCounters\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Planeswalker"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "counter": "loyalty",
+                    "kind": "countObjectCounters",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-returned-card-its-mana-value",
+      "request": {
+        "cardName": "Probe Recollection",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature card from your graveyard to your hand. You gain life equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaValueOf\""
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetCard",
+                    "kind": "chosenTargets"
+                  },
+                  "from": {
+                    "kind": "graveyard",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "manaValueOf",
+                    "object": {
+                      "id": "targetCard",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-returned-card-its-toughness",
+      "request": {
+        "cardName": "Probe Recollection Toughness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target creature card from your graveyard to your hand. You gain life equal to its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "targetCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetCard",
+                    "kind": "chosenTargets"
+                  },
+                  "from": {
+                    "kind": "graveyard",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "toughnessOf",
+                    "object": {
+                      "id": "targetCard",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-its-loyalty-plus-artifact-count",
+      "request": {
+        "cardName": "Probe Loyalty Sum",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Choose target planeswalker. You gain life equal to its loyalty plus the number of artifacts you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"counter\":\"loyalty\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"add\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-card-power-without-producer",
+      "request": {
+        "cardName": "Probe Orphan Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You gain life equal to that card's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-card-name-loyalty",
+      "request": {
+        "cardName": "Other Walker",
+        "typeLine": "Legendary Planeswalker — Test",
+        "manaCost": "{3}",
+        "oracleText": "+1: Create an X/X green Horror creature token, where X is Nissa's loyalty.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-its-loyalty-without-antecedent",
+      "request": {
+        "cardName": "Probe Orphan Loyalty",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You gain life equal to its loyalty.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-returned-card-its-loyalty",
+      "request": {
+        "cardName": "Probe Returned Loyalty",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Return target planeswalker card from your graveyard to your hand. You gain life equal to its loyalty.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-optional-body-other-card-name",
+      "request": {
+        "cardName": "Sita Varma, Masked Racer",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{G}{U}",
+        "oracleText": "{G}{U}: Put a +1/+1 counter on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Grizzly Bears's power until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

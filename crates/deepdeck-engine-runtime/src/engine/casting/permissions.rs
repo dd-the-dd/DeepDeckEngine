@@ -308,6 +308,20 @@ impl GameEngine {
         if self.static_card_cast_prohibited(player_id, card) {
             return true;
         }
+        // A resolved prohibition on this player's spells matching a filter
+        // (`target player can't cast creature spells this turn`, CR 101.2).
+        if self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some("playerActionRestriction")
+                && modifier["playerId"].as_str() == Some(player_id)
+                && modifier
+                    .get("castSpellsWhere")
+                    .is_some_and(|filter| matches_card_filter(card, filter))
+                && modifier["expiresAfterTurn"]
+                    .as_u64()
+                    .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+        }) {
+            return true;
+        }
         if card.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("rulesMarker")
                 && rule["cantCastThroughTurn"]

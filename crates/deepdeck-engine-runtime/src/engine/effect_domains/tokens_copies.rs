@@ -175,8 +175,12 @@ fn conjured_source_supported(source: &Value) -> bool {
 
 /// The one object a copy effect copies (CR 707.2).
 fn copied_object_supported(copy: &Value) -> bool {
-    matches!(value_kind(copy), Some("self" | "abilitySource"))
-        || target_reference_supported(copy)
+    // `triggeringCard`: the card the event's object became (`becomes a copy
+    // of that card` after a creature card was put into a graveyard).
+    matches!(
+        value_kind(copy),
+        Some("self" | "abilitySource" | "triggeringCard")
+    ) || target_reference_supported(copy)
         || entry_observation::observed_object_reference_supported(copy)
 }
 
@@ -195,6 +199,9 @@ impl GameEngine {
             Some("observedEventObject") => {
                 self.resolve_observed_event_permanent(copy, stack_object)?
             }
+            // The card the event's object became in a public zone (CR 400.7),
+            // while it is still there as that object.
+            Some("triggeringCard") => self.event_card_ids(stack_object).into_iter().next(),
             _ => {
                 self.resolve_target(copy, stack_object, bindings)
                     .and_then(|target| match target {
@@ -237,6 +244,13 @@ impl GameEngine {
             .or_else(|| {
                 (stack_object.card.instance_id == copy_id)
                     .then(|| Self::copiable_values(&stack_object.card))
+            })
+            // CR 707.2: a card in any other zone is copied by its copiable
+            // values (`becomes a copy of that card` over a graveyard, hand,
+            // library or exile card), the same values a duplicate reads.
+            .or_else(|| {
+                self.card_outside_battlefield(copy_id)
+                    .map(Self::copiable_values)
             })
     }
 

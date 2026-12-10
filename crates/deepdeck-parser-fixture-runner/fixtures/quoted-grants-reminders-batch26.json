@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch26/quoted-grants-reminders",
+  "cases": [
+    {
+      "id": "exact-storm-copies-tokens",
+      "request": {
+        "cardName": "Storm Reminder Probe",
+        "typeLine": "Instant",
+        "manaCost": "",
+        "oracleText": "Storm (When you cast this spell, copy it for each spell cast before it this turn. Copies become tokens.)\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-storm-new-targets",
+      "request": {
+        "cardName": "Storm Reminder Probe Two",
+        "typeLine": "Instant",
+        "manaCost": "",
+        "oracleText": "Storm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-cascade-lesser-mana-value",
+      "request": {
+        "cardName": "Cascade Probe",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "",
+        "oracleText": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-cascade-costs-less",
+      "request": {
+        "cardName": "Cascade Probe Two",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "",
+        "oracleText": "Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-partner-friends-if-both",
+      "request": {
+        "cardName": "Partner Probe",
+        "typeLine": "Legendary Creature — Human",
+        "manaCost": "",
+        "oracleText": "Partner (You can have two commanders if they both have partner.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-partner-with-short-name",
+      "request": {
+        "cardName": "Partner With Probe",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "",
+        "oracleText": "Partner with Yannik, Scavenging Sentinel (When this creature enters, target player may put Yannik into their hand from their library, then shuffle.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-partner-with-altered-reminder",
+      "request": {
+        "cardName": "Partner With Near Miss",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "",
+        "oracleText": "Partner with Yannik, Scavenging Sentinel (When this creature enters, target player may put Yannik into their graveyard from their library, then shuffle.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.partner-with.reminder.zones"
+          }
+        ]
+      }
+    }
+  ]
+}

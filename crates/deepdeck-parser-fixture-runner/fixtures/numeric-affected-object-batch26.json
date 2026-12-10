@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-affected-object-batch26",
+  "cases": [
+    {
+      "id": "clamavus-exact-affected-object-counters",
+      "request": {
+        "cardName": "Clamavus",
+        "typeLine": "Creature — Human Tyranid Artificer",
+        "manaCost": "{4}{G}",
+        "oracleText": "Proclamator Hailer — Each creature you control gets +1/+1 for each +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countObjectCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "affectedObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-their-has-no-single-affected-object",
+      "request": {
+        "cardName": "Probe Plural Pronoun",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature gets +X/+X, where X is their mana value.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-affected-object-mana-value-distributed",
+      "request": {
+        "cardName": "Probe Fungus Anthem",
+        "typeLine": "Creature — Fungus",
+        "manaCost": "{2}{G}",
+        "oracleText": "Each creature you control gets +X/+X, where X is its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "affectedObject"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

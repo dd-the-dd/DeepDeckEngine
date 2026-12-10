@@ -430,12 +430,12 @@
       }
     },
     {
-      "id": "near-miss-two-target-players-exchange-life-totals",
+      "id": "near-miss-up-to-two-target-players-exchange-life-totals",
       "request": {
         "cardName": "Soul Conduit Probe",
         "typeLine": "Artifact",
         "manaCost": "{6}",
-        "oracleText": "{6}, {T}: Two target players exchange life totals.",
+        "oracleText": "{6}, {T}: Up to two target players exchange life totals.",
         "layout": "normal",
         "faces": []
       },
@@ -444,8 +444,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "code": "oracle_machine_failure",
-            "state": "clause.verb.unsupported"
+            "code": "oracle_machine_failure"
           }
         ]
       }

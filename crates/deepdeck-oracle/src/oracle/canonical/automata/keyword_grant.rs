@@ -224,6 +224,7 @@ fn require_ward_cost_bounds(
         Cost::Sacrifice { .. }
         | Cost::SacrificeSource
         | Cost::ReturnToHand { .. }
+        | Cost::ExilePermanent { .. }
         | Cost::DiscardCard { .. }
         | Cost::Blight { .. }
         | Cost::TapObjects(_)
@@ -260,11 +261,16 @@ fn require_ward_mana_bounds(
 /// One list item. In a grant context (`quoted_type_line`), a parameterized
 /// keyword compiles to the rules it grants, so one item may stand for several
 /// granted rules (a template keyword's definition).
+///
+/// `preceding` are the atoms of the same list already read: a reminder after
+/// this atom may explain the whole list read so far (`Flying, first strike
+/// (...)`).
 fn recognize_keyword_atoms(
     cursor: &mut OracleTokenCursor<'_>,
     allow_parameterized: bool,
     quoted_type_line: Option<&str>,
     resource_commitment: &mut KeywordResourceCommitment,
+    preceding: &[KeywordAtomNode],
 ) -> MachineResult<Vec<KeywordAtomNode>> {
     if let Some(type_line) = quoted_type_line
         && let Some(head) = compiled_keyword::compiled_keyword_head(cursor)
@@ -289,6 +295,7 @@ fn recognize_keyword_atoms(
         allow_parameterized,
         quoted_type_line,
         resource_commitment,
+        preceding,
     )
     .map(|atom| vec![atom])
 }
@@ -313,6 +320,7 @@ fn recognize_keyword_atom(
     allow_parameterized: bool,
     quoted_type_line: Option<&str>,
     resource_commitment: &mut KeywordResourceCommitment,
+    preceding: &[KeywordAtomNode],
 ) -> MachineResult<KeywordAtomNode> {
     if let Some(type_line) = quoted_type_line
         && quoted_ability_starts(cursor)
@@ -322,7 +330,7 @@ fn recognize_keyword_atom(
         // being compiled as an opaque granted ability.
         match recognize_quoted_single_item(cursor, |trial| {
             let mut commitment = KeywordResourceCommitment::None;
-            match recognize_keyword_atom(trial, allow_parameterized, None, &mut commitment) {
+            match recognize_keyword_atom(trial, allow_parameterized, None, &mut commitment, &[]) {
                 Ok(atom) => ChildOutcome::Matched(atom),
                 Err(failure) if matches!(commitment, KeywordResourceCommitment::Failed) => {
                     ChildOutcome::Committed(failure)
@@ -354,7 +362,7 @@ fn recognize_keyword_atom(
             }
         };
         let atom = KeywordAtomNode::Ward { cost };
-        recognize_optional_keyword_reminder(cursor, &atom)?;
+        recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
         return Ok(atom);
     }
     if allow_parameterized && super::mana_cost_keyword_starts(cursor) {
@@ -370,7 +378,7 @@ fn recognize_keyword_atom(
             *resource_commitment = KeywordResourceCommitment::Failed;
         })?;
         let atom = KeywordAtomNode::Protection { qualities };
-        recognize_optional_keyword_reminder(cursor, &atom)?;
+        recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
         return Ok(atom);
     }
     if allow_parameterized && qualified_landwalk_starts(cursor) {
@@ -379,11 +387,11 @@ fn recognize_keyword_atom(
             *resource_commitment = KeywordResourceCommitment::Failed;
         })?;
         let atom = KeywordAtomNode::Landwalk(node);
-        recognize_optional_keyword_reminder(cursor, &atom)?;
+        recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
         return Ok(atom);
     }
     let atom = KeywordAtomNode::Parameterless(recognize_parameterless_keyword(cursor)?);
-    recognize_optional_keyword_reminder(cursor, &atom)?;
+    recognize_optional_keyword_reminder(cursor, &atom, preceding)?;
     Ok(atom)
 }
 
@@ -456,12 +464,14 @@ fn recognize_keyword_atom_list_with_choice(
                 KeywordListState::SeparatorOrComplete
             }
             KeywordListState::Item => {
-                keywords.extend(recognize_keyword_atoms(
+                let atoms = recognize_keyword_atoms(
                     cursor,
                     allow_parameterized,
                     quoted_type_line,
                     resource_commitment,
-                )?);
+                    &keywords,
+                )?;
+                keywords.extend(atoms);
                 KeywordListState::SeparatorOrComplete
             }
             KeywordListState::SeparatorOrComplete => {
@@ -492,6 +502,7 @@ fn recognize_keyword_atom_list_with_choice(
                             allow_parameterized,
                             quoted_type_line,
                             &mut KeywordResourceCommitment::None,
+                            &keywords,
                         )
                         .is_err()
                     {
@@ -511,6 +522,7 @@ fn recognize_keyword_atom_list_with_choice(
                             allow_parameterized,
                             quoted_type_line,
                             &mut KeywordResourceCommitment::None,
+                            &keywords,
                         )
                         .is_ok()
                 } {
