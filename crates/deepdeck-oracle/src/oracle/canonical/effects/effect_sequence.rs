@@ -3194,6 +3194,15 @@ fn lower_local_effect_sequence_with_collections(
                         })?;
                 decisions.extend(lowered.decisions);
                 effects.push(lowered.effect);
+                // A later `each of those creatures` names the divided slot's
+                // chosen targets as a set (`prior_object_set_from`).
+                target_bindings.push((
+                    super::permanent_subject::target_set_binding_key(TargetBinding {
+                        effect_index,
+                        slot_index: 0,
+                    }),
+                    target_id,
+                ));
             }
             LocalEffectNode::DealDamage(damage) if damage.fixed_source().is_none() => {
                 // An object subject deals the damage (CR 120.1): its slots are

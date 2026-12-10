@@ -1160,6 +1160,39 @@ fn recognize_effect_sequence_attempt_scoped(
                             domain: super::ChoiceDomainNode::PermanentTargets(targets),
                         });
                     }
+                    // `Each of those creatures deals damage equal to its
+                    // power to ...`, `Those creatures each deal ...`: a
+                    // partitive set anaphor over the plural slot the
+                    // previous action declared (set_anaphora.rs); one damage
+                    // action per member. Other sets keep their readers.
+                    if memory.open_iteration.is_none()
+                        && memory.distributed.is_empty()
+                        && let Some(subject) = super::partitive_member_subject(cursor)
+                        && matches!(
+                            super::permanent_subject::prior_object_set(&memory.effects)
+                                .map(|set| set.denotes),
+                            Some(super::ObjectSetDenotation::Bound(
+                                super::PermanentEffectReference::TargetSet(_)
+                            ))
+                        )
+                    {
+                        attempt_frame.commit();
+                        let member =
+                            resolve_iterated_set(cursor, &memory.effects, &subject.anaphor)?;
+                        open_iteration(
+                            &mut memory,
+                            super::IterationDomain::DeclaredObjects(member),
+                        );
+                        *cursor = subject.predicate;
+                        causative = false;
+                        break LocalEffectNode::DealDamage(
+                            super::recognize_partitive_member_damage(
+                                cursor,
+                                member,
+                                subject.agreement,
+                            )?,
+                        );
+                    }
                     // `They each deal damage equal to their power to ...`:
                     // one damage action per member of the plural slot the
                     // previous action declared.
