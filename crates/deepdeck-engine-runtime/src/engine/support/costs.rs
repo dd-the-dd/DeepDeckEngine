@@ -17,6 +17,7 @@ pub(in crate::engine) fn alternative_cost_supported(value: &Value) -> bool {
                     value_kind(&cost["zone"]) == Some("hand")
                         && player_reference_supported(&cost["zone"]["player"])
                         && card_filter_supported(&cost["where"])
+                        && casting_cost::alternative_exile_fields_supported(cost)
                 }
                 Some("payMana" | "payLife") => cost_supported(cost),
                 Some("returnPermanentToOwnersHand") => card_filter_supported(&cost["where"]),

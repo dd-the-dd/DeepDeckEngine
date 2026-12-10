@@ -254,17 +254,32 @@ fn read_reduction(
                 fixed_amount_only,
                 "a fixed reduction amount before a condition",
             )?;
-            match condition {
-                CostAdjustmentCondition::Sentence(condition) => (Some(condition), None),
-                CostAdjustmentCondition::Targets(query) => {
-                    cursor.require(
-                        matches!(subject, CastingReductionSubject::CurrentSpell)
-                            && colored.is_none(),
-                        "this spell as the subject of a generic target-conditioned reduction",
-                    )?;
-                    (None, Some(query))
+            let target = match condition {
+                CostAdjustmentCondition::Sentence(condition) => {
+                    return finish_reduction(
+                        cursor,
+                        subject,
+                        amount,
+                        Some(condition),
+                        None,
+                        colored,
+                    );
                 }
-            }
+                CostAdjustmentCondition::Targets(query) => {
+                    ReductionTargetCondition::Permanent(query)
+                }
+                CostAdjustmentCondition::TargetsSelector(selector) => {
+                    ReductionTargetCondition::Selector(selector)
+                }
+            };
+            // The target-conditioned reduction is generic: the runtime
+            // reads it beside the chosen targets, where no colored delta
+            // (`{1}{U} less ... if it targets ...`) is applied.
+            cursor.require(
+                matches!(subject, CastingReductionSubject::CurrentSpell) && colored.is_none(),
+                "this spell as the subject of a generic target-conditioned reduction",
+            )?;
+            (None, Some(target))
         }
     };
     finish_reduction(cursor, subject, amount, condition, target_query, colored)
@@ -280,6 +295,25 @@ pub(in crate::oracle::canonical) enum CostAdjustmentCondition {
     Sentence(SentenceConditionNode),
     /// `if it targets a QUERY`: matched against the chosen targets.
     Targets(ObjectQueryNode),
+    /// `if it targets a SELECTOR` naming another target domain or relation
+    /// (`a blue spell`, `a creature you control`, `a spell or ability that
+    /// targets ...`): the shared target-slot selector, true when one of the
+    /// chosen targets is one of its candidates (CR 115.1, 601.2c).
+    TargetsSelector(TargetSelector),
+}
+
+/// The targeted-object condition of a reduction (`if it targets ...`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum ReductionTargetCondition {
+    /// A controller-free permanent query (`targetWhere`).
+    Permanent(ObjectQueryNode),
+    /// A target-slot selector (`targetCandidates`).
+    Selector(TargetSelector),
+}
+
+/// The targeted object of a cost condition ends the sentence.
+fn cost_condition_ends(cursor: &OracleTokenCursor<'_>) -> bool {
+    matches!(cursor.peek(), None | Some("."))
 }
 
 /// Reads the optional condition of a cost adjustment. Nothing is consumed
@@ -318,15 +352,29 @@ pub(in crate::oracle::canonical) fn recognize_cost_adjustment_condition(
                 .ok_or_else(|| cursor.fail("a singular targeted object introduced by a/an"))?
                 .to_string();
             cursor.consume(&article)?;
-            let query = recognize_object_query(cursor)?;
+            // A controller-free permanent query keeps its established
+            // permanent-filter reading.
+            let mut trial = cursor.clone();
+            if let Ok(query) = recognize_object_query(&mut trial)
+                && query.controller.is_none()
+                && query.predicate.supports_domain(ObjectKind::Permanent)
+                && query.predicate.has_nominal_head()
+                && cost_condition_ends(&trial)
+            {
+                *cursor = trial;
+                return Ok(Some(CostAdjustmentCondition::Targets(query)));
+            }
+            // Any other targeted object is the body of a target slot (`a blue
+            // spell`, `a creature you control`, `a spell or ability that
+            // targets QUERY`): the shared target selector, matched against
+            // the chosen targets (CR 115.1, 601.2c).
+            let selector = recognize_target_slot_selector(cursor)?;
             cursor.enter("casting-reduction.condition.target-query");
             cursor.require(
-                query.controller.is_none()
-                    && query.predicate.supports_domain(ObjectKind::Permanent)
-                    && query.predicate.has_nominal_head(),
-                "a controller-free permanent predicate for the targeted object",
+                cost_condition_ends(cursor),
+                "the end of the targeted object before the sentence terminator",
             )?;
-            return Ok(Some(CostAdjustmentCondition::Targets(query)));
+            return Ok(Some(CostAdjustmentCondition::TargetsSelector(selector)));
         }
     } else {
         return Ok(None);
@@ -375,7 +423,7 @@ fn finish_reduction(
     subject: CastingReductionSubject,
     amount: NumericExpression,
     condition: Option<SentenceConditionNode>,
-    target_query: Option<ObjectQueryNode>,
+    target_query: Option<ReductionTargetCondition>,
     mut colored: Option<ColoredReductionNode>,
 ) -> MachineResult<CastingCostReductionNode> {
     cursor.enter("casting-reduction.terminator");

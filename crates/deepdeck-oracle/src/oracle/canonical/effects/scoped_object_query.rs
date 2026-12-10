@@ -94,9 +94,11 @@ fn lower_departure_count(
 pub(in crate::oracle::canonical) fn lower_scoped_object_query_count(
     query: &ScopedObjectQueryNode,
 ) -> Option<Value> {
-    // A casting cost reads present objects only.
-    if query.departures.is_some() {
-        return None;
+    // `for each creature that died this turn`: the turn's departure records
+    // are read when the total cost is determined (CR 601.2f, 700.4), the
+    // same event-history count as anywhere else.
+    if let Some(history) = query.departures {
+        return lower_departure_count(query, history);
     }
     let [zone] = query.zones.as_slice() else {
         return None;

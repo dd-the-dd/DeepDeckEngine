@@ -171,24 +171,9 @@ impl GameEngine {
             .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
             .filter(|modifier| {
                 value_kind(modifier) == Some("reduceOwnGenericCastingCost")
-                    && modifier.get("targetWhere").is_some()
+                    && casting_cost::own_reduction_reads_targets(modifier)
             })
-            .filter(|modifier| {
-                targets.values().any(|target| {
-                    let TargetRef::Permanent { instance_id } = target else {
-                        return false;
-                    };
-                    self.permanent_position(instance_id).is_some_and(
-                        |(player_index, card_index)| {
-                            self.permanent_matches_target_filter(
-                                &self.state.players[player_index].battlefield[card_index],
-                                &modifier["targetWhere"],
-                                controller_id,
-                            )
-                        },
-                    )
-                })
-            })
+            .filter(|modifier| self.own_reduction_target_matches(modifier, controller_id, targets))
             .filter_map(|modifier| self.numeric_expression(&modifier["amount"], controller_id))
             .sum::<i32>()
             .max(0)

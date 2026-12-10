@@ -484,24 +484,48 @@ impl GameEngine {
             .iter()
             .find(|cost| value_kind(cost) == Some("exileCard"))
         {
-            let instance_id = action
-                .decisions
-                .get("alternativeExileCard")
-                .and_then(Value::as_str)
-                .ok_or_else(|| EngineError::new("alternative exile card is missing"))?;
-            let card_index = self.state.players[player_index]
-                .hand
-                .iter()
-                .position(|candidate| {
-                    candidate.instance_id == instance_id
-                        && matches_card_filter(&candidate.definition, &exile_cost["where"])
-                })
-                .ok_or_else(|| EngineError::new("alternative exile card is no longer legal"))?;
-            let mut exiled = self.take_zone_card_for_movement(player_index, "hand", card_index)?;
-            let owner_index = self.player_index(&exiled.owner)?;
-            exiled.controller = exiled.owner.clone();
-            self.put_owned_card_into_exile(owner_index, exiled)?;
-            paid_object = Some(instance_id.to_string());
+            let instance_ids = casting_cost::alternative_exile_ids(&action.decisions)
+                .into_iter()
+                .map(ToOwned::to_owned)
+                .collect::<Vec<_>>();
+            if instance_ids.is_empty() {
+                return Err(EngineError::new("alternative exile card is missing"));
+            }
+            if Some(instance_ids.len()) != casting_cost::alternative_exile_count(exile_cost)
+                || instance_ids.iter().collect::<BTreeSet<_>>().len() != instance_ids.len()
+            {
+                return Err(EngineError::new(
+                    "the alternative cost exiles exactly its number of distinct cards",
+                ));
+            }
+            for instance_id in &instance_ids {
+                let card_index = self.state.players[player_index]
+                    .hand
+                    .iter()
+                    .position(|candidate| {
+                        candidate.instance_id == *instance_id
+                            && matches_card_filter(&candidate.definition, &exile_cost["where"])
+                    })
+                    .ok_or_else(|| EngineError::new("alternative exile card is no longer legal"))?;
+                // CR 107.3: the exiled card's mana value is the X the
+                // declaration announced.
+                if exile_cost["declaresX"].as_str() == Some("manaValue")
+                    && action.decisions.get("xValue").and_then(Value::as_i64)
+                        != Some(i64::from(mana_value(
+                            &self.state.players[player_index].hand[card_index].definition,
+                        )))
+                {
+                    return Err(EngineError::new(
+                        "the exiled card's mana value must be the declared X",
+                    ));
+                }
+                let mut exiled =
+                    self.take_zone_card_for_movement(player_index, "hand", card_index)?;
+                let owner_index = self.player_index(&exiled.owner)?;
+                exiled.controller = exiled.owner.clone();
+                self.put_owned_card_into_exile(owner_index, exiled)?;
+            }
+            paid_object = instance_ids.first().cloned();
         }
         if let Some(return_cost) = costs
             .iter()
