@@ -1237,6 +1237,19 @@ fn lower_local_effect_sequence_with_collections(
                 collections.bind_object_references(
                     &[target_bindings.as_slice(), card_target_bindings.as_slice()].concat(),
                 );
+                // Its numeric reads (`equal to its power`) read the same
+                // declarations, and an action of a created departure trigger
+                // names that trigger's event card.
+                collections.bind_numeric_targets(sequence_numeric_target_slots(
+                    sequence,
+                    &target_bindings,
+                ));
+                collections.set_departed_event_card(
+                    delayed_frame_lowering::departure_frame_contains(
+                        &sequence.delayed,
+                        effect_index,
+                    ),
+                );
                 // `reveal your hand. ... from it`, `reveal your hand. Put
                 // a card revealed this way ...`: a whole-zone reveal is an
                 // observation only when a later reader reads it.
@@ -1531,12 +1544,17 @@ fn lower_local_effect_sequence_with_collections(
                 decisions.append(&mut lowered.decisions);
                 let mut outer_names = outer_declarations;
                 outer_names.extend(defined_binding_names(&effects).into_keys());
+                // A later reader of what the optional sentence observed
+                // (`Put that card into your hand`) reads its export.
+                let later_reads_observation =
+                    observation_read_after(sequence, effect_index, collections);
                 effects.extend(collections.export_optional_outputs(
                     cursor,
                     &before,
                     &mut lowered.effects,
                     &outer_names,
                     &mut nested_names,
+                    later_reads_observation,
                 )?);
                 // `you may pay any amount of R`: no separate decision (`cost.rs`).
                 if optional_payment_admits_zero(body) {
@@ -4206,6 +4224,7 @@ fn lower_local_effect_sequence_with_collections(
         cursor,
         &sequence.delayed,
         &sequence.conditionals,
+        &sequence.iterations,
         &mut conditional_scopes.conditions,
         &target_bindings,
         &inherited_bindings,

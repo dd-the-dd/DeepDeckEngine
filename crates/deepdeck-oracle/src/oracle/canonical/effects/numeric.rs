@@ -1138,6 +1138,7 @@ pub(in crate::oracle::canonical) fn lower_selector_numeric_comparison(
 mod tests;
 
 /// Context supplied only by a parent that owns the original typed target slot.
+#[derive(Clone)]
 pub(in crate::oracle::canonical) struct NumericTargetSlot {
     pub binding: TargetBinding,
     pub target_id: String,

@@ -165,6 +165,9 @@ mod arcane_denial_runtime;
 #[path = "tests/effect_created_rules_runtime.rs"]
 mod effect_created_rules_runtime;
 
+#[path = "tests/card_action_bindings_delayed_lki_b29_runtime.rs"]
+mod card_action_bindings_delayed_lki_b29_runtime;
+
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
