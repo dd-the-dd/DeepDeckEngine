@@ -2145,6 +2145,128 @@ pub(in crate::oracle::canonical) fn restated_reflexive_connector_at(
         .then_some(this + 3)
 }
 
+/// One target an earlier action of the program declared and then VERBed
+/// (`Exile target creature`, `Return target creature card from your
+/// graveyard to your hand`, CR 115.1, 608.2c): the producer record a
+/// definite description restates (`the creature exiled this way`, `the
+/// card returned this way`). A permanent target is read through its
+/// declared slot, last known information once it left the battlefield (CR
+/// 608.2h); a card target a card zone change moved is the object that move
+/// produced (CR 400.7), the same reference `that card` names
+/// (`moved_card_target_reference`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct VerbedTarget {
+    pub verb: ActionResultVerb,
+    pub effect_index: usize,
+    pub reference: super::PermanentEffectReference,
+    pub selector: super::TargetSelector,
+}
+
+/// The verb a targeted permanent zone change restates (`destroyed`,
+/// `exiled`, `returned` to its owner's hand). A move to a library has no
+/// participle of this vocabulary.
+fn zone_change_verb(action: ZoneChangeAction) -> Option<ActionResultVerb> {
+    match action {
+        ZoneChangeAction::Exile => Some(ActionResultVerb::Exiled),
+        ZoneChangeAction::Destroy => Some(ActionResultVerb::Destroyed),
+        ZoneChangeAction::Move(super::ZoneChangeDestination::OwnerHand) => {
+            Some(ActionResultVerb::Returned)
+        }
+        ZoneChangeAction::Move(super::ZoneChangeDestination::OwnerLibrary(_)) => None,
+    }
+}
+
+/// The verb a card target's move restates: an exile (CR 701.13a) or a
+/// return to a hand. A move onto the battlefield made a permanent (the
+/// moved-permanent antecedent names it); any other destination has no
+/// participle of this vocabulary.
+fn card_move_verb(zone: super::CardZoneName) -> Option<ActionResultVerb> {
+    match zone {
+        super::CardZoneName::Exile => Some(ActionResultVerb::Exiled),
+        super::CardZoneName::Hand => Some(ActionResultVerb::Returned),
+        _ => None,
+    }
+}
+
+/// The targets of one action that it declared and VERBed, each exactly one
+/// object (a slot of `up to` or several objects names no single one).
+fn verbed_targets_of(effect: &LocalEffectNode, effect_index: usize) -> Vec<VerbedTarget> {
+    let card = |verb: ActionResultVerb, predicate: &ObjectPredicate| VerbedTarget {
+        verb,
+        effect_index,
+        reference: super::PermanentEffectReference::ActionResult(super::ActionResultReference {
+            effect_index,
+            permanent: false,
+        }),
+        selector: super::TargetSelector::Object(predicate.clone()),
+    };
+    match effect {
+        LocalEffectNode::ZoneChange(node) => zone_change_verb(node.action)
+            .map(|verb| {
+                node.target
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, slot)| {
+                        slot.cardinality.minimum == 1
+                            && slot.cardinality.maximum == 1
+                            && slot.count.is_none()
+                    })
+                    .map(|(slot_index, slot)| VerbedTarget {
+                        verb,
+                        effect_index,
+                        reference: super::PermanentEffectReference::Target(super::TargetBinding {
+                            effect_index,
+                            slot_index,
+                        }),
+                        selector: slot.selector.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        LocalEffectNode::TargetCardZoneChange(change)
+            if change.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE =>
+        {
+            let verb = match change.action {
+                CardZoneChangeAction::Exile => Some(ActionResultVerb::Exiled),
+                CardZoneChangeAction::Move(super::CardZoneDestination::ControllerHand) => {
+                    Some(ActionResultVerb::Returned)
+                }
+                CardZoneChangeAction::Move(super::CardZoneDestination::TargetOwnerLibraryTop) => {
+                    None
+                }
+            };
+            verb.map(|verb| vec![card(verb, &change.predicate)])
+                .unwrap_or_default()
+        }
+        LocalEffectNode::CardAction(super::CardActionNode::Move {
+            cards: super::CardOperandNode::Targets(target),
+            destination,
+        }) if !target.unbounded
+            && target.cardinality == super::ExpressedTargetCardinality::EXACTLY_ONE =>
+        {
+            card_move_verb(destination.zone)
+                .map(|verb| vec![card(verb, &target.predicate)])
+                .unwrap_or_default()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Every target the program's actions declared and VERBed so far, in
+/// program order (`BindingEnvironment::verbed_targets`). The program parent
+/// publishes it (`publish_program_antecedents`); the definite description
+/// reader names the one whose verb and nominal it restates.
+pub(in crate::oracle::canonical) fn program_verbed_targets(
+    effects: &[LocalEffectNode],
+) -> Vec<VerbedTarget> {
+    effects
+        .iter()
+        .enumerate()
+        .flat_map(|(effect_index, effect)| verbed_targets_of(effect, effect_index))
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "action_result_tests.rs"]
 mod tests;

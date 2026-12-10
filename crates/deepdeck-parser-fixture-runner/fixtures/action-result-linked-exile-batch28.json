@@ -1,0 +1,440 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "action-result-linked-exile-batch28",
+  "cases": [
+    {
+      "id": "exact-morgue-burst-power-of-card-returned-this-way",
+      "request": {
+        "cardName": "Morgue Burst",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{R}",
+        "oracleText": "Return target creature card from your graveyard to your hand. Morgue Burst deals damage to any target equal to the power of the card returned this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-foul-renewal-toughness-of-card-returned-this-way",
+      "request": {
+        "cardName": "Foul Renewal",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}",
+        "oracleText": "Return target creature card from your graveyard to your hand. Target creature gets -X/-X until end of turn, where X is the toughness of the card returned this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-astarions-thirst-power-of-creature-exiled-this-way",
+      "request": {
+        "cardName": "Astarion's Thirst",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}",
+        "oracleText": "Exile target creature. Put X +1/+1 counters on a commander creature you control, where X is the power of the creature exiled this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tip-the-scales-sacrificed-creature-across-when-you-do",
+      "request": {
+        "cardName": "Tip the Scales",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Sacrifice a creature. When you do, all creatures get -X/-X until end of turn, where X is the sacrificed creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-enigmatic-incarnation-sacrificed-enchantment-across-if-you-do",
+      "request": {
+        "cardName": "Enigmatic Incarnation",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "At the beginning of your end step, you may sacrifice another enchantment. If you do, search your library for a creature card with mana value equal to 1 plus the sacrificed enchantment's mana value, put that card onto the battlefield, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaValueOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ob-nixilis-black-oath-emblem-ability-own-sacrifice-cost",
+      "request": {
+        "cardName": "Ob Nixilis of the Black Oath",
+        "typeLine": "Legendary Planeswalker — Nixilis",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "+2: Each opponent loses 1 life. You gain life equal to the life lost this way.\n−2: Create a 5/5 black Demon creature token with flying. You lose 2 life.\n−8: You get an emblem with \"{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature's power.\"\nOb Nixilis of the Black Oath can be your commander.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"bindPowerAs\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-animal-boneyard-granted-ability-own-sacrifice-cost",
+      "request": {
+        "cardName": "Animal Boneyard",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{W}",
+        "oracleText": "Enchant land\nEnchanted land has \"{T}, Sacrifice a creature: You gain life equal to the sacrificed creature's toughness.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-bishop-of-binding-power-of-exiled-card",
+      "request": {
+        "cardName": "Bishop of Binding",
+        "typeLine": "Creature — Vampire Cleric",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.\nWhenever this creature attacks, target Vampire gets +X/+X until end of turn, where X is the power of the exiled card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardExiledWithSource\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-elite-arcanist-mana-value-of-exiled-card",
+      "request": {
+        "cardName": "Elite Arcanist",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "When this creature enters, you may exile an instant card from your hand.\n{X}, {T}: Copy the exiled card. You may cast the copy without paying its mana cost. X is the mana value of the exiled card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaValueOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardExiledWithSource\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chrome-mox-any-of-exiled-card-colors",
+      "request": {
+        "cardName": "Chrome Mox",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"linkedExiledCardColors\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"linkToSource\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-pit-of-offerings-any-of-exiled-cards-colors",
+      "request": {
+        "cardName": "Pit of Offerings",
+        "typeLine": "Land — Cave",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\nWhen this land enters, exile up to three target cards from graveyards.\n{T}: Add {C}.\n{T}: Add one mana of any of the exiled cards' colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"linkedExiledCardColors\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tazri-granted-any-of-this-creature-colors",
+      "request": {
+        "cardName": "Tazri, Stalwart Survivor",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each creature you control has \"{T}: Add one mana of any of this creature's colors. Spend this mana only to activate an ability of a creature. Activate only if this creature has another activated ability.\"\n{W}{U}{B}{R}{G}, {T}: Mill five cards. Put all creature cards with activated abilities that aren't mana abilities from among the milled cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"objectColors\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gain-life-equal-to-toughness-of-card-returned-this-way",
+      "request": {
+        "cardName": "Probe Returned Toughness",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Return target creature card from your graveyard to your hand. You gain life equal to the toughness of the card returned this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sacrificed-artifact-mana-value-when-you-do",
+      "request": {
+        "cardName": "Probe Sacrificed Artifact",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Sacrifice an artifact. When you do, you gain life equal to the sacrificed artifact's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"manaValueOf\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-activated-toughness-of-exiled-card",
+      "request": {
+        "cardName": "Probe Imprint Toughness",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "When this artifact enters, you may exile a creature card from your hand.\n{1}, {T}: Target creature gets +X/+0 until end of turn, where X is the toughness of the exiled card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"cardExiledWithSource\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-mana-of-any-of-this-creature-colors",
+      "request": {
+        "cardName": "Probe Colored Dork",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Add two mana of any of this creature's colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"objectColors\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"amount\":2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unchanged-one-mana-of-any-color",
+      "request": {
+        "cardName": "Probe Any Color",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseColor\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-returned-this-way-without-producer",
+      "request": {
+        "cardName": "Probe No Return",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain life equal to the power of the card returned this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.definite-description.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-card-colors-without-linked-exile",
+      "request": {
+        "cardName": "Probe Unlinked Mox",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "{T}: Add one mana of any of the exiled card's colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "binding.linked-exile.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-card-colors-after-program-exile",
+      "request": {
+        "cardName": "Probe Program Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile target card from a graveyard. Add one mana of any of the exiled card's colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.add-object-color-mana.linked-exile"
+          }
+        ]
+      }
+    }
+  ]
+}

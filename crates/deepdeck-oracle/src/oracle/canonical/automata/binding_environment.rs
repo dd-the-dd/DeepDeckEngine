@@ -581,6 +581,12 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// characteristics (`a copy of that card`, CR 707.2) names it. The
     /// program parent publishes it (`publish_program_antecedents`).
     pub card_target: Option<DeclaredTargetAntecedent>,
+    /// Every target the program's actions declared and then VERBed
+    /// (`Exile target creature`, `Return target creature card ... to your
+    /// hand`, CR 608.2c): the producers a definite description (`the
+    /// creature exiled this way`, `the card returned this way`) restates.
+    /// The program parent publishes it (`publish_program_antecedents`).
+    pub verbed_targets: Vec<super::VerbedTarget>,
     /// The player who could pay the cost of the latest `unless` frame of the
     /// program (CR 118.12): `that player` of a later sentence names that
     /// payer, whether the cost was paid or refused. The program parent
@@ -788,6 +794,7 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
     environment.card_target = program_card_target(effects);
+    environment.verbed_targets = super::program_verbed_targets(effects);
     environment.declared_objects = program_declared_objects(effects);
     environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
@@ -1735,6 +1742,9 @@ pub(in crate::oracle::canonical) fn inherit_installed_action_result(
     if environment.result_object.is_none() {
         environment.result_object = installed.result_object;
     }
+    if environment.verbed_targets.is_empty() {
+        environment.verbed_targets = installed.verbed_targets.clone();
+    }
     // The program parent's lexical publications that no context field
     // carries: the permanent a closed conditional branch put onto the
     // battlefield and the zone the program just moved its source to.
@@ -2530,6 +2540,7 @@ impl BindingEnvironment {
             declared_target: None,
             restated_damage_recipient: None,
             card_target: None,
+            verbed_targets: Vec::new(),
             unless_payer: None,
             declared_objects: Vec::new(),
             chosen_objects: Vec::new(),
@@ -5648,13 +5659,10 @@ fn recognize_participle_object_property(
     cursor.enter("numeric.participle.property");
     let property = super::recognize_selector_numeric_property(cursor)?;
     cursor.enter("numeric.participle.antecedent");
-    let result = environment
-        .result_object
-        .as_ref()
-        .filter(|result| result.verb == Some(verb) && result.names(&[nominal]));
-    match result {
-        Some(result) => {
-            let reference = result.permanent_reference();
+    // The one producer order of a participle (`participle_producer`): an
+    // action of this program, else an outcome's producing instruction.
+    match super::participle_producer(environment, verb, nominal) {
+        Some(reference) => {
             bound_object_numeric_property(reference, property, nominal.as_predicate())
                 .map_err(|expected| cursor.fail(expected))
         }

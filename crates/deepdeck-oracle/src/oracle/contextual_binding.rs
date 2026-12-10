@@ -209,7 +209,12 @@ pub(crate) fn validate_native_contextual_bindings(
     abilities: &mut [ParsedOracleAbility],
 ) {
     crate::oracle::entry_choice_binding::bind_entry_choices(abilities);
-    bind_cost_paid_objects(abilities);
+    if bind_cost_paid_objects(abilities) {
+        // A read rewritten to the card a linked exile of the face exiled is
+        // a new linked reader: card composition pairs it with exactly one
+        // exiling ability of its face, or rejects it (CR 607.2a).
+        crate::oracle::canonical::relink_linked_exile_readers(abilities);
+    }
     bind_additional_cost_paid_reads(abilities);
     // CR 601.2b: an X a spell's casting declaration announces (an
     // additional cost's `exile X cards`) is the X of that whole spell face;
@@ -908,7 +913,7 @@ type CostObjectReads = Vec<(CostObjectProducer, Vec<(&'static str, &'static str)
 fn read_cost_object_bindings(rule: &Value) -> CostObjectReads {
     let mut groups: CostObjectReads = Vec::new();
     for (binding, field, producer) in COST_OBJECT_BINDINGS {
-        if !references_decision(rule, binding) {
+        if !references_own_decision(rule, binding) {
             continue;
         }
         match groups.iter_mut().find(|(kind, _)| *kind == producer) {
@@ -917,6 +922,102 @@ fn read_cost_object_bindings(rule: &Value) -> CostObjectReads {
         }
     }
     groups
+}
+
+/// Keys whose values are other rules a rule carries (CR 113.1): the quoted
+/// abilities of an emblem, a token or a grant (`You get an emblem with
+/// "{1}{B}, Sacrifice a creature: ..."`, `Enchanted land has "{T},
+/// Sacrifice a creature: ..."`).
+const NESTED_RULE_KEYS: [&str; 4] = ["abilities", "ability", "rule", "rules"];
+
+/// A nested rule that pays its own costs (an activated ability, CR 602.1):
+/// the only producer of the cost-paid objects its own effect reads.
+fn is_costed_rule(value: &Value) -> bool {
+    value["kind"].is_string() && value["costs"].is_array()
+}
+
+/// Whether `rule` reads `decision_id` outside the costed rules it carries:
+/// a read inside such a nested rule names that rule's own cost
+/// (`bind_nested_rule_cost_objects`), never one of the carrier.
+fn references_own_decision(rule: &Value, decision_id: &str) -> bool {
+    fn visit(value: &Value, decision_id: &str) -> bool {
+        if value["kind"].as_str() == Some("decisionResult")
+            && value["decisionId"].as_str() == Some(decision_id)
+        {
+            return true;
+        }
+        match value {
+            Value::Array(values) => values.iter().any(|value| visit(value, decision_id)),
+            Value::Object(values) => values.iter().any(|(key, child)| {
+                if NESTED_RULE_KEYS.contains(&key.as_str()) {
+                    let nested = match child {
+                        Value::Array(items) => items.iter().collect::<Vec<_>>(),
+                        other => vec![other],
+                    };
+                    nested
+                        .into_iter()
+                        .any(|rule| !is_costed_rule(rule) && visit(rule, decision_id))
+                } else {
+                    visit(child, decision_id)
+                }
+            }),
+            _ => false,
+        }
+    }
+    visit(rule, decision_id)
+}
+
+/// Binds the cost-object reads of every costed rule nested in `value` (not
+/// `value` itself) to that rule's own costs, innermost rules first (CR
+/// 602.2b, 608.2h): `You get an emblem with "{1}{B}, Sacrifice a creature:
+/// You gain X life ..., where X is the sacrificed creature's power."`.
+/// Returns false when a nested rule reads a cost-paid object no unique cost
+/// of its own produces; it never borrows the carrier's costs.
+fn bind_nested_rule_cost_objects(value: &mut Value) -> bool {
+    match value {
+        Value::Object(values) => {
+            for (key, child) in values.iter_mut() {
+                if !NESTED_RULE_KEYS.contains(&key.as_str()) {
+                    if !bind_nested_rule_cost_objects(child) {
+                        return false;
+                    }
+                    continue;
+                }
+                let nested = match child {
+                    Value::Array(items) => items.iter_mut().collect::<Vec<_>>(),
+                    other => vec![other],
+                };
+                for rule in nested {
+                    let bound = if is_costed_rule(rule) {
+                        bind_own_cost_object_reads(rule)
+                    } else {
+                        bind_nested_rule_cost_objects(rule)
+                    };
+                    if !bound {
+                        return false;
+                    }
+                }
+            }
+            true
+        }
+        Value::Array(values) => values.iter_mut().all(bind_nested_rule_cost_objects),
+        _ => true,
+    }
+}
+
+/// Binds a costed rule's own cost-object reads (after those of the rules it
+/// carries) to exactly one producing cost of its own.
+fn bind_own_cost_object_reads(rule: &mut Value) -> bool {
+    if !bind_nested_rule_cost_objects(rule) {
+        return false;
+    }
+    for (producer, fields) in read_cost_object_bindings(rule) {
+        if producing_cost_count(rule, producer) != 1 {
+            return false;
+        }
+        install_cost_object_bindings(rule, producer, &fields);
+    }
+    true
 }
 
 /// `the power of the card you exiled` (CR 702.97a) reads the source card an
@@ -1034,39 +1135,11 @@ fn same_face_spell_producer(
 /// spell face (a separate spell rule). The producing cost records the value
 /// when it is paid; a missing or ambiguous producer is a binding failure,
 /// never a zero.
-/// Whether an ability printed on the same face as `index` exiles with a
-/// recorded link to the source (`linkToSource`, CR 607.2a).
-fn face_links_an_exile(abilities: &[ParsedOracleAbility], index: usize) -> bool {
-    let face = &abilities[index].source.face_id;
-    abilities.iter().any(|ability| {
-        &ability.source.face_id == face
-            && ability
-                .rule
-                .as_ref()
-                .is_some_and(|rule| rule.to_string().contains("\"linkToSource\":true"))
-    })
-}
-
-/// Replaces every read of the symbolic decision `decision` with `value`.
-fn rewrite_decision_read(target: &mut Value, decision: &str, value: &Value) {
-    if target["kind"].as_str() == Some("decisionResult")
-        && target["decisionId"].as_str() == Some(decision)
-    {
-        *target = value.clone();
-        return;
-    }
-    match target {
-        Value::Array(values) => values
-            .iter_mut()
-            .for_each(|child| rewrite_decision_read(child, decision, value)),
-        Value::Object(values) => values
-            .values_mut()
-            .for_each(|child| rewrite_decision_read(child, decision, value)),
-        _ => {}
-    }
-}
-
-fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
+/// Binds every cost-object read of the card's rules to its producer. Returns
+/// whether a read was rewritten to a linked exile of the face, which card
+/// composition must then pair (`relink_linked_exile_readers`).
+fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) -> bool {
+    let mut relinked = false;
     for index in 0..abilities.len() {
         let ability = &abilities[index];
         if ability.status != "canonical" || ability.recognizer != RecognizerProvenance::Native {
@@ -1090,6 +1163,24 @@ fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
             }
             continue;
         }
+        // A quoted ability the rule carries (an emblem's, a token's, a
+        // granted one) reads only its own costs.
+        let nested_bound = abilities[index]
+            .rule
+            .as_mut()
+            .is_some_and(bind_nested_rule_cost_objects);
+        if !nested_bound {
+            reject_binding(
+                &mut abilities[index],
+                "binding.cost-object.nested-source",
+                "exactly one producing cost of the same quoted ability",
+                "A quoted ability reads a cost-paid object, but no unique cost of that quoted ability produces it.",
+            );
+            continue;
+        }
+        let Some(rule) = abilities[index].rule.as_ref() else {
+            continue;
+        };
         let spell = rule["kind"].as_str() == Some("spellAbility");
         let exiled_reads_resolved = abilities[index]
             .rule
@@ -1119,31 +1210,37 @@ fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
             } else {
                 None
             };
-            // `the mana value of the exiled card` in a triggered ability,
-            // which has no cost (CR 603.1): the card a linked exile of the
-            // face exiled (CR 607.2a), once card composition linked one.
+            // `the mana value of the exiled card`, `the power of the exiled
+            // card` in an ability with no exiling cost of its own (a
+            // trigger, an activation, a static ability): the card a linked
+            // exile of the face exiled (CR 607.2a). The read becomes the
+            // linked card's characteristic; card composition then pairs it
+            // with exactly one exiling ability of the face or rejects it
+            // (`relink_linked_exile_readers`). A spell has no linked
+            // ability of another rule here.
             if target.is_none()
                 && own == 0
                 && producer == CostObjectProducer::ExileChosenCard
-                && fields
-                    .iter()
-                    .all(|(binding, _)| *binding == "exiledCostCardManaValue")
-                && abilities[index]
-                    .rule
-                    .as_ref()
-                    .is_some_and(|rule| rule["kind"].as_str() == Some("triggeredAbility"))
-                && face_links_an_exile(abilities, index)
+                && !spell
+                && fields.iter().all(|(binding, _)| {
+                    LINKED_EXILE_READS
+                        .iter()
+                        .any(|(decision, _)| decision == binding)
+                })
             {
                 if let Some(rule) = abilities[index].rule.as_mut() {
-                    rewrite_decision_read(
-                        rule,
-                        "exiledCostCardManaValue",
-                        &serde_json::json!({
-                            "kind": "manaValueOf",
-                            "object": {"kind": "cardExiledWithSource", "link": "pair"},
-                        }),
-                    );
+                    for (decision, kind) in LINKED_EXILE_READS {
+                        rewrite_own_decision_read(
+                            rule,
+                            decision,
+                            &serde_json::json!({
+                                "kind": kind,
+                                "object": {"kind": "cardExiledWithSource", "link": "pair"},
+                            }),
+                        );
+                    }
                 }
+                relinked = true;
                 continue;
             }
             let Some(target) = target else {
@@ -1159,6 +1256,50 @@ fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) {
                 install_cost_object_bindings(rule, producer, &fields);
             }
         }
+    }
+    relinked
+}
+
+/// The reads of the card a cost exiled, by the characteristic each one
+/// becomes when the card is instead the one a linked exile of the face
+/// exiled (CR 607.2a): the card keeps its printed characteristics in exile.
+const LINKED_EXILE_READS: [(&str, &str); 3] = [
+    ("exiledCostCardPower", "powerOf"),
+    ("exiledCostCardToughness", "toughnessOf"),
+    ("exiledCostCardManaValue", "manaValueOf"),
+];
+
+/// Replaces every read of `decision` outside the costed rules `target`
+/// carries (their reads name their own costs) with `value`.
+fn rewrite_own_decision_read(target: &mut Value, decision: &str, value: &Value) {
+    if target["kind"].as_str() == Some("decisionResult")
+        && target["decisionId"].as_str() == Some(decision)
+    {
+        *target = value.clone();
+        return;
+    }
+    match target {
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|child| rewrite_own_decision_read(child, decision, value)),
+        Value::Object(values) => {
+            for (key, child) in values.iter_mut() {
+                if NESTED_RULE_KEYS.contains(&key.as_str()) {
+                    let nested = match child {
+                        Value::Array(items) => items.iter_mut().collect::<Vec<_>>(),
+                        other => vec![other],
+                    };
+                    for rule in nested {
+                        if !is_costed_rule(rule) {
+                            rewrite_own_decision_read(rule, decision, value);
+                        }
+                    }
+                } else {
+                    rewrite_own_decision_read(child, decision, value);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

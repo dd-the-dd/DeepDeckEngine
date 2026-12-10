@@ -55,6 +55,63 @@ impl GameEngine {
             .ok_or_else(|| EngineError::new("a linked card exile requires the card in exile"))?;
         self.register_linked_exile_returning_to(source, exiled_id, true, &definition, origin_zone)
     }
+
+    /// The definition of the one card linked to `source` (CR 607.2a), as a
+    /// singular reader (`the exiled card`) names it: the card where it now
+    /// is outside the battlefield, else the definition the link recorded
+    /// when the card was exiled (its last known information). `None` when
+    /// no card is linked to that source.
+    pub(super) fn linked_exiled_card_definition(
+        &self,
+        source: &CardInstance,
+    ) -> Option<CardDefinition> {
+        let link = self.state.rule_modifiers.iter().find(|modifier| {
+            value_kind(modifier) == Some("exiledWithSource")
+                && modifier["sourceCardInstanceId"].as_str() == Some(source.instance_id.as_str())
+        })?;
+        let card_id = link["cardInstanceId"].as_str()?;
+        match self.card_outside_battlefield(card_id) {
+            Some(card) => Some(card.definition.clone()),
+            None => serde_json::from_value(link["lastKnownDefinition"].clone()).ok(),
+        }
+    }
+
+    /// The colors of the cards still exiled with `source` (CR 607.2a, 105.2):
+    /// the domain of `one mana of any of the exiled card's colors`. A card
+    /// that left exile is no longer `the exiled card` and gives no color; a
+    /// colorless card gives none (CR 105.2c).
+    pub(super) fn linked_exiled_card_color_symbols(
+        &self,
+        source: &CardInstance,
+    ) -> BTreeSet<String> {
+        self.state
+            .rule_modifiers
+            .iter()
+            .filter(|modifier| {
+                value_kind(modifier) == Some("exiledWithSource")
+                    && modifier["sourceCardInstanceId"].as_str()
+                        == Some(source.instance_id.as_str())
+            })
+            .filter_map(|modifier| modifier["cardInstanceId"].as_str())
+            .filter_map(|instance_id| self.card_outside_battlefield(instance_id))
+            .flat_map(|card| card_color_symbols(&card.definition))
+            .collect()
+    }
+
+    /// A printed characteristic of the card linked to `source` (`the
+    /// exiled card's power`, `the mana value of the exiled card`): the card
+    /// keeps its printed characteristics outside the battlefield (CR 400.7,
+    /// 208.1, 202.3). A card without power or toughness reads 0, as a
+    /// card's printed characteristic reads elsewhere.
+    pub(super) fn linked_exiled_card_stat(&self, kind: &str, source: &CardInstance) -> Option<i32> {
+        let definition = self.linked_exiled_card_definition(source)?;
+        match kind {
+            "manaValueOf" => Some(mana_value(&definition)),
+            "powerOf" => Some(parse_stat(&definition.power)),
+            "toughnessOf" => Some(parse_stat(&definition.toughness)),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

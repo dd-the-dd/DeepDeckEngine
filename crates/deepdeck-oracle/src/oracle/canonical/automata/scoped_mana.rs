@@ -14,6 +14,11 @@ pub(in crate::oracle::canonical) enum ManaChoiceDomain {
     /// triggering mana ability produced (CR 106.1b, 605.1b), read from the
     /// event record when the triggered ability resolves.
     EventProducedTypes,
+    /// `any of OBJECT's colors`: one color among the colors of the object
+    /// the possessive names (CR 105.2), read when the mana is produced; an
+    /// object without a color gives an undefined type and no mana (CR
+    /// 106.5). The mana production grammar reads it (`mana.rs`).
+    ObjectColors(super::ManaColorObject),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
