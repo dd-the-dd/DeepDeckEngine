@@ -683,7 +683,7 @@
       }
     },
     {
-      "id": "near-miss-return-two-lands-unless",
+      "id": "sibling-return-two-lands-unless-pays-a-chosen-set",
       "request": {
         "cardName": "Synthetic Elephant",
         "typeLine": "Creature — Elephant",
@@ -693,15 +693,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "state": "cost.resolution.return.quantity"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     }
   ]

@@ -370,7 +370,6 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
         // Actions the resolution cost program has no schema for fail here,
         // never approximated by another program.
         PaymentActionNode::Untap(_)
-        | PaymentActionNode::TapTotalPower(_)
         | PaymentActionNode::ReturnToHand(PaymentObjectsNode::Source(_))
         | PaymentActionNode::ReturnToHand(PaymentObjectsNode::Designated(_))
         | PaymentActionNode::Sacrifice(PaymentObjectsNode::Designated(_))
@@ -428,6 +427,27 @@ pub(in crate::oracle::canonical) fn resolution_cost_from_payment(
                 object,
                 exclude_source: chosen.exclude_source,
             })
+        }
+        // `tap any number of untapped creatures you control with total power
+        // N or greater` (CR 118.3): the chosen tapped set with the same
+        // lower bound a set constraint states.
+        PaymentActionNode::TapTotalPower(node) => {
+            cursor.enter("cost.resolution.total-power-tap");
+            cursor.require(
+                payer_controls(&node.object),
+                "permanents the payer controls (another controller cannot pay this cost)",
+            )?;
+            Ok(ResolutionCostNode::ChosenObjects(ResolutionObjectSetNode {
+                action: ResolutionSetAction::Tap,
+                minimum: 0,
+                maximum: None,
+                candidates: ResolutionSetCandidates::Permanents(node.object.predicate),
+                constraints: vec![ObjectQualifier::TotalAtLeast {
+                    property: super::SelectorNumericProperty::Power,
+                    minimum: Box::new(NumericExpression::from(node.minimum_power)),
+                }],
+                exclude_source: node.exclude_source,
+            }))
         }
         PaymentActionNode::Blight { amount } => Ok(ResolutionCostNode::Blight { amount }),
         PaymentActionNode::Mill { count } => {
@@ -669,6 +689,16 @@ fn single_chosen_object(chosen: &ChosenPaymentObjectsNode) -> bool {
         && !predicate.contains_set_constraint()
 }
 
+/// Whether a chosen permanent operand names only the payer's permanents:
+/// no controller phrase, or `you control` (CR 701.21a, 701.26a: only the
+/// controller sacrifices or taps a permanent for a cost).
+fn payer_controls(object: &super::ObjectQueryNode) -> bool {
+    matches!(
+        object.controller,
+        None | Some(super::ObjectControllerScope::AbilityController)
+    )
+}
+
 /// Projects a chosen operand the single-object nodes do not represent (a
 /// count above one, a number the payer chooses while paying, a constraint
 /// over the chosen set) onto one resolution object-set cost. The constraints
@@ -711,7 +741,13 @@ fn resolution_object_set(
     )?;
     cursor.enter("cost.resolution.object-set.constraints");
     let (predicate, is_permanent) = match &chosen.filter {
-        PaymentObjectFilter::Permanents(object) => (&object.predicate, true),
+        PaymentObjectFilter::Permanents(object) => {
+            cursor.require(
+                payer_controls(object),
+                "permanents the payer controls (another controller cannot pay this cost)",
+            )?;
+            (&object.predicate, true)
+        }
         PaymentObjectFilter::Cards(filter) => (filter, false),
     };
     let (predicate, constraints) = cursor.require_value(

@@ -217,10 +217,10 @@ fn unsupported_payers_scopes_and_costs_fail_at_their_own_state() {
             "destroy target artifact unless its controller sacrifices a creature you control.",
             "sequence.unless.payer-relative-objects",
         ),
-        // No resolution cost program for several sacrificed permanents.
+        // No announcement binds X in an `unless` payment.
         (
-            "sacrifice this creature unless you sacrifice two lands.",
-            "cost.resolution.sacrifice.quantity",
+            "sacrifice this creature unless you sacrifice X lands.",
+            "cost.resolution.object-set.quantity",
         ),
         // The exception closes its sentence.
         (

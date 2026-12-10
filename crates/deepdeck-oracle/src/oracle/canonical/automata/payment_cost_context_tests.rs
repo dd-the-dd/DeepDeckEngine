@@ -232,10 +232,10 @@ fn chosen_card_exile_and_source_exclusion_project_in_both_contexts() {
         }
     ));
     assert_eq!(
-        resolution_cost("exile two cards from your graveyard")
+        resolution_cost("exile X cards from your graveyard")
             .unwrap_err()
             .state,
-        "cost.resolution.exile.quantity"
+        "cost.resolution.object-set.quantity"
     );
 }
 

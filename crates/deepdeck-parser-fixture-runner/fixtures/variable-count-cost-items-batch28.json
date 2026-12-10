@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "variable-count-cost-items-batch28",
+  "cases": [
+    {
+      "id": "exact-phyrexian-dreadnought-total-power-twelve-or-greater",
+      "request": {
+        "cardName": "Phyrexian Dreadnought",
+        "typeLine": "Artifact Creature — Phyrexian Dreadnought",
+        "manaCost": "{1}",
+        "oracleText": "Trample\nWhen this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 12 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-explosive-singularity-tap-any-number-reduction",
+      "request": {
+        "cardName": "Explosive Singularity",
+        "typeLine": "Sorcery",
+        "manaCost": "{8}{R}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may tap any number of untapped creatures you control. This spell costs {1} less to cast for each creature tapped this way.\nExplosive Singularity deals 10 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-rathi-dragon-sacrifice-two-mountains-unless",
+      "request": {
+        "cardName": "Rathi Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Flying (This creature can't be blocked except by creatures with flying or reach.)\nWhen this creature enters, sacrifice it unless you sacrifice two Mountains.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-hecatomb-sacrifice-four-creatures-unless",
+      "request": {
+        "cardName": "Hecatomb",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "When this enchantment enters, sacrifice this enchantment unless you sacrifice four creatures.\nTap an untapped Swamp you control: This enchantment deals 1 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-cosmic-larva-upkeep-sacrifice-two-lands",
+      "request": {
+        "cardName": "Cosmic Larva",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Trample\nAt the beginning of your upkeep, sacrifice this creature unless you sacrifice two lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-lotus-vale-sacrifice-two-untapped-lands-instead",
+      "request": {
+        "cardName": "Lotus Vale",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add three mana of any one color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-avatar-of-discord-discard-two-unless",
+      "request": {
+        "cardName": "Avatar of Discord",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{B/R}{B/R}{B/R}",
+        "oracleText": "({B/R} can be paid with either {B} or {R}.)\nFlying\nWhen this creature enters, sacrifice it unless you discard two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-bull-elephant-return-two-forests-unless",
+      "request": {
+        "cardName": "Bull Elephant",
+        "typeLine": "Creature — Elephant",
+        "manaCost": "{3}{G}",
+        "oracleText": "When this creature enters, sacrifice it unless you return two Forests you control to their owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-torgaar-sacrifice-any-number-reduction",
+      "request": {
+        "cardName": "Torgaar Probe",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{6}{B}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice any number of creatures. This spell costs {2} less to cast for each creature sacrificed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-tap-any-number-of-artifacts-with-total-power-unless",
+      "request": {
+        "cardName": "Total Tapper",
+        "typeLine": "Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "At the beginning of your upkeep, sacrifice this creature unless you tap any number of untapped artifact creatures you control with total power 4 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-exile-two-cards-from-graveyard-unless",
+      "request": {
+        "cardName": "Grave Toll",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, sacrifice it unless you exile two cards from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-total-power-at-most-still-reads-upper-bound",
+      "request": {
+        "cardName": "Small Sacrifice",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 5 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-x-lands-has-no-resolution-producer",
+      "request": {
+        "cardName": "X Toll",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, sacrifice it unless you sacrifice X lands.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.object-set.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-all-creatures-is-not-a-resolution-choice",
+      "request": {
+        "cardName": "All Toll",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, sacrifice it unless you sacrifice all creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "cost.resolution.object-set.quantity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-blight-two-literal-is-unchanged",
+      "request": {
+        "cardName": "Wild Unraveling",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "As an additional cost to cast this spell, blight 2 or pay {1}. (To blight 2, put two -1/-1 counters on a creature you control.)\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

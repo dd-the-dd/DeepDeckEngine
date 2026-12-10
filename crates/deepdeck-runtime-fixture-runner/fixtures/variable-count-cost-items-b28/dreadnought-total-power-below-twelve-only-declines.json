@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "variable-count-cost/dreadnought-total-power-below-twelve-only-declines",
+  "seed": 2801,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "tryPayCost",
+        "id": "resolutionPayment0",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "cost": {
+          "kind": "payChosenObjects",
+          "action": "sacrifice",
+          "minimum": 0,
+          "maximum": null,
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          },
+          "setConstraints": [
+            {
+              "kind": "totalAtLeast",
+              "property": "power",
+              "value": {
+                "kind": "integer",
+                "value": 12
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "costWasPaid",
+          "decisionId": "resolutionPayment0",
+          "value": false,
+          "required": true
+        },
+        "then": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 5
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "hand": [
+          {
+            "id": "toll",
+            "name": "Toll",
+            "typeLine": "Sorcery",
+            "manaCost": "",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": [
+                  {
+                    "kind": "tryPayCost",
+                    "id": "resolutionPayment0",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "cost": {
+                      "kind": "payChosenObjects",
+                      "action": "sacrifice",
+                      "minimum": 0,
+                      "maximum": null,
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "setConstraints": [
+                        {
+                          "kind": "totalAtLeast",
+                          "property": "power",
+                          "value": {
+                            "kind": "integer",
+                            "value": 12
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "costWasPaid",
+                      "decisionId": "resolutionPayment0",
+                      "value": false,
+                      "required": true
+                    },
+                    "then": [
+                      {
+                        "kind": "loseLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "amount": {
+                          "kind": "integer",
+                          "value": 5
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "bear",
+            "name": "bear",
+            "typeLine": "Creature — Beast",
+            "manaCost": "{1}",
+            "power": "5",
+            "toughness": "5",
+            "rules": []
+          },
+          {
+            "id": "wolf",
+            "name": "wolf",
+            "typeLine": "Creature — Beast",
+            "manaCost": "{1}",
+            "power": "6",
+            "toughness": "6",
+            "rules": []
+          }
+        ],
+        "graveyard": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "toll"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 15
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 2
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 1
+    }
+  ]
+}
