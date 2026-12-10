@@ -20917,3 +20917,6 @@ mod review_followups_b26_runtime;
 
 #[path = "tests/casting_keyword_rows_b26_runtime.rs"]
 mod casting_keyword_rows_b26_runtime;
+
+#[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
+mod event_slots_and_matchers_b27_runtime;

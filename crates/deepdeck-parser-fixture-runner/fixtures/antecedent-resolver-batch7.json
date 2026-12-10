@@ -69,7 +69,7 @@
       }
     },
     {
-      "id": "near-miss-other-names-the-entering-object",
+      "id": "other-names-the-entering-object-excludes-it",
       "request": {
         "cardName": "Event Other Probe",
         "typeLine": "Land",
@@ -79,13 +79,32 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
-        "diagnostics": [
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "trigger.program.guard-other-event-object"
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition/left/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/condition/left/excludeEventObject",
+                "equals": true
+              },
+              {
+                "pointer": "/condition/left/excludeSource",
+                "absent": true
+              },
+              {
+                "pointer": "/condition/right/value",
+                "equals": 5
+              }
+            ]
           }
         ]
       }

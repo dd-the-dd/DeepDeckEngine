@@ -265,11 +265,23 @@ pub(in crate::oracle::canonical) fn recognize_entry_origin(
 pub(in crate::oracle::canonical) struct EventTimeConditionNode {
     pub turn_owner: Option<EventTurnOwner>,
     pub condition: Option<super::SentenceConditionNode>,
+    /// `for the first time each turn` on an event kind whose own pattern has
+    /// no per-turn ordinal: the occurrence must be the first of its event
+    /// this turn. It is an ordinal of the event's history, not a state; the
+    /// lowering puts it on the event pattern (`firstTimeEachTurn`) only for
+    /// the kinds whose runtime history evaluates it, and fails otherwise.
+    pub first_occurrence: bool,
 }
 
 impl EventTimeConditionNode {
     pub(in crate::oracle::canonical) fn is_empty(&self) -> bool {
-        self.turn_owner.is_none() && self.condition.is_none()
+        self.turn_owner.is_none() && self.condition.is_none() && !self.first_occurrence
+    }
+
+    /// The state part only (turn owner and `while` condition), without the
+    /// occurrence ordinal.
+    pub(in crate::oracle::canonical) fn has_state(&self) -> bool {
+        self.turn_owner.is_some() || self.condition.is_some()
     }
 }
 
