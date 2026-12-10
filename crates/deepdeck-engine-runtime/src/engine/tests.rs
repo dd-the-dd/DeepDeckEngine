@@ -438,6 +438,8 @@ mod keyword_template_batch7_runtime;
 mod keyword_template_crew_runtime;
 #[path = "tests/keyword_template_rows_runtime.rs"]
 mod keyword_template_rows_runtime;
+#[path = "tests/hideaway_runtime.rs"]
+mod hideaway_runtime;
 #[path = "tests/keyword_template_runtime.rs"]
 mod keyword_template_runtime;
 #[path = "tests/numeric_expression_runtime.rs"]

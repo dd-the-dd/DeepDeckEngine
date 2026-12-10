@@ -199,21 +199,43 @@ impl GameEngine {
 
     /// Whether `viewer` may see an exiled card's front face: a face-up
     /// exiled card is public (CR 406.3); a face-down one only through a
-    /// visibility grant still in force for the card in that zone.
+    /// visibility grant still in force for the card in that zone. The
+    /// session projection reads the same state query.
     pub(super) fn exiled_card_visible_to(&self, viewer: &str, card: &CardInstance) -> bool {
-        if card.flags.get("faceDown") != Some(&true) {
-            return true;
+        self.state.exiled_card_visible_to(viewer, card)
+    }
+
+    /// CR 406.3: a player instructed to look at a card and then exile it
+    /// face down may continue to look at it while it remains in exile. A
+    /// card moved face down from a library keeps the knowledge of every
+    /// viewer who looked at it there (`knownLibraryCards`) as a grant for
+    /// that card in exile; nobody else learns it.
+    pub(in crate::engine) fn keep_library_knowledge_of_face_down_exile(
+        &mut self,
+        exiled_id: &str,
+        source_card_instance_id: &str,
+    ) {
+        let viewers = self
+            .state
+            .rule_modifiers
+            .iter()
+            .filter(|modifier| {
+                value_kind(modifier) == Some("knownLibraryCards")
+                    && modifier["cardInstanceIds"]
+                        .as_array()
+                        .is_some_and(|known| known.iter().any(|id| id.as_str() == Some(exiled_id)))
+            })
+            .filter_map(|modifier| modifier["viewerId"].as_str().map(ToOwned::to_owned))
+            .collect::<BTreeSet<_>>();
+        for viewer in viewers {
+            self.state.rule_modifiers.push(json!({
+                "kind": "knownHiddenCard",
+                "viewerId": viewer,
+                "cardInstanceId": exiled_id,
+                "zone": "exile",
+                "sourceCardInstanceId": source_card_instance_id,
+            }));
         }
-        self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("knownHiddenCard")
-                && modifier["viewerId"].as_str() == Some(viewer)
-                && modifier["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
-                && modifier["zone"].as_str() == Some("exile")
-                && self.card_outside_battlefield_zone(&card.instance_id) == Some("exile")
-                && modifier["expiresAfterTurn"]
-                    .as_u64()
-                    .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
-        })
     }
 
     /// The battlefield permanents an object reference names, face down now.

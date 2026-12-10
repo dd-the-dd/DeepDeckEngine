@@ -831,6 +831,24 @@
         "$phyrexian can be paid with $phyrexianAlternatives 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.",
         "$phyrexian can be paid with $phyrexianAlternatives 2 life. For each $phyrexian paid with life, this planeswalker enters with two fewer loyalty counters."
       ]
+    },
+    {
+      "canonicalId": "hideaway",
+      "templateVersion": 1,
+      "lexeme": "hideaway",
+      "parameter": "count",
+      "rulesClause": "hideaway.cr-702-75a",
+      "rulesSection": "702.75a",
+      "faceKind": "permanent",
+      "abilities": [
+        "When this permanent enters, look at $N{the top card|the top $Nw cards} of your library. Exile one of them face down and put the rest on the bottom of your library in a random order."
+      ],
+      "reminders": [
+        "When this land enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this enchantment enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this artifact enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this creature enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order."
+      ]
     }
   ]
 }

@@ -815,6 +815,28 @@ impl GameEngine {
             Some(kind) if object_predicate_eval::permanent_state_status_kind(kind) => {
                 self.permanent_state_status_matches(card, kind) == Some(true)
             }
+            // `a creature with power 7 or greater` (CR 208.1, 613.4): a
+            // permanent's power or toughness is its current value, with
+            // counters and other modifications; a noncreature permanent has
+            // none (CR 208.3).
+            Some("compare")
+                if matches!(value_kind(&filter["left"]), Some("powerOf" | "toughnessOf"))
+                    && value_kind(&filter["left"]["object"]) == Some("candidate")
+                    && integer_value(&filter["right"]).is_some() =>
+            {
+                let Some(right) = integer_value(&filter["right"]) else {
+                    return false;
+                };
+                if !self.permanent_is_creature(card) {
+                    return false;
+                }
+                let left = if value_kind(&filter["left"]) == Some("powerOf") {
+                    self.current_power(card)
+                } else {
+                    self.current_toughness(card)
+                };
+                object_predicate::compare_integers(left, filter["operator"].as_str(), right)
+            }
             _ => matches_permanent_filter(card, filter),
         }
     }

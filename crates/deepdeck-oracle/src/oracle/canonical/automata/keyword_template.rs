@@ -616,12 +616,13 @@ fn read_line(
         }
     }
     match template.face_kind {
-        // A static definition of a permanent has no meaning on a spell face.
+        // A permanent's definition (a static state check, or an entry
+        // trigger such as hideaway, CR 702.75a) has no meaning on a spell face.
         Some(KeywordFaceKind::Permanent) => {
             cursor.enter("keyword.template.face-kind");
             cursor.require(
                 type_line_has_permanent_card_type(face_type_line),
-                "a permanent face for this keyword's static definition",
+                "a permanent face for this keyword's permanent definition",
             )?;
         }
         // A definition about loyalty counters needs a planeswalker (CR 306.5b).
