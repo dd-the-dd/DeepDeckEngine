@@ -690,8 +690,8 @@ Limites mesurées : la défausse payée par retrace / jump-start garde le
 cimetière (pas de déclencheur de madness à ce point du lancement) ; une
 `Ward—[coût non mana]` (défausse, sacrifice) a une exécution mais son nœud
 (`KeywordAtomNode::Ward`) traverse des fichiers d'autres thèmes ; Backup,
-Champion, Hideaway, Miracle, Sneak hors éphémère et Morph à coût non mana
-restent bloqués (voir le rapport du lot).
+Champion, Miracle, Sneak hors éphémère et Morph à coût non mana
+restent bloqués (voir le rapport du lot ; Hideaway : section dédiée).
 
 ## Lot 13 : enregistrement des paiements, rétention de combat, « beyond the first »
 
@@ -783,3 +783,47 @@ quasi-échec par ligne), unités `cast_payment_record_tests.rs`, runtime
 marqueurs ; Squad payé deux fois : deux copies ; Battlemage : seule la
 capacité du coût payé se déclenche ; Kavu Titan : marqueurs et piétinement ;
 mana de firebending conservé jusqu'à la fin du combat ; rampage).
+
+## Hideaway (CR 702.75a)
+
+Ligne de modèle `hideaway` (paramètre `count`, `faceKind: permanent`) : la
+définition reprend les deux premières phrases de CR 702.75a et se compile par
+l'analyseur partagé, sans code de production propre au mot-clé :
+`lookAtTopCards` (N), `chooseCards` (exactement un), `moveCards` vers l'exil
+face cachée, puis `moveCards` du reste au fond de la bibliothèque dans un
+ordre aléatoire. Les rappels acceptés nomment la face (`this land`,
+`enchantment`, `artifact`, `creature`) avec N en toutes lettres.
+
+`the exiled card` d'une autre capacité de la face est la lecture liée
+existante (`cardsExiledWithSource {link: pair}`, CR 607.2a) : la composition
+de carte marque l'exil de l'expansion (`linkToSource`). `You may play the
+exiled card without paying its mana cost` est `castAnyNumber
+{withoutPayingManaCost, playLands}` ; un terrain se joue comme jeu de terrain
+du tour, seulement s'il en reste un (CR 305.2a-b).
+
+La troisième phrase (« The exiled card gains 'The player who controls the
+permanent that exiled this card may look at this card in the exile zone.' »)
+n'est pas une phrase de la grammaire partagée. Le moteur applique la règle
+générale CR 406.3 : une carte exilée face cachée depuis une bibliothèque
+garde la connaissance de chaque joueur qui l'y avait regardée
+(`knownLibraryCards` → `knownHiddenCard`, `hidden_visibility.rs`). La
+projection de session (`src/http.rs`) masque toute carte exilée face cachée
+à un joueur sans cette autorisation (`GameState::exiled_card_visible_to`).
+Limite : un nouveau contrôleur du permanent (changement de contrôle) ne
+reçoit pas l'autorisation.
+
+Correctif partagé révélé par Fight Rigging : le prédicat d'état de permanent
+(`permanent_state_matches`) comparait la force/endurance imprimée ; une
+comparaison `powerOf|toughnessOf candidate` à un entier lit maintenant la
+valeur courante (marqueurs et modifications, CR 208.1, 613.4) et refuse un
+non-créature (CR 208.3). Tous les comptages `countPermanents` en profitent.
+
+Preuves : fixtures `hideaway-keyword.json` (Spinerock Knoll, Mosswort Bridge,
+Fight Rigging exacts ; Watcher for Tomorrow, Clive's Hideaway, Shelldock Isle
+sœurs ; combinaison inédite Hideaway 3 + sacrifice + total de vie ;
+quasi-échecs sans N, rappel face visible, rappel au mauvais N, lecteur sans
+producteur, éphémère ; lacune connue Evercoat Ursine `Hideaway 3, hideaway 3`),
+runtime `hideaway_runtime.rs` (exil face cachée et fond de bibliothèque,
+ordre aléatoire, 7 dégâts à un adversaire atteints/non, force totale 10
+atteinte/non, terrain caché joué selon le jeu de terrain restant, Fight
+Rigging à force 7/6), projection `src/http_projection_tests.rs`.
