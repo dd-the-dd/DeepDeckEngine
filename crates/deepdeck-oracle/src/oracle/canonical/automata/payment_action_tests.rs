@@ -370,14 +370,15 @@ fn each_context_fails_explicitly_for_an_atom_without_its_engine_schema() {
             "you may exile this card from your graveyard. If you do, draw a card.",
             "engine.gap.resolution-cost-action",
         ),
+        // `all` fixes no number the payer chooses while paying.
         (
-            "you may sacrifice two creatures. If you do, draw a card.",
-            "cost.resolution.sacrifice.quantity",
+            "you may sacrifice all creatures you control. If you do, draw a card.",
+            "cost.resolution.object-set.quantity",
         ),
         // No announcement binds X in a resolution cost.
         (
             "you may sacrifice X creatures. If you do, draw a card.",
-            "cost.resolution.sacrifice.quantity",
+            "cost.resolution.object-set.quantity",
         ),
         // Mana and a battlefield object compete for the same permanents
         // (a land tapped for mana or sacrificed); mana and life do not.

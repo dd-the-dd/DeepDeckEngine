@@ -633,6 +633,35 @@ impl GameEngine {
         Ok(())
     }
 
+    /// Sacrifices every permanent of one chosen set as one cost payment
+    /// (CR 118.3, 701.17a): the set is validated as a whole, sacrificed
+    /// inside one transaction, and its sacrifice events are published at
+    /// one boundary, so the permanents leave the battlefield together.
+    pub(super) fn sacrifice_permanents_as_cost(
+        &mut self,
+        player_id: &str,
+        source_id: &str,
+        instance_ids: &[String],
+    ) -> Result<(), EngineError> {
+        if instance_ids.is_empty() {
+            return Ok(());
+        }
+        let payment = PreparedActivatedCostPayment {
+            player_id: player_id.to_string(),
+            source_id: source_id.to_string(),
+            costs: instance_ids
+                .iter()
+                .map(|instance_id| PreparedActivatedCost::SacrificePermanent {
+                    instance_id: instance_id.clone(),
+                })
+                .collect(),
+        };
+        let committed = self.commit_activated_cost_payment(&payment)?;
+        self.state.stack.extend(committed.deferred_stack_objects);
+        self.publish_cost_domain_events_at_boundary(committed.events, false);
+        Ok(())
+    }
+
     /// Removes N counters of one kind from the payer (CR 122.1; `{E}` is an
     /// energy counter, CR 107.14). Paying more than the payer has is refused.
     pub(super) fn pay_player_counters_as_cost(

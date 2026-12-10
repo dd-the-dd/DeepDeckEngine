@@ -192,9 +192,9 @@ fn a_source_entry_reads_its_cost_and_both_outcomes() {
 fn a_source_entry_without_its_cost_frame_fails_at_its_own_state() {
     for (text, state) in [
         (
-            // Several sacrificed permanents have no resolution cost program.
-            "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
-            "cost.resolution.sacrifice.quantity",
+            // No announcement binds X in an entry cost.
+            "If this land would enter, sacrifice X untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+            "cost.resolution.object-set.quantity",
         ),
         (
             // A preposed `instead` program is not a cost alternative.

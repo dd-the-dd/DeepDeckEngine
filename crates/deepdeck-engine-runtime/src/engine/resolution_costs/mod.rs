@@ -3,6 +3,7 @@
 use super::*;
 
 mod card_costs;
+mod chosen_set_costs;
 mod mana;
 mod nonmana;
 mod zone_card_costs;
@@ -44,6 +45,10 @@ impl CostProgram {
     fn resource(&self) -> CostResource {
         match self {
             Self::NonMana(cost) => match value_kind(cost) {
+                _ if chosen_set_costs::chosen_set_cost_resource(cost).is_some() => {
+                    chosen_set_costs::chosen_set_cost_resource(cost)
+                        .unwrap_or(CostResource::Battlefield)
+                }
                 _ if zone_card_costs::zone_card_cost_resource(cost).is_some() => {
                     zone_card_costs::zone_card_cost_resource(cost)
                         .unwrap_or(CostResource::Battlefield)
@@ -200,6 +205,17 @@ impl CostProgram {
     pub(super) fn decode(cost: &Value) -> Result<Self, EngineError> {
         if value_kind(cost) == Some("costSequence") {
             return Self::decode_sequence(cost);
+        }
+        // Several objects chosen while paying (`sacrifice two Mountains`,
+        // `sacrifice any number of creatures with total power 12 or greater`).
+        if let Some(supported) = chosen_set_costs::chosen_set_cost_supported(cost) {
+            return if supported {
+                Ok(Self::NonMana(cost.clone()))
+            } else {
+                Err(EngineError::new(
+                    "unsupported resolution cost program: invalid chosen-objects cost",
+                ))
+            };
         }
         // Graveyard and library costs (`collect evidence N`, `forage`,
         // `mill N cards`, `exile the top QUALITY card of your graveyard`,

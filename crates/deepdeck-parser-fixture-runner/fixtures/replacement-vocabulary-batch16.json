@@ -211,7 +211,7 @@
       }
     },
     {
-      "id": "b16-near-miss-lotus-vale-two-lands-cost",
+      "id": "b16-sibling-lotus-vale-two-lands-cost",
       "request": {
         "cardName": "Lotus Vale",
         "typeLine": "Land",
@@ -221,15 +221,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "cost.resolution.sacrifice.quantity"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

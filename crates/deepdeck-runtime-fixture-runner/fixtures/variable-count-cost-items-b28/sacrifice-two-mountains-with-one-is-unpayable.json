@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "variable-count-cost/sacrifice-two-mountains-with-one-is-unpayable",
+  "seed": 2804,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "tryPayCost",
+        "id": "resolutionPayment0",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "cost": {
+          "kind": "payChosenObjects",
+          "action": "sacrifice",
+          "minimum": 2,
+          "maximum": 2,
+          "where": {
+            "kind": "subtypeContains",
+            "value": "Mountain"
+          }
+        }
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "costWasPaid",
+          "decisionId": "resolutionPayment0",
+          "value": false,
+          "required": true
+        },
+        "then": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 5
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "hand": [
+          {
+            "id": "toll",
+            "name": "Toll",
+            "typeLine": "Sorcery",
+            "manaCost": "",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": [
+                  {
+                    "kind": "tryPayCost",
+                    "id": "resolutionPayment0",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "cost": {
+                      "kind": "payChosenObjects",
+                      "action": "sacrifice",
+                      "minimum": 2,
+                      "maximum": 2,
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Mountain"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "costWasPaid",
+                      "decisionId": "resolutionPayment0",
+                      "value": false,
+                      "required": true
+                    },
+                    "then": [
+                      {
+                        "kind": "loseLife",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "amount": {
+                          "kind": "integer",
+                          "value": 5
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "m1",
+            "name": "Mountain",
+            "typeLine": "Basic Land — Mountain",
+            "rules": []
+          },
+          {
+            "id": "f1",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest",
+            "rules": []
+          }
+        ],
+        "graveyard": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "toll"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 15
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 2
+    }
+  ]
+}
