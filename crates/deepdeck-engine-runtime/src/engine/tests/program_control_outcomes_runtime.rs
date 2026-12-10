@@ -220,3 +220,71 @@ fn a_coordinated_permission_is_one_optional_choice_over_one_target() {
         "{rule}"
     );
 }
+
+/// Answers the optional-action choice with `self.0`; any other question (the
+/// sacrificed creature) takes its first option.
+struct PerformClosingPermission(bool);
+
+impl DecisionProvider for PerformClosingPermission {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Ok(request
+            .options
+            .iter()
+            .position(|option| {
+                option.decisions.get("performOptionalAction") == Some(&Value::Bool(self.0))
+            })
+            .unwrap_or(0))
+    }
+}
+
+/// `ACTION, then you may VERB. If you don't, BODY.` (CR 608.2c): the
+/// mandatory action always runs; only the closing permission's performance
+/// selects the outcome.
+#[test]
+fn a_closing_permission_alone_selects_the_outcome_of_its_sentence() {
+    let rule = rule(
+        "Synthetic Bargain",
+        "Sorcery",
+        "{1}{B}",
+        "Draw a card, then you may sacrifice a creature. If you don't, you lose 2 life.",
+        "spellAbility",
+    );
+    assert_eq!(rule["effects"][0]["kind"], "drawCards", "{rule}");
+    assert_eq!(rule["effects"][1]["kind"], "optionalAction", "{rule}");
+    for perform in [false, true] {
+        let mut engine = engine();
+        engine.state.players[0]
+            .battlefield
+            .push(instance("fodder", "Creature - Bear", "player-0"));
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        engine.state.stack.push(StackObject {
+            id: "stack:closing-permission".to_string(),
+            controller: "player-0".to_string(),
+            card: instance("closing-source", "Sorcery", "player-0"),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("spellAbility".to_string()),
+            ability_rule: Some(rule.clone()),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        });
+        engine
+            .resolve_top_stack(&mut PerformClosingPermission(perform))
+            .expect("the closing permission program resolves");
+        let player = &engine.state.players[0];
+        // The draw before the permission runs either way.
+        assert_eq!(player.hand.len(), 1, "perform={perform}");
+        assert_eq!(player.battlefield.is_empty(), perform, "perform={perform}");
+        assert_eq!(
+            player.life,
+            if perform { 20 } else { 18 },
+            "perform={perform}"
+        );
+    }
+}

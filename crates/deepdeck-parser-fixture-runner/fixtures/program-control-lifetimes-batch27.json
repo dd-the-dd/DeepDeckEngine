@@ -387,6 +387,153 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-glacial-dragonhunt-closing-permission-reflexive",
+      "request": {
+        "cardName": "Glacial Dragonhunt",
+        "typeLine": "Instant",
+        "manaCost": "{U}{R}",
+        "oracleText": "Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.\nForetell {1}{U}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "discardCards"
+              },
+              {
+                "pointer": "/effects/1/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/effects/1/then/0/kind",
+                "equals": "createReflexiveTrigger"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-closing-permission-when-you-do",
+      "request": {
+        "cardName": "Closing Permission When",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card, then you may sacrifice a creature. When you do, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-closing-permission-if-you-dont",
+      "request": {
+        "cardName": "Closing Permission Declined",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card, then you may sacrifice a creature. If you don't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-closing-population-permission",
+      "request": {
+        "cardName": "Population Permission Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card, then each opponent may discard a card. If they do, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.measured-performance"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-closing-permission-other-verb",
+      "request": {
+        "cardName": "Other Verb Permission Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card, then you may draw a card. When you discard a nonland card this way, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.program.reflexive-result.producer"
+          }
+        ]
+      }
     }
   ]
 }
