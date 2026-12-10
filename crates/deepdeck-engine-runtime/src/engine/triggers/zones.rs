@@ -368,10 +368,24 @@ impl GameEngine {
                 matching.into_iter().map(|id| vec![id]).collect()
             };
             for ids in occurrences {
+                // One arriving card names the player whose graveyard it
+                // entered, its owner (CR 400.3, 404.1): `that player`.
+                let holder = match ids.as_slice() {
+                    [Value::String(id)] => cards
+                        .iter()
+                        .find(|card| &card.instance_id == id)
+                        .map(|card| card.owner.clone()),
+                    _ => None,
+                };
+                let mut decisions =
+                    BTreeMap::from([("triggeringCardIds".to_string(), Value::Array(ids))]);
+                if let Some(owner) = holder {
+                    decisions.insert("triggeringPlayerId".to_string(), Value::String(owner));
+                }
                 self.put_triggered_ability_on_stack_with_decisions(
                     &observer,
                     rule.clone(),
-                    BTreeMap::from([("triggeringCardIds".to_string(), Value::Array(ids))]),
+                    decisions,
                 );
                 if self.check_quantity_failure().is_err() {
                     return;

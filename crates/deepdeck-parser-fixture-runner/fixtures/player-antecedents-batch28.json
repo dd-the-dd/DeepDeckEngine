@@ -1,0 +1,306 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-antecedents-batch28",
+  "cases": [
+    {
+      "id": "exact-liability-graveyard-holder-that-player",
+      "request": {
+        "cardName": "Liability",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Whenever a nontoken permanent is put into a player's graveyard from the battlefield, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-jovial-evil-where-x-reads-damage-target-player",
+      "request": {
+        "cardName": "Jovial Evil",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Jovial Evil deals X damage to target opponent, where X is twice the number of white creatures that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-bulwark-where-x-reads-damage-target-player",
+      "request": {
+        "cardName": "Bulwark",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "At the beginning of your upkeep, this enchantment deals X damage to target opponent, where X is the number of cards in your hand minus the number of cards in that player's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-coral-fighters-defending-player-restated",
+      "request": {
+        "cardName": "Coral Fighters",
+        "typeLine": "Creature — Merfolk Soldier",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever this creature attacks and isn't blocked, look at the top card of defending player's library. You may put that card on the bottom of that player's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-acererak-iterated-player-unless-payer",
+      "request": {
+        "cardName": "Archlich Probe",
+        "typeLine": "Creature — Zombie Wizard",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature attacks, for each opponent, you create a 2/2 black Zombie creature token unless that player sacrifices a creature of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-bloodchief-ascension-opponent-graveyard-holder",
+      "request": {
+        "cardName": "Ascension Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}",
+        "oracleText": "Whenever a card is put into an opponent's graveyard from anywhere, you may have that player lose 2 life. If you do, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-dark-barony-any-zone-graveyard-holder",
+      "request": {
+        "cardName": "Barony Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}",
+        "oracleText": "Whenever a nonblack card is put into a player's graveyard from anywhere, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-siege-dragon-defending-player-restated-in-query",
+      "request": {
+        "cardName": "Siege Probe",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Whenever this creature attacks, if defending player controls no Walls, it deals 2 damage to each creature without flying that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "ability-mimeofacture-choose-target-opponent-controls-that-player",
+      "request": {
+        "cardName": "Mimeofacture Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Choose target permanent an opponent controls. Search that player's library for a card with the same name and put it onto the battlefield under your control. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-iterated-player-unless-they-pay",
+      "request": {
+        "cardName": "Iterated Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "For each opponent, you draw a card unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-graveyard-holder-draws",
+      "request": {
+        "cardName": "Holder Draws",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a creature card is put into a player's graveyard from anywhere, that player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-where-x-life-of-target-player",
+      "request": {
+        "cardName": "Life Gap",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "This spell deals X damage to target player, where X is the number of lands that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-iterated-player-unless-discards-then-gain",
+      "request": {
+        "cardName": "Iterated Discard Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "For each opponent, you gain 2 life unless that player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-iterated-unless-payer-without-player-loop",
+      "request": {
+        "cardName": "No Loop Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "You create a 2/2 black Zombie creature token unless that player sacrifices a creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.payer.bound-player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyard-holder-plural-event-has-no-one-holder",
+      "request": {
+        "cardName": "Plural Holder",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever one or more cards are put into a player's graveyard from anywhere, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-your-graveyard-names-no-other-holder",
+      "request": {
+        "cardName": "Own Holder",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a card is put into your graveyard from anywhere, that player loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-defending-player-not-written-before",
+      "request": {
+        "cardName": "Unwritten Defender",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{R}",
+        "oracleText": "Whenever this creature attacks, it deals 2 damage to each creature without flying that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-choose-target-you-control-names-no-other-player",
+      "request": {
+        "cardName": "Own Choice",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Choose target permanent you control. Search that player's library for a card with the same name and put it onto the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve"
+          }
+        ]
+      }
+    }
+  ]
+}
