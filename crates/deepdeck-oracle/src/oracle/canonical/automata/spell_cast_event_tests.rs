@@ -37,6 +37,8 @@ fn any_player_ordinal_binds_only_the_unfiltered_casters_turn_history() {
             value: 2,
             basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
             scope: SpellCastOrdinalScope::Caster,
+            period: SpellCastOrdinalPeriod::Turn,
+            each_caster: false,
         })
     );
     assert_eq!(cursor.peek(), Some("you"));
@@ -122,4 +124,63 @@ fn atom_is_shared_and_only_an_explicit_consumer_can_preserve_filtered_history() 
     )
     .expect_err("a global-history consumer cannot drop its filter");
     assert_eq!(failure.state, "event.spell-cast.ordinal-basis");
+}
+
+#[test]
+fn each_opponents_first_spell_of_the_game_is_a_once_per_caster_ordinal() {
+    let tokens = recognize_entities(
+        "When each opponent casts their first spell of the game, counter that spell unless that player pays {1}.",
+    );
+    let mut cursor = OracleTokenCursor::new("spell-event-test", &tokens);
+    let SpellCastEventAttempt::Recognized(event) = try_recognize_spell_cast_event(&mut cursor)
+    else {
+        panic!("a game-ordinal event is expected");
+    };
+    assert_eq!(event.caster, SpellCastEventCaster::Opponent);
+    let ordinal = event.ordinal.expect("ordinal");
+    assert_eq!(ordinal.value, 1);
+    assert_eq!(ordinal.period, SpellCastOrdinalPeriod::Game);
+    assert!(ordinal.once_per_caster());
+    assert_eq!(cursor.peek(), Some("counter"));
+}
+
+#[test]
+fn a_game_ordinal_composes_with_a_single_caster_and_a_filtered_query() {
+    // A previously unused combination: the game period with the
+    // controller's filtered ordinal.
+    let tokens = recognize_entities(
+        "Whenever you cast your second creature spell of the game, draw a card.",
+    );
+    let mut cursor = OracleTokenCursor::new("spell-event-test", &tokens);
+    let SpellCastEventAttempt::Recognized(event) = try_recognize_spell_cast_event(&mut cursor)
+    else {
+        panic!("a filtered game ordinal is a typed event attribute");
+    };
+    let ordinal = event.ordinal.expect("ordinal");
+    assert_eq!(ordinal.period, SpellCastOrdinalPeriod::Game);
+    assert_eq!(
+        ordinal.basis,
+        SpellCastOrdinalBasis::MatchingSpellsByCasterThisTurn
+    );
+    assert!(!ordinal.once_per_caster());
+}
+
+#[test]
+fn a_distributive_caster_without_a_game_ordinal_is_refused() {
+    for text in [
+        "Whenever each opponent casts a spell, draw a card.",
+        "Whenever each opponent casts their first spell each turn, draw a card.",
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("spell-event-test", &tokens);
+        let SpellCastEventAttempt::Unpromoted(failure) =
+            try_recognize_spell_cast_event(&mut cursor)
+        else {
+            panic!("{text}: a distributive caster needs a game ordinal");
+        };
+        assert_eq!(
+            failure.state, "event.spell-cast.caster.distributive-ordinal",
+            "{text}"
+        );
+    }
 }

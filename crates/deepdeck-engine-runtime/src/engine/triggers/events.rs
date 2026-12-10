@@ -685,6 +685,11 @@ impl GameEngine {
                             .get(self.state.active_player)
                             .is_some_and(|active| active.id == player_id)
                     })
+                    // `the first upkeep`, `your first upkeep`: a step of the
+                    // game's (or the controller's) first turn only.
+                    && modifier["gameTurnOrdinal"].as_u64().is_none_or(|ordinal| {
+                        self.game_turn_ordinal_matches(ordinal, modifier["turnPlayerId"].as_str())
+                    })
             })
             .cloned()
             .collect::<Vec<_>>();
