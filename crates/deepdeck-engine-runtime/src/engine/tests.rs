@@ -20904,3 +20904,6 @@ mod keyword_rows_emdash_costs_b25_runtime;
 
 #[path = "tests/review_followups_b25_runtime.rs"]
 mod review_followups_b25_runtime;
+
+#[path = "tests/library_knowledge_runtime.rs"]
+mod library_knowledge_runtime;

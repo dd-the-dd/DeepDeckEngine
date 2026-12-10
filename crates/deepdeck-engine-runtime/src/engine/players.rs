@@ -562,7 +562,7 @@ impl GameEngine {
             })
             .filter_map(|modifier| modifier["viewerId"].as_str().map(ToOwned::to_owned))
             .collect::<Vec<_>>();
-        self.forget_known_library_cards(player_id);
+        self.forget_known_library_card(player_id, &card_id);
         self.commit_movement_identity(
             &mut card,
             &card_zone_transition::ObjectZone::Hand(player_id.to_string()),
