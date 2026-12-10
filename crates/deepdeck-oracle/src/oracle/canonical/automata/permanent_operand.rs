@@ -24,6 +24,15 @@ pub(in crate::oracle::canonical) enum PermanentOperandNode {
     /// 608.2d, 115.1). The shared resolution choice (`chosen_operand.rs`);
     /// the program lowering emits it before the action and binds its result.
     Chosen(super::ObjectChoiceNode),
+    /// `[a|an] OBJECTS VERBed this way` (CR 608.2c): the objects the
+    /// earlier action `effect_index` of the same program affected, filtered
+    /// by the restated noun. The program that owns its earlier actions
+    /// resolves the producer (`restated_result_subject.rs`); the members
+    /// are fixed when the effect that reads them begins (CR 611.2c).
+    RestatedResult {
+        effect_index: usize,
+        noun: super::ObjectPredicate,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

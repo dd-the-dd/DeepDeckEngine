@@ -432,7 +432,13 @@ impl GameEngine {
                 PaymentOutcome::Unavailable
             });
         }
-        if self.commit_card_cost_payment(cost, &payment, stack_object, provider)? {
+        if self.commit_card_cost_payment(
+            cost,
+            &payment,
+            stack_object,
+            &prepared_decisions,
+            provider,
+        )? {
             return Ok(PaymentOutcome::Paid);
         }
         if self.commit_zone_card_cost_payment(cost, &payment, stack_object, &prepared_decisions)? {

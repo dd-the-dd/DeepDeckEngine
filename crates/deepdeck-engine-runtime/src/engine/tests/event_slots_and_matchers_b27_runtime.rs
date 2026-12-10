@@ -196,3 +196,107 @@ fn valakut_counts_five_other_mountains_besides_the_entering_one() {
         "the entering Mountain is not counted"
     );
 }
+
+fn first_damage_rules() -> Vec<Value> {
+    parsed_rules(
+        "Probe First Damage",
+        "Creature — Beast",
+        "Whenever this creature is dealt damage for the first time each turn, put a +1/+1 counter on it.",
+    )
+}
+
+/// A beast with `rules`, and an opponent's damage source.
+fn first_damage_board(rules: Vec<Value>) -> (GameEngine, TargetRef) {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield =
+        vec![permanent("beast", "Creature — Beast", rules, "player-0")];
+    engine.state.players[0].battlefield[0].definition.toughness = Some("10".to_string());
+    engine.state.players[1].battlefield = vec![permanent(
+        "shocker",
+        "Creature — Goblin",
+        Vec::new(),
+        "player-1",
+    )];
+    let beast = TargetRef::Permanent {
+        instance_id: "beast".to_string(),
+    };
+    (engine, beast)
+}
+
+/// Two instances of the same ability on one object each trigger once for
+/// the first occurrence (CR 113.2c), and neither for a later one: the
+/// marker is kept per ability instance, not per rule text.
+#[test]
+fn two_identical_first_damage_abilities_each_trigger_once() {
+    let rule = first_damage_rules().remove(0);
+    let (mut engine, beast) = first_damage_board(vec![rule.clone(), rule]);
+    damage(&mut engine, beast.clone(), 1, "shocker");
+    assert_eq!(triggered_abilities(&engine), 2, "each instance triggers");
+    engine.record_event(
+        "priorityPassed",
+        Some("player-0".to_string()),
+        None,
+        json!({}),
+    );
+    damage(&mut engine, beast, 1, "shocker");
+    assert_eq!(triggered_abilities(&engine), 2, "no instance retriggers");
+}
+
+/// The first occurrence is read from the object's event log: an ability
+/// gained after the object was already dealt damage this turn does not
+/// trigger on the second damage (CR 603.2). Sibling: gained before any
+/// damage, the same ability triggers on the first one.
+#[test]
+fn an_ability_gained_after_the_first_damage_does_not_trigger_on_a_later_one() {
+    let rules = first_damage_rules();
+    for (damaged_before, expected) in [(true, 0), (false, 1)] {
+        let (mut engine, beast) = first_damage_board(Vec::new());
+        if damaged_before {
+            damage(&mut engine, beast.clone(), 1, "shocker");
+        }
+        engine.record_event(
+            "priorityPassed",
+            Some("player-0".to_string()),
+            None,
+            json!({}),
+        );
+        engine.state.players[0].battlefield[0].definition.rules = rules.clone();
+        damage(&mut engine, beast, 1, "shocker");
+        assert_eq!(
+            triggered_abilities(&engine),
+            expected,
+            "damaged before the ability was gained: {damaged_before}"
+        );
+    }
+}
+
+/// A first occurrence that the event's own `while` condition suppresses is
+/// still the first one (CR 603.2): its marker is recorded, so a later
+/// occurrence that turn does not trigger once the condition holds.
+/// Sibling: with the condition true from the start, the first triggers.
+#[test]
+fn a_first_occurrence_suppressed_by_its_while_condition_is_still_consumed() {
+    let mut rule = first_damage_rules().remove(0);
+    rule["eventCondition"] = json!({
+        "kind": "controlsPermanent",
+        "where": { "kind": "cardTypeContains", "value": "Artifact" },
+    });
+    let relic = || permanent("relic", "Artifact", Vec::new(), "player-0");
+    for (artifact_first, expected) in [(false, 0), (true, 1)] {
+        let (mut engine, beast) = first_damage_board(vec![rule.clone()]);
+        if artifact_first {
+            engine.state.players[0].battlefield.push(relic());
+        }
+        damage(&mut engine, beast.clone(), 1, "shocker");
+        if !artifact_first {
+            assert_eq!(triggered_abilities(&engine), 0, "the condition fails");
+            engine.state.players[0].battlefield.push(relic());
+        }
+        damage(&mut engine, beast, 1, "shocker");
+        assert_eq!(
+            triggered_abilities(&engine),
+            expected,
+            "artifact before the first damage: {artifact_first}"
+        );
+    }
+}

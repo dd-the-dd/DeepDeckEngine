@@ -1,0 +1,997 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/hideaway-keyword",
+  "cases": [
+    {
+      "id": "exact-spinerock-knoll",
+      "request": {
+        "cardName": "Spinerock Knoll",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {R}.\n{R}, {T}: You may play the exiled card without paying its mana cost if an opponent was dealt 7 or more damage this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "definition": {
+                "catalogVersion": "2026.11.13-c24",
+                "rulesClause": "hideaway.cr-702-75a",
+                "rulesEffectiveDate": "2026-11-06",
+                "rulesSection": "702.75a",
+                "templateVersion": 1
+              },
+              "keyword": "hideaway",
+              "kind": "keywordExpansion",
+              "parameters": {
+                "N": 4
+              },
+              "rules": [
+                {
+                  "effects": [
+                    {
+                      "bind": "lookedCards",
+                      "count": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "lookAtTopCards",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "count": {
+                        "kind": "minimum",
+                        "operands": [
+                          {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          {
+                            "kind": "countObjects",
+                            "objects": {
+                              "binding": "lookedCards",
+                              "kind": "boundObjects"
+                            }
+                          }
+                        ]
+                      },
+                      "from": {
+                        "binding": "lookedCards",
+                        "kind": "boundObjects"
+                      },
+                      "id": "cardsForHand",
+                      "kind": "chooseCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "cardsForHand",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "linkToSource": true,
+                      "to": {
+                        "faceDown": true,
+                        "kind": "exile",
+                        "player": {
+                          "kind": "ownerOf",
+                          "object": {
+                            "kind": "candidate"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "kind": "setDifference",
+                        "left": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        },
+                        "right": {
+                          "decisionId": "cardsForHand",
+                          "kind": "decisionResult"
+                        }
+                      },
+                      "kind": "moveCards",
+                      "order": {
+                        "kind": "random"
+                      },
+                      "to": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "position": "bottom"
+                      }
+                    }
+                  ],
+                  "event": {
+                    "kind": "enterBattlefield",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "triggeredAbility",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/replacement/0/tapped",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "manaAbility"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{R}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "aggregate": "greatestPerPlayer",
+                      "event": "damageDealt",
+                      "kind": "countEventsThisTurn",
+                      "measure": "amount",
+                      "player": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "where": null
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 7
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "additionalCostsApply": true,
+                      "alternativeCostsAllowed": false,
+                      "bind": "castCards",
+                      "cards": {
+                        "kind": "cardsExiledWithSource",
+                        "link": "pair"
+                      },
+                      "kind": "castAnyNumber",
+                      "playLands": true,
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "sourceZone": "exile",
+                      "timing": {
+                        "kind": "duringResolution"
+                      },
+                      "variableManaValue": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "where": {
+                        "kind": "canBeCastAsSpell"
+                      },
+                      "withoutPayingManaCost": true
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mosswort-bridge",
+      "request": {
+        "cardName": "Mosswort Bridge",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {G}.\n{G}, {T}: You may play the exiled card without paying its mana cost if creatures you control have total power 10 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "hideaway"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 4
+              },
+              {
+                "pointer": "/rules/0/effects/2/linkToSource",
+                "equals": true
+              },
+              {
+                "pointer": "/rules/0/effects/2/to/faceDown",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "kind": "sumPowers",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 10
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "additionalCostsApply": true,
+                      "alternativeCostsAllowed": false,
+                      "bind": "castCards",
+                      "cards": {
+                        "kind": "cardsExiledWithSource",
+                        "link": "pair"
+                      },
+                      "kind": "castAnyNumber",
+                      "playLands": true,
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "sourceZone": "exile",
+                      "timing": {
+                        "kind": "duringResolution"
+                      },
+                      "variableManaValue": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "where": {
+                        "kind": "canBeCastAsSpell"
+                      },
+                      "withoutPayingManaCost": true
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fight-rigging",
+      "request": {
+        "cardName": "Fight Rigging",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Hideaway 5 (When this enchantment enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if you control a creature with power 7 or greater, you may play the exiled card without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "hideaway"
+              },
+              {
+                "pointer": "/parameters/N",
+                "equals": 5
+              },
+              {
+                "pointer": "/rules/0/effects/0/count",
+                "equals": {
+                  "kind": "integer",
+                  "value": 5
+                }
+              },
+              {
+                "pointer": "/rules/0/effects/2/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "powerOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": ">=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 7
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "additionalCostsApply": true,
+                      "alternativeCostsAllowed": false,
+                      "bind": "castCards",
+                      "cards": {
+                        "kind": "cardsExiledWithSource",
+                        "link": "pair"
+                      },
+                      "kind": "castAnyNumber",
+                      "playLands": true,
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "sourceZone": "exile",
+                      "timing": {
+                        "kind": "duringResolution"
+                      },
+                      "variableManaValue": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "where": {
+                        "kind": "canBeCastAsSpell"
+                      },
+                      "withoutPayingManaCost": true
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "stepBegan",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "step": "beginCombat"
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-watcher-for-tomorrow",
+      "request": {
+        "cardName": "Watcher for Tomorrow",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Hideaway 4 (When this creature enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis creature enters tapped.\nWhen this creature leaves the battlefield, put the exiled card into its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "hideaway"
+              },
+              {
+                "pointer": "/rules/0/effects/2/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/cards",
+                "equals": {
+                  "kind": "cardsExiledWithSource",
+                  "link": "pair"
+                }
+              },
+              {
+                "pointer": "/effects/0/to/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "permanentLeftBattlefield"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-clives-hideaway",
+      "request": {
+        "cardName": "Clive's Hideaway",
+        "typeLine": "Land — Town",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{T}: Add {C}.\n{2}, {T}: You may play the exiled card without paying its mana cost if you control four or more legendary creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "hideaway"
+              },
+              {
+                "pointer": "/rules/0/effects/2/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/condition/left/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/0/then/0/playLands",
+                "equals": true
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-shelldock-isle",
+      "request": {
+        "cardName": "Shelldock Isle",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {U}.\n{U}, {T}: You may play the exiled card without paying its mana cost if a library has twenty or fewer cards in it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/keyword",
+                "equals": "hideaway"
+              },
+              {
+                "pointer": "/rules/0/effects/2/linkToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "playerQuantifier"
+              },
+              {
+                "pointer": "/effects/0/then/0/cards/link",
+                "equals": "pair"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-hideaway-three-sacrifice-life",
+      "request": {
+        "cardName": "Unused Hideaway Fixture",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Hideaway 3 (When this artifact enters, look at the top three cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{1}, Sacrifice this artifact: You may play the exiled card without paying its mana cost if you have 10 or less life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/parameters/N",
+                "equals": 3
+              },
+              {
+                "pointer": "/rules/0/effects/0/count",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "kind": "lifeTotal",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "operator": "<=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 10
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "additionalCostsApply": true,
+                      "alternativeCostsAllowed": false,
+                      "bind": "castCards",
+                      "cards": {
+                        "kind": "cardsExiledWithSource",
+                        "link": "pair"
+                      },
+                      "kind": "castAnyNumber",
+                      "playLands": true,
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "sourceZone": "exile",
+                      "timing": {
+                        "kind": "duringResolution"
+                      },
+                      "variableManaValue": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "where": {
+                        "kind": "canBeCastAsSpell"
+                      },
+                      "withoutPayingManaCost": true
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hideaway-without-count",
+      "request": {
+        "cardName": "Bare Hideaway Fixture",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway\n{T}: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.static.subject",
+            "found": "Hideaway"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hideaway-face-up-reminder",
+      "request": {
+        "cardName": "Face Up Hideaway Fixture",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face up, then put the rest on the bottom in a random order.)\n{T}: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.reminder.body"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hideaway-reminder-count-mismatch",
+      "request": {
+        "cardName": "Miscounted Hideaway Fixture",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "Hideaway 4 (When this land enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{T}: Add {R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.reminder.body"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exiled-card-reader-without-producer",
+      "request": {
+        "cardName": "Readerless Fixture",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {R}.\n{R}, {T}: You may play the exiled card without paying its mana cost if an opponent was dealt 7 or more damage this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_card_composition_failure",
+            "state": "binding.linked-exile.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hideaway-on-an-instant",
+      "request": {
+        "cardName": "Instant Hideaway Fixture",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Hideaway 4\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.face-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-evercoat-ursine-repeated-hideaway",
+      "request": {
+        "cardName": "Evercoat Ursine",
+        "typeLine": "Creature — Elemental Bear",
+        "manaCost": "{4}{G}",
+        "oracleText": "Trample\nHideaway 3, hideaway 3 (When this creature enters, look at the top three cards of your library, exile one face down, then put the rest on the bottom in a random order. Then do it again.)\nWhenever this creature deals combat damage to a player, if there are cards exiled with it, you may play one of them without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.complete",
+            "found": ","
+          }
+        ]
+      }
+    }
+  ]
+}

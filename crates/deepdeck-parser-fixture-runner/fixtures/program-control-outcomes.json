@@ -694,7 +694,39 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"action\":\"returnToOwnersHand\",\"kind\":\"payChosenObjects\",\"maximum\":2,\"minimum\":2,\"where\":{\"kind\":\"subtypeContains\",\"value\":\"Forest\"}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificePermanent\",\"permanent\":{\"kind\":\"self\"}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-return-two-lands-an-opponent-controls-unless",
+      "request": {
+        "cardName": "Synthetic Elephant",
+        "typeLine": "Creature — Elephant",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this creature enters, sacrifice it unless you return two Forests an opponent controls to their owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "cost.payment.controlled.domain"
+          }
+        ]
       }
     }
   ]

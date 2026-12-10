@@ -360,7 +360,27 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 })
         })
         .collect::<BTreeSet<_>>();
+    // CR 406.3: a face-down exiled card is shown only to a viewer an effect
+    // lets look at it (or to the chooser of a decision offering it).
+    let hidden_exile_card_ids = view
+        .state
+        .players
+        .iter()
+        .flat_map(|player| player.exile.iter())
+        .filter(|card| {
+            !decision_visible_card_ids.contains(card.instance_id.as_str())
+                && !view.state.exiled_card_visible_to(viewer_player_id, card)
+        })
+        .map(|card| card.instance_id.clone())
+        .collect::<BTreeSet<_>>();
     for player in &mut view.state.players {
+        for (index, card) in player.exile.iter_mut().enumerate() {
+            if hidden_exile_card_ids.contains(&card.instance_id) {
+                hidden_instance_ids.insert(card.instance_id.clone());
+                hidden_card(card, "exile", index);
+                card.flags.insert("faceDown".to_string(), true);
+            }
+        }
         let known_library_card_ids = view
             .state
             .rule_modifiers
@@ -3206,6 +3226,34 @@ mod tests {
         );
         view.state.rule_modifiers.clear();
 
+        // The engine keeps the record of a player who arranged its own top
+        // cards (Ponder, scry): that player sees its top card, nobody else.
+        view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": ["player-2:library:0"],
+        }));
+        let arranged_own_top = project_session_view(view.clone(), "player-2");
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0].definition.name,
+            "Brainstorm"
+        );
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0]
+                .flags
+                .get("knownToViewer"),
+            Some(&true)
+        );
+        let arranged_for_opponent = project_session_view(view.clone(), "player-1");
+        assert_eq!(
+            arranged_for_opponent.state.players[1].library[0]
+                .definition
+                .name,
+            "Hidden card"
+        );
+        view.state.rule_modifiers.clear();
+
         view.state.players[1].hand.push(private_card(
             "player-2",
             "player-2:hand:1",
@@ -3444,3 +3492,7 @@ mod tests {
         server.join().expect("test server joins");
     }
 }
+
+#[cfg(test)]
+#[path = "http_projection_tests.rs"]
+mod projection_tests;

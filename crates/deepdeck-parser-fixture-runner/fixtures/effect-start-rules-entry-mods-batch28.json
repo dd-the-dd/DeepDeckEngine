@@ -452,7 +452,107 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "rule-change.action-result.antecedent"
+            "state": "restated-result-subject.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-damaged-creatures-cant-be-blocked",
+      "request": {
+        "cardName": "Test Spur",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Test Spur deals 1 damage to target creature. Creatures dealt damage this way can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "cantBeBlocked"
+              },
+              {
+                "pointer": "/effects/1/object/kind",
+                "equals": "filterObjects"
+              },
+              {
+                "pointer": "/effects/1/object/objects/binding",
+                "equals": "actionResult:0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-damaged-creatures-gain-keyword",
+      "request": {
+        "cardName": "Test Kindle",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Test Kindle deals 1 damage to each creature. Creatures dealt damage this way gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "haste"
+              },
+              {
+                "pointer": "/effects/1/object/objects/binding",
+                "equals": "actionResult:0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damaged-creatures-cant-attack-you",
+      "request": {
+        "cardName": "Test Ward Off",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Test Ward Off deals 1 damage to target creature. Creatures dealt damage this way can't attack you this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.combat-restriction.marker"
           }
         ]
       }

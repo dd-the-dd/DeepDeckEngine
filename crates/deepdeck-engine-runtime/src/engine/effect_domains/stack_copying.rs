@@ -208,7 +208,8 @@ impl GameEngine {
     /// `forEachOtherTarget` alternatives. Each copy's targets naming that
     /// object name a different one of those objects instead. An original
     /// without a target is not copied; one with several target objects has
-    /// no single target to change and is refused.
+    /// no single target to change, so no copy is created. The candidates are
+    /// read for the copy's controller.
     fn copy_stack_item_for_each_other_target(
         &mut self,
         original_stack_id: &str,
@@ -233,24 +234,34 @@ impl GameEngine {
                 distinct.push(target.clone());
             }
         }
-        let current = match distinct.as_slice() {
-            [] => return Ok(()),
-            [one] => one.clone(),
-            _ => {
-                return Err(EngineError::new(
-                    "a copy for each other legal target requires an original with exactly one target object",
-                ));
-            }
+        // CR 707.10c names the original's one target object. An original
+        // without one, or with several distinct target objects, has no single
+        // target to change: the instruction creates no copy rather than
+        // approximating one copy per object or failing the resolution.
+        let [current] = distinct.as_slice() else {
+            return Ok(());
         };
+        let current = current.clone();
         let slot_ids = original
             .targets
             .iter()
             .filter(|(_, target)| **target == current)
             .map(|(slot_id, _)| slot_id.clone())
             .collect::<Vec<_>>();
+        // The objects the copy could target are read from the copy's point
+        // of view (CR 707.10c): its controller is the player the instruction
+        // names, whose relations (`target creature you control`) differ from
+        // the original's when another player copies it.
+        let mut perspective = original.clone();
+        if let Some(copy_controller) =
+            self.resolve_player(&effect["controller"], stack_object, bindings)
+        {
+            perspective.controller = copy_controller.clone();
+            perspective.card.controller = copy_controller;
+        }
         let mut legal: Option<Vec<TargetRef>> = None;
         for slot_id in &slot_ids {
-            let candidates = self.stack_target_candidates(&original, slot_id);
+            let candidates = self.stack_target_candidates(&perspective, slot_id);
             legal = Some(match legal {
                 None => candidates,
                 Some(previous) => previous

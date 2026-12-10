@@ -358,12 +358,29 @@ impl GameEngine {
                         instance_id
                     }
                 };
-                let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
-                    return Ok(());
+                // CR 608.2n: the resolving spell itself (`put NAME into its
+                // owner's library seventh from the top`) is on the stack, not
+                // the battlefield; the move replaces its finishing-step move
+                // to the graveyard. A copy ceases to exist (CR 707.10a).
+                let resolving_spell = matches!(
+                    value_kind(&effect["permanent"]),
+                    Some("self" | "abilitySource")
+                ) && stack_object_is_spell(stack_object)
+                    && self.permanent_position(&instance_id).is_none();
+                let owner_id = if resolving_spell {
+                    if is_spell_copy(&stack_object.card) {
+                        return Ok(());
+                    }
+                    stack_object.card.owner.clone()
+                } else {
+                    let Some((player_index, card_index)) = self.permanent_position(&instance_id)
+                    else {
+                        return Ok(());
+                    };
+                    self.state.players[player_index].battlefield[card_index]
+                        .owner
+                        .clone()
                 };
-                let owner_id = self.state.players[player_index].battlefield[card_index]
-                    .owner
-                    .clone();
                 // `its owner puts it on their choice of ...` is the owner's
                 // choice; `on your choice of ...` is the controller's
                 // (CR 608.2d).
@@ -414,6 +431,32 @@ impl GameEngine {
                 } else {
                     effect["position"].as_str().unwrap_or("top").to_string()
                 };
+                if resolving_spell {
+                    // The finishing step puts the card at this position from
+                    // the top (1 is the top); the bottom is past every card.
+                    let from_top = if position == "bottom" {
+                        u64::MAX
+                    } else {
+                        let above = match cards_above.as_ref() {
+                            Some(above) => self
+                                .runtime_numeric_expression(
+                                    above,
+                                    stack_object,
+                                    bindings,
+                                    decisions,
+                                )
+                                .unwrap_or(0)
+                                .max(0),
+                            None => 0,
+                        };
+                        u64::try_from(above).unwrap_or(0).saturating_add(1)
+                    };
+                    decisions.insert(
+                        "resolutionLibraryPositionFromTop".to_string(),
+                        json!(from_top),
+                    );
+                    return Ok(());
+                }
                 let owner_index = self.player_index(&owner_id)?;
                 self.put_permanent_on_owner_library(&instance_id, &position)?;
                 // `ORDINAL from the top`: the card put on top is moved below

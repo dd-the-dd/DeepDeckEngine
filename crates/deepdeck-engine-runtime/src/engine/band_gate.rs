@@ -62,8 +62,8 @@ pub(super) fn band_gate_supported(rule: &Value) -> bool {
 /// Whether the band containing this rule is currently open for `source`
 /// (CR 711.2a-b, 722.2a). A rule without a gate is always open.
 pub(super) fn band_gate_open(source: &CardInstance, rule: &Value) -> bool {
-    // CR 702.169b-d, 720.3b: a `Solved` ability works only while the Case
-    // permanent has the solved designation.
+    // CR 702.169b-d, 720.3c: a `Solved` ability works only while the Case
+    // permanent has the solved designation (CR 720.3b).
     if let Some(gate) = rule.get("bandGate")
         && value_kind(gate) == Some("designation")
     {

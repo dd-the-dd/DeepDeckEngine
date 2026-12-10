@@ -355,11 +355,19 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "automaton": "alternative-mana-cost"
+            "automaton": "alternative-mana-cost",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "purple",
+            "tokenIndex": 8
           },
           {
             "code": "oracle_machine_failure",
-            "automaton": "alternative-mana-cost"
+            "automaton": "alternative-mana-cost",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "purple",
+            "tokenIndex": 8
           }
         ],
         "resultAssertions": [

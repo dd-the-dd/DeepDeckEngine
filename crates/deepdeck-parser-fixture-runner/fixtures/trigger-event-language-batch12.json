@@ -878,7 +878,7 @@
       }
     },
     {
-      "id": "near-miss-a-player-or-bare-permanent-needs-its-article",
+      "id": "exact-loki-god-of-mischief-player-or-permanent-union",
       "request": {
         "cardName": "Loki, God of Mischief",
         "typeLine": "Legendary Creature — God",
@@ -889,7 +889,43 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"becameTarget\",\"object\":{\"kind\":\"union\",\"sets\":[{\"kind\":\"player\",\"player\":{\"kind\":\"eachPlayer\"}},{\"kind\":\"permanents\",\"where\":null}]}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"oncePerTargetingObject\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"onceEachTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-player-or-permanent-without-an-article",
+      "request": {
+        "cardName": "Synthetic Trickster",
+        "typeLine": "Legendary Creature — God",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "Whenever player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.became-target.subject.article"
+          }
+        ]
       }
     },
     {

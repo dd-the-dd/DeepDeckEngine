@@ -246,7 +246,7 @@
       }
     },
     {
-      "id": "sibling-investigators-journal-deferred-suspect-counters",
+      "id": "known-gap-exact-investigators-journal-greatest-count-a-player-controls",
       "request": {
         "cardName": "Investigator's Journal",
         "typeLine": "Artifact — Book Clue",
@@ -460,7 +460,30 @@
       }
     },
     {
-      "id": "sibling-jace-reality-sculptor-all-but-the-bottom-card",
+      "id": "known-gap-exact-jace-reality-sculptor",
+      "request": {
+        "cardName": "Jace, Reality Sculptor",
+        "typeLine": "Legendary Planeswalker — Jace",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "+1: Empower Jace X, where X is the number of Islands you control.\n−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.\n0: Exile all but the bottom card of each opponent's library. Activate only if there are twenty-five or more loyalty counters among Jaces you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "loyalty-ability.complete",
+            "found": "Activate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe-sibling-jace-zero-loyalty-without-activation-restriction",
       "request": {
         "cardName": "Jace Partition Probe",
         "typeLine": "Legendary Planeswalker — Jace",

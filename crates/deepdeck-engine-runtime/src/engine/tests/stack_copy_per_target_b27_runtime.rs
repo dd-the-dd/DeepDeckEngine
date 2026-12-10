@@ -2,7 +2,7 @@
 //! copies: one copy for each other object the original's one target could
 //! be, each copy targeting a different one of those objects (CR 707.10c,
 //! Precursor Golem). The copies' targets are fixed, so none is offered a
-//! new-targets choice; an original with several target objects is refused.
+//! new-targets choice; an original with several target objects gets no copy.
 use super::*;
 
 const PRECURSOR_GOLEM: &str = "When this creature enters, create two 3/3 colorless Golem artifact creature tokens.\nWhenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems.";
@@ -205,10 +205,10 @@ fn each_other_legal_golem_gets_one_copy_targeting_it() {
 }
 
 /// An original whose two target words name two different objects has no
-/// single target to change (CR 707.10c): the instruction is refused, not
-/// approximated by copying it once per object.
+/// single target to change (CR 707.10c): the instruction creates no copy,
+/// rather than approximating one copy per object or failing the resolution.
 #[test]
-fn an_original_with_two_target_objects_is_refused() {
+fn an_original_with_two_target_objects_gets_no_copy() {
     let copy = per_target_copy_effect();
     let mut engine = test_engine(2);
     let trigger = golem_board(
@@ -219,20 +219,86 @@ fn an_original_with_two_target_objects_is_refused() {
         ],
     );
     let mut decisions = trigger.decisions.clone();
-    let result = execute_effects_at_resolution_start(
+    execute_effects_at_resolution_start(
         &mut engine,
         &json!([copy]),
         &trigger,
         &mut BTreeMap::new(),
         &mut decisions,
         &mut FirstOption,
-    );
-    let error = result.expect_err("two target objects are refused");
-    assert!(
-        error.to_string().contains("exactly one target object"),
-        "{error}"
-    );
+    )
+    .expect("the resolution continues without a copy");
     assert_eq!(engine.state.stack.len(), 1, "no copy was created");
+}
+
+/// The objects a copy could target are read for the copy's controller (CR
+/// 707.10c): when the source's controller copies an opponent's spell whose
+/// target word reads `target creature you control`, the other legal targets
+/// are the copier's creatures, not the caster's.
+#[test]
+fn per_target_copy_candidates_are_read_for_the_copy_controller() {
+    let mut copy = per_target_copy_effect();
+    // The source's controller performs the copy instead of the caster: no
+    // `that player` performer, so `controllerOf self` is the copier.
+    copy.as_object_mut()
+        .expect("the copy effect is an object")
+        .remove("performer");
+    assert_eq!(
+        copy["controller"],
+        json!({ "kind": "controllerOf", "object": { "kind": "self" } })
+    );
+    copy["forEachOtherTarget"]["anyOf"] = json!([{
+        "kind": "permanents",
+        "where": { "kind": "cardTypeContains", "value": "Creature" },
+    }]);
+    let copier_targets = |caster: &str| {
+        let mut engine = test_engine(2);
+        let trigger = golem_board(&mut engine, &[("targetCreature", "golem-c")]);
+        let spell = engine
+            .state
+            .stack
+            .iter_mut()
+            .find(|object| object.id == "stack:spark")
+            .expect("the spell is on the stack");
+        spell.controller = caster.to_string();
+        spell.card.controller = caster.to_string();
+        // `target creature you control`.
+        spell.card.definition.rules[0]["declaration"]["decisions"][0]["candidates"]["controller"] =
+            json!({ "kind": "controllerOf", "object": { "kind": "self" } });
+        let mut decisions = trigger.decisions.clone();
+        execute_effects_at_resolution_start(
+            &mut engine,
+            &json!([copy.clone()]),
+            &trigger,
+            &mut BTreeMap::new(),
+            &mut decisions,
+            &mut FirstOption,
+        )
+        .expect("the copies are created");
+        let mut targeted = engine
+            .state
+            .stack
+            .iter()
+            .filter(|object| object.id != "stack:spark")
+            .map(|object| {
+                assert_eq!(
+                    object.controller, "player-0",
+                    "the copier controls each copy"
+                );
+                match object.targets.get("targetCreature") {
+                    Some(TargetRef::Permanent { instance_id }) => instance_id.clone(),
+                    other => panic!("each copy targets a permanent: {other:?}"),
+                }
+            })
+            .collect::<Vec<_>>();
+        targeted.sort();
+        targeted
+    };
+    // The opponent's spell targets their own Golem: a copy the copier
+    // controls could target only the copier's creatures.
+    assert_eq!(copier_targets("player-1"), ["bear", "golem-b", "precursor"]);
+    // Sibling: the copier's own spell reads the same population.
+    assert_eq!(copier_targets("player-0"), ["bear", "golem-b", "precursor"]);
 }
 
 /// `that player copies that spell for each other creature they control`

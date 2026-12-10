@@ -60,4 +60,31 @@ impl GameState {
                 .find(|card| card.instance_id == instance_id)
         })
     }
+
+    /// Whether `viewer` may see the front face of a card in exile (CR
+    /// 406.3): a face-up exiled card is public; a face-down one only
+    /// through a visibility grant (`knownHiddenCard`) of that viewer for
+    /// that card in exile, still in force this turn. A card no longer in
+    /// exile is a new object the grant does not follow (CR 400.7).
+    pub fn exiled_card_visible_to(&self, viewer: &str, card: &CardInstance) -> bool {
+        if card.flags.get("faceDown") != Some(&true) {
+            return true;
+        }
+        let in_exile = self.players.iter().any(|player| {
+            player
+                .exile
+                .iter()
+                .any(|exiled| exiled.instance_id == card.instance_id)
+        });
+        in_exile
+            && self.rule_modifiers.iter().any(|modifier| {
+                modifier["kind"].as_str() == Some("knownHiddenCard")
+                    && modifier["viewerId"].as_str() == Some(viewer)
+                    && modifier["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
+                    && modifier["zone"].as_str() == Some("exile")
+                    && modifier["expiresAfterTurn"]
+                        .as_u64()
+                        .is_none_or(|turn| turn >= u64::from(self.turn_number))
+            })
+    }
 }

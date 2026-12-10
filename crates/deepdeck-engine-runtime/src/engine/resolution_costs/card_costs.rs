@@ -109,13 +109,9 @@ impl GameEngine {
                             && required
                                 .as_ref()
                                 .is_none_or(|id| id == &permanent.instance_id)
-                            && (cost["where"].is_null()
-                                || self.permanent_matches_target_filter_with_decisions(
-                                    permanent,
-                                    &cost["where"],
-                                    player_id,
-                                    decisions,
-                                ))
+                            && self.cost_permanent_matches_where(
+                                permanent, cost, player_id, decisions,
+                            )
                     })
                     .map(|permanent| {
                         card_cost_option(
@@ -142,13 +138,8 @@ impl GameEngine {
                     .flat_map(|player| player.battlefield.iter())
                     .filter(|permanent| {
                         self.permanent_can_pay_return_cost(permanent, player_id, cost, source)
-                            && (cost["where"].is_null()
-                                || self.permanent_matches_target_filter_with_decisions(
-                                    permanent,
-                                    &cost["where"],
-                                    player_id,
-                                    decisions,
-                                ))
+                            && self
+                                .cost_permanent_matches_where(permanent, cost, player_id, decisions)
                     })
                     .map(|permanent| {
                         card_cost_option(
@@ -176,13 +167,8 @@ impl GameEngine {
                     .filter(|permanent| {
                         self.permanent_can_pay_controlled_exile_cost(
                             permanent, player_id, cost, source,
-                        ) && (cost["where"].is_null()
-                            || self.permanent_matches_target_filter_with_decisions(
-                                permanent,
-                                &cost["where"],
-                                player_id,
-                                decisions,
-                            ))
+                        ) && self
+                            .cost_permanent_matches_where(permanent, cost, player_id, decisions)
                     })
                     .map(|permanent| {
                         card_cost_option(
@@ -271,6 +257,7 @@ impl GameEngine {
         cost: &Value,
         payment: &LegalAction,
         source: &StackObject,
+        decisions: &BTreeMap<String, Value>,
         _provider: &mut dyn DecisionProvider,
     ) -> Result<bool, EngineError> {
         if !matches!(
@@ -320,6 +307,7 @@ impl GameEngine {
                 if permanent.controller != player_id
                     || permanent.flags.get("phasedOut").copied().unwrap_or(false)
                     || !self.permanent_can_be_sacrificed(permanent)
+                    || !self.cost_permanent_matches_where(permanent, cost, player_id, decisions)
                 {
                     return Err(EngineError::new("prepared sacrifice is no longer payable"));
                 }
@@ -362,8 +350,7 @@ impl GameEngine {
                     .ok_or_else(|| EngineError::new("prepared exile left the battlefield"))?;
                 let permanent = &self.state.players[owner].battlefield[index];
                 if !self.permanent_can_pay_controlled_exile_cost(permanent, player_id, cost, source)
-                    || (!cost["where"].is_null()
-                        && !self.permanent_matches_effective_filter(permanent, &cost["where"]))
+                    || !self.cost_permanent_matches_where(permanent, cost, player_id, decisions)
                 {
                     return Err(EngineError::new("prepared exile is no longer payable"));
                 }
@@ -391,8 +378,7 @@ impl GameEngine {
                     .ok_or_else(|| EngineError::new("prepared return left the battlefield"))?;
                 let permanent = &self.state.players[owner].battlefield[index];
                 if !self.permanent_can_pay_return_cost(permanent, player_id, cost, source)
-                    || (!cost["where"].is_null()
-                        && !self.permanent_matches_effective_filter(permanent, &cost["where"]))
+                    || !self.cost_permanent_matches_where(permanent, cost, player_id, decisions)
                 {
                     return Err(EngineError::new("prepared return is no longer payable"));
                 }
@@ -406,6 +392,26 @@ impl GameEngine {
 }
 
 impl GameEngine {
+    /// The one matcher of a battlefield cost's `where` query, read relative to
+    /// the payer with the resolving object's decisions. Preparing the options
+    /// and revalidating the chosen permanent before mutation both use it, so
+    /// a permanent offered is exactly a permanent payable.
+    fn cost_permanent_matches_where(
+        &self,
+        permanent: &CardInstance,
+        cost: &Value,
+        player_id: &str,
+        decisions: &BTreeMap<String, Value>,
+    ) -> bool {
+        cost["where"].is_null()
+            || self.permanent_matches_target_filter_with_decisions(
+                permanent,
+                &cost["where"],
+                player_id,
+                decisions,
+            )
+    }
+
     /// A permanent the payer controls that an exile cost may move: not
     /// phased out and not the excluded source.
     fn permanent_can_pay_controlled_exile_cost(
