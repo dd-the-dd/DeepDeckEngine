@@ -20842,6 +20842,8 @@ mod object_condition_cost_paid_runtime;
 mod object_query_runtime;
 #[path = "tests/object_relation_runtime.rs"]
 mod object_relation_runtime;
+#[path = "tests/period_history_runtime.rs"]
+mod period_history_runtime;
 #[path = "tests/object_subject_effect_clauses_runtime.rs"]
 mod object_subject_effect_clauses_runtime;
 #[path = "tests/player_quantified_condition_runtime.rs"]

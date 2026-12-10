@@ -379,6 +379,25 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
             "player": player.ir_name(),
             "orPlaneswalkers": planeswalkers,
         }),
+        // A history fact over a window bounded by one player's turns (CR
+        // 500.1). The candidate's own controller needs no source: the atom
+        // is a status the engine reads with the combat history. The ability
+        // controller is a role the engine resolves at preparation.
+        ObjectQualifier::HistoryInPeriod { fact, period } => match period.player {
+            PeriodPlayer::CandidateController => json!({
+                "kind": format!(
+                    "{}{}",
+                    period_fact_ir_name(*fact),
+                    period.window.controller_suffix()
+                ),
+            }),
+            PeriodPlayer::AbilityController => json!({
+                "kind": "historyInPeriod",
+                "fact": period_fact_ir_name(*fact),
+                "window": period.window.ir_name(),
+                "player": "abilityController",
+            }),
+        },
         // `toughness greater than its power`: both operands read the
         // candidate under test (CR 208.1).
         ObjectQualifier::CandidatePropertyComparison {

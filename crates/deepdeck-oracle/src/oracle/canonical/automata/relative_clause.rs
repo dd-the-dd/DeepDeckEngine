@@ -5,7 +5,7 @@
 //! Relative := ("that" | "which" | "who") Clause
 //! Clause   := ("has" | "have") CounterQualifier                 present
 //!           | ("is" | "are" | "isn't" | "aren't") ["not"] Status ("or" Status)*
-//!           | Past ("or" Past)* "this" "turn"                    history
+//!           | Past ("or" Past)* ("this" "turn" | Period)          history
 //!           | "dealt" ["combat"] "damage" "to" Player "this" "turn"
 //!           | "targets" Targeted ("or" Targeted)*                  spell targets
 //!           | ("was" | "were") "put" "there" "from" "the" "battlefield"
@@ -23,6 +23,9 @@
 //!           | ("was" | "were") "dealt" "damage" | "dealt" "damage"
 //!           | ("didn't" | "did" "not") Past
 //! Player   := "you" | "an" "opponent" | "a" "player"
+//! Period   := "during" PeriodPlayer "last" "turn"            CR 500.1
+//!           | "since" PeriodPlayer "last" ("turn" "ended" | "upkeep")
+//! PeriodPlayer := "your" | ("its" | "their") "controller's"
 //! Targeted := Player | ("a" | "an") PermanentQuery
 //!
 //! Departure := ["that" | "which"] "died" ["under" Possessor "control"] "this" "turn"
@@ -64,6 +67,20 @@
 //! Anchor     := "it" | "that" NOUN | "this" NOUN | NAME   a bound object
 //!             | ["a" | "an"] QUERY                    some permanent of it
 //! ```
+//!
+//! A Period bounds the history by one player's turns: `your` is the
+//! ability's controller (a `historyInPeriod` relation the source resolves),
+//! `its controller's` the candidate's own controller (a status atom). Only
+//! `attacked`, `blocked` and `entered` (and their negations) read a period;
+//! any other past fact fails. `this combat` after a block history reads the
+//! current combat (`blocking`/`blocked by`), not the turn.
+//!
+//! `that's blocking` and `that is blocking` also take an indefinite QUERY
+//! anchor (`a creature that's blocking a creature you control`). A bare
+//! `it` anchor of a characteristic relation with no other antecedent is the
+//! trigger event's subject (`whenever a creature dies, ... shares a creature
+//! type with it`), read through its last known information; without such an
+//! event subject the pronoun keeps its missing-antecedent failure.
 //!
 //! `blocking` only takes a bound object: `blocking creatures` is a status
 //! adjective before its noun. A share clause without `with` (`creatures that
@@ -169,16 +186,32 @@ fn negated_past_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(Obj
         } else {
             return None;
         };
-    let fact = if word_at(cursor, base, "enter") {
-        ObjectStatus::EnteredThisTurn
-    } else if word_at(cursor, base, "attack") {
-        ObjectStatus::AttackedThisTurn
-    } else if word_at(cursor, base, "block") {
-        ObjectStatus::BlockedThisTurn
-    } else {
-        return None;
-    };
-    Some((fact, skip + 1))
+    let (fact, width) = bare_past_verb_at(cursor, base)?;
+    Some((fact, skip + width))
+}
+
+/// The bare verb of a negated or distributed history fact at `offset`
+/// (`attack`, `block`, `enter [the battlefield]`), with its width. The
+/// object of `enter` is the battlefield either way (CR 110.2, 603.6a).
+fn bare_past_verb_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(ObjectStatus, usize)> {
+    if word_at(cursor, offset, "enter") {
+        let battlefield =
+            word_at(cursor, offset + 1, "the") && word_at(cursor, offset + 2, "battlefield");
+        return Some((
+            ObjectStatus::EnteredThisTurn,
+            if battlefield { 3 } else { 1 },
+        ));
+    }
+    if word_at(cursor, offset, "attack") {
+        return Some((ObjectStatus::AttackedThisTurn, 1));
+    }
+    if word_at(cursor, offset, "block") {
+        return Some((ObjectStatus::BlockedThisTurn, 1));
+    }
+    None
 }
 
 /// `that's` (straight or curly apostrophe) at the cursor.
@@ -353,7 +386,24 @@ fn recognize_block_history(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
     consume_words(cursor, width)?;
     let anchor = recognize_relation_anchor(cursor, true)?;
     cursor.enter("selector.relative-clause.block-history.period");
-    cursor.consume_phrase(&["this", "turn"])?;
+    // `that were blocked by that creature this combat` (CR 506.1, 509.1h):
+    // the block pairs of the current combat, which the present block
+    // relations read (a departed anchor's pairs from its declarations, a
+    // pair whose attacker remains blocked).
+    let kinds: Vec<ObjectRelationKind> =
+        if word_at(cursor, 0, "this") && word_at(cursor, 1, "combat") {
+            cursor.consume_phrase(&["this", "combat"])?;
+            kinds
+                .iter()
+                .map(|kind| match kind {
+                    ObjectRelationKind::BlockedThisTurn => ObjectRelationKind::Blocking,
+                    _ => ObjectRelationKind::BlockedBy,
+                })
+                .collect()
+        } else {
+            cursor.consume_phrase(&["this", "turn"])?;
+            kinds.to_vec()
+        };
     let mut members = kinds
         .iter()
         .map(|kind| {
@@ -902,7 +952,7 @@ pub(in crate::oracle::canonical) fn recognize_same_characteristic_relation(
     // registry resolves (last known information, the cast event's spell).
     let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
         Some(anchor) => anchor,
-        None => recognize_relation_anchor(cursor, false)?,
+        None => recognize_characteristic_anchor(cursor)?,
     };
     Ok(ObjectPredicate::Relation(ObjectRelation::Related(
         RelatedObject {
@@ -1196,10 +1246,11 @@ pub(in crate::oracle::canonical) fn recognize_relative_clause(
         return recognize_attacking_player(cursor);
     }
     if contracted_copular_participle(cursor) {
-        // `each Aura you control that's attached to a creature`.
+        // `each Aura you control that's attached to a creature`, `target
+        // creature that's blocking a creature you control`.
         cursor.enter("selector.relative-clause.copular-relation");
         consume_words(cursor, 1)?;
-        return recognize_participial_relation(cursor);
+        return recognize_copular_participial_relation(cursor);
     }
     cursor.enter("selector.relative-clause.pronoun");
     let pronoun = cursor.peek().unwrap_or_default().to_string();
@@ -1272,7 +1323,7 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
             let raw = cursor.peek().unwrap_or_default().to_string();
             cursor.consume(&raw)?;
         }
-        return recognize_participial_relation(cursor);
+        return recognize_copular_participial_relation(cursor);
     }
     if share_verb_at(cursor, 0).is_some() {
         return recognize_share_clause(cursor);
@@ -1494,25 +1545,19 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
             atom
         });
         if word_at(cursor, 0, "or")
-            && (past_fact_at(cursor, 1).is_some()
-                || word_at(cursor, 1, "enter")
-                || word_at(cursor, 1, "attack")
-                || word_at(cursor, 1, "block"))
+            && (past_fact_at(cursor, 1).is_some() || bare_past_verb_at(cursor, 1).is_some())
         {
             cursor.consume("or")?;
-            // `didn't attack or enter`: the negation distributes.
+            // `didn't attack or enter [the battlefield]`: the negation
+            // distributes.
             if let Some(ObjectPredicate::Not(_)) = members.last()
                 && past_fact_at(cursor, 0).is_none()
             {
-                let fact = if word_at(cursor, 0, "enter") {
-                    ObjectStatus::EnteredThisTurn
-                } else if word_at(cursor, 0, "attack") {
-                    ObjectStatus::AttackedThisTurn
-                } else {
-                    ObjectStatus::BlockedThisTurn
-                };
-                let raw = cursor.peek().unwrap_or_default().to_string();
-                cursor.consume(&raw)?;
+                let (fact, width) = cursor.require_value(
+                    bare_past_verb_at(cursor, 0),
+                    "`attack`, `block` or `enter` after a distributed negation",
+                )?;
+                consume_words(cursor, width)?;
                 members.push(ObjectPredicate::Not(Box::new(ObjectPredicate::Status(
                     fact,
                 ))));
@@ -1562,6 +1607,21 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
             "`attacked` or `blocked` facts for the `this combat` period",
         )?;
         cursor.consume_phrase(&["this", "combat"])?;
+    } else if let Some((period, width)) = history_period_at(cursor, 0) {
+        // `attacked during your last turn`, `entered since your last turn
+        // ended`, `attacked or blocked since your last upkeep`: the same
+        // facts over a window bounded by one player's turns (CR 500.1,
+        // 503.1). Only the declared attack and block and the entry are
+        // recorded with their turn; another fact has no such period.
+        cursor.enter("selector.relative-clause.period.player-turn");
+        members = cursor.require_value(
+            members
+                .into_iter()
+                .map(|member| fact_in_period(member, period))
+                .collect::<Option<Vec<_>>>(),
+            "`attacked`, `blocked` or `entered` facts for a period bounded by a player's turn",
+        )?;
+        consume_words(cursor, width)?;
     } else {
         cursor.consume_phrase(&["this", "turn"])?;
     }
@@ -1587,6 +1647,134 @@ fn this_combat_fact(member: ObjectPredicate) -> Option<ObjectPredicate> {
         }
         ObjectPredicate::Not(operand) => {
             this_combat_fact(*operand).map(|fact| ObjectPredicate::Not(Box::new(fact)))
+        }
+        _ => None,
+    }
+}
+
+/// The player whose turns bound a history period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum PeriodPlayer {
+    /// `your`: the ability controller (CR 109.5). The engine resolves the
+    /// role when it prepares the relation for the resolving or static
+    /// source.
+    AbilityController,
+    /// `its controller's`, `their controller's`: the controller of the
+    /// object under test now (CR 108.4). It needs no source.
+    CandidateController,
+}
+
+/// The window of a history period, relative to the turns of its player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum HistoryWindow {
+    /// `during P's last turn` (CR 500.1): the most recent turn of P before
+    /// the current turn. None when P has taken no such turn.
+    LastTurn,
+    /// `since P's last turn ended`: every turn after the most recent turn of
+    /// P before the current one, the current turn included; since the game
+    /// began when P has taken no such turn.
+    SinceLastTurnEnded,
+    /// `since P's last upkeep` (CR 503.1): since the most recent upkeep of P
+    /// that is not in progress (during P's own upkeep, the previous one).
+    SinceLastUpkeep,
+}
+
+impl HistoryWindow {
+    pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
+        match self {
+            Self::LastTurn => "lastTurn",
+            Self::SinceLastTurnEnded => "sinceLastTurnEnded",
+            Self::SinceLastUpkeep => "sinceLastUpkeep",
+        }
+    }
+
+    /// The suffix of the candidate-controller status atom
+    /// (`attackedDuringControllerLastTurn`), which the engine reads with the
+    /// other combat-history statuses.
+    pub(in crate::oracle::canonical) const fn controller_suffix(self) -> &'static str {
+        match self {
+            Self::LastTurn => "DuringControllerLastTurn",
+            Self::SinceLastTurnEnded => "SinceControllerLastTurnEnded",
+            Self::SinceLastUpkeep => "SinceControllerLastUpkeep",
+        }
+    }
+}
+
+/// A history period bounded by one player's turns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct HistoryPeriod {
+    pub window: HistoryWindow,
+    pub player: PeriodPlayer,
+}
+
+/// The fact name of a history atom read over a period: the attack and block
+/// declarations (CR 508.1a, 509.1a) and the battlefield entry (CR 110.2).
+pub(in crate::oracle::canonical) const fn period_fact_ir_name(fact: ObjectStatus) -> &'static str {
+    match fact {
+        ObjectStatus::AttackedThisTurn => "attacked",
+        ObjectStatus::BlockedThisTurn => "blocked",
+        _ => "entered",
+    }
+}
+
+/// `during P's last turn` / `since P's last turn ended` / `since P's last
+/// upkeep` at `offset`, with the phrase width:
+///
+/// ```text
+/// Period := "during" Player "last" "turn"
+///         | "since" Player "last" ("turn" "ended" | "upkeep")
+/// Player := "your" | ("its" | "their") "controller's"
+/// ```
+///
+/// Pure lookahead; any other player (`an opponent's last turn`) is not a
+/// period this slot reads and keeps the `this turn` diagnostic.
+fn history_period_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(HistoryPeriod, usize)> {
+    let during = word_at(cursor, offset, "during");
+    if !during && !word_at(cursor, offset, "since") {
+        return None;
+    }
+    let at = offset + 1;
+    let (player, player_width) = if word_at(cursor, at, "your") {
+        (PeriodPlayer::AbilityController, 1)
+    } else if (word_at(cursor, at, "its") || word_at(cursor, at, "their"))
+        && (word_at(cursor, at + 1, "controller's")
+            || word_at(cursor, at + 1, "controller\u{2019}s"))
+    {
+        (PeriodPlayer::CandidateController, 2)
+    } else {
+        return None;
+    };
+    let last = at + player_width;
+    if !word_at(cursor, last, "last") {
+        return None;
+    }
+    let (window, tail) = if during {
+        word_at(cursor, last + 1, "turn").then_some((HistoryWindow::LastTurn, 1))?
+    } else if word_at(cursor, last + 1, "turn") && word_at(cursor, last + 2, "ended") {
+        (HistoryWindow::SinceLastTurnEnded, 2)
+    } else if word_at(cursor, last + 1, "upkeep") {
+        (HistoryWindow::SinceLastUpkeep, 1)
+    } else {
+        return None;
+    };
+    Some((HistoryPeriod { window, player }, last + 1 + tail - offset))
+}
+
+/// A this-turn attack, block or entry fact read over `period` instead.
+fn fact_in_period(member: ObjectPredicate, period: HistoryPeriod) -> Option<ObjectPredicate> {
+    match member {
+        ObjectPredicate::Status(
+            fact @ (ObjectStatus::AttackedThisTurn
+            | ObjectStatus::BlockedThisTurn
+            | ObjectStatus::EnteredThisTurn),
+        ) => Some(ObjectPredicate::Qualifier(
+            super::ObjectQualifier::HistoryInPeriod { fact, period },
+        )),
+        ObjectPredicate::Not(operand) => {
+            fact_in_period(*operand, period).map(|fact| ObjectPredicate::Not(Box::new(fact)))
         }
         _ => None,
     }
@@ -2025,13 +2213,31 @@ fn copular_participle_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Optio
         return None;
     }
     let (kinds, width) = participial_relation_at(cursor, offset + 1)?;
-    if definite_anchor_only(kinds) {
-        let anchor = cursor_after(cursor, offset + 1 + width)?;
-        if !definite_anchor_starts(&anchor) {
-            return None;
-        }
-    }
-    Some(1)
+    copular_anchor_admitted(cursor, kinds, offset + 1 + width).then_some(1)
+}
+
+/// Whether the anchor at `offset` after a copula and its participle is one
+/// the relation reads. After a copula, `blocking` cannot be the status
+/// adjective of a following noun (`that's blocking a creature you
+/// control`): an indefinite article opens a query anchor, some permanent of
+/// it (CR 509.1). The pending entry relation keeps its bound anchor.
+fn copular_anchor_admitted(
+    cursor: &OracleTokenCursor<'_>,
+    kinds: &[ObjectRelationKind],
+    offset: usize,
+) -> bool {
+    !definite_anchor_only(kinds)
+        || indefinite_block_anchor_at(cursor, kinds, offset)
+        || cursor_after(cursor, offset).is_some_and(|anchor| definite_anchor_starts(&anchor))
+}
+
+/// `blocking a|an QUERY` at `offset` (after the participle).
+fn indefinite_block_anchor_at(
+    cursor: &OracleTokenCursor<'_>,
+    kinds: &[ObjectRelationKind],
+    offset: usize,
+) -> bool {
+    kinds == BLOCKING && (word_at(cursor, offset, "a") || word_at(cursor, offset, "an"))
 }
 
 /// `that's` before a participle (`that's attached to a creature`): the
@@ -2043,8 +2249,7 @@ fn contracted_copular_participle(cursor: &OracleTokenCursor<'_>) -> bool {
     let Some((kinds, width)) = participial_relation_at(cursor, 1) else {
         return false;
     };
-    !definite_anchor_only(kinds)
-        || cursor_after(cursor, 1 + width).is_some_and(|anchor| definite_anchor_starts(&anchor))
+    copular_anchor_admitted(cursor, kinds, 1 + width)
 }
 
 /// `share` / `shares` / `doesn't share` / `do not share` at `offset`: the
@@ -2082,13 +2287,31 @@ fn consume_words(cursor: &mut OracleTokenCursor<'_>, count: usize) -> MachineRes
 fn recognize_participial_relation(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ObjectPredicate> {
+    read_participial_relation(cursor, false)
+}
+
+/// The participial relation after a copula (`that's blocking a creature
+/// you control`, `that are attached to it`): `blocking` may take a query
+/// anchor there (`copular_anchor_admitted`).
+fn recognize_copular_participial_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    read_participial_relation(cursor, true)
+}
+
+fn read_participial_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+    after_copula: bool,
+) -> MachineResult<ObjectPredicate> {
     cursor.enter("selector.relation.participle");
     let (kinds, width) = cursor.require_value(
         participial_relation_at(cursor, 0),
         "`attached to`, `blocking` or `blocked by`",
     )?;
     consume_words(cursor, width)?;
-    let anchor = recognize_relation_anchor(cursor, definite_anchor_only(kinds))?;
+    let definite_only = definite_anchor_only(kinds)
+        && !(after_copula && indefinite_block_anchor_at(cursor, kinds, 0));
+    let anchor = recognize_relation_anchor(cursor, definite_only)?;
     let mut members = kinds
         .iter()
         .map(|kind| {
@@ -2187,7 +2410,7 @@ fn recognize_share_clause(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<O
     cursor.consume("with")?;
     let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {
         Some(anchor) => anchor,
-        None => recognize_relation_anchor(cursor, false)?,
+        None => recognize_characteristic_anchor(cursor)?,
     };
     let relation = ObjectPredicate::Relation(ObjectRelation::Related(RelatedObject {
         kind: ObjectRelationKind::Shares(characteristic),
@@ -2241,6 +2464,56 @@ pub(in crate::oracle::canonical) fn recognize_shared_characteristic_set_clause(
         "a share among the set's members, without an anchor",
     )?;
     Ok(characteristic)
+}
+
+/// The anchor of a characteristic relation (`that shares a creature type
+/// with it`, `that has the same name as it`): the event's subject when a
+/// bare `it` has no other antecedent, else the shared anchor reader.
+///
+/// The characteristic is read from the anchor's last known information
+/// when it has left the battlefield (CR 608.2h, 603.10a: `Whenever a
+/// creature dies, destroy all creatures that share a creature type with
+/// it`), so a departed event subject is a legal anchor here, unlike for an
+/// operand or a present relation (`blocking it`), which keep the shared
+/// reader and its diagnostic.
+fn recognize_characteristic_anchor(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<RelationAnchor> {
+    match event_subject_anchor(cursor) {
+        Some(reference) => {
+            cursor.enter("selector.relation.anchor.event-subject");
+            consume_words(cursor, 1)?;
+            Ok(RelationAnchor::Object(reference))
+        }
+        None => recognize_relation_anchor(cursor, false),
+    }
+}
+
+/// The event subject a bare `it` names at the cursor when nothing nearer
+/// does: no lexical object, clause subject or program result antecedent,
+/// and no lexical object scope opened by an earlier action. Pure lookahead
+/// over the installed binding environment.
+fn event_subject_anchor(cursor: &OracleTokenCursor<'_>) -> Option<PermanentEffectReference> {
+    if !word_at(cursor, 0, "it") {
+        return None;
+    }
+    let environment = super::installed_binding_environment(cursor);
+    if environment.local_object_scope
+        || environment.object.is_some()
+        || environment.subject.is_some()
+        || !matches!(
+            super::resolve_pronoun_antecedent(&environment),
+            Err(missing) if missing == super::PRONOUN_ANTECEDENT_MISSING
+        )
+    {
+        return None;
+    }
+    environment
+        .frame
+        .event_object
+        .as_ref()
+        .filter(|slot| slot.subject && anchor_reference_lowerable(slot.reference))
+        .map(|slot| slot.reference)
 }
 
 /// Whether the lowering has a value for this bound anchor: a declared
