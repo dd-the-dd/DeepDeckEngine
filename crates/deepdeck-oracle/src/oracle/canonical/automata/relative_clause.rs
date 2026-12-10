@@ -717,7 +717,7 @@ fn recognize_whose_power_toughness_equality(
 /// the damaged player (CR 120.1, 510.2). Returns the relation kind and the
 /// width up to the anchor. Pure lookahead; any other `whose controller`
 /// clause is not claimed.
-fn whose_controller_relation_at(
+pub(in crate::oracle::canonical) fn whose_controller_relation_at(
     cursor: &OracleTokenCursor<'_>,
 ) -> Option<(ObjectRelationKind, usize)> {
     if !(word_at(cursor, 0, "whose") && word_at(cursor, 1, "controller")) {
@@ -977,6 +977,48 @@ pub(in crate::oracle::canonical) fn same_characteristic_at(
         return None;
     };
     word_at(cursor, offset + 2 + width, "as").then_some((characteristic, 3 + width))
+}
+
+/// `the same name` / `the same mana value` at `offset` with no `as ANCHOR`
+/// after it (`search that player's library for a card with the same name`):
+/// the elided comparison whose anchor is the clause's implicit comparison
+/// object. The compared characteristic and the phrase width.
+pub(in crate::oracle::canonical) fn elided_same_characteristic_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(SharedCharacteristic, usize)> {
+    if !(word_at(cursor, offset, "the") && word_at(cursor, offset + 1, "same")) {
+        return None;
+    }
+    let (characteristic, width) = if word_at(cursor, offset + 2, "name") {
+        (SharedCharacteristic::Name, 1)
+    } else if word_at(cursor, offset + 2, "mana") && word_at(cursor, offset + 3, "value") {
+        (SharedCharacteristic::ManaValue, 2)
+    } else {
+        return None;
+    };
+    (!word_at(cursor, offset + 2 + width, "as")).then_some((characteristic, 2 + width))
+}
+
+/// `the same name` with its anchor elided (the caller read `with`): the
+/// shared characteristic relation with the implicit comparison object the
+/// caller proved (CR 201.2).
+pub(in crate::oracle::canonical) fn recognize_elided_same_characteristic_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+    anchor: PermanentEffectReference,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("selector.relation.same-characteristic.elided");
+    let (characteristic, width) = cursor.require_value(
+        elided_same_characteristic_at(cursor, 0),
+        "`the same name` or `the same mana value` with an elided anchor",
+    )?;
+    consume_words(cursor, width)?;
+    Ok(ObjectPredicate::Relation(ObjectRelation::Related(
+        RelatedObject {
+            kind: ObjectRelationKind::Shares(characteristic),
+            anchor: super::RelationAnchor::Object(anchor),
+        },
+    )))
 }
 
 /// `has|have the same NAME as` and its negation `doesn't|don't have the same

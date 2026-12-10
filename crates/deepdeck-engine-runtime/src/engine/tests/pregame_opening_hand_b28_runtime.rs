@@ -58,9 +58,12 @@ fn game_with_opening_card(name: &str, type_line: &str, text: &str, owner: &str) 
     let mut definition = test_definition(name, type_line);
     definition.rules = parsed_rules(name, type_line, text);
     let owner_index = engine.player_index(owner).expect("owner exists");
-    engine.state.players[owner_index]
-        .hand
-        .push(test_instance("opening-card", definition, owner));
+    // The opening hand is exactly the card under test: `test_engine` dealt
+    // seven fillers, which would hide the hand counts the proofs read.
+    for player in &mut engine.state.players {
+        player.hand.clear();
+    }
+    engine.state.players[owner_index].hand = vec![test_instance("opening-card", definition, owner)];
     let filler = test_definition("library-filler", "Basic Land - Forest");
     for player_index in 0..2 {
         let player_id = engine.state.players[player_index].id.clone();
@@ -74,6 +77,10 @@ fn game_with_opening_card(name: &str, type_line: &str, text: &str, owner: &str) 
             })
             .collect();
     }
+    // The hands and libraries replaced above are new object incarnations.
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
     engine
 }
 

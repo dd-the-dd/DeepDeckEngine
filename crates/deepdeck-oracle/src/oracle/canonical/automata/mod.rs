@@ -2965,8 +2965,8 @@ pub(in crate::oracle::canonical) use performer::{
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,
-    ReferencedPermanentActionNode, recognize_destroy_reference_effect,
-    recognize_referenced_permanent_zone_action,
+    ReferencedPermanentActionNode, declared_nonpermanent_pronoun_target,
+    recognize_destroy_reference_effect, recognize_referenced_permanent_zone_action,
 };
 pub(in crate::oracle::canonical) use untap_restriction::{
     SubjectNumber, UntapRestrictionDuration, UntapRestrictionNode, UntapStepOwner,

@@ -523,7 +523,9 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.permission.action"
           }
         ],
         "resultAssertions": [

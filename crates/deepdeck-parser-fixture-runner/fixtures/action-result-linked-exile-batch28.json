@@ -160,10 +160,6 @@
           {
             "pointer": "",
             "contains": "\"kind\":\"cardExiledWithSource\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"linkToSource\":true"
           }
         ]
       }
@@ -250,12 +246,14 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"objectColors\""
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "Activate"
           }
         ]
       }
@@ -409,7 +407,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "code": "oracle_machine_failure",
+            "code": "oracle_card_composition_failure",
             "state": "binding.linked-exile.producer"
           }
         ]

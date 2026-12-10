@@ -681,7 +681,7 @@
               },
               {
                 "pointer": "",
-                "contains": "\"power\":3"
+                "contains": "\"power\":{\"kind\":\"integer\",\"value\":3}"
               }
             ]
           }

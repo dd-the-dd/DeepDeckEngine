@@ -16,6 +16,7 @@ fn empty_player(id: &str) -> FixturePlayer {
         graveyard: Vec::new(),
         command_zone: Vec::new(),
         mana_pool: Vec::new(),
+        ordered_library: false,
     }
 }
 

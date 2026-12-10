@@ -134,7 +134,9 @@ fn not_of_this_world_is_reduced_only_for_a_spell_targeting_a_big_creature() {
             card: test_instance("removal", spell("removal", "{1}"), "player-1"),
             cant_be_countered: false,
             exile_on_leave_stack: false,
-            ability_kind: Some("spellAbility".to_string()),
+            // A cast spell carries no ability kind (CR 112.1a; the casting
+            // action pushes `None`), which `isSpell` reads.
+            ability_kind: None,
             ability_rule: None,
             decisions: BTreeMap::new(),
             targets: BTreeMap::from([(

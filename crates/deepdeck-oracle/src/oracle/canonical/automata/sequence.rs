@@ -4079,7 +4079,14 @@ fn recognize_effect_sequence_attempt_scoped(
                             acting_player: single.is_some_and(|effect| {
                                 super::names_one_acting_player(effect, &memory.effects)
                             }),
-                            event_player: context.frame.event_player || memory.event_player_named,
+                            // Inside a created trigger's body, the event
+                            // is that trigger's own (`scope_created_rule_body`).
+                            event_player: memory
+                                .sentence_delay
+                                .as_ref()
+                                .and_then(|(_, rule)| rule.body_frame())
+                                .map_or(context.frame.event_player, |frame| frame.event_player)
+                                || memory.event_player_named,
                             event_object,
                             // The singular target of a guarded counter is
                             // the spell (`guarded_singular_target`).
@@ -5352,8 +5359,14 @@ fn recognize_return_frame(
         | TargetCardZoneChangeParseAttempt::RejectedCandidate(_) => {}
     }
     // `return enchanted creature to its owner's hand`: the one permanent the
-    // source is attached to (CR 303.4e), the shared bound-reference action.
-    if super::attached_object_operand_follows_verb(cursor) {
+    // source is attached to (CR 303.4e), the shared bound-reference action;
+    // `return it to its owner's hand` after a declared spell target names
+    // that target (`declared_nonpermanent_pronoun_target`).
+    let mut operand = cursor.clone();
+    if super::attached_object_operand_follows_verb(cursor)
+        || (operand.advance_to(operand.position() + 1).is_ok()
+            && super::declared_nonpermanent_pronoun_target(&operand).is_some())
+    {
         return super::referenced_permanent_action::recognize_referenced_permanent_action(
             cursor,
             super::ReferencedPermanentAction::ReturnToOwnerHand,

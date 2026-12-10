@@ -937,6 +937,7 @@ pub(in crate::oracle::canonical) fn event_frame(
     super::FrameBindings {
         event_player: event_names_player(event),
         defending_player: event_names_defending_player(event),
+        defending_player_written: false,
         attack_event: event_declares_attack(event),
         combat_counterpart: event_names_combat_counterpart(event),
         combat_counterpart_role: super::counterpart_combat_role(event),

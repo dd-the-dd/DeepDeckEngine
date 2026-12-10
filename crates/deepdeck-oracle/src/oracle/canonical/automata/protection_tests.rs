@@ -132,19 +132,11 @@ fn protection_keyword_lines_lower_typed_qualities() {
 #[test]
 fn unsupported_protection_qualities_and_reminders_fail_inside_the_atom() {
     let cases: &[(&str, &str)] = &[
-        // A quality must be a characteristic its source carries: a counter,
-        // a numeric property or an object-domain noun is not one.
-        (
-            "Protection from mana value 3 or greater",
-            "keyword.protection.quality",
-        ),
-        (
-            "Protection from instant spells",
-            "keyword.protection.quality.source-characteristic",
-        ),
+        // A quality must be a characteristic its source carries: a counter
+        // or a status is not one.
         (
             "Protection from permanents with corruption counters on them",
-            "keyword.protection.quality",
+            "keyword.protection.quality.source-kind.characteristics",
         ),
         (
             "Protection from modified creatures",
@@ -181,4 +173,25 @@ fn granted_protection_reuses_the_atom_in_the_static_frame() {
             "from": ["black"],
         })
     );
+}
+
+/// A numeric characteristic (CR 202.3) and a source domain with its own
+/// characteristics (CR 702.16a: `instant spells`) are qualities the atom
+/// composes from the shared object query.
+#[test]
+fn numeric_and_source_domain_qualities_compose_from_the_object_query() {
+    let cases = [
+        (
+            "Protection from mana value 3 or greater",
+            json!([{"kind": "compare", "left": {"kind": "manaValueOf", "object": {"kind": "candidate"}}, "operator": ">=", "right": {"kind": "integer", "value": 3}}]),
+        ),
+        (
+            "Protection from instant spells",
+            json!([{"domain": "spell", "kind": "sourceInDomain", "where": {"kind": "cardTypeContains", "value": "Instant"}}]),
+        ),
+    ];
+    for (text, from) in cases {
+        let rule = single_rule("Generic Knight", "Creature — Knight", text).expect(text);
+        assert_eq!(rule["ability"]["from"], from, "{text}");
+    }
 }

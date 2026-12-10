@@ -250,7 +250,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "condition.ordinal.spell.subject"
+            "state": "condition.sentence.object.antecedent"
           }
         ]
       }
@@ -705,19 +705,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.history.scope"
+            "status": "canonical"
           }
         ]
       }

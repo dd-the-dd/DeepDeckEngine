@@ -76,7 +76,8 @@
             "name": "Library Card 2",
             "typeLine": "Instant"
           }
-        ]
+        ],
+        "orderedLibrary": true
       },
       {
         "id": "player-1",
@@ -102,7 +103,8 @@
             "name": "Library Card 3",
             "typeLine": "Instant"
           }
-        ]
+        ],
+        "orderedLibrary": true
       }
     ]
   },

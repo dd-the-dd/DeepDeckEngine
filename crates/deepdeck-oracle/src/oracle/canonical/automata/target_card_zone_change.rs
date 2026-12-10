@@ -69,9 +69,12 @@ pub(in crate::oracle::canonical) fn legacy_target_card_move(
     else {
         return None;
     };
-    // The historical node has no source exclusion and no unbounded count;
-    // such declarations stay on the shared card-action lowering.
+    // The historical node has no source exclusion, no unbounded count and
+    // no chooser other than the controller (`chosen at random`); such
+    // declarations stay on the shared card-action lowering, which carries
+    // them onto the declaration.
     if target.zone != CardZoneName::Graveyard
+        || target.chooser != super::TargetChooser::Controller
         || destination.order.is_some()
         || destination.tapped
         || destination.face_down

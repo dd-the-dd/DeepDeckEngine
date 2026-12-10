@@ -3099,7 +3099,13 @@ fn read_collection_entry_modification(
         // The amount is the static ability's own (`equal to this creature's
         // power`, `equal to Arwen's toughness`); the entering permanent is
         // no antecedent of the amount.
-        (None, Some(opened)) => opened.close(cursor, None)?,
+        // The amount may name the source (`equal to Arwen's toughness`).
+        (None, Some(opened)) => {
+            let names = cursor.replace_source_names(Some(input.name_links.into()));
+            let amount = opened.close(cursor, None);
+            cursor.replace_source_names(names);
+            amount?
+        }
         (None, None) => unreachable!("a counter quantity is read above"),
     };
     let count = if written && for_each_count_starts(cursor) {

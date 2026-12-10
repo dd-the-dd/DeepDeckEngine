@@ -99,7 +99,9 @@ impl RelationVerb {
     fn from_word(raw: &str, third_person: bool) -> Option<(Self, bool)> {
         match (raw.to_ascii_lowercase().as_str(), third_person) {
             ("control", false) | ("controls", true) => Some((Self::Control, false)),
-            ("cast", false) | ("casts", true) => Some((Self::Cast, false)),
+            // `cast` is also the third-person past (`a spell an opponent
+            // cast this turn`); a cast relation is read the same either way.
+            ("cast", _) | ("casts", true) => Some((Self::Cast, false)),
             ("own", false) | ("owns", true) => Some((Self::Own, false)),
             ("controlled", _) => Some((Self::Control, true)),
             ("owned", _) => Some((Self::Own, true)),
@@ -1620,6 +1622,18 @@ fn recognize_object_query_frame_from(
                     // `that was dealt damage this turn`, `that has a counter
                     // on it`, `that aren't enchanted`: the relative slot.
                     let site = relation_site_at(cursor, 0)?;
+                    if super::whose_controller_relation_at(cursor).is_some() {
+                        // `creature you control whose controller controls
+                        // an Island`: one candidate has one controller
+                        // (CR 108.4); a second controller relation is
+                        // refused, never merged.
+                        cursor
+                            .enter("selector.relative-clause.whose-controller.controller-relation");
+                        cursor.require(
+                            frame.relations.controller.is_none(),
+                            "one controller relation of the candidate",
+                        )?;
+                    }
                     let predicate = super::recognize_relative_clause(cursor)?;
                     if card_origin_predicate(&predicate) {
                         // `that isn't from your starting deck`: kept apart

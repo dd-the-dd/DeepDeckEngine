@@ -2,6 +2,35 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "deferred-stun-counters-three-minus-x-0-batch28",
   "seed": 280110,
+  "rule": {
+    "kind": "replacementEffect",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "wouldEnterBattlefield",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "replacement": [
+      {
+        "kind": "putEnteringCounters",
+        "counter": "stun",
+        "count": {
+          "kind": "subtract",
+          "left": {
+            "kind": "integer",
+            "value": 3
+          },
+          "right": {
+            "decisionId": "xValue",
+            "kind": "decisionResult"
+          }
+        }
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "players": [
@@ -18,37 +47,7 @@
             "typeLine": "Creature — Plant Beast",
             "manaCost": "{X}{G}",
             "power": "3",
-            "toughness": "3",
-            "rules": [
-              {
-                "kind": "replacementEffect",
-                "source": {
-                  "kind": "self"
-                },
-                "event": {
-                  "kind": "wouldEnterBattlefield",
-                  "object": {
-                    "kind": "self"
-                  }
-                },
-                "replacement": [
-                  {
-                    "kind": "putEnteringCounters",
-                    "counter": "stun",
-                    "count": {
-                      "kind": "subtract",
-                      "left": {
-                        "kind": "integer",
-                        "value": 3
-                      },
-                      "right": {
-                        "kind": "sourceCastXValue"
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
+            "toughness": "3"
           }
         ]
       },

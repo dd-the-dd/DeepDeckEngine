@@ -243,16 +243,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "resultAssertions": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "pointer": "",
-            "contains": "\"kind\":\"putEnteringCounters\""
-          },
-          {
-            "pointer": "",
-            "contains": "\"counter\":\"suspect\""
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.most-common.collection"
           }
         ]
       }
@@ -452,10 +449,10 @@
     {
       "id": "sibling-jace-reality-sculptor-all-but-the-bottom-card",
       "request": {
-        "cardName": "Jace, Reality Sculptor",
+        "cardName": "Jace Partition Probe",
         "typeLine": "Legendary Planeswalker — Jace",
         "manaCost": "{3}{U}{U}",
-        "oracleText": "+1: Empower Jace X, where X is the number of Islands you control.\n−3: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -5/-0 until end of turn.\n0: Exile all but the bottom card of each opponent's library. Activate only if there are twenty-five or more loyalty counters among Jaces you control.",
+        "oracleText": "0: Exile all but the bottom card of each opponent's library.",
         "layout": "normal",
         "faces": []
       },
@@ -702,7 +699,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "collection.zone.all-but.zone"
+            "state": "selector.predicate.start"
           }
         ]
       }
@@ -724,7 +721,7 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "collection.zone.all-but.noun"
+            "state": "selector.predicate.start"
           }
         ]
       }

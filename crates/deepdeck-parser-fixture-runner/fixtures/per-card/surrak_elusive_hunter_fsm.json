@@ -575,16 +575,16 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "event.became-target.subject.article",
-            "expected": "`a` or `an` before a targeted-object selector",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
             "found": "becomes",
             "tokenIndex": 6
           },
           {
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "event.became-target.subject.article",
-            "expected": "`a` or `an` before a targeted-object selector",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
             "found": "becomes",
             "tokenIndex": 6
           }

@@ -807,7 +807,8 @@ fn recognize_possessive_bound_player(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> Option<MachineResult<super::PlayerEffectSubject>> {
     use super::source_sacrifice::atomic_action::player_subject::{
-        player_anaphor_at, recognize_object_related_player_subject, recognize_player_effect_subject,
+        player_anaphor_at, recognize_object_related_player_subject,
+        recognize_operand_player_reference,
     };
     let start = cursor.position();
     // The possessive word ends the head (`player's`, `controller's`); the
@@ -829,8 +830,7 @@ fn recognize_possessive_bound_player(
     let read = if offset == 1 && player_anaphor_at(&view_start).is_some() {
         let mut view = view_start.clone();
         view.enter("effect.library-search.possessive-player");
-        recognize_player_effect_subject(&mut view, super::PlayerBinding(usize::MAX), None, false)
-            .map(|player| (player, view.position()))
+        recognize_operand_player_reference(&mut view).map(|player| (player, view.position()))
     } else if super::object_related_player_head_length(&view_start) == Some(offset + 1) {
         let mut view = view_start.clone();
         view.enter("effect.library-search.possessive-object-player");

@@ -888,15 +888,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "state": "event.became-target.subject.article",
-            "code": "oracle_machine_failure",
-            "abilityIndex": 0
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {

@@ -63,6 +63,11 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     pub event_player: bool,
     /// The event is an attack that records the attacked player (CR 506.2).
     pub defending_player: bool,
+    /// The ability wrote `defending player` before the window this frame
+    /// reads (a permission body bounded to its own sentence): the lexical
+    /// antecedent a later `that player` restates. Set only by a parent that
+    /// windows the ability's tokens, from the tokens the window omits.
+    pub defending_player_written: bool,
     /// The event is an attack declaration (CR 508.1): its attacking player
     /// is the active player (CR 506.2), whom `that attacking player` names.
     pub attack_event: bool,
@@ -3175,7 +3180,10 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
     // creature without flying that player controls`: the defending player
     // the attack record binds, restated after the ability wrote it
     // (CR 506.2, 608.2c).
-    if environment.frame.defending_player && defending_player_written_before(cursor, first.index) {
+    if environment.frame.defending_player
+        && (environment.frame.defending_player_written
+            || defending_player_written_before(cursor, first.index))
+    {
         cursor.enter("player-subject.defending-player-restated");
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::EventPlayer);
@@ -3222,11 +3230,19 @@ fn graveyard_holder_player(environment: &BindingEnvironment) -> Option<BoundPlay
 /// True when the ability wrote `defending player` (or its possessive)
 /// outside a quoted ability before the token `end`: the lexical antecedent
 /// a later `that player` restates. It proves no binding; the caller checks
-/// that the frame records the defending player.
-fn defending_player_written_before(cursor: &OracleTokenCursor<'_>, end: usize) -> bool {
+/// that the frame records the defending player. `end` is an ability token
+/// index; a windowed cursor keeps those indices on its tokens.
+pub(in crate::oracle::canonical) fn defending_player_written_before(
+    cursor: &OracleTokenCursor<'_>,
+    end: usize,
+) -> bool {
     let mut quoted = false;
     let mut previous_defending = false;
-    for token in cursor.token_slice(0, end) {
+    for token in cursor
+        .token_slice(0, usize::MAX)
+        .iter()
+        .take_while(|token| token.index < end)
+    {
         let raw = token.raw.as_str();
         match raw {
             "\"" => quoted = !quoted,

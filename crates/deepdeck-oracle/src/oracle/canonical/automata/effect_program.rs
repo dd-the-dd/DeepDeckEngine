@@ -959,6 +959,15 @@ fn recognize_optional_cost_block(
 ) -> MachineResult<EffectProgramNode> {
     cursor.enter("program.optional-cost.cost");
     let cost = recognize_resolution_cost(cursor)?;
+    // A permission over a chosen object set (`you may exile two cards from
+    // your graveyard. If you do, ...`) is the optional action itself: the
+    // shared action block chooses and moves the set and its performed
+    // outcome gates the body. Only a fixed payment is an optional cost.
+    cursor.enter("program.optional-cost.object-set");
+    cursor.require(
+        !matches!(cost, ResolutionCostNode::ChosenObjects(_)),
+        "a resolution cost other than a chosen object set",
+    )?;
     cursor.enter("cost.outcome.sentence-end");
     cursor.consume(".")?;
     let outcome = recognize_outcome_connector_after(cursor, permission_performer(player))?;

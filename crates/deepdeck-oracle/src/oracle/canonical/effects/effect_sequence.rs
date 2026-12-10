@@ -3103,6 +3103,19 @@ fn lower_local_effect_sequence_with_collections(
                 effects.push(json!({"kind":"untapPermanent", "permanent":reference}));
             }
             LocalEffectNode::ReferencedPermanentAction(destroy) => {
+                // A countered spell left the stack (CR 400.7): a later `it`
+                // names no object the zone action could still move.
+                if let PermanentEffectReference::Target(binding) = destroy.object
+                    && matches!(
+                        sequence.effects.get(binding.effect_index),
+                        Some(LocalEffectNode::CounterSpell(_))
+                    )
+                {
+                    cursor.enter("lower.referenced-permanent.countered-target");
+                    return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                        cursor.fail("an object still on the stack after its instruction"),
+                    ));
+                }
                 cursor.enter("lower.destroy-reference.permanent-binding");
                 let mut reference =
                     lower_bound_permanent_reference(cursor, destroy.object, &target_bindings)?;
@@ -4175,6 +4188,20 @@ fn lower_local_effect_sequence_with_collections(
         &mut action_starts,
         &mut effects,
     )?;
+    // An `unless` frame guards actions inside the created trigger body that
+    // reads them (`When ..., counter that spell unless that player pays
+    // {1}`): its payment is part of that trigger's resolution (CR 118.12),
+    // so it wraps the actions before the delayed frame folds them.
+    apply_unless_frames(
+        cursor,
+        sequence,
+        &sequence.unless,
+        &mut action_starts,
+        &decisions,
+        &target_bindings,
+        &declared_player_targets,
+        &mut effects,
+    )?;
     apply_delayed_frames(
         cursor,
         &sequence.delayed,
@@ -4184,16 +4211,6 @@ fn lower_local_effect_sequence_with_collections(
         &inherited_bindings,
         &mut action_starts,
         &mut decisions,
-        &mut effects,
-    )?;
-    apply_unless_frames(
-        cursor,
-        sequence,
-        &sequence.unless,
-        &mut action_starts,
-        &decisions,
-        &target_bindings,
-        &declared_player_targets,
         &mut effects,
     )?;
     program_iteration_lowering::apply_iteration_frames(

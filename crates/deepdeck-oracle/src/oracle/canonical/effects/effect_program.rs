@@ -2168,8 +2168,10 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
             let mut value = json!({
                 "kind": "payChosenObjects",
                 "action": set.action.engine_action(),
-                "minimum": integer(set.minimum),
-                "maximum": set.maximum.map_or(Value::Null, integer),
+                // Count bounds are plain integers, as the bounds of every
+                // chosen set the runtime enumerates (`chooseTargets`).
+                "minimum": set.minimum,
+                "maximum": set.maximum.map_or(Value::Null, |maximum| json!(maximum)),
                 "where": filter,
             });
             if let Some(zone) = zone {

@@ -607,7 +607,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "found": "from"
+            "found": "You",
+            "state": "effect.start"
           }
         ]
       }

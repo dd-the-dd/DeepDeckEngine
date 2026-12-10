@@ -109,8 +109,14 @@ fn targeting_instant(id: &str, mana_cost: &str) -> CardDefinition {
                 "kind": "chooseTargets",
                 "minimum": 1,
                 "maximum": 1,
+                // `target creature an opponent controls`: the caster's own
+                // creatures are no candidates, so only the protected one is.
                 "candidates": {
                     "kind": "permanents",
+                    "controller": {
+                        "kind": "opponentsOf",
+                        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                    },
                     "where": { "kind": "cardTypeContains", "value": "Creature" },
                 },
             }],
@@ -310,6 +316,9 @@ fn narsets_reversal_copies_with_new_targets_then_returns_the_original() {
         decisions: BTreeMap::new(),
         targets: BTreeMap::new(),
     });
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
     let reversal = StackObject {
         id: "stack:reversal".to_string(),
         controller: "player-0".to_string(),

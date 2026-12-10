@@ -432,7 +432,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "rule-change.action-result.duration"
+            "state": "duration.indefinite"
           }
         ]
       }

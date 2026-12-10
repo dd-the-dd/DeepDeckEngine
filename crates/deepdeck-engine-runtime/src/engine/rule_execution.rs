@@ -666,6 +666,51 @@ impl GameEngine {
         Ok(())
     }
 
+    /// Orders the deterministic library as listed, bottom card first and top
+    /// card last (the library vector's last element is its top card). Every
+    /// card retained in the library must be listed exactly once. Like
+    /// graveyard fixture setup, this is state construction and publishes no
+    /// gameplay event.
+    pub(super) fn configure_deterministic_library_order_body(
+        &mut self,
+        owner_id: &str,
+        definition_ids: &[String],
+    ) -> Result<(), EngineError> {
+        let player_index = self.player_index(owner_id)?;
+        let mut retained = std::mem::take(&mut self.state.players[player_index].library);
+        let mut ordered = Vec::with_capacity(retained.len());
+        let mut failure = None;
+        for definition_id in definition_ids {
+            let matches = retained
+                .iter()
+                .enumerate()
+                .filter(|(_, card)| card.definition.id == *definition_id)
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>();
+            let [card_index] = matches.as_slice() else {
+                failure = Some(format!(
+                    "deterministic library order requires exactly one {definition_id} in {owner_id}'s retained library; found {}",
+                    matches.len()
+                ));
+                break;
+            };
+            ordered.push(retained.remove(*card_index));
+        }
+        if failure.is_none() && !retained.is_empty() {
+            failure = Some(format!(
+                "deterministic library order must list every card retained in {owner_id}'s library; {} unlisted",
+                retained.len()
+            ));
+        }
+        if let Some(failure) = failure {
+            ordered.append(&mut retained);
+            self.state.players[player_index].library = ordered;
+            return Err(EngineError::new(failure));
+        }
+        self.state.players[player_index].library = ordered;
+        Ok(())
+    }
+
     /// Moves uniquely identified cards retained in the deterministic library
     /// into their owner's graveyard. Fixture setup uses this after the public
     /// deterministic-position boundary so graveyard state does not require

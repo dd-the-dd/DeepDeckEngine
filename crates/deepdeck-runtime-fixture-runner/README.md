@@ -84,6 +84,12 @@ a designated commander in the command zone does not satisfy a condition that
 counts commanders controlled on the battlefield. The deterministic setup API
 preserves those objects without changing the existing position structure.
 
+A library is otherwise in the seeded opening-shuffle order. A player that sets
+`orderedLibrary: true` keeps its `library` array as the library order, bottom
+card first and top card last (the card `libraryTopIs` reads). Every library
+card is listed, so a fixture that proves which end of a library an effect
+reads does not depend on the seed.
+
 ## Rules from parser fixtures (`ruleFrom`)
 
 Instead of an inline `rule`, a fixture may name the parser fixture case that

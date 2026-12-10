@@ -908,15 +908,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 1,
-        "diagnostics": [
-          {
-            "code": "oracle_machine_failure",
-            "state": "keyword.protection.quality.source-characteristic"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
       }
     },
     {
@@ -936,7 +930,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "keyword.protection.quality"
+            "state": "keyword.protection.quality.source-kind.characteristics"
           }
         ]
       }

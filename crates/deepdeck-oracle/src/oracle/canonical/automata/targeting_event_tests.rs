@@ -73,7 +73,8 @@ fn dangling_subject_union_is_a_failure_at_the_missing_selector() {
     );
     let failure = failure.expect_err("dangling subject union must fail");
 
-    assert_eq!(failure.state, "event.became-target.subject.article");
+    // The shared object query owns the union's missing second selector.
+    assert_eq!(failure.state, "selector.predicate.start");
     assert_eq!(failure.actual.as_deref(), Some("becomes"));
 }
 

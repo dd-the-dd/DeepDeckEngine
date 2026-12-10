@@ -655,6 +655,9 @@ pub(super) enum ComparativeForm {
     Possessive,
     /// `with the same name|mana value as ANCHOR`.
     SameCharacteristic,
+    /// `with the same name|mana value`: the anchor is elided and is the
+    /// implicit comparison object (`implicit_comparison_anchor`).
+    ElidedSameCharacteristic,
     /// `with mana value 2 or 3`, `with mana value 4, 5, or 6`, `with power
     /// 1 or 2`: the candidate's property equals one of the literal values of
     /// a closed `or` series (CR 202.3), a disjunction of the shared equality
@@ -770,6 +773,9 @@ pub(super) fn comparative_with_form(cursor: &OracleTokenCursor<'_>) -> Option<Co
     if super::super::same_characteristic_at(cursor, 1).is_some() {
         return Some(ComparativeForm::SameCharacteristic);
     }
+    if super::super::elided_same_characteristic_at(cursor, 1).is_some() {
+        return Some(ComparativeForm::ElidedSameCharacteristic);
+    }
     let mut lookahead = cursor.clone();
     (lookahead.consume("with").is_ok() && bound_object_property_starts(&lookahead))
         .then_some(ComparativeForm::Possessive)
@@ -827,6 +833,26 @@ pub(super) fn recognize_comparative_with(
     let (property, operator, right) = match form {
         ComparativeForm::SameCharacteristic => {
             return super::super::recognize_same_characteristic_relation(cursor);
+        }
+        ComparativeForm::ElidedSameCharacteristic => {
+            // The elided anchor is the one object the comparison can name
+            // at resolution: a declared target or a bound object.
+            cursor.enter("selector.comparative.elided-anchor");
+            let anchor = cursor.require_value(
+                implicit_comparison_anchor(cursor).filter(|anchor| {
+                    matches!(
+                        anchor,
+                        PermanentEffectReference::Target(_)
+                            | PermanentEffectReference::TargetSet(_)
+                    ) || crate::oracle::canonical::effects::bound_permanent_reference_value(
+                        *anchor,
+                        &[],
+                    )
+                    .is_some()
+                }),
+                "a bound object the elided `the same name` compares with",
+            )?;
+            return super::super::recognize_elided_same_characteristic_relation(cursor, anchor);
         }
         ComparativeForm::LiteralAlternatives => {
             return recognize_literal_alternatives(cursor, admission);
