@@ -329,6 +329,36 @@
       }
     },
     {
+      "id": "exact-duskwalker-kicked-entry-keyword-reminder",
+      "request": {
+        "cardName": "Duskwalker",
+        "typeLine": "Creature — Human Minion",
+        "manaCost": "{B}",
+        "oracleText": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it and with fear. (It can't be blocked except by artifact creatures and/or black creatures.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-dacks-duplicate-copy-exception-keyword-reminder",
+      "request": {
+        "cardName": "Dack's Duplicate",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has haste and dethrone. (Whenever it attacks the player with the most life or tied for most life, put a +1/+1 counter on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
       "id": "near-miss-conditional-continuation-body-is-not-an-entering-state",
       "request": {
         "cardName": "Probe Sprout",
@@ -401,6 +431,27 @@
         "typeLine": "Creature — Shapeshifter",
         "manaCost": "{4}{U}",
         "oracleText": "You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-exception-quoted-ability-reminder-is-not-a-keyword-reminder",
+      "request": {
+        "cardName": "Copycrook",
+        "typeLine": "Creature — Shapeshifter Rogue",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has \"Whenever this creature attacks, it connives.\" (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
         "layout": "normal",
         "faces": []
       },
