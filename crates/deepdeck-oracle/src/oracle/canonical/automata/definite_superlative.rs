@@ -44,11 +44,7 @@ fn word(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
 
 /// `greatest|highest` and `least|lowest` (CR 107.1).
 fn extreme_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<Extreme> {
-    match cursor.peek_ahead(offset)?.to_ascii_lowercase().as_str() {
-        "greatest" | "highest" => Some(Extreme::Greatest),
-        "least" | "lowest" => Some(Extreme::Least),
-        _ => None,
-    }
+    cursor.peek_ahead(offset).and_then(Extreme::from_word)
 }
 
 /// The token width of a numeric property at `offset` (`power`,
