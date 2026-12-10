@@ -83,15 +83,21 @@ fn shared_modifiers_are_typed_on_the_subject_kinds_that_absorb_them() {
     )));
 }
 
+/// The clause reads `for the first time each turn` as the occurrence
+/// ordinal of any event kind; whether the runtime history evaluates it for
+/// that kind is the lowering's decision (`engine.gap.event-matcher`, proved
+/// by the parser fixture near-miss), not the clause's.
 #[test]
-fn a_modifier_on_an_occurrence_without_its_matcher_is_an_engine_gap() {
-    let (attempt, _) =
+fn a_first_occurrence_ordinal_is_read_as_an_event_time_condition() {
+    let (attempt, next) =
         clause("Whenever another creature dies for the first time each turn, draw a card.");
-    let EventClauseAttempt::Committed(failure) = attempt else {
-        panic!("committed engine gap")
+    let EventClauseAttempt::Recognized(GenericTriggerEventNode::Conditioned { condition, .. }) =
+        attempt
+    else {
+        panic!("conditioned occurrence")
     };
-    assert_eq!(failure.state, "engine.gap.event-matcher");
-    assert!(failure.expected.contains("for the first time each turn"));
+    assert!(condition.first_occurrence && !condition.has_state());
+    assert_eq!(next.as_deref(), Some("draw"));
 }
 
 #[test]

@@ -44,10 +44,6 @@
           {
             "index": 0,
             "status": "canonical"
-          },
-          {
-            "index": 1,
-            "status": "canonical"
           }
         ]
       }
@@ -348,10 +344,6 @@
         "abilities": [
           {
             "index": 0,
-            "status": "canonical"
-          },
-          {
-            "index": 1,
             "status": "canonical"
           }
         ]

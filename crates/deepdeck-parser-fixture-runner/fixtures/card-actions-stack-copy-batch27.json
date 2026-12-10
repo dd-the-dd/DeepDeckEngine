@@ -212,7 +212,7 @@
         "cardName": "Per Target Probe",
         "typeLine": "Creature — Wizard",
         "manaCost": "{3}{U}",
-        "oracleText": "Whenever you cast an instant spell that targets only this creature, copy it for each other artifact creature your opponents control it could target. Each copy targets a different one of them.",
+        "oracleText": "Whenever you cast an instant spell that targets only this creature, copy that spell for each other artifact creature your opponents control that spell could target. Each copy targets a different one of them.",
         "layout": "normal",
         "faces": []
       },
@@ -259,7 +259,7 @@
       }
     },
     {
-      "id": "near-miss-mirrorwing-they-control-refused",
+      "id": "exact-mirrorwing-performer-copies-per-other-creature-they-control",
       "request": {
         "cardName": "Mirrorwing Dragon",
         "typeLine": "Creature — Dragon",
@@ -269,12 +269,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
           }
         ]
       }

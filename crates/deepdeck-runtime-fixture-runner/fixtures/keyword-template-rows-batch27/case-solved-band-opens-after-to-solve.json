@@ -3,49 +3,70 @@
   "id": "batch27/case-solved-band-opens-after-to-solve",
   "seed": 27021,
   "rule": {
-    "kind": "triggeredAbility",
-    "source": {
-      "kind": "self"
+    "condition": {
+      "kind": "and",
+      "operands": [
+        {
+          "kind": "compare",
+          "left": {
+            "kind": "lifeTotal",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          },
+          "operator": ">=",
+          "right": {
+            "kind": "integer",
+            "value": 25
+          }
+        },
+        {
+          "kind": "objectMatchesFilter",
+          "object": {
+            "kind": "self"
+          },
+          "where": {
+            "kind": "not",
+            "operand": {
+              "designation": "solved",
+              "kind": "hasDesignation"
+            }
+          }
+        }
+      ]
     },
+    "effects": [
+      {
+        "flag": "solved",
+        "kind": "setPermanentFlag",
+        "object": {
+          "kind": "self"
+        },
+        "value": true
+      }
+    ],
     "event": {
       "kind": "stepBegan",
-      "step": "endStep",
       "player": {
         "kind": "controllerOf",
         "object": {
           "kind": "self"
         }
-      }
-    },
-    "condition": {
-      "kind": "not",
-      "operand": {
-        "kind": "sourceFlagSet",
-        "flag": "solved"
-      }
-    },
-    "effects": [
-      {
-        "kind": "setPermanentFlag",
-        "object": {
-          "kind": "self"
-        },
-        "flag": "solved",
-        "value": true
-      }
-    ],
-    "keywordProvenance": {
-      "keyword": "to-solve",
-      "parameters": {
-        "condition": "you control a creature"
       },
-      "rulesSection": "720.3a",
-      "templateVersion": 1,
-      "part": 0
+      "step": "endStep"
+    },
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
     }
   },
   "initialState": {
     "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "postcombatMain",
     "players": [
       {
         "id": "player-0",
@@ -58,75 +79,109 @@
             "manaCost": "{1}{W}",
             "rules": [
               {
-                "kind": "triggeredAbility",
-                "source": {
-                  "kind": "self"
+                "condition": {
+                  "kind": "and",
+                  "operands": [
+                    {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "lifeTotal",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 25
+                      }
+                    },
+                    {
+                      "kind": "objectMatchesFilter",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "designation": "solved",
+                          "kind": "hasDesignation"
+                        }
+                      }
+                    }
+                  ]
                 },
+                "effects": [
+                  {
+                    "flag": "solved",
+                    "kind": "setPermanentFlag",
+                    "object": {
+                      "kind": "self"
+                    },
+                    "value": true
+                  }
+                ],
                 "event": {
                   "kind": "stepBegan",
-                  "step": "endStep",
                   "player": {
                     "kind": "controllerOf",
                     "object": {
                       "kind": "self"
                     }
-                  }
-                },
-                "condition": {
-                  "kind": "not",
-                  "operand": {
-                    "kind": "sourceFlagSet",
-                    "flag": "solved"
-                  }
-                },
-                "effects": [
-                  {
-                    "kind": "setPermanentFlag",
-                    "object": {
-                      "kind": "self"
-                    },
-                    "flag": "solved",
-                    "value": true
-                  }
-                ],
-                "keywordProvenance": {
-                  "keyword": "to-solve",
-                  "parameters": {
-                    "condition": "you control a creature"
                   },
-                  "rulesSection": "720.3a",
-                  "templateVersion": 1,
-                  "part": 0
+                  "step": "endStep"
+                },
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
                 }
               },
               {
-                "kind": "staticAbility",
-                "source": {
-                  "kind": "self"
+                "activeWhile": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "battlefield"
+                  }
                 },
+                "bandGate": {
+                  "designation": "solved",
+                  "kind": "designation"
+                },
+                "kind": "staticAbility",
                 "modifiers": [
                   {
                     "kind": "modifyPowerToughness",
-                    "power": 1,
-                    "toughness": 0,
                     "objects": {
-                      "kind": "permanents",
                       "controller": {
                         "kind": "controllerOf",
                         "object": {
                           "kind": "self"
                         }
                       },
+                      "kind": "permanents",
                       "where": {
                         "kind": "cardTypeContains",
                         "value": "Creature"
                       }
+                    },
+                    "power": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "toughness": {
+                      "kind": "integer",
+                      "value": 1
                     }
                   }
                 ],
-                "bandGate": {
-                  "kind": "designation",
-                  "designation": "solved"
+                "source": {
+                  "kind": "self"
                 }
               }
             ]
@@ -140,7 +195,8 @@
             "toughness": "2",
             "rules": []
           }
-        ]
+        ],
+        "life": 25
       },
       {
         "id": "player-1",
@@ -148,17 +204,19 @@
       }
     ]
   },
+  "actions": [
+    {
+      "kind": "runPostcombatMain",
+      "maximumTurnNumber": 1
+    }
+  ],
   "assertions": [
     {
       "kind": "permanentPowerToughness",
       "playerId": "player-0",
       "definitionId": "bear",
       "power": 3,
-      "toughness": 2
+      "toughness": 3
     }
-  ],
-  "execution": {
-    "controllerId": "player-0",
-    "sourceDefinitionId": "generic-case"
-  }
+  ]
 }

@@ -922,7 +922,16 @@ fn recognize_comparison_tail(
                 consume_current(cursor)?;
                 ConditionNumber::Integer(value)
             }
-            _ => ConditionNumber::Expression(recognize_variable_definition_expression(cursor)?),
+            _ => {
+                let right = recognize_variable_definition_expression(cursor)?;
+                // `greater than A or B` (CR 702.191a): one coordinated
+                // operand, read by the shared comparison tail.
+                ConditionNumber::Expression(if halved {
+                    right
+                } else {
+                    super::coordinated_strict_comparison_operand(cursor, operator, right)
+                })
+            }
         };
         return Ok((operator, right, halved));
     }

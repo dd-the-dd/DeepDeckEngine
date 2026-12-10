@@ -427,6 +427,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_is(cursor, "itself")
         || peek_is(cursor, "them")
         || super::this_object_nominal_at(cursor).is_some()
+        || super::current_source_name_at(cursor)
         || (peek_is(cursor, "the")
             && cursor
                 .peek_ahead(1)
@@ -444,7 +445,7 @@ fn damage_recipient_reference_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 ///
 /// ```text
 /// Reference := "itself"                                  -- the clause subject
-///            | "this" NOUN                               -- the ability source
+///            | "this" NOUN | SOURCE-NAME                 -- the ability source
 ///            | "the" "player" "or" "planeswalker" ATTACKER "attacking"
 ///            | "them"                                    -- the event's player
 /// ATTACKER  := "it's" | "it" "is" | "that" NOUN "is"
@@ -488,6 +489,17 @@ fn read_damage_recipient_reference(
         cursor.consume("them")?;
         return Ok(super::DamageRecipientNode::BoundPlayer(
             super::BoundPlayerReference::EventPlayer,
+        ));
+    }
+    // `... deals damage equal to its power to Polukranos`: the card's own
+    // name names the source object (CR 201.5), the same recipient as
+    // `this creature`.
+    if super::current_source_name_at(cursor) {
+        cursor.enter("effect.damage.recipient.source-name");
+        let names = cursor.source_names().to_vec();
+        let source = super::recognize_source_reference(cursor, &names, None)?;
+        return Ok(super::DamageRecipientNode::BoundObject(
+            super::PermanentEffectReference::Source(source),
         ));
     }
     if super::this_object_nominal_at(cursor).is_some() {

@@ -66,12 +66,12 @@
         "targetPermanent": [
           {
             "permanent": {
-              "instanceId": "player-0:small-member:0"
+              "instanceId": "player-0:small-member:1"
             }
           },
           {
             "permanent": {
-              "instanceId": "player-0:large-member:0"
+              "instanceId": "player-0:large-member:2"
             }
           }
         ]

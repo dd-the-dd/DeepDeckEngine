@@ -7,12 +7,23 @@ use super::*;
 
 const PRECURSOR_GOLEM: &str = "When this creature enters, create two 3/3 colorless Golem artifact creature tokens.\nWhenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems.";
 
+const MIRRORWING_DRAGON: &str = "Flying\nWhenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures.";
+
 fn per_target_copy_effect() -> Value {
+    copy_trigger_effect(
+        "Precursor Golem",
+        "Artifact Creature \u{2014} Golem",
+        PRECURSOR_GOLEM,
+    )
+}
+
+/// The `copyStackItem` of the second ability of a real card.
+fn copy_trigger_effect(name: &str, type_line: &str, text: &str) -> Value {
     let request = OracleCardParseRequest {
-        card_name: "Precursor Golem".to_string(),
-        type_line: "Artifact Creature \u{2014} Golem".to_string(),
+        card_name: name.to_string(),
+        type_line: type_line.to_string(),
         mana_cost: Some("{5}".to_string()),
-        oracle_text: Some(PRECURSOR_GOLEM.to_string()),
+        oracle_text: Some(text.to_string()),
         layout: Some("normal".to_string()),
         faces: Vec::new(),
     };
@@ -94,11 +105,10 @@ fn golem_board(engine: &mut GameEngine, targets: &[(&str, &str)]) -> StackObject
         creature("golem-b", "Artifact Creature \u{2014} Golem", "player-0"),
         creature("bear", "Creature \u{2014} Bear", "player-0"),
     ];
-    engine.state.players[1].battlefield = vec![creature(
-        "golem-c",
-        "Artifact Creature \u{2014} Golem",
-        "player-1",
-    )];
+    engine.state.players[1].battlefield = vec![
+        creature("golem-c", "Artifact Creature \u{2014} Golem", "player-1"),
+        creature("wolf", "Creature \u{2014} Wolf", "player-1"),
+    ];
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
@@ -133,7 +143,11 @@ fn golem_board(engine: &mut GameEngine, targets: &[(&str, &str)]) -> StackObject
         exile_on_leave_stack: false,
         ability_kind: Some("triggeredAbility".to_string()),
         ability_rule: None,
-        decisions: BTreeMap::from([("triggeringStackId".to_string(), json!("stack:spark"))]),
+        // A cast trigger records the spell and its caster (`that player`).
+        decisions: BTreeMap::from([
+            ("triggeringStackId".to_string(), json!("stack:spark")),
+            ("triggeringPlayerId".to_string(), json!("player-0")),
+        ]),
         targets: BTreeMap::new(),
     }
 }
@@ -219,4 +233,56 @@ fn an_original_with_two_target_objects_is_refused() {
         "{error}"
     );
     assert_eq!(engine.state.stack.len(), 1, "no copy was created");
+}
+
+/// `that player copies that spell for each other creature they control`
+/// (Mirrorwing Dragon): the caster performs the copy, so `they control`
+/// names the caster's creatures, not the source controller's, and the
+/// copies are the caster's (CR 608.2c, 707.10).
+#[test]
+fn a_performer_copy_reads_its_controller_relation_from_the_caster() {
+    let copy = copy_trigger_effect(
+        "Mirrorwing Dragon",
+        "Creature \u{2014} Dragon",
+        MIRRORWING_DRAGON,
+    );
+    let mut engine = test_engine(2);
+    let mut trigger = golem_board(&mut engine, &[("targetCreature", "precursor")]);
+    if let Some(spell) = engine
+        .state
+        .stack
+        .iter_mut()
+        .find(|object| object.id == "stack:spark")
+    {
+        spell.controller = "player-1".to_string();
+    }
+    trigger
+        .decisions
+        .insert("triggeringPlayerId".to_string(), json!("player-1"));
+    let mut decisions = trigger.decisions.clone();
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &json!([copy]),
+        &trigger,
+        &mut BTreeMap::new(),
+        &mut decisions,
+        &mut FirstOption,
+    )
+    .expect("the caster's copies are created");
+    let copies = engine
+        .state
+        .stack
+        .iter()
+        .filter(|object| object.id != "stack:spark")
+        .collect::<Vec<_>>();
+    let mut targeted = copies
+        .iter()
+        .map(|object| match object.targets.get("targetCreature") {
+            Some(TargetRef::Permanent { instance_id }) => instance_id.clone(),
+            other => panic!("each copy targets a permanent: {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    targeted.sort();
+    assert_eq!(targeted, ["golem-c", "wolf"], "only the caster's creatures");
+    assert!(copies.iter().all(|object| object.controller == "player-1"));
 }

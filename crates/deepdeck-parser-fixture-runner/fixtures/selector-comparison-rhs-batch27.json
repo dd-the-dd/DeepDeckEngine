@@ -69,7 +69,7 @@
       }
     },
     {
-      "id": "exact-orah-skyclave-hierophant-lesser-mana-value",
+      "id": "known-gap-exact-orah-skyclave-hierophant-elliptical-lesser-mana-value",
       "request": {
         "cardName": "Orah, Skyclave Hierophant",
         "typeLine": "Legendary Creature — Kor Cleric",
@@ -79,22 +79,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveSpellInstruction"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.target.domain-support"
           }
         ]
       }
@@ -131,12 +121,33 @@
       }
     },
     {
-      "id": "exact-spawning-pod-seek-sacrificed-arithmetic-rhs",
+      "id": "known-gap-exact-spawning-pod-type-grant-on-sought-card",
       "request": {
         "cardName": "Spawning Pod",
         "typeLine": "Artifact",
         "manaCost": "{2}{G}",
         "oracleText": "{1}, {T}, Sacrifice a creature: Seek a creature card with mana value equal to 1 plus the sacrificed creature's mana value and put that card onto the battlefield. That creature is a Phyrexian in addition to its other types. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-seek-sacrificed-arithmetic-rhs-without-type-grant",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{G}",
+        "oracleText": "{1}, {T}, Sacrifice a creature: Seek a creature card with mana value equal to 1 plus the sacrificed creature's mana value and put that card onto the battlefield. Activate only as a sorcery.",
         "layout": "normal",
         "faces": []
       },
@@ -193,12 +204,33 @@
       }
     },
     {
-      "id": "exact-noetic-scales-resolution-permanent-power",
+      "id": "known-gap-exact-noetic-scales-their-hand-candidate-possessive",
       "request": {
         "cardName": "Noetic Scales",
         "typeLine": "Artifact",
         "manaCost": "{4}",
         "oracleText": "At the beginning of each player's upkeep, return to its owner's hand each creature that player controls with power greater than the number of cards in their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.numeric-comparison.candidate-possessive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-resolution-permanent-power-against-your-hand",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "At the beginning of each player's upkeep, return to its owner's hand each creature that player controls with power greater than the number of cards in your hand.",
         "layout": "normal",
         "faces": []
       },

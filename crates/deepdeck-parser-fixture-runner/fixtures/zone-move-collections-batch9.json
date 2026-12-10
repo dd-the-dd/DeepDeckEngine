@@ -264,7 +264,7 @@
       }
     },
     {
-      "id": "known-gap-engulf-the-shore-exact-preposed-owner-hand-destination",
+      "id": "exact-engulf-the-shore-preposed-owner-hand-destination",
       "request": {
         "cardName": "Engulf the Shore",
         "typeLine": "Instant",
@@ -274,12 +274,34 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "selector.numeric-comparison.rhs-context"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "returnToOwnersHand"
+              },
+              {
+                "pointer": "",
+                "contains": "eachPermanent"
+              },
+              {
+                "pointer": "",
+                "contains": "countPermanents"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
           }
         ]
       }

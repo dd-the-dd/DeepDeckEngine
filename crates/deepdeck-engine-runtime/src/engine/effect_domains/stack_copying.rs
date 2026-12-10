@@ -263,12 +263,18 @@ impl GameEngine {
             .as_array()
             .cloned()
             .unwrap_or_default();
+        // The alternatives' player relations read the instruction's
+        // controller: the performer of `that player copies that spell for
+        // each other creature they control` (CR 608.2c, 707.10c), not the
+        // source's controller.
+        let mut observer = stack_object.card.clone();
+        observer.controller = stack_object.controller.clone();
         let others = legal
             .unwrap_or_default()
             .into_iter()
             .filter(|candidate| {
                 *candidate != current
-                    && self.cast_target_matches(&alternatives, candidate, &stack_object.card)
+                    && self.cast_target_matches(&alternatives, candidate, &observer)
             })
             .collect::<Vec<_>>();
         for other in others {

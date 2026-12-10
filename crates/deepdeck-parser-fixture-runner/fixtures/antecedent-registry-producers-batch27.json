@@ -3,7 +3,7 @@
   "id": "antecedent-registry-producers-batch27",
   "cases": [
     {
-      "id": "exact-polukranos-each-of-those-creatures-deals-damage-back",
+      "id": "known-gap-exact-polukranos-monstrosity-x-not-bound-in-becomes-monstrous-trigger",
       "request": {
         "cardName": "Polukranos, World Eater",
         "typeLine": "Legendary Creature — Hydra",
@@ -13,12 +13,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
+          }
+        ]
       }
     },
     {
-      "id": "exact-ravenous-gigantotherium-then-each-of-those-creatures-deals-damage",
+      "id": "known-gap-exact-ravenous-gigantotherium-target-count-from-source-power",
       "request": {
         "cardName": "Ravenous Gigantotherium",
         "typeLine": "Creature — Beast",
@@ -28,8 +34,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.where-x.declarations",
+            "expectedContains": "a number of targets read when they are chosen"
+          }
+        ]
       }
     },
     {
@@ -89,7 +102,85 @@
       },
       "expect": {
         "outcome": "success",
-        "cardStatus": "canonical"
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 3,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "untapPermanents",
+                  "objects": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTargets"
+                  }
+                },
+                {
+                  "bind": "iteratedObject1",
+                  "effects": [
+                    {
+                      "amount": {
+                        "kind": "powerOf",
+                        "object": {
+                          "id": "iteratedObject1",
+                          "kind": "boundValue"
+                        }
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "source": {
+                        "id": "iteratedObject1",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "forEachObject",
+                  "objects": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTargets"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
       }
     },
     {

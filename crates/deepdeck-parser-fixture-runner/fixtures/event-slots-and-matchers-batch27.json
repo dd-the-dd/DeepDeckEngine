@@ -288,12 +288,12 @@
       }
     },
     {
-      "id": "near-miss-unused-opponent-sacrifice-first-time-is-an-engine-gap",
+      "id": "near-miss-unused-another-creature-dies-first-time-is-an-engine-gap",
       "request": {
-        "cardName": "Probe First Sacrifice",
+        "cardName": "Probe Card",
         "typeLine": "Enchantment",
         "manaCost": "{2}{B}",
-        "oracleText": "Whenever an opponent sacrifices a nontoken creature for the first time each turn, draw a card.",
+        "oracleText": "Whenever another creature dies for the first time each turn, draw a card.",
         "layout": "normal",
         "faces": []
       },

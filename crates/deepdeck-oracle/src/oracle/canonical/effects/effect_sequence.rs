@@ -5878,6 +5878,17 @@ fn sequence_numeric_target_slots(
                     recipient: DamageRecipientNode::Targets(targets),
                     ..
                 }) if !matches!(source, PermanentOperandNode::Targets(_)) => (targets, false),
+                // `X damage divided as you choose among any number of target
+                // creatures. Each of those creatures deals damage equal to
+                // its power ...`: the divided slot is the declared set the
+                // member frame binds one object of at a time (CR 601.2d).
+                LocalEffectNode::DealDamage(DamageEffectNode {
+                    source,
+                    recipient: DamageRecipientNode::Divided(divided),
+                    ..
+                }) if !matches!(source, PermanentOperandNode::Targets(_)) => {
+                    (&divided.targets, false)
+                }
                 // The shield's one declared party and the second fighter of
                 // a fight whose first fighter declares none: the slots the
                 // lowering binds for a later anaphor.

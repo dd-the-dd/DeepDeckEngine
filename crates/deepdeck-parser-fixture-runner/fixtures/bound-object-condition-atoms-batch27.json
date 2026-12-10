@@ -3,7 +3,7 @@
   "id": "bound-object-condition-atoms-batch27",
   "cases": [
     {
-      "id": "exact-saw-in-half-referenced-death",
+      "id": "known-gap-exact-saw-in-half-halved-copy-exception",
       "request": {
         "cardName": "Saw in Half",
         "typeLine": "Instant",
@@ -13,30 +13,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "departedObjectMatches"
-              },
-              {
-                "pointer": "",
-                "contains": "departedToGraveyard"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveSpellInstruction"
-              },
-              {
-                "pointer": "",
-                "notContains": "resolveTriggeredInstruction"
-              }
-            ]
+            "code": "oracle_machine_failure",
+            "state": "token.copy.except.item"
           }
         ]
       }

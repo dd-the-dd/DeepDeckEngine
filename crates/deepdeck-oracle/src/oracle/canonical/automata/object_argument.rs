@@ -21,7 +21,8 @@ use super::super::{MachineResult, OracleTokenCursor, parse_number_word};
 use super::{
     ExpressedTargetCardinality, NumericExpression, ObjectKind, ObjectQueryContext,
     RecognizedObjectQuery, recognize_expressed_target_cardinality, recognize_numeric_expression,
-    recognize_object_noun_query, recognize_object_set_query, recognize_optional_source_exclusion,
+    recognize_object_noun_query, recognize_object_set_query_in_context,
+    recognize_optional_source_exclusion,
 };
 
 /// How many objects a resolution-time choice selects (CR 608.2c).
@@ -278,6 +279,45 @@ pub(in crate::oracle::canonical) fn infer_noun_phrase_domain(
     })
 }
 
+/// The object noun phrase of a resolving action's operand (`exile each
+/// creature with power greater than the number of cards in your hand`):
+/// the operand is evaluated as the action resolves (CR 608.2c, 608.2d), so
+/// a comparison may read what that resolution binds, like a destroyed
+/// collection. The reading that consumes more of the phrase is the operand;
+/// when neither reads it the ordinary diagnostic stands.
+pub(in crate::oracle::canonical) fn recognize_resolving_object_noun_phrase(
+    cursor: &mut OracleTokenCursor<'_>,
+    expected: ObjectNounPhraseExpectation<'_>,
+) -> MachineResult<ObjectNounPhrase> {
+    let mut ordinary_trial = cursor.clone();
+    let ordinary = ordinary_trial.attempt(|cursor| recognize_object_noun_phrase(cursor, expected));
+    let mut resolution_trial = cursor.clone();
+    let resolution = resolution_trial.attempt(|cursor| {
+        recognize_object_noun_phrase(
+            cursor,
+            ObjectNounPhraseExpectation {
+                context: ObjectQueryContext::resolution(false),
+                ..expected
+            },
+        )
+    });
+    match (ordinary, resolution) {
+        (Ok(_), Ok(phrase)) if resolution_trial.position() > ordinary_trial.position() => {
+            *cursor = resolution_trial;
+            Ok(phrase)
+        }
+        (Ok(phrase), _) => {
+            *cursor = ordinary_trial;
+            Ok(phrase)
+        }
+        (Err(_), Ok(phrase)) => {
+            *cursor = resolution_trial;
+            Ok(phrase)
+        }
+        (Err(failure), Err(_)) => Err(failure),
+    }
+}
+
 /// Recognizes one object noun phrase: determiner, source exclusion, the
 /// shared object query, and the inferred domain. A universal phrase reads a
 /// coordinated set (`all artifacts and creatures`); a targeted or chosen
@@ -300,7 +340,10 @@ pub(in crate::oracle::canonical) fn recognize_object_noun_phrase(
     let (query, exclude_source) = match &determiner {
         None | Some(ObjectDeterminer::Universal { .. }) => {
             cursor.enter("noun-phrase.collection");
-            let set = recognize_object_set_query(cursor)?;
+            // The parent's query context reaches a universal collection as
+            // it reaches a chosen one: a resolving action's collection may
+            // compare with what that resolution binds (CR 608.2c).
+            let set = recognize_object_set_query_in_context(cursor, expected.context)?;
             (set.query, set.exclude_source)
         }
         Some(determiner) => {

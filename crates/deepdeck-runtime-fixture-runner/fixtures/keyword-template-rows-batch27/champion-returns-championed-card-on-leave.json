@@ -2,6 +2,63 @@
   "schemaVersion": "deepdeck-runtime-fixture/v1",
   "id": "batch27/champion-returns-championed-card-on-leave",
   "seed": 27011,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "enterBattlefield",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "keywordProvenance": {
+      "keyword": "champion",
+      "parameters": {
+        "object": "Elf"
+      }
+    },
+    "effects": [
+      {
+        "kind": "tryPayCost",
+        "id": "unlessPayment0",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "cost": {
+          "kind": "exileControlledPermanent",
+          "where": {
+            "kind": "subtypeContains",
+            "value": "Elf"
+          },
+          "excludeSource": true,
+          "linkToSource": true
+        }
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "costWasPaid",
+          "decisionId": "unlessPayment0",
+          "required": true,
+          "value": false
+        },
+        "then": [
+          {
+            "kind": "sacrificePermanent",
+            "permanent": {
+              "kind": "self"
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
   "initialState": {
     "activePlayerId": "player-0",
     "turnNumber": 1,

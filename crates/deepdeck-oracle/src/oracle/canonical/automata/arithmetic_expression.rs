@@ -231,6 +231,18 @@ fn recognize_sum(
     query_context: NumericExpressionReadContext,
 ) -> MachineResult<NumericExpression> {
     cursor.enter("numeric.arithmetic.sum.left");
+    // `ACTION equal to its loyalty plus the number of artifacts you
+    // control`: an ordinary amount that opens with `equal to` is the amount
+    // of an `ACTION equal to EXPR` frame, whose every operand is read by the
+    // definition grammar (`recognize_equal_to_amount_expression`), not only
+    // the first one.
+    let opens_equal_to = query_context.kind == NumericReadKind::Ordinary
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("equal"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("to"));
     let mut expression = recognize_product(cursor, antecedent, event_binding, query_context)?;
     loop {
         cursor.enter("numeric.arithmetic.sum.operator-or-complete");
@@ -245,7 +257,18 @@ fn recognize_sum(
             cursor.peek().is_some(),
             "a right operand after the additive operator",
         )?;
-        let right = recognize_product(cursor, antecedent, event_binding, query_context)?;
+        // A definition quantity family (`the number of ...`) after the
+        // operator of an `equal to` amount; any other operand keeps the
+        // caller's context and its antecedent.
+        let operand_context = if opens_equal_to && super::equal_to_quantity_family_starts(cursor) {
+            NumericExpressionReadContext {
+                kind: NumericReadKind::Definition,
+                subject: query_context.subject,
+            }
+        } else {
+            query_context
+        };
+        let right = recognize_product(cursor, antecedent, event_binding, operand_context)?;
         expression = match operator {
             ArithmeticOperator::Add => NumericExpression::add(expression, right),
             ArithmeticOperator::Subtract => NumericExpression::subtract(expression, right),

@@ -3,7 +3,7 @@ use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     LocalObjectReference, ObjectKind, ObjectNounPhrase, ObjectNounPhraseExpectation,
-    ObjectQueryNode, recognize_object_noun_phrase, recognize_source_reference_with_antecedent,
+    ObjectQueryNode, recognize_source_reference_with_antecedent,
 };
 
 /// A location in a reusable action is independent of the verb using it.
@@ -80,7 +80,7 @@ pub(in crate::oracle::canonical) fn recognize_permanent_operand(
                 // `each [other] QUERY`, `all QUERY`: the shared object noun
                 // phrase reads the universal determiner, the exclusion, the
                 // coordinated query and its domain; this parent type-checks.
-                let phrase = recognize_object_noun_phrase(
+                let phrase = super::recognize_resolving_object_noun_phrase(
                     cursor,
                     ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Permanent]),
                 )?;
