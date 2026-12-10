@@ -1262,9 +1262,14 @@ fn lower_local_effect_sequence_with_collections(
                             CardCollectionVerb::Revealed,
                         ),
                 );
-                let mut lowered = collections
-                    .lower_action(cursor, action, declarations, &mut decisions)
-                    .map_err(EffectSequenceLoweringFailure::FailedSupport)?;
+                let mut lowered = lower_card_action_with_destination_choice(
+                    collections,
+                    cursor,
+                    action,
+                    declarations,
+                    &mut decisions,
+                )
+                .map_err(EffectSequenceLoweringFailure::FailedSupport)?;
                 // `exile target creature card with mana value 3 or less from
                 // your graveyard. Create a token that's a copy of it.`: the
                 // one card this action declared is the program's card target

@@ -562,7 +562,14 @@ pub(in crate::oracle::canonical) fn try_recognize_target_card_action(
         }
         CollectionOperandAttempt::NotClaimed => return CollectionOperandAttempt::NotClaimed,
     };
-    let destination = match recognize_card_action_destination(&mut trial, &verb) {
+    // `return target card ... to your hand or onto the battlefield`: a put
+    // or return reads the shared per-card destination choice (CR 608.2d).
+    let destination = if verb.eq_ignore_ascii_case("exile") {
+        recognize_card_action_destination(&mut trial, &verb)
+    } else {
+        super::recognize_card_move_destination_choice(&mut trial)
+    };
+    let destination = match destination {
         Ok(destination) => destination,
         Err(failure) => return CollectionOperandAttempt::FailedCommitted(failure),
     };

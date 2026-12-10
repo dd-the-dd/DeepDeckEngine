@@ -992,7 +992,9 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         }
     }
     let cards = operand(cursor)?;
-    let destination = recognize_card_action_destination(cursor, "move")?;
+    // `put that card onto the battlefield or into your hand`: the move's
+    // destination may be a per-card destination choice (CR 608.2d).
+    let destination = super::recognize_card_move_destination_choice(cursor)?;
     Ok(Some(moved_cards(cursor, cards, destination)))
 }
 
@@ -1065,7 +1067,13 @@ fn moved_cards(
             reference,
             object:
                 object @ (PermanentEffectReference::Target(_) | PermanentEffectReference::TargetSet(_)),
-        } if destination.zone == CardZoneName::Battlefield && Some(object) != card_target => {
+        } if (destination.zone == CardZoneName::Battlefield
+            || destination
+                .alternatives
+                .iter()
+                .any(|alternative| alternative.zone == CardZoneName::Battlefield))
+            && Some(object) != card_target =>
+        {
             CardOperandNode::Reference(reference)
         }
         cards => cards,
@@ -3589,6 +3597,7 @@ pub(in crate::oracle::canonical) fn recognize_card_action_destination(
             attacking: None,
             origin: modifiers.origin,
             until: None,
+            alternatives: Vec::new(),
         });
     }
     cursor.enter("card-action.move.destination");
