@@ -75,6 +75,9 @@ pub(super) fn is_relation_kind(kind: &str) -> bool {
             | DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN
             | CREWED_ANCHOR_THIS_TURN
             | SADDLED_ANCHOR_THIS_TURN
+            | CONTROLLER_CONTROLS_ANCHOR
+            | CONTROLLER_DEALT_DAMAGE_BY_ANCHOR_THIS_TURN
+            | CONTROLLER_DEALT_COMBAT_DAMAGE_BY_ANCHOR_THIS_TURN
             | super::object_predicate_eval::OWNED_BY
             | super::object_predicate_eval::EXTREMUM_AMONG
     )
@@ -108,6 +111,20 @@ const CREWED_ANCHOR_THIS_TURN: &str = "crewedAnchorThisTurn";
 /// `that saddled it this turn` (CR 702.171c): the same record of a saddle
 /// ability.
 const SADDLED_ANCHOR_THIS_TURN: &str = "saddledAnchorThisTurn";
+
+/// `whose controller controls an Island` (CR 108.4): an anchor permanent
+/// is controlled by the candidate's controller.
+const CONTROLLER_CONTROLS_ANCHOR: &str = "controllerControlsAnchor";
+
+/// `whose controller was dealt damage by this creature this turn` (CR
+/// 120.1): one of this turn's damage records names an anchor as the source
+/// and the candidate's controller as the damaged player, with a positive
+/// amount (CR 120.8).
+const CONTROLLER_DEALT_DAMAGE_BY_ANCHOR_THIS_TURN: &str = "controllerDealtDamageByAnchorThisTurn";
+
+/// The same record restricted to combat damage (CR 510.2).
+const CONTROLLER_DEALT_COMBAT_DAMAGE_BY_ANCHOR_THIS_TURN: &str =
+    "controllerDealtCombatDamageByAnchorThisTurn";
 
 /// `that blocked it this turn` (CR 509.1): one of this turn's block
 /// declarations pairs this incarnation of the candidate, as the blocker,
@@ -219,7 +236,10 @@ pub(super) fn relation_atom_supported(atom: &Value) -> bool {
             | DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
             | DEALT_COMBAT_DAMAGE_TO_ANCHOR_THIS_TURN
             | CREWED_ANCHOR_THIS_TURN
-            | SADDLED_ANCHOR_THIS_TURN,
+            | SADDLED_ANCHOR_THIS_TURN
+            | CONTROLLER_CONTROLS_ANCHOR
+            | CONTROLLER_DEALT_DAMAGE_BY_ANCHOR_THIS_TURN
+            | CONTROLLER_DEALT_COMBAT_DAMAGE_BY_ANCHOR_THIS_TURN,
         ) => true,
         Some("sharesCharacteristic") => matches!(
             atom["characteristic"].as_str(),
@@ -1339,6 +1359,41 @@ impl GameEngine {
                         .as_i64()
                         .is_some_and(|amount| amount > 0)
                     && (kind == DEALT_DAMAGE_TO_ANCHOR_THIS_TURN
+                        || event.detail["combat"].as_bool() == Some(true))
+            }),
+            // CR 108.4: an anchor still on the battlefield whose controller
+            // is the candidate's.
+            (Some(CONTROLLER_CONTROLS_ANCHOR), ObjectFilterView::Permanent(permanent)) => {
+                anchor_ids
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter_map(|anchor| self.permanent_position(anchor))
+                    .any(|(player_index, card_index)| {
+                        self.state.players[player_index].battlefield[card_index].controller
+                            == permanent.controller
+                    })
+            }
+            // CR 120.1, 510.2: a damage record of this turn whose source is
+            // an anchor and whose damaged player is the candidate's
+            // controller.
+            (
+                Some(
+                    kind @ (CONTROLLER_DEALT_DAMAGE_BY_ANCHOR_THIS_TURN
+                    | CONTROLLER_DEALT_COMBAT_DAMAGE_BY_ANCHOR_THIS_TURN),
+                ),
+                ObjectFilterView::Permanent(permanent),
+            ) => self.state.events.iter().any(|event| {
+                event.turn_number == self.state.turn_number
+                    && event.kind == "damageDealt"
+                    && event.card_instance_id.is_none()
+                    && event.player_id.as_deref() == Some(permanent.controller.as_str())
+                    && event.detail["source"]
+                        .as_str()
+                        .is_some_and(|source| anchored(source))
+                    && event.detail["amount"]
+                        .as_i64()
+                        .is_some_and(|amount| amount > 0)
+                    && (kind == CONTROLLER_DEALT_DAMAGE_BY_ANCHOR_THIS_TURN
                         || event.detail["combat"].as_bool() == Some(true))
             }),
             (

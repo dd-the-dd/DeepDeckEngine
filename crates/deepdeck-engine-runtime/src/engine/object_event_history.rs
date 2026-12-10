@@ -388,3 +388,7 @@ impl GameEngine {
 #[cfg(test)]
 #[path = "object_event_history_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "object_controller_relations_tests.rs"]
+mod object_controller_relations_tests;

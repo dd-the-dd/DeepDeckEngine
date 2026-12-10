@@ -25,6 +25,11 @@ pub(in crate::oracle::canonical) struct CardTargetOperandNode {
     pub exclude_source: bool,
     /// `any number of target ...` (CR 601.2c): no upper bound.
     pub unbounded: bool,
+    /// Who picks the declared cards: the controller, or the game for a slot
+    /// `chosen at random`, or an opponent for a slot `of an opponent's
+    /// choice` (CR 115.1, 601.2c). The legal targets are the same; the
+    /// declaration lowering carries the chooser (`lower_target_chooser`).
+    pub chooser: TargetChooser,
 }
 
 impl CardTargetOperandNode {
@@ -112,6 +117,7 @@ struct CardTargetHead {
 struct CardTargetBranch {
     head: CardTargetHead,
     predicate: ObjectPredicate,
+    chooser: TargetChooser,
 }
 
 /// The shared declared-count child of one card target slot, through its
@@ -260,7 +266,11 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
     let result = (|| -> MachineResult<Vec<CardTargetOperandNode>> {
         let head = read_card_target_head(&mut trial)?;
         let predicate = read_card_target_query(&mut trial, &head)?;
-        let mut branches = vec![CardTargetBranch { head, predicate }];
+        let mut branches = vec![CardTargetBranch {
+            head,
+            predicate,
+            chooser: TargetChooser::Controller,
+        }];
         // Whether each connector read so far contained `and`.
         let mut conjunctions = Vec::new();
         while let Some(width) = card_target_slot_continuation(&trial) {
@@ -274,7 +284,11 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
             trial.advance_to(trial.position() + width)?;
             let head = read_card_target_head(&mut trial)?;
             let predicate = read_card_target_query(&mut trial, &head)?;
-            branches.push(CardTargetBranch { head, predicate });
+            branches.push(CardTargetBranch {
+                head,
+                predicate,
+                chooser: TargetChooser::Controller,
+            });
         }
         // `A, B, and C`: commas separate the slots and `and` closes the list
         // before its last slot; any other connector run is no coordination
@@ -413,6 +427,9 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
                 declaration_predicate_is_closed(&branch.predicate),
                 "a proved card-declaration predicate (no AnyZone P/T, color or resolution numeric context)",
             )?;
+            // `target instant or sorcery card from your graveyard chosen at
+            // random`: the slot's chooser, the shared selection tail.
+            branch.chooser = recognize_card_target_chooser(&mut trial)?;
         } else {
             // `... and target land card from your graveyard with mana value
             // 2 or less`: whether the qualifier scopes the last head or
@@ -438,6 +455,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
                 owner,
                 exclude_source: branch.head.exclude_source,
                 unbounded: branch.head.unbounded,
+                chooser: branch.chooser,
             })
             .collect())
     })();
@@ -451,6 +469,45 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
         Err(failure) if committed => CollectionOperandAttempt::FailedCommitted(failure),
         Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
     }
+}
+
+/// The chooser of one declared card target slot, read by the shared
+/// selection tail (`selection_method.rs`): the game for `chosen at random`,
+/// an opponent for `of an opponent's choice`, the controller for the
+/// redundant `of your choice` (CR 115.1, 601.2c). A delegated or random
+/// chooser exists only on a declaration of an effect program, whose
+/// lowering carries it onto the declaration; any other chooser (`of their
+/// choice`, `of target opponent's choice`) fails here.
+fn recognize_card_target_chooser(
+    trial: &mut OracleTokenCursor<'_>,
+) -> MachineResult<TargetChooser> {
+    use super::source_sacrifice::atomic_action::selection_method::{
+        ObjectSelectionChooser, object_selection_chooser_at, recognize_object_selection_chooser,
+    };
+    let Some((_, chooser)) = object_selection_chooser_at(trial) else {
+        return Ok(TargetChooser::Controller);
+    };
+    trial.enter("card-target.chooser");
+    let chooser = match chooser {
+        ObjectSelectionChooser::Controller => TargetChooser::Controller,
+        ObjectSelectionChooser::Random => TargetChooser::AtRandom,
+        ObjectSelectionChooser::AnOpponent => {
+            TargetChooser::DelegatedTo(TargetChooserPlayer::AnOpponent)
+        }
+        ObjectSelectionChooser::ActingPlayer | ObjectSelectionChooser::TargetOpponent => {
+            return Err(trial.fail(
+                "`chosen at random`, `of an opponent's choice` or `of your choice` for a declared card",
+            ));
+        }
+    };
+    if chooser != TargetChooser::Controller {
+        trial.require(
+            installed_binding_environment(trial).effect_index.is_some(),
+            "a delegated or random target chooser of an action of an effect program",
+        )?;
+    }
+    recognize_object_selection_chooser(trial)?;
+    Ok(chooser)
 }
 
 /// The card operand of declared card targets: one slot keeps its historical

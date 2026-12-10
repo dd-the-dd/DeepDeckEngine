@@ -1,0 +1,526 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/operand-relative-and-postnominal-tails-batch28",
+  "cases": [
+    {
+      "id": "exact-power-pack-target-card-chosen-at-random",
+      "request": {
+        "cardName": "Power Pack",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{1}{R}{G}{W}{U}",
+        "oracleText": "Flying, vigilance, trample, haste\nWhenever Power Pack deals combat damage to a player, exile target instant or sorcery card from your graveyard chosen at random. At the beginning of your next upkeep, you may cast that card without paying its mana cost. If that spell would be put into your graveyard, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"chooser\""
+              },
+              {
+                "pointer": "",
+                "contains": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-orcish-librarian-exile-four-at-random",
+      "request": {
+        "cardName": "Orcish Librarian",
+        "typeLine": "Creature — Orc",
+        "manaCost": "{1}{R}",
+        "oracleText": "{R}, {T}: Look at the top eight cards of your library. Exile four of them at random, then put the rest on top of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kjeldoran-pride-other-than-enchanted-creature",
+      "request": {
+        "cardName": "Kjeldoran Pride",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{W}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+2.\n{2}{U}: Attach this Aura to target creature other than enchanted creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-coils-of-the-medusa-blocking-enchanted-creature",
+      "request": {
+        "cardName": "Coils of the Medusa",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/-1.\nSacrifice this Aura: Destroy all non-Wall creatures blocking enchanted creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blocking"
+              },
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sporogenic-infection-other-than-enchanted-creature",
+      "request": {
+        "cardName": "Sporogenic Infection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, target player sacrifices a creature of their choice other than enchanted creature.\nWhen enchanted creature is dealt damage, destroy it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-plasma-caster-blocking-equipped-creature",
+      "request": {
+        "cardName": "Plasma Caster",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}{R}",
+        "oracleText": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks, you get {E}{E} (two energy counters).\nPay {E}{E}: Choose target creature that's blocking equipped creature. Flip a coin. If you win the flip, exile the chosen creature. Otherwise, this Equipment deals 1 damage to it.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blocking"
+              },
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dwarven-sea-clan-whose-controller-controls",
+      "request": {
+        "cardName": "Dwarven Sea Clan",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}",
+        "oracleText": "{T}: Choose target attacking or blocking creature whose controller controls an Island. This creature deals 2 damage to that creature at end of combat. Activate only before the end of combat step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerControlsAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-steel-hellkite-whose-controller-was-dealt-combat-damage",
+      "request": {
+        "cardName": "Steel Hellkite",
+        "typeLine": "Artifact Creature — Dragon",
+        "manaCost": "{6}",
+        "oracleText": "Flying\n{2}: This creature gets +1/+0 until end of turn.\n{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn. Activate only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerDealtCombatDamageByAnchorThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equipment-destroy-creature-blocking-equipped-creature",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Sacrifice this Equipment: Destroy target creature blocking equipped creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blocking"
+              },
+              {
+                "pointer": "",
+                "contains": "attachedPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-whose-controller-controls-a-swamp-bounce",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return target creature whose controller controls a Swamp to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerControlsAnchor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-whose-controller-was-dealt-damage-tap",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}{U}",
+        "oracleText": "{T}: Tap target creature whose controller was dealt damage by this creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerDealtDamageByAnchorThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-two-of-them-at-random",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Look at the top five cards of your library. Exile two of them at random, then put the rest on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-than-enchanted-creature-on-non-aura",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "{T}: Tap target creature other than enchanted creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-whose-controller-dealt-damage-without-this-turn",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}{U}",
+        "oracleText": "{T}: Tap target creature whose controller was dealt damage by this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-whose-controller-extra-controller-relation",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return target creature you control whose controller controls an Island to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-target-of-target-opponents-choice",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Exile target card from your graveyard of target opponent's choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-at-random-without-exact-quantity",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Look at the top eight cards of your library. Exile up to four of them at random, then put the rest on top of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-than-this-creature-keeps-source-exclusion",
+      "request": {
+        "cardName": "Relation Probe",
+        "typeLine": "Creature — Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "{T}: Tap target creature other than this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "excludeSource"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

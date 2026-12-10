@@ -3512,8 +3512,9 @@ fn distributive_relative_starts(cursor: &OracleTokenCursor<'_>) -> bool {
 }
 
 /// `other than` before a bound object other than the source (`that
-/// creature`, `it`). The source alone (`other than this creature`) is the
-/// source exclusion's. Lexical lookahead only.
+/// creature`, `it`, the `enchanted creature` the source is attached to).
+/// The source alone (`other than this creature`) is the source
+/// exclusion's. Lexical lookahead only.
 fn bound_object_exclusion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     let word = |offset: usize, expected: &str| {
         cursor
@@ -3525,7 +3526,8 @@ fn bound_object_exclusion_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     }
     let mut lookahead = cursor.clone();
     lookahead.advance_to(cursor.position() + 2).is_ok()
-        && super::bound_object_reference_starts(&lookahead)
+        && (super::bound_object_reference_starts(&lookahead)
+            || super::attached_object_anchor_starts(&lookahead))
 }
 
 /// Whether `or` and another exclusion member (a bound object or the source)
@@ -3541,7 +3543,9 @@ fn exclusion_member_follows_or(cursor: &OracleTokenCursor<'_>) -> bool {
     if lookahead.advance_to(cursor.position() + 1).is_err() {
         return false;
     }
-    if super::bound_object_reference_starts(&lookahead) {
+    if super::bound_object_reference_starts(&lookahead)
+        || super::attached_object_anchor_starts(&lookahead)
+    {
         return true;
     }
     let names = lookahead.source_names().to_vec();

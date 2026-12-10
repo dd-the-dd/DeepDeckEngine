@@ -658,6 +658,13 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// predicate implies, never by a pronoun. The program parent publishes
     /// it (`publish_installed_branch_moved_object`).
     pub branch_moved_object: Option<ObjectSubjectAntecedent>,
+    /// How the ability's source is attached, read from its face (an Aura
+    /// enchants, an Equipment equips; CR 301.5a, 303.4a): the one permanent
+    /// `enchanted creature` / `equipped creature` names inside a query
+    /// relation (`blocking enchanted creature`, `other than equipped
+    /// creature`). `None` when the frame did not prove the source's role, so
+    /// such a phrase keeps its failure.
+    pub source_attachment: Option<AttachedObjectRole>,
 }
 
 /// The diagnostic of an object anaphor inside a later target slot of the
@@ -2540,6 +2547,7 @@ impl BindingEnvironment {
             sibling_target_slot: false,
             source_relocation: None,
             branch_moved_object: None,
+            source_attachment: context.source_attachment,
         }
     }
 }
