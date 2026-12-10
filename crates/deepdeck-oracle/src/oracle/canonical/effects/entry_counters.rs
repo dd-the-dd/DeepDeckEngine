@@ -1,4 +1,5 @@
 use super::super::*;
+use super::entry_frame::lower_entry_continuations;
 use crate::oracle::characteristic_vocabulary::type_line_has_permanent_card_type;
 use crate::oracle::syntax::AbilityInput;
 
@@ -119,13 +120,9 @@ pub(in crate::oracle::canonical) fn parse_promoted_source_entry_counters(
             })
             .collect()
     };
-    let mut rule = json!({
-        "kind": "replacementEffect",
-        "source": self_ref(),
-        "event": { "kind": "wouldEnterBattlefield", "object": self_ref() },
-        "replacement": replacement,
-    });
+    let mut replacement = replacement;
     let mut conditions = Vec::new();
+    let mut performed = None;
     if node.optional {
         // CR 614.1c: the controller chooses, as it enters, whether the
         // optional replacement applies.
@@ -133,12 +130,39 @@ pub(in crate::oracle::canonical) fn parse_promoted_source_entry_counters(
             0,
             json!({ "id": OPTIONAL_ENTRY_DECISION, "kind": "chooseWhether" }),
         );
-        conditions.push(json!({
+        let chosen = json!({
             "kind": "decisionWas",
             "decisionId": OPTIONAL_ENTRY_DECISION,
             "value": true,
-        }));
+        });
+        if node.continuations.is_empty() {
+            conditions.push(chosen);
+        } else {
+            // With a continuation the choice gates only these counters: an
+            // `If you don't` sentence applies when it is not made.
+            replacement = vec![json!({
+                "kind": "conditional",
+                "condition": chosen.clone(),
+                "then": replacement,
+                "else": [],
+            })];
+            performed = Some(chosen);
+        }
     }
+    // `If X is 2 or less, it enters tapped.`: the shared continuations of
+    // the same entry program (CR 614.1c, 603.12).
+    replacement.extend(lower_entry_continuations(
+        &mut cursor,
+        &node.continuations,
+        performed.as_ref(),
+        None,
+    )?);
+    let mut rule = json!({
+        "kind": "replacementEffect",
+        "source": self_ref(),
+        "event": { "kind": "wouldEnterBattlefield", "object": self_ref() },
+        "replacement": replacement,
+    });
     if !decisions.is_empty() {
         rule["decisions"] = Value::Array(decisions);
     }
