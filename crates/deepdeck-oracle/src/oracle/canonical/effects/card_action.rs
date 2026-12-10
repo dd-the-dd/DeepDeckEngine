@@ -1862,6 +1862,11 @@ impl CardCollectionMemory {
             if target.exclude_source {
                 decision["candidates"]["excludeSource"] = json!(true);
             }
+            // `... chosen at random`, `... of an opponent's choice`: the
+            // slot's chooser travels on its declaration (CR 115.1).
+            if let Some(chooser) = super::target_chooser::lower_target_chooser(target.chooser) {
+                decision[super::target_chooser::TARGET_CHOOSER_KEY] = chooser;
+            }
             // `from an opponent's graveyard`: cards an opponent owns.
             if target.owner == CardTargetZoneOwner::Opponent {
                 decision["candidates"]["owner"] =

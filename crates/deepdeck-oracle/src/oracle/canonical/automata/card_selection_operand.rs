@@ -455,7 +455,10 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
         })
     })();
     match result {
-        Ok(node) => {
+        Ok(mut node) => {
+            if let Err(failure) = recognize_postfix_random_selection(&mut trial, &mut node) {
+                return CollectionOperandAttempt::FailedCommitted(failure);
+            }
             trial.enter("collection.selection.complete");
             let end_position = trial.position();
             *cursor = trial;
@@ -464,6 +467,42 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
         Err(f) if committed => CollectionOperandAttempt::FailedCommitted(f),
         Err(f) => CollectionOperandAttempt::RejectedCandidate(f),
     }
+}
+
+/// `exile four of them at random`, `choose one of them at random` (CR
+/// 608.2d): the postfix random selection mode of an exact chosen quantity,
+/// the same mode the `a random card` determiner states. Read by the shared
+/// selection-method child after the operand's own tail; nothing is consumed
+/// when it does not follow.
+fn recognize_postfix_random_selection(
+    trial: &mut OracleTokenCursor<'_>,
+    node: &mut CardSelectionOperandNode,
+) -> MachineResult<()> {
+    let at_random = trial
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("at"))
+        && trial
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("random"));
+    if !at_random {
+        return Ok(());
+    }
+    trial.enter("collection.selection.random-postfix");
+    trial.require(
+        !node.random,
+        "one random selection mode, not `random` and `at random`",
+    )?;
+    trial.require(
+        matches!(node.quantity, CardSelectionQuantityNode::Exactly(_)),
+        "an exact number of cards picked at random",
+    )?;
+    let method =
+        super::source_sacrifice::atomic_action::selection_method::recognize_postfix_selection_method(
+            trial,
+        )?;
+    node.random =
+        method == super::source_sacrifice::atomic_action::selection_method::CollectionSelectionMethod::Random;
+    Ok(())
 }
 
 #[cfg(test)]

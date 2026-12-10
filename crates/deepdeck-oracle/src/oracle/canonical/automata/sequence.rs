@@ -1022,6 +1022,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         subject: None,
                         effect_index: Some(effect_index),
                         objects: iterated_object_set(&memory),
+                        source_attachment: action_context.source_attachment,
                         ..super::BindingEnvironment::default()
                     },
                 )));
