@@ -1,7 +1,9 @@
 //! Runtime proofs of the pregame opening-hand frame (CR 103.6): a revealed
 //! card's `If you do` program installs delayed triggers before the first
 //! turn, the game-ordinal timings wake only in the game's (or the
-//! controller's) first turn, and declining the action performs nothing.
+//! controller's) first turn, a game-ordinal cast trigger counts the
+//! caster's spells of the whole game, and declining the action performs
+//! nothing.
 //! Each rule is parsed from its Oracle text and certified executable first.
 use super::*;
 
@@ -267,32 +269,132 @@ fn leyline_keeps_its_battlefield_choice_through_the_shared_pregame_pass() {
     );
 }
 
+const ANNEX: &str = "You may reveal this card from your opening hand. If you do, when each opponent casts their first spell of the game, counter that spell unless that player pays {1}.";
+
+/// `player-0` casts an instant from its hand: the cast record the game
+/// ordinal counts, then the cast publication (CR 601.2i).
+fn opponent_casts(engine: &mut GameEngine, id: &str) {
+    let definition = test_definition(id, "Instant");
+    let card = test_instance(id, definition.clone(), "player-0");
+    let stack_id = format!("stack:{id}");
+    engine.state.stack.push(StackObject {
+        id: stack_id.clone(),
+        controller: "player-0".to_string(),
+        card,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    });
+    engine.record_event(
+        "spellCast",
+        Some("player-0".to_string()),
+        Some(id.to_string()),
+        json!({ "typeLine": "Instant", "cardName": id, "objectKind": "spell", "stackId": stack_id }),
+    );
+    engine.enqueue_spell_cast_triggers(
+        "player-0",
+        &definition,
+        &BTreeMap::from([("castSourceZone".to_string(), json!("hand"))]),
+    );
+}
+
+fn in_graveyard(engine: &GameEngine, player_index: usize, id: &str) -> bool {
+    engine.state.players[player_index]
+        .graveyard
+        .iter()
+        .any(|card| card.instance_id == id)
+}
+
+fn revealed_annex() -> GameEngine {
+    let mut engine = game_with_opening_card(
+        "Chancellor of the Annex",
+        "Creature - Phyrexian Angel",
+        ANNEX,
+        "player-1",
+    );
+    engine
+        .run_pregame_actions(&mut PregameChoice { accept: true })
+        .expect("pregame actions run");
+    engine
+}
+
 #[test]
-fn a_game_ordinal_spell_cast_is_an_explicit_engine_gap() {
-    // `when each opponent casts their first spell of the game`: the cast
-    // matcher counts a turn's spells only, so the game period is refused
-    // rather than read as `their first spell each turn`.
-    let event = json!({
-        "kind": "spellCast",
-        "where": { "kind": "spell" },
-        "opponentOfSourceController": true,
-        "spellCastOrdinal": 1,
-        "spellCastOrdinalPeriod": "game",
-    });
-    let rule = json!({
-        "kind": "keywordAbility",
-        "source": { "kind": "self" },
-        "ability": {
-            "kind": "openingHandAction",
-            "action": "reveal",
-            "effects": [{
-                "kind": "installCreatedTrigger",
-                "event": event,
-                "duration": { "kind": "restOfGame" },
-                "oneShot": false,
-                "effects": [{ "kind": "gainLife", "player": { "kind": "abilityController" }, "amount": 1 }],
-            }],
-        },
-    });
-    assert!(!rule_is_executable(&rule));
+fn the_opponents_first_spell_of_the_game_is_countered_unless_they_pay() {
+    let mut engine = revealed_annex();
+    begin_turn(&mut engine, 1, 0);
+    // The opponent cannot pay {1}: its first spell of the game is countered.
+    opponent_casts(&mut engine, "first-spell");
+    assert_eq!(engine.state.stack.len(), 2, "the spell and the trigger");
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the trigger resolves");
+    assert!(engine.state.stack.is_empty(), "the spell was countered");
+    assert!(in_graveyard(&engine, 0, "first-spell"));
+
+    // Its second spell of the game, the same turn, is not the first.
+    opponent_casts(&mut engine, "second-spell");
+    assert_eq!(engine.state.stack.len(), 1, "no trigger");
+    engine.state.stack.clear();
+
+    // Its first spell of a later turn is still not its first of the game
+    // (`first spell each turn` would counter it).
+    begin_turn(&mut engine, 2, 1);
+    begin_turn(&mut engine, 3, 0);
+    opponent_casts(&mut engine, "later-spell");
+    assert_eq!(engine.state.stack.len(), 1, "no trigger on a later turn");
+}
+
+#[test]
+fn a_first_spell_of_the_game_cast_on_a_later_turn_is_still_the_first() {
+    let mut engine = revealed_annex();
+    // The opponent casts nothing during its first turn.
+    begin_turn(&mut engine, 1, 0);
+    begin_turn(&mut engine, 2, 1);
+    begin_turn(&mut engine, 3, 0);
+    opponent_casts(&mut engine, "first-spell");
+    assert_eq!(engine.state.stack.len(), 2, "the spell and the trigger");
+    resolve_stack(&mut engine);
+    assert!(in_graveyard(&engine, 0, "first-spell"));
+}
+
+#[test]
+fn the_game_ordinal_spell_cast_is_executable_and_other_periods_are_refused() {
+    let rule = |period: Option<&str>, ordinal: Option<i64>| {
+        let mut event = json!({
+            "kind": "spellCast",
+            "where": { "kind": "spell" },
+            "opponentOfSourceController": true,
+        });
+        if let Some(period) = period {
+            event["spellCastOrdinalPeriod"] = json!(period);
+        }
+        if let Some(ordinal) = ordinal {
+            event["spellCastOrdinal"] = json!(ordinal);
+        }
+        json!({
+            "kind": "keywordAbility",
+            "source": { "kind": "self" },
+            "ability": {
+                "kind": "openingHandAction",
+                "action": "reveal",
+                "effects": [{
+                    "kind": "installCreatedTrigger",
+                    "event": event,
+                    "duration": { "kind": "restOfGame" },
+                    "oneShot": false,
+                    "effects": [{ "kind": "gainLife", "player": { "kind": "abilityController" }, "amount": 1 }],
+                }],
+            },
+        })
+    };
+    assert!(rule_is_executable(&rule(Some("game"), Some(1))));
+    // `first spell each turn` keeps the turn ordinal, which recurs every
+    // turn: never a rest-of-game trigger that fires once per caster.
+    assert!(!rule_is_executable(&rule(None, Some(1))));
+    // A period without an ordinal, or an unknown period, is refused.
+    assert!(!rule_is_executable(&rule(Some("game"), None)));
+    assert!(!rule_is_executable(&rule(Some("match"), Some(1))));
 }

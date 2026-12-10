@@ -699,6 +699,11 @@ pub(in crate::oracle::canonical) enum NumericQuantity {
     /// opponent this turn`, CR 120.3), totalled from the turn's damage
     /// records of that recipient.
     DamageReceivedThisTurn(DamageReceivedNode),
+    /// The objects a casting cost of the spell paid with, restated by its
+    /// effect (`the total power of the sacrificed creatures`, `the number
+    /// of cards discarded this way`, CR 601.2h, 608.2h): card composition
+    /// binds it to the same face's paying cost (`for_each_count.rs`).
+    CostPaidSet(super::CostPaidSetNode),
 }
 
 /// `the PROPERTY of target SLOT` / `target NOUN's PROPERTY`: one object
@@ -1097,6 +1102,7 @@ impl NumericQuantity {
             Self::LinkedExileCards { predicate } => super::object_predicate_uses_x(predicate),
             Self::Announced(inner) => inner.uses_x(),
             Self::DeclaredTargetProperty(node) => node.uses_x(),
+            Self::CostPaidSet(node) => super::object_predicate_uses_x(&node.reference.predicate),
             Self::RandomInteger { .. }
             | Self::SetMembers(_)
             | Self::Vote(_)
@@ -1166,6 +1172,7 @@ impl NumericQuantity {
             | Self::EventSpellPower
             | Self::RandomInteger { .. }
             | Self::Vote(_)
+            | Self::CostPaidSet(_)
             | Self::OpponentCounters(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone
@@ -1205,6 +1212,7 @@ impl NumericQuantity {
             | Self::SetMembers(_)
             | Self::Vote(_)
             | Self::DeclaredTargetProperty(_)
+            | Self::CostPaidSet(_)
             | Self::DamageReceivedThisTurn(_) => false,
             Self::ManaSpentToCast { .. }
             | Self::CommanderCastsFromCommandZone

@@ -1058,7 +1058,33 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // Without a target resolver only a recipient with a context-free
         // value is lowered.
         NumericQuantity::DamageReceivedThisTurn(node) => lower_damage_received(node, None),
+        // The set a casting cost of the spell paid with: pending until card
+        // composition binds it to the same face's cost
+        // (`cost_paid_set_binding.rs`), which reads the noun in the domain
+        // of that cost's objects.
+        NumericQuantity::CostPaidSet(node) => Some(lower_cost_paid_set(node)),
     }
+}
+
+/// The pending read of a cost-paid set (`CostPaidSetNode`). The noun is
+/// lowered in both object domains: the binder compares the one of the
+/// producing cost's zone with the predicate that cost guarantees.
+fn lower_cost_paid_set(node: &CostPaidSetNode) -> Value {
+    let predicate = &node.reference.predicate;
+    json!({
+        "kind": crate::oracle::cost_paid_set_binding::PENDING_COST_PAID_SET,
+        "verb": node.reference.verb.ir_name(),
+        "generic": matches!(
+            predicate,
+            ObjectPredicate::ObjectKind(ObjectKind::Card | ObjectKind::Permanent)
+        ),
+        "permanentWhere": lower_permanent_object_predicate(predicate),
+        "cardWhere": lower_card_object_predicate(predicate),
+        "measure": match node.measure {
+            CostPaidSetMeasure::Count => "count",
+            CostPaidSetMeasure::Total(property) => selector_property_ir_name(property),
+        },
+    })
 }
 
 /// The field of a pending restated result that asks for the sum of one
