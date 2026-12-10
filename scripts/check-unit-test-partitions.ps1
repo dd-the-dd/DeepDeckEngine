@@ -12,8 +12,8 @@ $ErrorActionPreference = "Stop"
 #   * the unit-test total matches the reviewed count (update it with the tests).
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$expectedUnitTestCount = 2731
-$expectedDedicatedEngineTestFileCount = 445
+$expectedUnitTestCount = 2735
+$expectedDedicatedEngineTestFileCount = 446
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}
 function Test-IsDedicatedEngineTest([string]$RelativePath){return $RelativePath.StartsWith('crates/deepdeck-engine-runtime/src/engine/tests/') -or [IO.Path]::GetFileName($RelativePath) -match '(^tests|_tests)\.rs$'}

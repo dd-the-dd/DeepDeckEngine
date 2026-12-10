@@ -784,6 +784,8 @@ impl GameEngine {
             ReplacedGraveyardZone::LibraryShuffle { .. } => {
                 player.library.push(card);
                 player.library.shuffle(&mut self.rng);
+                let owner_id = player.id.clone();
+                self.forget_known_library_cards(&owner_id);
             }
         }
     }
