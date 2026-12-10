@@ -2453,36 +2453,6 @@ fn lower_local_effect_sequence_with_collections(
                             "duration": duration,
                         })]
                     }
-                    // The objects the producer recorded (its `bind`, installed
-                    // by `install_action_result_bindings`), filtered by the
-                    // restated noun, gain the markers (CR 608.2c, 611.2c).
-                    RuleChangeNode::ActionResultRule(node) => {
-                        cursor.enter("lower.rule-change.action-result");
-                        let recorded = json!({
-                            "kind": "boundObjects",
-                            "binding": action_result_binding(node.effect_index),
-                        });
-                        let objects =
-                            if node.noun == ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
-                                recorded
-                            } else {
-                                json!({
-                                    "kind": "filterObjects",
-                                    "objects": recorded,
-                                    "where": lower_permanent_object_predicate(&node.noun),
-                                })
-                            };
-                        lower_keyword_grant_to_object(
-                            &node.keywords,
-                            &[],
-                            &node.duration,
-                            &objects,
-                            true,
-                        )
-                        .ok_or_else(|| {
-                            cursor.fail("a rule duration the runtime ends for the restated objects")
-                        })?
-                    }
                 };
                 effects.extend(lowered);
             }
@@ -6962,7 +6932,10 @@ fn operand_on_battlefield(operand: &PermanentOperandNode, sequence: &EffectSeque
         | PermanentOperandNode::Collection { .. }
         | PermanentOperandNode::Reference(_)
         // Chosen among battlefield permanents as the action resolves.
-        | PermanentOperandNode::Chosen(_) => true,
+        | PermanentOperandNode::Chosen(_)
+        // The permanents a damage action of the program dealt damage to,
+        // filtered by a permanent noun (`restated_result_subject.rs`).
+        | PermanentOperandNode::RestatedResult { .. } => true,
         PermanentOperandNode::BoundReference(reference) => match reference {
             PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_) => true,
             // The permanent target an outcome's producing instruction

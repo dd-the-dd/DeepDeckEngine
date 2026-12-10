@@ -69,25 +69,6 @@ pub(in crate::oracle::canonical) enum RuleChangeNode {
         objects: PermanentOperandNode,
         duration: Option<EffectDurationNode>,
     },
-    /// `OBJECTS VERBed this way can't block DURATION` (CR 608.2c, 611.2a):
-    /// a rule over the objects an earlier action of the program affected.
-    ActionResultRule(ActionResultRuleNode),
-}
-
-/// The objects an earlier action of the program affected, restated by a
-/// noun (`A creature dealt damage this way`, `Creatures dealt damage this
-/// way`), gain restriction markers for a duration. The producer records
-/// the objects it actually affected (`bind`, prevented damage is not
-/// dealt, CR 615.1); the noun filters them (a damaged planeswalker is no
-/// `creature`). The members are fixed when the effect begins (CR 611.2c).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::oracle::canonical) struct ActionResultRuleNode {
-    /// The producing action of the program.
-    pub effect_index: usize,
-    /// The restated noun.
-    pub noun: super::ObjectPredicate,
-    pub keywords: Vec<GrantedKeyword>,
-    pub duration: EffectDurationNode,
 }
 
 impl RuleChangeNode {
@@ -97,7 +78,7 @@ impl RuleChangeNode {
             Self::CombatRequirement(node) => Some(&node.creatures),
             Self::ActivationProhibition { objects, .. }
             | Self::CounterProhibition { objects, .. } => Some(objects),
-            Self::LifeTotalLock { .. } | Self::ActionResultRule(_) => None,
+            Self::LifeTotalLock { .. } => None,
         }
     }
 
@@ -109,7 +90,6 @@ impl RuleChangeNode {
                 Some(duration)
             }
             Self::CounterProhibition { duration, .. } => duration.as_ref(),
-            Self::ActionResultRule(node) => Some(&node.duration),
         }
     }
 }
@@ -1067,122 +1047,78 @@ pub(in crate::oracle::canonical) fn recognize_next_spell_rider(
     Ok(())
 }
 
-/// The restriction markers a restated result takes, and the width of the
-/// predicate: `can't be regenerated` (CR 701.15), `can't block`, `can't
-/// attack`, `can't attack or block` (CR 508.1c, 509.1b).
-fn result_rule_keywords_at(cursor: &OracleTokenCursor<'_>) -> Option<(Vec<GrantedKeyword>, usize)> {
-    if !prohibition_word_at(cursor, 0) {
-        return None;
-    }
-    let base = |offset: usize, lemma: VerbLemma| {
-        cursor
-            .peek_ahead(offset)
-            .is_some_and(|raw| is_verb_form(raw, lemma, VerbForm::Base))
-    };
-    if word_at(cursor, 1, "be")
-        && cursor
-            .peek_ahead(2)
-            .is_some_and(|raw| is_verb_form(raw, VerbLemma::Regenerate, VerbForm::PastParticiple))
-    {
-        return Some((vec![GrantedKeyword::CantBeRegenerated], 3));
-    }
-    if base(1, VerbLemma::Attack) && word_at(cursor, 2, "or") && base(3, VerbLemma::Block) {
-        return Some((
-            vec![GrantedKeyword::CantAttack, GrantedKeyword::CantBlock],
-            4,
-        ));
-    }
-    if base(1, VerbLemma::Attack) {
-        return Some((vec![GrantedKeyword::CantAttack], 2));
-    }
-    if base(1, VerbLemma::Block) {
-        return Some((vec![GrantedKeyword::CantBlock], 2));
-    }
-    None
-}
-
-/// An optional indefinite article before a singular restated noun (`A
-/// creature dealt damage this way`).
-fn consume_indefinite_article(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
-    if word_at(cursor, 0, "a") || word_at(cursor, 0, "an") {
-        let article = cursor.peek().unwrap_or_default().to_owned();
-        cursor.consume(&article)?;
-    }
-    Ok(())
-}
-
-/// The restated results this frame reads: permanents an action dealt
-/// damage to (CR 120.3). Other verbs keep their own frames (a destruction's
-/// `can't be regenerated` rider, `destroy_regeneration.rs`).
-fn result_rule_verb(verb: super::ActionResultVerb) -> bool {
-    verb == super::ActionResultVerb::DealtDamage
-}
-
-/// Lexical lookahead: a restated result of this frame's verbs followed by
-/// one of its predicates. It proves no antecedent.
-pub(in crate::oracle::canonical) fn action_result_rule_starts(
+/// Whether a predicate of a subject its parent already read starts at the
+/// cursor: an object-rule predicate of this frame, a combat requirement, or
+/// a shared predicate of a permanent subject (the combat clause, a stat
+/// change, a keyword grant, a characteristic change, the negated untap
+/// clause). Lexical lookahead only.
+pub(in crate::oracle::canonical) fn read_subject_predicate_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    let mut trial = cursor.clone();
-    consume_indefinite_article(&mut trial).is_ok()
-        && super::action_result_reference_starts(&trial)
-        && super::recognize_action_result_reference(&mut trial)
-            .is_ok_and(|reference| result_rule_verb(reference.verb))
-        && result_rule_keywords_at(&trial).is_some()
+    predicate_at(cursor).is_some()
+        || super::combat_requirement_starts(cursor)
+        || coordinated_predicate_starts(cursor)
+        || cursor.peek().is_some_and(|raw| {
+            is_verb_form(raw, VerbLemma::Get, VerbForm::ThirdPersonSingular)
+                || is_verb_form(raw, VerbLemma::Gain, VerbForm::ThirdPersonSingular)
+        })
+        || super::become_types::characteristic_change_verb_starts(
+            cursor,
+            VerbAgreement::ThirdPersonSingular,
+            super::TypeChangeNumber::Singular,
+        )
 }
 
-/// Reads `[a|an] OBJECTS VERBed this way PREDICATE DURATION`. The program
-/// owns its earlier actions, so it passes them: the nearest earlier action
-/// of the restated verb is the producer, never skipped for an older one.
-/// A noun outside the permanent domain, an adjunct, or a missing or
-/// indefinite duration fails explicitly.
-pub(in crate::oracle::canonical) fn recognize_action_result_rule(
+/// The predicate of a subject its parent already read and proved (a
+/// restated result, `restated_result_subject.rs`): the object-rule
+/// predicates and combat requirement of this frame, then every shared
+/// predicate of a permanent subject (`recognize_verb_chain_action`). The
+/// subject's number selects the agreement; no predicate is specific to the
+/// subject's kind.
+pub(in crate::oracle::canonical) fn recognize_read_subject_predicate(
     cursor: &mut OracleTokenCursor<'_>,
-    effects: &[LocalEffectNode],
-) -> MachineResult<RuleChangeNode> {
-    cursor.enter("rule-change.action-result.objects");
-    consume_indefinite_article(cursor)?;
-    let reference = super::recognize_action_result_reference(cursor)?;
-    super::require_no_result_adjuncts(cursor, &reference)?;
-    cursor.enter("rule-change.action-result.antecedent");
-    cursor.require(
-        result_rule_verb(reference.verb),
-        "a restated result of permanents an action dealt damage to",
-    )?;
-    let producer = effects
-        .iter()
-        .rposition(|effect| super::action_result_verb_produced_by(reference.verb, effect));
-    let effect_index = cursor.require_value(
-        producer,
-        "an earlier action of this program whose affected objects the phrase restates",
-    )?;
-    cursor.require(
-        reference
-            .predicate
-            .is_in_domain(super::ObjectKind::Permanent),
-        "a permanent noun for the restated objects",
-    )?;
-    cursor.enter("rule-change.action-result.predicate");
-    let (keywords, width) = cursor.require_value(
-        result_rule_keywords_at(cursor),
-        "`can't be regenerated`, `can't block`, `can't attack` or `can't attack or block`",
-    )?;
-    for _ in 0..width {
-        let raw = cursor.peek().unwrap_or_default().to_owned();
-        cursor.consume(&raw)?;
+    subject: PermanentOperandNode,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<LocalEffectNode> {
+    let agreement = requirement_agreement(&subject, false, context);
+    if super::combat_requirement_starts(cursor) {
+        return super::recognize_combat_requirement(
+            cursor,
+            subject,
+            agreement,
+            name_links,
+            name_failure,
+            context,
+        )
+        .map(|node| LocalEffectNode::RuleChange(RuleChangeNode::CombatRequirement(node)));
     }
-    cursor.enter("rule-change.action-result.duration");
-    let duration = recognize_trailing_or_supplied_duration(cursor, None)?;
-    cursor.require(
-        duration != EffectDurationNode::Indefinite,
-        "a duration for the rule over the restated objects",
-    )?;
-    Ok(RuleChangeNode::ActionResultRule(ActionResultRuleNode {
-        effect_index,
-        noun: reference.predicate,
-        keywords,
-        duration,
-    }))
+    if let Some((predicate, forms)) = predicate_at(cursor) {
+        return recognize_object_rule_predicate(cursor, predicate, &forms, subject, false, context);
+    }
+    let number = if agreement == VerbAgreement::Base && permanent_operand_is_plural(&subject) {
+        super::TypeChangeNumber::Plural
+    } else {
+        super::TypeChangeNumber::Singular
+    };
+    match super::permanent_action::recognize_verb_chain_action(
+        cursor,
+        subject,
+        agreement,
+        number,
+        name_links,
+        name_failure,
+        context,
+    ) {
+        PermanentActionAttempt::Parsed(node) => Ok(node),
+        PermanentActionAttempt::FailedCommitted(failure)
+        | PermanentActionAttempt::RejectedCandidate(failure) => Err(failure),
+        PermanentActionAttempt::NotClaimed => {
+            cursor.enter("object-rule.read-subject.predicate");
+            Err(cursor.fail("a predicate of the read subject"))
+        }
+    }
 }
 
 #[cfg(test)]

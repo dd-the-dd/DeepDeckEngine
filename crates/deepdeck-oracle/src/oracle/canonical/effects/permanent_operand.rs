@@ -14,6 +14,26 @@ pub(in crate::oracle::canonical) fn lower_nontargeted_permanent_operand(
         // action (`chosen_operand.rs`); a single-effect lowering has no step
         // to put it in.
         PermanentOperandNode::Chosen(_) => Err(TargetlessLoweringError::UnsupportedEffect),
+        // The objects the producer recorded (its `bind`, installed by
+        // `install_action_result_bindings`), filtered by the restated noun
+        // (CR 608.2c, 611.2c): a damaged planeswalker is no `creature`.
+        PermanentOperandNode::RestatedResult { effect_index, noun } => {
+            let recorded = json!({
+                "kind": "boundObjects",
+                "binding": action_result_binding(*effect_index),
+            });
+            Ok(
+                if *noun == ObjectPredicate::ObjectKind(ObjectKind::Permanent) {
+                    recorded
+                } else {
+                    json!({
+                        "kind": "filterObjects",
+                        "objects": recorded,
+                        "where": lower_permanent_object_predicate(noun),
+                    })
+                },
+            )
+        }
         PermanentOperandNode::Collection {
             objects,
             exclude_source,

@@ -335,7 +335,10 @@ pub(in crate::oracle::canonical) fn verb_chain_operand(
                 Reference::Target(binding)
             }))
         }
-        Operand::BoundReference(_) | Operand::Reference(_) => Some(subject.clone()),
+        // The restated objects of a coordinated predicate stay the same set.
+        Operand::BoundReference(_) | Operand::Reference(_) | Operand::RestatedResult { .. } => {
+            Some(subject.clone())
+        }
         // A controller declared by the shared query (`Creatures target
         // player controls get +0/+1 and gain ...`) keeps its declaring
         // action's binding in the copy: the program lowering resolves both

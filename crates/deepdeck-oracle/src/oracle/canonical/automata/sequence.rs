@@ -1077,13 +1077,16 @@ fn recognize_effect_sequence_attempt_scoped(
                     // turn.` (CR 608.2c): the subject restates what an
                     // earlier action of this program affected; this frame
                     // owns the earlier actions, so it resolves which.
-                    if super::action_result_rule_starts(cursor) {
+                    if super::restated_result_subject_starts(cursor) {
                         attempt_frame.commit();
                         causative = false;
-                        break LocalEffectNode::RuleChange(super::recognize_action_result_rule(
+                        break super::recognize_restated_result_clause(
                             cursor,
                             &memory.effects,
-                        )?);
+                            name_links,
+                            name_failure,
+                            &base_action_context,
+                        )?;
                     }
                     // `creatures of the creature type of your choice get
                     // +2/+2`: the controller chooses first (CR 608.2d); the

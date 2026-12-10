@@ -47,10 +47,14 @@ mod card_collections_lowering_batch13_runtime;
 #[path = "tests/card_zone_operands_runtime.rs"]
 mod card_zone_operands_runtime;
 
+#[path = "tests/cast_history_current_object_runtime.rs"]
+mod cast_history_current_object_runtime;
 #[path = "tests/graveyard_exile_payment_runtime.rs"]
 mod graveyard_exile_payment_runtime;
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
+#[path = "tests/restated_result_subject_runtime.rs"]
+mod restated_result_subject_runtime;
 #[path = "tests/staged_spell_targets_runtime.rs"]
 mod staged_spell_targets_runtime;
 

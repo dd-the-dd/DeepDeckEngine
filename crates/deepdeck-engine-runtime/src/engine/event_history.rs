@@ -14,7 +14,13 @@
 //!             | target reference          or the one permanent a singular
 //!                                         target reference resolves to
 //!                                         during resolution
-//!   excludeObject?: { kind: self }        the event object is not the source
+//!   excludeObject?: { kind: self }        the event object is not the
+//!                                         source's current object: records
+//!                                         of the same card before that
+//!                                         object began (its own cast record,
+//!                                         else its latest battlefield entry)
+//!                                         belong to earlier objects and
+//!                                         count (CR 400.7)
 //!   detail?:  { FIELD: scalar, ... }      exact recorded detail values; a
 //!                                         FIELD starting with `/` is a JSON
 //!                                         pointer into the detail
@@ -533,6 +539,7 @@ impl GameEngine {
         &self,
         expression: &Value,
         source: Option<&str>,
+        source_since: Option<usize>,
         resolve: &dyn Fn(&Value) -> Option<String>,
         resolve_object: &dyn Fn(&Value) -> Option<String>,
     ) -> Option<i32> {
@@ -609,8 +616,10 @@ impl GameEngine {
                 || object
                     .as_deref()
                     .is_some_and(|object| event.card_instance_id.as_deref() != Some(object))
-                || excluded
-                    .is_some_and(|excluded| event.card_instance_id.as_deref() == Some(excluded))
+                || excluded.is_some_and(|excluded| {
+                    event.card_instance_id.as_deref() == Some(excluded)
+                        && source_since.is_none_or(|since| event.sequence >= since)
+                })
                 || from_zone.is_some_and(|zone| event.detail["fromZone"].as_str() != Some(zone))
                 || detail.is_some_and(|fields| {
                     fields.iter().any(|(field, expected)| {
@@ -655,6 +664,7 @@ impl GameEngine {
         self.count_event_history(
             expression,
             source.map(|source| source.instance_id.as_str()),
+            source.and_then(|source| self.current_object_first_record(source)),
             &|reference| {
                 numeric_evaluation::source_relative_numeric_player(reference, controller_id, source)
                     .map(str::to_string)
@@ -671,9 +681,17 @@ impl GameEngine {
         stack_object: &StackObject,
         bindings: &BTreeMap<String, RuntimeBinding>,
     ) -> Option<i32> {
+        let source_since = if stack_object_is_spell(stack_object) {
+            // A resolving spell is the object its own cast record created.
+            self.stack_object_cast_record(&stack_object.id)
+                .map(|record| record.sequence)
+        } else {
+            self.current_object_first_record(&stack_object.card)
+        };
         self.count_event_history(
             expression,
             Some(stack_object.card.instance_id.as_str()),
+            source_since,
             &|reference| self.resolve_player(reference, stack_object, bindings),
             &|reference| match self.resolve_target(reference, stack_object, bindings)? {
                 TargetRef::Permanent { instance_id } => Some(instance_id),
@@ -728,6 +746,22 @@ impl GameEngine {
             event.kind == "spellCast"
                 && event.card_instance_id.as_deref() == Some(card.instance_id.as_str())
         })
+    }
+
+    /// The sequence of the first record of the object `card` is now (CR
+    /// 400.7): its own cast record when it is, or became, a cast spell;
+    /// otherwise its latest battlefield entry. Records of the same card
+    /// before it are records of earlier objects. `None` when no record
+    /// starts the object: every record of the card is then its own.
+    pub(super) fn current_object_first_record(&self, card: &CardInstance) -> Option<usize> {
+        self.own_cast_record(card)
+            .or_else(|| {
+                self.state.events.iter().rev().find(|event| {
+                    event.kind == "permanentEnteredBattlefield"
+                        && event.card_instance_id.as_deref() == Some(card.instance_id.as_str())
+                })
+            })
+            .map(|record| record.sequence)
     }
 
     /// The cast record of the stack object `stack_id`.

@@ -141,9 +141,9 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
                     ),
                     PermanentOperandNode::Reference(_)
                     | PermanentOperandNode::BoundReference(_) => true,
-                    PermanentOperandNode::Collection { .. } | PermanentOperandNode::Chosen(_) => {
-                        false
-                    }
+                    PermanentOperandNode::Collection { .. }
+                    | PermanentOperandNode::Chosen(_)
+                    | PermanentOperandNode::RestatedResult { .. } => false,
                 },
                 "one object as the second member of the exchanged pair",
             )?;
