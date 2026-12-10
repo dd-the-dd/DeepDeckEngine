@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b26-followups-batch27",
+  "cases": [
+    {
+      "id": "sibling-pile-controller-separates-in-its-own-sentence",
+      "request": {
+        "cardName": "Pile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Reveal the top five cards of your library. You separate those cards into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/2/player/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "choosePlayers"
+              },
+              {
+                "pointer": "/effects/4/kind",
+                "equals": "choosePile"
+              },
+              {
+                "pointer": "/effects/4/player/id",
+                "equals": "pileChooser2"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-separate-inside-another-clause-is-no-pile-frame",
+      "request": {
+        "cardName": "Pile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Reveal the top five cards of your library. Put one of them into your hand unless an opponent separates those cards into two piles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.unless.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-separate-after-another-subject-is-no-pile-frame",
+      "request": {
+        "cardName": "Pile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Look at the top five cards of your library. Each opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.quantified-player.action",
+            "found": "separates"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hidden-choice-from-outside-the-game-of-another-owner",
+      "request": {
+        "cardName": "Wish Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Put a card an opponent owns from outside the game into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "card-action.hidden-choice.outside-game.owner",
+            "expectedContains": "cards `you own` (or no stated owner) from outside the game"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-permission-from-outside-the-game-of-another-owner",
+      "request": {
+        "cardName": "Wish Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "You may cast a sorcery card an opponent owns from outside the game without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "card-action.permit.query.outside-game.owner",
+            "expectedContains": "cards `you own` (or no stated owner) from outside the game"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-flame-spill-excess-damage-to-the-creatures-controller",
+      "request": {
+        "cardName": "Flame Spill",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Flame Spill deals 4 damage to target creature. Excess damage is dealt to that creature's controller instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/excessRecipient/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/effects/0/excessRecipient/object/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-excess-damage-to-that-permanents-controller",
+      "request": {
+        "cardName": "Excess Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Excess Probe deals 3 damage to target creature an opponent controls. Excess damage is dealt to that permanent's controller instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/excessRecipient/object/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/controller/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-excess-possessive-names-another-card-type",
+      "request": {
+        "cardName": "Excess Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Excess Probe deals 3 damage to target creature. Excess damage is dealt to that planeswalker's controller instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.excess-damage-redirect.possessor",
+            "expectedContains": "names the declared damage recipient's selector"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-excess-creature-possessive-of-a-creature-or-planeswalker",
+      "request": {
+        "cardName": "Excess Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Excess Probe deals 3 damage to target creature or planeswalker. Excess damage is dealt to that creature's controller instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.excess-damage-redirect.possessor",
+            "expectedContains": "names the declared damage recipient's selector"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-excess-over-a-planeswalker-recipient",
+      "request": {
+        "cardName": "Excess Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Excess Probe deals 3 damage to target creature or planeswalker. Excess damage is dealt to that permanent's controller instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.excess-damage-redirect.possessor",
+            "expectedContains": "a creature recipient"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-galvanoth-offered-cast-carries-its-producer-marker",
+      "request": {
+        "cardName": "Galvanoth",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/1/then/0/kind",
+                "equals": "castAnyNumber"
+              },
+              {
+                "pointer": "/effects/0/effects/1/then/0/bind",
+                "equals": "offeredCast"
+              },
+              {
+                "pointer": "/effects/0/effects/1/then/0/mandatory",
+                "absent": true
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-copy-it-after-a-targets-only-this-creature-event",
+      "request": {
+        "cardName": "Per Target Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast an instant spell that targets only this creature, copy it for each other artifact creature your opponents control it could target. Each copy targets a different one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "copy"
+          }
+        ]
+      }
+    }
+  ]
+}

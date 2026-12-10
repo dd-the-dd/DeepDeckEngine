@@ -915,13 +915,47 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_redirect(
     cursor.consume_phrase(&["excess", "damage", "is", "dealt", "to", "that"])?;
     cursor.enter("sequence.excess-damage-redirect.possessor");
     let possessive = cursor.consume_type("possessiveTypeWord")?;
-    cursor.require(
+    let nominal = super::possessive_nominal(&possessive.raw).filter(|nominal| {
         matches!(
-            super::possessive_nominal(&possessive.raw),
-            Some(super::TargetNominal::CardType(_))
-                | Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))
-        ),
+            nominal,
+            super::TargetNominal::CardType(_)
+                | super::TargetNominal::Domain(super::ObjectKind::Permanent)
+        )
+    });
+    cursor.require(
+        nominal.is_some(),
         "a card type or `permanent` naming the damaged permanent (`that creature's`)",
+    )?;
+    // `that NOUN's` is an anaphor of the declared recipient: `permanent`
+    // names any damaged permanent, a card type only a recipient slot every
+    // branch of whose selector it names (`target creature or planeswalker`
+    // is not `that creature`).
+    let names_recipient = match (&damage.recipient, nominal) {
+        (_, Some(super::TargetNominal::Domain(super::ObjectKind::Permanent))) => true,
+        (super::DamageRecipientNode::Targets(targets), Some(nominal)) => targets
+            .slots
+            .first()
+            .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[nominal])),
+        _ => false,
+    };
+    cursor.require(
+        names_recipient,
+        "a possessive noun that names the declared damage recipient's selector",
+    )?;
+    // CR 120.4a measures excess against lethal damage for a creature, but
+    // against loyalty or defense for a planeswalker or battle; the split
+    // the runtime performs is the creature one, so every branch of the
+    // recipient must be a creature.
+    let creature = super::TargetNominal::CardType(super::ObjectCardType::Creature);
+    cursor.require(
+        match &damage.recipient {
+            super::DamageRecipientNode::Targets(targets) => targets
+                .slots
+                .first()
+                .is_some_and(|slot| super::selector_names_nominals(&slot.selector, &[creature])),
+            _ => false,
+        },
+        "a creature recipient (excess over loyalty or defense is not read)",
     )?;
     cursor.enter("sequence.excess-damage-redirect.relation");
     cursor.consume("controller")?;

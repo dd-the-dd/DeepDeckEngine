@@ -207,7 +207,7 @@
       }
     },
     {
-      "id": "unused-combination-copy-it-per-other-opponent-artifact",
+      "id": "unused-combination-copy-that-spell-per-other-opponent-artifact",
       "request": {
         "cardName": "Per Target Probe",
         "typeLine": "Creature — Wizard",

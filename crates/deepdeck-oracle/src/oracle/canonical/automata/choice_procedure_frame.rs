@@ -236,6 +236,13 @@ enum PileSeparation {
 }
 
 /// The `separate(s) ... piles` of `[start, end)`, when one starts there.
+///
+/// The verb is tied to its frame, not found anywhere in the sentence: either
+/// the producer's own coordinated `and separate them` (same sentence), or the
+/// sentence opens with a pile actor (`An opponent` / `You`) whose verb is
+/// `separates` / `separate` followed by `those cards` (own sentence). Any
+/// other `separate` (a separation of permanents, a quoted or subordinate
+/// `separate`) is not a pile procedure.
 fn pile_separation(
     cursor: &OracleTokenCursor<'_>,
     start: usize,
@@ -243,7 +250,19 @@ fn pile_separation(
 ) -> Option<PileSeparation> {
     let verb = top_level_find(cursor, start, end, |cursor, absolute| {
         let raw = word_abs(cursor, absolute);
-        is(raw, "separate") || is(raw, "separates")
+        let separate = is(raw, "separate") || is(raw, "separates");
+        let same_sentence = absolute > start
+            && is(word_abs(cursor, absolute - 1), "and")
+            && is(raw, "separate")
+            && is(word_abs(cursor, absolute + 1), "them");
+        let own_sentence = ((absolute == start + 2
+            && window_abs(cursor, start, &["an", "opponent"])
+            && is(raw, "separates"))
+            || (absolute == start + 1
+                && window_abs(cursor, start, &["you"])
+                && is(raw, "separate")))
+            && window_abs(cursor, absolute + 1, &["those", "cards"]);
+        separate && (same_sentence || own_sentence)
     })?;
     let piles = (verb + 1..end).any(|absolute| {
         let raw = word_abs(cursor, absolute);
@@ -252,7 +271,7 @@ fn pile_separation(
     if !piles {
         return None;
     }
-    Some(if verb > start && is(word_abs(cursor, verb - 1), "and") {
+    Some(if is(word_abs(cursor, verb - 1), "and") {
         PileSeparation::SameSentence { verb }
     } else {
         PileSeparation::OwnSentence { verb }

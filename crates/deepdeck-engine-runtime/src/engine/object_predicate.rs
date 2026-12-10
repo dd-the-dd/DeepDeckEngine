@@ -14,8 +14,8 @@ use serde_json::Value;
 use super::mana::{color_name_to_symbol, parse_mana_symbols};
 use super::{
     CardDefinition, CardInstance, GameEngine, StackObject, card_color_symbols, has_card_subtype,
-    has_card_type, integer_value, keyword_rule_supported, mana_value, rule_contains_kind,
-    type_line_contains, value_kind,
+    has_card_type, integer_value, keyword_rule_supported, mana_value, rule_contains_keyword,
+    rule_contains_kind, type_line_contains, value_kind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +63,7 @@ impl<'a> DefinitionView<'a> {
 
     pub(super) fn has_keyword(self, keyword: &str) -> bool {
         self.keyword_rules()
-            .any(|rule| rule_contains_kind(rule, keyword))
+            .any(|rule| rule_contains_keyword(rule, keyword))
     }
 }
 

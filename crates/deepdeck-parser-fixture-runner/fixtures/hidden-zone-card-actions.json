@@ -62,7 +62,7 @@
               },
               {
                 "pointer": "/effects/0/bind",
-                "equals": "castCards"
+                "equals": "offeredCast"
               }
             ]
           }

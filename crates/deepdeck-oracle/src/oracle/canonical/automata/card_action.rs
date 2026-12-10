@@ -1291,6 +1291,39 @@ fn peek_word(cursor: &OracleTokenCursor<'_>, offset: usize, word: &str) -> bool 
         .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
 }
 
+/// `from outside the game` at the cursor (CR 400.11a). Pure lookahead,
+/// shared by every card operand whose origin is outside the game.
+fn outside_game_origin_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    peek_word(cursor, 0, "from")
+        && peek_word(cursor, 1, "outside")
+        && peek_word(cursor, 2, "the")
+        && peek_word(cursor, 3, "game")
+}
+
+fn consume_outside_game_origin(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<()> {
+    cursor.consume_phrase(&["from", "outside", "the", "game"])
+}
+
+/// The one ownership reading of an outside-the-game origin (CR 400.11a):
+/// outside the game is the acting player's sideboard, which holds only
+/// cards they own. `you own` restates the rule; no stated owner means the
+/// same cards. Another owner, or a control relation, names no sideboard.
+fn outside_game_owned_query(
+    cursor: &mut OracleTokenCursor<'_>,
+    query: RecognizedObjectQuery,
+) -> MachineResult<RelatedObjectQueryNode> {
+    let related = query.into_related_query(cursor)?;
+    cursor.require(
+        related.objects.controller.is_none()
+            && matches!(
+                related.ownership,
+                None | Some(ObjectOwnershipScope::AbilityController)
+            ),
+        "cards `you own` (or no stated owner) from outside the game",
+    )?;
+    Ok(related)
+}
+
 /// `you may play|cast`: the head of a card permission. Pure lookahead.
 fn permission_head_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     peek_word(cursor, 0, "you")
@@ -1556,11 +1589,7 @@ fn try_recognize_hidden_card_choice(
                 !(peek_word(&trial, 0, "at") && peek_word(&trial, 1, "random")),
                 "one random selection mode, not `random` and `at random`",
             )?;
-            let outside = peek_word(&trial, 0, "from")
-                && peek_word(&trial, 1, "outside")
-                && peek_word(&trial, 2, "the")
-                && peek_word(&trial, 3, "game");
-            if !outside {
+            if !outside_game_origin_starts(&trial) {
                 trial.require(
                     phrase.query.relations().is_empty(),
                     "no player relation on cards chosen at random from a zone",
@@ -1679,23 +1708,10 @@ fn try_recognize_hidden_card_choice(
         }
         trial.enter("card-action.hidden-choice.outside-game");
         let phrase_random = phrase.random;
-        trial.consume_phrase(&["from", "outside", "the", "game"])?;
+        consume_outside_game_origin(&mut trial)?;
         committed = true;
-        // CR 400.11a: outside the game is the choosing player's sideboard,
-        // which holds only cards they own; the phrase states that owner.
         trial.enter("card-action.hidden-choice.outside-game.owner");
-        let related = phrase.query.into_related_query(&mut trial)?;
-        // `you own` restates the rule itself; without it the cards are the
-        // same ones (CR 400.11a: a player's outside-the-game cards are
-        // their own). Another owner, or a control relation, is no sideboard.
-        trial.require(
-            related.objects.controller.is_none()
-                && matches!(
-                    related.ownership,
-                    None | Some(ObjectOwnershipScope::AbilityController)
-                ),
-            "cards `you own` (or no stated owner) from outside the game",
-        )?;
+        let related = outside_game_owned_query(&mut trial, phrase.query)?;
         Ok(HiddenCardChoiceNode {
             quantity,
             predicate: related.objects.predicate,
@@ -2703,13 +2719,9 @@ fn try_recognize_permitted_card_query(
         // query of the shared hidden choice, whose source is the acting
         // player's cards outside the game. The permission is committed at
         // its origin.
-        if peek_word(&trial, 0, "from")
-            && peek_word(&trial, 1, "outside")
-            && peek_word(&trial, 2, "the")
-            && peek_word(&trial, 3, "game")
-        {
+        if outside_game_origin_starts(&trial) {
             trial.enter("card-action.permit.query.outside-game");
-            trial.consume_phrase(&["from", "outside", "the", "game"])?;
+            consume_outside_game_origin(&mut trial)?;
             committed = true;
             trial.require(
                 !phrase.exclude_source,
@@ -2727,15 +2739,8 @@ fn try_recognize_permitted_card_query(
                 Some(ObjectKind::Card) => phrase.query.predicate().clone(),
                 _ => return Err(trial.fail("a spell or card query")),
             };
-            let related = phrase.query.into_related_query(&mut trial)?;
-            trial.require(
-                related.objects.controller.is_none()
-                    && matches!(
-                        related.ownership,
-                        None | Some(ObjectOwnershipScope::AbilityController)
-                    ),
-                "cards `you own` (or no stated owner) from outside the game",
-            )?;
+            trial.enter("card-action.permit.query.outside-game.owner");
+            outside_game_owned_query(&mut trial, phrase.query)?;
             let predicate = match comparison {
                 Some(comparison) => intersect_predicate(predicate, comparison),
                 None => predicate,

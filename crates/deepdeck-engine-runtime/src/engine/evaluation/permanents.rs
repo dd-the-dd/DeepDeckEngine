@@ -82,7 +82,7 @@ impl GameEngine {
                 .iter()
                 .filter(|rule| keyword_rule_supported(rule))
                 .filter(|rule| self.rule_active_for_source(permanent, rule))
-                .any(|rule| rule_contains_kind(rule, keyword))
+                .any(|rule| rule_contains_keyword(rule, keyword))
             || self.has_granted_keyword_rule(permanent, keyword)
             || self.state.rule_modifiers.iter().any(|modifier| {
                 value_kind(modifier) == Some("temporaryKeywordUntilTurn")

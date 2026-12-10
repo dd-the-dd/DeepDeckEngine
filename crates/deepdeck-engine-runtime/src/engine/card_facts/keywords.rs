@@ -4,7 +4,7 @@ use super::super::*;
 pub(in crate::engine) fn keyword_count(card: &CardDefinition, keyword: &str) -> usize {
     object_predicate::DefinitionView::new(card)
         .keyword_rules()
-        .map(|rule| count_rule_kind(rule, keyword))
+        .map(|rule| count_rule_keyword(rule, keyword))
         .sum()
 }
 

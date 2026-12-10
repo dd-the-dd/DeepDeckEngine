@@ -734,7 +734,8 @@ fn read_reminder(
             printed
                 .iter()
                 .filter(|token| {
-                    token.token_type == "manaSymbol" && phyrexian_colors(&token.raw).is_some()
+                    token.token_type == "manaSymbol"
+                        && phyrexian_symbol_colors(&token.raw).is_some()
                 })
                 .map(|token| Some(token.raw.clone())),
         )
@@ -784,27 +785,6 @@ fn read_reminder(
             phyrexian: phyrexian.clone(),
         })
         .unwrap_or_default())
-}
-
-/// The colored mana a Phyrexian symbol can be paid with instead of life
-/// (CR 107.4f): `{G/U/P}` is `[G, U]`, `{B/P}` is `[B]`. `None` for any
-/// other symbol.
-fn phyrexian_colors(symbol: &str) -> Option<Vec<char>> {
-    let inner = symbol.strip_prefix('{')?.strip_suffix('}')?;
-    let parts = inner.split('/').collect::<Vec<_>>();
-    let (last, colors) = parts.split_last()?;
-    if !last.eq_ignore_ascii_case("P") || colors.is_empty() || colors.len() > 2 {
-        return None;
-    }
-    colors
-        .iter()
-        .map(|color| {
-            let mut letters = color.chars();
-            let letter = letters.next()?.to_ascii_uppercase();
-            (letters.next().is_none() && matches!(letter, 'W' | 'U' | 'B' | 'R' | 'G'))
-                .then_some(letter)
-        })
-        .collect()
 }
 
 /// Instantiates a definition or reminder with the printed parameter. Every
@@ -898,7 +878,7 @@ fn instantiate_with_count(
             let symbol = arguments.phyrexian.as_deref().ok_or_else(|| {
                 "a printed Phyrexian mana symbol for `$phyrexianAlternatives`".to_string()
             })?;
-            let colors = phyrexian_colors(symbol)
+            let colors = phyrexian_symbol_colors(symbol)
                 .ok_or_else(|| format!("a Phyrexian mana symbol, got {symbol}"))?;
             Ok(match colors.as_slice() {
                 [only] => format!("{{{only}}} or"),

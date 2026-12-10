@@ -271,20 +271,15 @@ fn measured_optional(
 }
 
 /// The binding of an offered resolution-time cast of one card (`you may
-/// cast it without paying its mana cost`, CR 608.2g): the option is the
-/// cast's own (`castAnyNumber` without `mandatory`), and the cast binds the
-/// spells it put on the stack, bound empty when nothing was cast, so the
-/// instruction was performed exactly when that binding holds a spell (CR
-/// 601.2i, 608.2c). A land play puts no spell on the stack and is not read
-/// this way.
+/// cast it without paying its mana cost`, CR 608.2g), named by the typed
+/// producer marker of its binding id (`is_offered_cast_binding`). The cast
+/// binds the spells it put on the stack, bound empty when nothing was cast,
+/// so the instruction was performed exactly when that binding holds a spell
+/// (CR 601.2i, 608.2c). A land play or a mandatory cast has no offer.
 fn offered_cast_binding(effect: &Value) -> Option<&str> {
-    (effect["kind"].as_str() == Some("castAnyNumber")
-        && effect["maximum"]["kind"].as_str() == Some("integer")
-        && effect["maximum"]["value"].as_i64() == Some(1)
-        && effect.get("mandatory").is_none()
-        && effect.get("playLands").is_none())
-    .then(|| effect["bind"].as_str())
-    .flatten()
+    effect["bind"]
+        .as_str()
+        .filter(|binding| crate::oracle::canonical::effects::is_offered_cast_binding(binding))
 }
 
 /// The outcome of an offered cast: `performed` where its binding holds the

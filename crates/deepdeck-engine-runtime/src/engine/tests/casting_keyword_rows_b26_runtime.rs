@@ -428,6 +428,53 @@ fn sneak_creature_enters_tapped_and_attacking_the_returned_attackers_defender() 
     assert_eq!(attack.defending_player_id, "player-1");
 }
 
+/// Harmonize and beam me up reuse the graveyard-cast ability type of
+/// flashback (CR 702.180a, 702.196a) but are not flashback (CR 702.34a): a
+/// `has flashback` query (CR 702.34) answers only a card with flashback,
+/// and each keyword answers its own name.
+#[test]
+fn harmonize_and_beam_me_up_do_not_answer_has_flashback() {
+    let flashback = card(
+        "flashback",
+        "Sorcery",
+        "{1}{U}",
+        parsed_rules(
+            "Generic Flashback Sorcery",
+            "Sorcery",
+            "{1}{U}",
+            "Draw a card.
+Flashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        ),
+    );
+    let harmonize = card(
+        "harmonize",
+        "Sorcery",
+        "{4}{G}",
+        parsed_rules("Generic Harmonize Sorcery", "Sorcery", "{4}{G}", HARMONIZE),
+    );
+    let beam = card(
+        "beam",
+        "Sorcery",
+        "{2}{W}",
+        parsed_rules("Generic Beam Sorcery", "Sorcery", "{2}{W}", BEAM_ME_UP),
+    );
+    assert!(has_keyword(&flashback, "flashback"));
+    assert!(!has_keyword(&harmonize, "flashback"));
+    assert!(!has_keyword(&beam, "flashback"));
+    assert!(has_keyword(&harmonize, "harmonize"));
+    assert!(has_keyword(&beam, "beamMeUp"));
+    assert_eq!(keyword_count(&harmonize, "flashback"), 0);
+    let filter = json!({ "kind": "hasKeyword", "value": "flashback" });
+    for (definition, expected) in [(&flashback, true), (&harmonize, false), (&beam, false)] {
+        assert_eq!(
+            matches_card_filter(definition, &filter),
+            expected,
+            "{}",
+            definition.id
+        );
+    }
+}
+
 const BEAM_ME_UP: &str = "Beam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)\nDraw a card.";
 
 /// Beam me up: cast from the graveyard for its cost plus returning a
@@ -565,11 +612,10 @@ fn multi_part_equip_cost_pays_mana_and_life() {
     }
 }
 
-/// `Excess damage is dealt to that creature's controller instead.`
-/// (CR 120.4a): the creature is dealt lethal damage, its controller the
-/// rest; with no excess the player is dealt nothing.
-#[test]
-fn excess_damage_rider_deals_the_rest_to_the_creatures_controller() {
+/// Probe Blast (5 damage to target creature, excess to its controller)
+/// resolved against a creature of `toughness`, with `controller_permanents`
+/// on the caster's battlefield.
+fn resolve_excess_blast(toughness: &str, controller_permanents: Vec<CardInstance>) -> GameEngine {
     let blast = parsed_rules(
         "Probe Blast",
         "Instant",
@@ -579,49 +625,88 @@ fn excess_damage_rider_deals_the_rest_to_the_creatures_controller() {
     .into_iter()
     .find(|rule| rule["kind"] == "spellAbility")
     .expect("a spell rule");
-    let run = |toughness: &str| {
-        let mut engine = engine_at(GameStep::PrecombatMain);
-        let mut victim = permanent("victim", "Creature - Giant", "player-1");
-        victim.definition.toughness = Some(toughness.to_string());
-        engine.state.players[1].battlefield = vec![victim];
-        admit(&mut engine);
-        let slot = blast["declaration"]["decisions"][0]["id"]
-            .as_str()
-            .expect("the declared creature")
-            .to_string();
-        let spell = StackObject {
-            id: "stack:blast".to_string(),
-            controller: "player-0".to_string(),
-            card: test_instance("blast", test_definition("blast", "Instant"), "player-0"),
-            cant_be_countered: false,
-            exile_on_leave_stack: false,
-            ability_kind: Some("spellAbility".to_string()),
-            ability_rule: Some(blast.clone()),
-            decisions: BTreeMap::new(),
-            targets: BTreeMap::from([(
-                slot,
-                TargetRef::Permanent {
-                    instance_id: "victim".to_string(),
-                },
-            )]),
-        };
-        execute_effects_at_resolution_start(
-            &mut engine,
-            &blast["effects"],
-            &spell,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            &mut FirstOption,
-        )
-        .expect("the damage is dealt");
-        engine
+    let mut engine = engine_at(GameStep::PrecombatMain);
+    let mut victim = permanent("victim", "Creature - Giant", "player-1");
+    victim.definition.toughness = Some(toughness.to_string());
+    engine.state.players[1].battlefield = vec![victim];
+    engine.state.players[0].battlefield = controller_permanents;
+    admit(&mut engine);
+    let slot = blast["declaration"]["decisions"][0]["id"]
+        .as_str()
+        .expect("the declared creature")
+        .to_string();
+    let spell = StackObject {
+        id: "stack:blast".to_string(),
+        controller: "player-0".to_string(),
+        card: test_instance("blast", test_definition("blast", "Instant"), "player-0"),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("spellAbility".to_string()),
+        ability_rule: Some(blast.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::from([(
+            slot,
+            TargetRef::Permanent {
+                instance_id: "victim".to_string(),
+            },
+        )]),
     };
-    let engine = run("2");
+    // The resolving spell is on the stack: it is the damage source whose
+    // controller a `source you control` replacement reads (CR 120.4b).
+    engine.state.stack.push(spell.clone());
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &blast["effects"],
+        &spell,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut FirstOption,
+    )
+    .expect("the damage is dealt");
+    engine
+}
+
+/// `Excess damage is dealt to that creature's controller instead.`
+/// (CR 120.4a): the creature is dealt lethal damage, its controller the
+/// rest; with no excess the player is dealt nothing.
+#[test]
+fn excess_damage_rider_deals_the_rest_to_the_creatures_controller() {
+    let engine = resolve_excess_blast("2", Vec::new());
     assert_eq!(engine.state.players[1].life, 17, "3 excess damage");
     assert_eq!(live(&engine, "victim").damage_marked, 2);
-    let engine = run("7");
+    let engine = resolve_excess_blast("7", Vec::new());
     assert_eq!(engine.state.players[1].life, 20, "no excess");
     assert_eq!(live(&engine, "victim").damage_marked, 5);
+}
+
+/// CR 120.4a then 120.4b: the excess split is fixed first, from the
+/// unmodified damage and lethal damage, and replacement effects then modify
+/// each part. Under Fiery Emancipation, 5 damage to a toughness-2 creature
+/// splits 2 / 3 and is then tripled to 6 / 9; tripling first would split
+/// 15 into 2 / 13 instead.
+#[test]
+fn excess_damage_split_precedes_damage_replacement() {
+    let tripler = {
+        let rules = parsed_rules(
+            "Fiery Emancipation",
+            "Enchantment",
+            "{3}{R}{R}{R}",
+            "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead.",
+        );
+        let mut tripler = permanent("tripler", "Enchantment", "player-0");
+        tripler.definition = card("tripler", "Enchantment", "{3}{R}{R}{R}", rules);
+        tripler
+    };
+    let engine = resolve_excess_blast("2", vec![tripler]);
+    assert_eq!(
+        live(&engine, "victim").damage_marked,
+        6,
+        "the lethal part (2) is tripled"
+    );
+    assert_eq!(
+        engine.state.players[1].life, 11,
+        "the excess part (3) is tripled, not the excess of the tripled total"
+    );
 }
 
 /// Knight of New Alara: each other multicolored creature you control gets
