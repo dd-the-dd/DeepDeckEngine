@@ -243,7 +243,8 @@ fn recognize_numeric_object_reference(
 /// the object-reference state reads, with the property word of the shared
 /// selector numeric-property reader.
 fn possessive_property_operand_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_is(cursor, 0, "its") && super::numeric_property_starts_at(cursor, 1)
+    word_is(cursor, 0, "its")
+        && (super::numeric_property_starts_at(cursor, 1) || super::loyalty_property_at(cursor, 1))
 }
 
 /// Recognizes one leaf of the shared arithmetic grammar without reconstructing
@@ -333,6 +334,20 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                         &environment,
                     )?);
                     NumericExpressionState::Complete
+                } else if let Some(binding) = antecedent
+                    .filter(|_| moved_card_antecedent && possessive_property_operand_starts(cursor))
+                {
+                    // `Return target creature card ... You gain life equal
+                    // to its mana value`: the card that move produced, as
+                    // `that card's` reads it.
+                    expression = Some(super::recognize_moved_card_possessive_property(
+                        cursor, binding,
+                    )?);
+                    NumericExpressionState::Complete
+                } else if antecedent.is_none() && super::source_loyalty_starts(cursor) {
+                    // `equal to this planeswalker's loyalty`.
+                    expression = Some(recognize_source_object_property(cursor)?);
+                    NumericExpressionState::Complete
                 } else if (antecedent.is_none()
                     && super::environment_possessive_property_starts(cursor))
                     || super::distributive_member_possessive_starts(cursor)
@@ -354,6 +369,16 @@ pub(in crate::oracle::canonical) fn recognize_numeric_primary_expression(
                 cursor.enter("numeric.expression.property");
                 let (binding, nominal) = cursor
                     .require_value(object.take(), "a resolved object for the numeric property")?;
+                if super::loyalty_property_at(cursor, 0) {
+                    // `Target planeswalker ... deals damage equal to its
+                    // loyalty`: the loyalty counters on the declared
+                    // object (CR 306.5b).
+                    cursor.consume("loyalty")?;
+                    return super::object_loyalty(
+                        cursor,
+                        super::PermanentEffectReference::Target(binding),
+                    );
+                }
                 let property = super::recognize_selector_numeric_property(cursor)?;
                 expression = Some(match nominal {
                     Some(required_nominal) => NumericExpression::QualifiedTargetProperty {

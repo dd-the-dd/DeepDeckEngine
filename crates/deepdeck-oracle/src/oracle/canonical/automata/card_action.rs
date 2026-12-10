@@ -3592,10 +3592,20 @@ pub(in crate::oracle::canonical) fn recognize_optional_sequence(
     }
     let mut body_cursor =
         OracleTokenCursor::new("optional-sentence-body", cursor.token_slice(start, end + 1));
+    // The body cursor counts its tokens from the sentence start: name links
+    // and an unresolved name move into that window with it, so the source's
+    // own name inside the body (`you may ... equal to NAME's power`) stays
+    // linked to the source.
+    let body_links = name_links
+        .iter()
+        .filter_map(|link| super::rebase_name_link(link, start, end + 1))
+        .collect::<Vec<_>>();
+    let body_failure =
+        name_failure.and_then(|failure| super::rebase_name_failure(failure, start, end + 1));
     let body = recognize_effect_sequence_with_context(
         &mut body_cursor,
-        name_links,
-        name_failure,
+        &body_links,
+        body_failure.as_ref(),
         context,
     )?;
     cursor.advance_to(end)?;
