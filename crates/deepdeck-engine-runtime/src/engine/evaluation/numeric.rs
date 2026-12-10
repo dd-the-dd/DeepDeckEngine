@@ -690,19 +690,12 @@ impl GameEngine {
                 },
             );
         }
-        if value_kind(expression) == Some("manaValueOf")
-            && value_kind(&expression["object"]) == Some("cardExiledWithSource")
+        if matches!(
+            value_kind(expression),
+            Some("manaValueOf" | "powerOf" | "toughnessOf")
+        ) && value_kind(&expression["object"]) == Some("cardExiledWithSource")
         {
-            let source = source?;
-            let linked_card_id = self.state.rule_modifiers.iter().find(|modifier| {
-                value_kind(modifier) == Some("exiledWithSource")
-                    && modifier["sourceCardInstanceId"].as_str()
-                        == Some(source.instance_id.as_str())
-            })?["cardInstanceId"]
-                .as_str()?;
-            return self
-                .card_outside_battlefield(linked_card_id)
-                .map(|card| mana_value(&card.definition));
+            return self.linked_exiled_card_stat(value_kind(expression)?, source?);
         }
         if value_kind(expression) == Some("countCounters")
             && matches!(

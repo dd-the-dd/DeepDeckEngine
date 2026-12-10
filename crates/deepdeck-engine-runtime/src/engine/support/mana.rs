@@ -36,6 +36,11 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
         Some("linkedExiledCardColors") => {
             integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
         }
+        // `any of this creature's colors`: only the source itself is read.
+        Some("objectColors") => {
+            value_kind(&value["object"]) == Some("self")
+                && integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
+        }
         Some("manaColorsLandsOpponentsControlCouldProduce") => {
             integer_value(&value["amount"]).is_some_and(|amount| (1..=10).contains(&amount))
         }

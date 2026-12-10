@@ -769,18 +769,20 @@ impl GameEngine {
                 .and_then(|amount| usize::try_from(amount.max(0)).ok())
                 .unwrap_or(1);
             return self
-                .state
-                .rule_modifiers
-                .iter()
-                .filter(|modifier| {
-                    value_kind(modifier) == Some("exiledWithSource")
-                        && modifier["sourceCardInstanceId"].as_str()
-                            == Some(source.instance_id.as_str())
-                })
-                .filter_map(|modifier| modifier["cardInstanceId"].as_str())
-                .filter_map(|instance_id| self.card_outside_battlefield(instance_id))
-                .flat_map(|card| card_color_symbols(&card.definition))
-                .collect::<BTreeSet<_>>()
+                .linked_exiled_card_color_symbols(source)
+                .into_iter()
+                .map(|symbol| vec![symbol; amount])
+                .collect();
+        }
+        if value_kind(value) == Some("objectColors") {
+            let Some(source) = source else {
+                return Vec::new();
+            };
+            let amount = integer_value(&value["amount"])
+                .and_then(|amount| usize::try_from(amount.max(0)).ok())
+                .unwrap_or(1);
+            return self
+                .permanent_color_symbols(source)
                 .into_iter()
                 .map(|symbol| vec![symbol; amount])
                 .collect();

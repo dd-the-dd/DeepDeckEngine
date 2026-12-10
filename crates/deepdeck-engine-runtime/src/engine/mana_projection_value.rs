@@ -418,10 +418,41 @@ impl ManaProjectionContext<'_> {
                     .collect();
                 Ok(ManaValueFacts::Symbols(vec![output]))
             }
-            Some("linkedExiledCardColors") => Err(fail(
-                "mana.projection.color-source-context",
-                "effective color/player binding needs a shared closed evaluator".to_string(),
-            )),
+            // `one mana of any of the exiled card's colors` (CR 607.2a): one
+            // color among the cards still exiled with the source; none is
+            // an undefined type and produces no mana (CR 106.5).
+            // `any of this creature's colors` reads the source's current
+            // colors (CR 105.2); a colorless source produces no mana.
+            Some("linkedExiledCardColors" | "objectColors") => {
+                let amount =
+                    self.amount(&value["amount"], controller, source, mode, runtime_scalar)?;
+                if amount == 0 {
+                    return Ok(ManaValueFacts::NoMana(NoManaReason::ZeroAmount));
+                }
+                let colors = if value_kind(value) == Some("objectColors") {
+                    self.engine.permanent_color_symbols(source)
+                } else {
+                    self.engine.linked_exiled_card_color_symbols(source)
+                };
+                if colors.is_empty() {
+                    return Ok(ManaValueFacts::NoMana(NoManaReason::UndefinedType));
+                }
+                Ok(ManaValueFacts::Symbols(
+                    colors
+                        .into_iter()
+                        .map(|symbol| {
+                            vec![
+                                symbol;
+                                if mode == ValueEvaluationMode::TypeSupport {
+                                    1
+                                } else {
+                                    amount
+                                }
+                            ]
+                        })
+                        .collect(),
+                ))
+            }
             _ => Err(fail("mana.projection.value-kind", value.to_string())),
         }
     }
