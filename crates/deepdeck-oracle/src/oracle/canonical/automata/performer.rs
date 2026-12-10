@@ -9,6 +9,7 @@ use super::super::{MachineResult, OracleTokenCursor};
 use super::source_sacrifice::atomic_action::player_subject::{
     PlayerAnaphor, player_anaphor_at, recognize_defending_player_subject,
     recognize_object_related_player_subject, recognize_player_effect_subject,
+    recognize_restricted_player_effect_subject,
 };
 use super::{
     ObjectPlayerRelation, ObjectSubjectAntecedent, PlayerBinding, PlayerEffectSubject,
@@ -387,7 +388,7 @@ pub(in crate::oracle::canonical) fn recognize_declaring_performer(
         // `target player|opponent VERBs`: one declared target player. A
         // possessive head (`target player's`) is a zone owner, never here.
         if is(0, "target") && (is(1, "player") || is(1, "opponent")) {
-            return Some(single(recognize_player_effect_subject(
+            return Some(single(recognize_restricted_player_effect_subject(
                 cursor,
                 declaration,
                 context.player_antecedent,
