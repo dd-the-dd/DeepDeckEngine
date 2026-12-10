@@ -228,6 +228,7 @@ fn require_ward_cost_bounds(
         | Cost::DiscardCard { .. }
         | Cost::Blight { .. }
         | Cost::TapObjects(_)
+        | Cost::ChosenObjects(_)
         | Cost::RemoveSourceCounters { .. }
         | Cost::ExileCard { .. }
         | Cost::KeywordAction(_)

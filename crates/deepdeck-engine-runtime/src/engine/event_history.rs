@@ -749,7 +749,7 @@ impl GameEngine {
         decisions: &BTreeMap<String, Value>,
         spell: OrdinalSpell<'_>,
     ) -> bool {
-        let Some(ordinal) = integer_value(&condition["ordinal"]) else {
+        let Some(ordinal) = integer_value(&condition["ordinal"]).map(i64::from) else {
             return false;
         };
         let whole_game = condition["period"].as_str() == Some("game");
