@@ -185,7 +185,7 @@
         "cardName": "Probe Warden",
         "typeLine": "Creature — Human Soldier",
         "manaCost": "{1}{W}",
-        "oracleText": "{T}: Target creature gets +1/+1 until your next upkeep.",
+        "oracleText": "{T}: Target creature gets +1/+1 until your next combat.",
         "layout": "normal",
         "faces": []
       },

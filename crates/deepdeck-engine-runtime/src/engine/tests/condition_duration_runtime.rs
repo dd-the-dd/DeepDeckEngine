@@ -199,3 +199,100 @@ fn a_keyword_grant_lasts_while_its_source_is_controlled() {
     engine.state.players[player].battlefield[index].controller = "player-0".to_string();
     assert!(!has_keyword(&engine, "bear", "flying"));
 }
+
+/// One engine with an activated ability parsed from `oracle` on player 0's
+/// `source`, and a 2/2 `bear`; the effect resolves at `step` of turn 3,
+/// player 0's turn.
+fn resolve_turn_window(oracle: &str, step: GameStep) -> GameEngine {
+    let rules = parsed_rules("Window Probe", "Artifact", oracle);
+    let activated = rules[0].clone();
+    let mut engine = test_engine(2);
+    let source = permanent("source", "Artifact", "player-0", rules);
+    engine.state.players[0].battlefield = vec![
+        source.clone(),
+        permanent("bear", "Creature - Bear", "player-0", Vec::new()),
+    ];
+    engine.state.active_player = 0;
+    engine.state.turn_number = 3;
+    engine.state.step = step;
+    let stack = targeted_stack(&source, &activated, "bear");
+    resolve(&mut engine, &activated, &stack);
+    engine
+}
+
+#[test]
+fn a_stat_change_until_end_of_combat_ends_with_the_combat_phase() {
+    // Murk Dwellers' window on an activated change (CR 511.3): it lasts
+    // through combat damage and ends as the combat phase ends, even though
+    // its source never leaves.
+    let mut engine = resolve_turn_window(
+        "{1}: Target creature gets +2/+0 until end of combat.",
+        GameStep::DeclareAttackers,
+    );
+    assert_eq!(power_toughness(&engine, "bear"), (4, 2));
+    engine.state.step = GameStep::CombatDamage;
+    assert_eq!(power_toughness(&engine, "bear"), (4, 2));
+    engine.state.step = GameStep::PostcombatMain;
+    assert_eq!(
+        power_toughness(&engine, "bear"),
+        (2, 2),
+        "the change ends with the combat phase"
+    );
+    engine.expire_watched_durations();
+    assert!(
+        !engine
+            .state
+            .rule_modifiers
+            .iter()
+            .any(|modifier| modifier.get("watch").is_some()),
+        "the ended change is removed at the state check"
+    );
+}
+
+#[test]
+fn a_this_combat_grant_made_after_combat_lasts_until_the_turn_ends() {
+    // `this combat` after this turn's combat ended has no combat left to
+    // end in: the grant holds through the end step and ends with the turn.
+    let mut engine = resolve_turn_window(
+        "{1}: Target creature gains flying this combat.",
+        GameStep::PostcombatMain,
+    );
+    assert!(has_keyword(&engine, "bear", "flying"));
+    engine.state.step = GameStep::EndStep;
+    assert!(has_keyword(&engine, "bear", "flying"));
+    engine.state.turn_number = 4;
+    engine.state.active_player = 1;
+    engine.state.step = GameStep::BeginningOfCombat;
+    assert!(
+        !has_keyword(&engine, "bear", "flying"),
+        "the grant does not reach a later turn's combat"
+    );
+}
+
+#[test]
+fn a_keyword_grant_until_your_next_upkeep_survives_the_untap_step() {
+    // Erhnam Djinn's window (CR 503.1): the grant lasts through the
+    // opponent's turn and the untap step of its controller's next turn, and
+    // ends as that upkeep begins.
+    let mut engine = resolve_turn_window(
+        "{1}: Target creature gains forestwalk until your next upkeep.",
+        GameStep::PrecombatMain,
+    );
+    assert!(has_keyword(&engine, "bear", "forestwalk"));
+    engine.state.turn_number = 4;
+    engine.state.active_player = 1;
+    engine.state.step = GameStep::Upkeep;
+    assert!(
+        has_keyword(&engine, "bear", "forestwalk"),
+        "another player's upkeep does not end it"
+    );
+    engine.state.turn_number = 5;
+    engine.state.active_player = 0;
+    engine.state.step = GameStep::Untap;
+    assert!(has_keyword(&engine, "bear", "forestwalk"));
+    engine.state.step = GameStep::Upkeep;
+    assert!(
+        !has_keyword(&engine, "bear", "forestwalk"),
+        "the grant ends as its controller's next upkeep begins"
+    );
+}

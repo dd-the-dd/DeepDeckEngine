@@ -1,0 +1,392 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "program-control-lifetimes-batch27",
+  "cases": [
+    {
+      "id": "exact-murk-dwellers-until-end-of-combat",
+      "request": {
+        "cardName": "Murk Dwellers",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{3}{B}",
+        "oracleText": "Whenever this creature attacks and isn't blocked, it gets +2/+0 until end of combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jade-statue-becomes-until-end-of-combat",
+      "request": {
+        "cardName": "Jade Statue",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}: This artifact becomes a 3/6 Golem artifact creature until end of combat. Activate only during combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              },
+              {
+                "pointer": "/effects/2/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "setBasePowerToughness"
+              },
+              {
+                "pointer": "/effects/3/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-forgestoker-dragon-cant-block-this-combat",
+      "request": {
+        "cardName": "Forgestoker Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying\n{1}{R}: This creature deals 1 damage to target creature. That creature can't block this combat. Activate only if this creature is attacking.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "cantBlock"
+              },
+              {
+                "pointer": "/effects/1/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-yuan-shaos-infantry-cant-be-blocked-this-combat",
+      "request": {
+        "cardName": "Yuan Shao's Infantry",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever this creature attacks alone, this creature can't be blocked this combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/keyword",
+                "equals": "cantBeBlocked"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-erhnam-djinn-until-your-next-upkeep",
+      "request": {
+        "cardName": "Erhnam Djinn",
+        "typeLine": "Creature — Djinn",
+        "manaCost": "{3}{G}",
+        "oracleText": "At the beginning of your upkeep, target non-Wall creature an opponent controls gains forestwalk until your next upkeep. (It can't be blocked as long as defending player controls a Forest.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/keyword",
+                "equals": "forestwalk"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilNextUpkeep",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-xenic-poltergeist-preposed-next-upkeep",
+      "request": {
+        "cardName": "Xenic Poltergeist",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "{T}: Until your next upkeep, target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilNextUpkeep",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-preposed-beginning-of-next-upkeep-stat-change",
+      "request": {
+        "cardName": "Upkeep Sibling",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Until the beginning of your next upkeep, target creature gets +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilNextUpkeep",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-preposed-until-end-of-combat-keyword",
+      "request": {
+        "cardName": "Combat Sibling",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Until end of combat, target creature gains first strike.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/keyword",
+                "equals": "firstStrike"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-this-combat-stat-change",
+      "request": {
+        "cardName": "Combat Stat Sibling",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature blocks, it gets +0/+3 this combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-until-your-next-combat",
+      "request": {
+        "cardName": "Next Combat Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gets +1/+0 until your next combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "duration.until-end-of-turn.unit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-until-end-of-upkeep",
+      "request": {
+        "cardName": "End Upkeep Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gets +1/+0 until end of upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "duration.until-end-of-turn.unit"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-until-the-beginning-of-your-next-turn",
+      "request": {
+        "cardName": "Beginning Turn Miss",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target creature gets +1/+0 until the beginning of your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "duration.point-or-possessor"
+          }
+        ]
+      }
+    }
+  ]
+}

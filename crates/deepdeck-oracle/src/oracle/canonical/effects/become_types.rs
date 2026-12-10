@@ -49,8 +49,15 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
         // `perpetually`: the change is the card's own, in every zone
         // (`engine/perpetual_modifications.rs`).
         Some(EffectDurationNode::Perpetual) => Some(json!({ "kind": "perpetual" })),
+        // CR 511.3, 503.1: turn-structure windows the engine watches
+        // (`engine/condition_durations.rs`).
+        Some(EffectDurationNode::UntilEndOfCombat) => Some(json!({ "kind": "untilEndOfCombat" })),
+        Some(EffectDurationNode::UntilNextUpkeep {
+            player: LocalPlayerReference::Controller,
+        }) => Some(json!({ "kind": "untilNextUpkeep", "player": controller() })),
         Some(
-            EffectDurationNode::UntilNextTurn { .. }
+            EffectDurationNode::UntilNextUpkeep { .. }
+            | EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
             | EffectDurationNode::Indefinite,
         ) => None,
@@ -67,6 +74,8 @@ fn watched_type_change_duration(duration: &Value) -> bool {
                 | "whileSourceTapped"
                 | "whileSourceOnBattlefield"
                 | "whileAffectedObjectHasCounter"
+                | "untilEndOfCombat"
+                | "untilNextUpkeep"
         )
     )
 }

@@ -11,9 +11,14 @@ enum EffectDurationState {
     Complete,
 }
 
-/// Recognizes the canonical duration that expires during the cleanup step of
-/// the current turn. Effect-specific parents retain ownership of the modifier
-/// or continuous effect to which this duration applies.
+/// Recognizes the canonical turn-structure duration of a continuous effect:
+/// `until end of turn` / `this turn` (cleanup, CR 514.2), `until end of
+/// combat` / `this combat` (end of combat, CR 511.3), `until your next turn`
+/// (CR 611.2a), `until [the beginning of] your next upkeep` (CR 503.1), or a
+/// watched window. One reader serves the trailing (postposed) form and the
+/// preposed `Until DURATION,` introducer. Effect-specific parents retain
+/// ownership of the modifier or continuous effect to which this duration
+/// applies, and refuse a window their runtime cannot end.
 pub(in crate::oracle::canonical) fn recognize_effect_duration(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<EffectDurationNode> {
@@ -60,6 +65,15 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
                         });
                         EffectDurationState::Next
                     }
+                    // `until the beginning of your next upkeep` (CR 503.1):
+                    // only an upkeep has a stated beginning here.
+                    Some("the") if next_upkeep_beginning_starts(cursor) => {
+                        cursor.consume_phrase(&["the", "beginning", "of", "your"])?;
+                        duration = Some(EffectDurationNode::UntilNextUpkeep {
+                            player: super::LocalPlayerReference::Controller,
+                        });
+                        EffectDurationState::Next
+                    }
                     // `until SOURCE leaves the battlefield` as the window of
                     // a continuous effect (CR 611.2b): the effect lasts while
                     // that source object stays on the battlefield, the same
@@ -89,7 +103,7 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
             }
             EffectDurationState::Unit => {
                 cursor.enter("duration.until-end-of-turn.unit");
-                cursor.consume("turn")?;
+                duration = Some(read_duration_unit(cursor, duration)?);
                 EffectDurationState::Complete
             }
             EffectDurationState::Complete => {
@@ -98,6 +112,76 @@ pub(in crate::oracle::canonical) fn recognize_effect_duration(
             }
         };
     }
+}
+
+/// Reads an effect duration a whole-turn consumer can end: `until end of
+/// turn` / `this turn` or `until your next turn`. Consumers whose runtime
+/// keeps only a turn lifetime read their window here, so a combat, upkeep or
+/// watched window fails explicitly instead of reaching their lowering.
+pub(in crate::oracle::canonical) fn recognize_whole_turn_duration(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<EffectDurationNode> {
+    let duration = recognize_effect_duration(cursor)?;
+    cursor.enter("duration.whole-turn");
+    cursor.require(
+        matches!(
+            duration,
+            EffectDurationNode::UntilEndOfCurrentTurn | EffectDurationNode::UntilNextTurn { .. }
+        ),
+        "a whole-turn duration (`until end of turn`, `this turn`, `until your next turn`)",
+    )?;
+    Ok(duration)
+}
+
+/// The unit closing a turn-structure duration. The window read so far
+/// (`this` / `end of` → the current turn's end, `your next` → the
+/// controller's next turn) is completed by its unit word:
+///
+/// - `turn` keeps that window;
+/// - `combat` after `this` / `end of` is the end of this turn's combat
+///   (CR 511.3);
+/// - `upkeep` after `your next` is that player's next upkeep (CR 503.1).
+///   `the beginning of your next` admits only `upkeep`.
+fn read_duration_unit(
+    cursor: &mut OracleTokenCursor<'_>,
+    window: Option<EffectDurationNode>,
+) -> MachineResult<EffectDurationNode> {
+    let window = cursor.require_value(window, "a duration window before its unit")?;
+    let unit = cursor.peek().map(str::to_ascii_lowercase);
+    let completed = match (unit.as_deref(), window) {
+        (Some("turn"), window @ EffectDurationNode::UntilEndOfCurrentTurn)
+        | (Some("turn"), window @ EffectDurationNode::UntilNextTurn { .. }) => window,
+        (Some("combat"), EffectDurationNode::UntilEndOfCurrentTurn) => {
+            EffectDurationNode::UntilEndOfCombat
+        }
+        (Some("upkeep"), EffectDurationNode::UntilNextTurn { player })
+        | (Some("upkeep"), EffectDurationNode::UntilNextUpkeep { player }) => {
+            EffectDurationNode::UntilNextUpkeep { player }
+        }
+        (_, EffectDurationNode::UntilEndOfCurrentTurn) => {
+            return Err(cursor.fail("the unit `turn` or `combat`"));
+        }
+        (_, EffectDurationNode::UntilNextUpkeep { .. }) => {
+            return Err(cursor.fail("the unit `upkeep` after `the beginning of your next`"));
+        }
+        _ => return Err(cursor.fail("the unit `turn` or `upkeep`")),
+    };
+    let word = unit.unwrap_or_default();
+    cursor.consume(&word)?;
+    Ok(completed)
+}
+
+/// Whether `the beginning of your next upkeep` stands at the cursor, after
+/// `until`. Lexical only.
+fn next_upkeep_beginning_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    ["the", "beginning", "of", "your", "next", "upkeep"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
 }
 
 /// Whether the preposed current-turn window `This turn,` stands at the
@@ -287,6 +371,13 @@ pub(in crate::oracle::canonical) fn recognize_play_window_duration(
                 return Ok(EffectDurationNode::UntilEndOfNextTurn {
                     player: super::LocalPlayerReference::Controller,
                 });
+            }
+            if cursor
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("combat"))
+            {
+                cursor.consume("combat")?;
+                return Ok(EffectDurationNode::UntilEndOfCombat);
             }
             cursor.consume("turn")?;
             return Ok(EffectDurationNode::UntilEndOfCurrentTurn);

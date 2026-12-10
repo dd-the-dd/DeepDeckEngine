@@ -515,7 +515,7 @@
       }
     },
     {
-      "id": "known-gap-flummoxed-cyclops-this-combat-restriction",
+      "id": "exact-flummoxed-cyclops-this-combat-restriction",
       "request": {
         "cardName": "Flummoxed Cyclops",
         "typeLine": "Creature — Cyclops",
@@ -525,14 +525,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "state": "duration.until-end-of-turn.unit",
-            "found": "combat"
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/keyword",
+                "equals": "cantBlock"
+              },
+              {
+                "pointer": "/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCombat"
+                }
+              }
+            ]
           }
         ]
       }
