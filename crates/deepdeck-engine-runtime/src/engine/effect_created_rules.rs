@@ -184,9 +184,24 @@ fn created_trigger_lifetime_supported(effect: &Value) -> bool {
             Some("whileFollowedObject") => effect.get(FOLLOWED_OBJECT).is_some(),
             Some("untilNextUpkeep") => player_reference_supported(&duration["player"]),
             Some("untilTriggered") => effect["oneShot"] == json!(true),
-            Some("restOfGame") => false,
+            // A repeating trigger for the rest of the game only when its
+            // event occurs at most once for each caster: their ordinal spell
+            // of the game (`when each opponent casts their first spell of
+            // the game`, CR 603.7c).
+            Some("restOfGame") => {
+                effect["oneShot"] == json!(false) && once_per_caster_game_event(&effect["event"])
+            }
             _ => lifetime_supported(duration),
         }
+}
+
+/// A cast pattern whose caster's ordinal spell of the game is observed: it
+/// occurs at most once for each caster.
+fn once_per_caster_game_event(event: &Value) -> bool {
+    value_kind(event) == Some("spellCast")
+        && event["spellCastOrdinalPeriod"].as_str() == Some("game")
+        && integer_value(&event["spellCastOrdinal"]).is_some_and(|ordinal| ordinal > 0)
+        && event["spellCastOrdinalScope"].as_str() != Some("turn")
 }
 
 /// A temporary static modifier: the battlefield static vocabulary, or the

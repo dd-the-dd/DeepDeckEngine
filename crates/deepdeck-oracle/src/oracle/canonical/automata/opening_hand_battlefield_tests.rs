@@ -1,7 +1,7 @@
 use crate::oracle::syntax::{NameLinkKind, ResolvedNameLink, recognize_entities};
 
 use super::super::LocalObjectReference;
-use super::{OracleTokenCursor, recognize_opening_hand_battlefield};
+use super::{OracleTokenCursor, PregameActionNode, recognize_opening_hand_frame};
 
 const EXACT: &str =
     "If this card is in your opening hand, you may begin the game with it on the battlefield.";
@@ -40,11 +40,16 @@ fn this_card_and_its_pronoun_share_one_source_binding() {
     let tokens = recognize_entities(EXACT);
     let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
 
-    let node = recognize_opening_hand_battlefield(&mut cursor, &[], None)
+    let node = recognize_opening_hand_frame(&mut cursor, &[], None)
         .expect("the generic this-card form parses");
 
-    assert_eq!(node.source, LocalObjectReference::SourceSelf);
-    assert_eq!(node.entering_object, node.source);
+    assert_eq!(
+        node.condition_source,
+        Some(LocalObjectReference::SourceSelf)
+    );
+    assert_eq!(node.object, LocalObjectReference::SourceSelf);
+    assert_eq!(node.action, PregameActionNode::BeginOnBattlefield);
+    assert_eq!(node.outcome_start, None);
     assert_eq!(cursor.position(), tokens.len());
 }
 
@@ -59,11 +64,14 @@ fn linked_card_name_and_gendered_pronoun_reuse_the_reference_machine() {
     )];
     let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
 
-    let node = recognize_opening_hand_battlefield(&mut cursor, &links, None)
+    let node = recognize_opening_hand_frame(&mut cursor, &links, None)
         .expect("a linked current-card name and pronoun parse");
 
-    assert_eq!(node.source, LocalObjectReference::SourceSelf);
-    assert_eq!(node.entering_object, node.source);
+    assert_eq!(
+        node.condition_source,
+        Some(LocalObjectReference::SourceSelf)
+    );
+    assert_eq!(node.object, LocalObjectReference::SourceSelf);
 }
 
 #[test]
@@ -73,9 +81,73 @@ fn unsupported_destination_fails_at_the_local_zone_state() {
     );
     let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
 
-    let failure = recognize_opening_hand_battlefield(&mut cursor, &[], None)
+    let failure = recognize_opening_hand_frame(&mut cursor, &[], None)
         .expect_err("a different relation and destination must not be approximated");
 
     assert_eq!(failure.state, "pregame.opening-hand.destination-relation");
     assert_eq!(failure.actual.as_deref(), Some("in"));
+}
+
+#[test]
+fn a_revealed_card_from_the_opening_hand_stops_at_its_outcome_program() {
+    let tokens = recognize_entities(
+        "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, each opponent mills seven cards.",
+    );
+    let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
+
+    let node = recognize_opening_hand_frame(&mut cursor, &[], None)
+        .expect("the reveal frame reads up to its `If you do` program");
+
+    assert_eq!(node.condition_source, None);
+    assert_eq!(node.action, PregameActionNode::Reveal);
+    assert_eq!(node.object, LocalObjectReference::SourceSelf);
+    assert!(node.origin_written);
+    assert_eq!(node.outcome_start, Some(cursor.position()));
+    assert_eq!(cursor.peek(), Some("at"));
+}
+
+#[test]
+fn a_conditional_exile_binds_its_pronoun_to_the_opening_hand_card() {
+    let tokens = recognize_entities(
+        "If this card is in your opening hand, you may exile it. If you do, draw a card.",
+    );
+    let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
+
+    let node = recognize_opening_hand_frame(&mut cursor, &[], None)
+        .expect("the conditional exile frame reads");
+
+    assert_eq!(
+        node.condition_source,
+        Some(LocalObjectReference::SourceSelf)
+    );
+    assert_eq!(node.action, PregameActionNode::Exile);
+    assert_eq!(node.object, LocalObjectReference::SourceSelf);
+    assert!(!node.origin_written);
+}
+
+#[test]
+fn a_reveal_from_the_hand_during_the_game_is_no_pregame_action() {
+    let tokens =
+        recognize_entities("You may reveal this card from your hand. If you do, draw a card.");
+    let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
+
+    let failure = recognize_opening_hand_frame(&mut cursor, &[], None)
+        .expect_err("a hand that is not the opening hand is refused");
+
+    assert_eq!(failure.state, "pregame.opening-hand.origin-qualifier");
+    assert_eq!(failure.actual.as_deref(), Some("hand"));
+}
+
+#[test]
+fn a_conjoined_opening_hand_condition_fails_at_its_separator() {
+    let tokens = recognize_entities(
+        "If this card is in your opening hand and you're not the starting player, you may reveal it. If you do, you become the starting player.",
+    );
+    let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
+
+    let failure = recognize_opening_hand_frame(&mut cursor, &[], None)
+        .expect_err("a conjoined condition is not approximated");
+
+    assert_eq!(failure.state, "pregame.opening-hand.separator");
+    assert_eq!(failure.actual.as_deref(), Some("and"));
 }

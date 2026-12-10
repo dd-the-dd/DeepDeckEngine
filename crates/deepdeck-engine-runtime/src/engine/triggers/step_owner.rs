@@ -7,10 +7,49 @@
 //! source is attached to, and a player filter over a member condition (`the
 //! monarch's`, CR 724.1). A reference this reader does not know observes no
 //! step; it is never widened to the controller's turn.
+//!
+//! A step of a game-ordinal turn (`the first upkeep`, `your first main
+//! phase of the game`) is matched by the turn's position among the game's
+//! turns, or among one player's turns.
 
 use super::super::*;
 
 impl GameEngine {
+    /// Whether the current turn is the `ordinal`-th turn of the game (CR
+    /// 500.1), or the `ordinal`-th turn of `turn_player_id` when a player is
+    /// named: `the first upkeep` is the upkeep of the game's first turn,
+    /// `your first upkeep` the upkeep of the controller's first turn. Turns
+    /// are counted from the game's `turnStarted` records, so a turn skipped
+    /// by an effect is not counted and an extra turn is (CR 500.7).
+    pub(in crate::engine) fn game_turn_ordinal_matches(
+        &self,
+        ordinal: u64,
+        turn_player_id: Option<&str>,
+    ) -> bool {
+        let active_player_id = self
+            .state
+            .players
+            .get(self.state.active_player)
+            .map(|player| player.id.as_str());
+        if turn_player_id.is_some_and(|player_id| active_player_id != Some(player_id)) {
+            return false;
+        }
+        let turns = match turn_player_id {
+            Some(player_id) => u64::try_from(super::super::turns::count_turns_taken(
+                &self.state.events,
+                player_id,
+            ))
+            .unwrap_or_default(),
+            None => self
+                .state
+                .events
+                .iter()
+                .filter(|event| event.kind == "turnStarted")
+                .count() as u64,
+        };
+        ordinal > 0 && turns == ordinal
+    }
+
     /// Whether the step that began in `active_player_id`'s turn is one the
     /// step event's `reference` names, for an observer `source` whose `you`
     /// is `source_player` (its owner outside the battlefield, CR 109.5).

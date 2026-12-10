@@ -140,3 +140,58 @@ fn other_steps_and_turn_references_fail_explicitly() {
     assert_eq!(timing.step, DelayedTurnStep::EndOfCombat);
     assert_eq!(timing.turn, DelayedStepTurnNode::AnyTurn);
 }
+
+#[test]
+fn first_steps_of_the_game_are_game_ordinal_timings() {
+    for (text, step, turn) in [
+        (
+            "at the beginning of the first upkeep",
+            DelayedTurnStep::Upkeep,
+            DelayedStepTurnNode::FirstTurnOfGame,
+        ),
+        (
+            "at the beginning of your first upkeep",
+            DelayedTurnStep::Upkeep,
+            DelayedStepTurnNode::ControllerFirstTurnOfGame,
+        ),
+        (
+            "at the beginning of your first main phase of the game",
+            DelayedTurnStep::PrecombatMain,
+            DelayedStepTurnNode::ControllerFirstTurnOfGame,
+        ),
+        // A previously unused combination: the game-ordinal turn composed
+        // with another step of the shared step vocabulary.
+        (
+            "at the beginning of the first end step of the game",
+            DelayedTurnStep::EndStep,
+            DelayedStepTurnNode::FirstTurnOfGame,
+        ),
+    ] {
+        let tokens = recognize_entities(text);
+        let mut cursor = OracleTokenCursor::new("delayed-timing-test", &tokens);
+        assert!(delayed_step_timing_starts(&cursor), "{text}");
+        assert_eq!(
+            recognize_delayed_step_timing(&mut cursor).expect(text),
+            DelayedStepTimingNode { step, turn },
+            "{text}"
+        );
+        cursor.finish().expect("the timing is consumed");
+    }
+}
+
+#[test]
+fn a_main_phase_ordinal_of_a_turn_is_not_a_game_ordinal() {
+    // `your first main phase` names the precombat main phase of each of
+    // the controller's turns (CR 505.1a): no `next` anchors it, so it is
+    // no delayed timing.
+    let tokens = recognize_entities("at the beginning of your first main phase");
+    let mut cursor = OracleTokenCursor::new("delayed-timing-test", &tokens);
+    let failure = recognize_delayed_step_timing(&mut cursor).expect_err("no anchor");
+    assert_eq!(failure.state, "delayed-step.timing.next");
+    // `the first main phase of your next turn` keeps its next-turn reading.
+    let tokens = recognize_entities("at the beginning of the first main phase of your next turn");
+    let mut cursor = OracleTokenCursor::new("delayed-timing-test", &tokens);
+    let timing = recognize_delayed_step_timing(&mut cursor).expect("next turn");
+    assert_eq!(timing.step, DelayedTurnStep::PrecombatMain);
+    assert_eq!(timing.turn, DelayedStepTurnNode::ControllerNextTurn);
+}

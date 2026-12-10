@@ -21,6 +21,13 @@ pub(in crate::oracle::canonical) enum DelayedStepTurnNode {
     /// `the STEP on|of your next turn`: that step of the controller's next
     /// turn, never a step of the current turn.
     ControllerNextTurn,
+    /// `the first STEP [of the game]`: that step of the game's first turn,
+    /// whoever's turn it is (CR 500.1, 103.6b). Only a rule created before
+    /// that turn ends ever sees it.
+    FirstTurnOfGame,
+    /// `your first STEP [of the game]` / `your first main phase of the
+    /// game`: that step of the controller's first turn of the game.
+    ControllerFirstTurnOfGame,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,8 +97,9 @@ fn this_turns_next_end_of_combat(cursor: &OracleTokenCursor<'_>, offset: usize) 
         && word(5, "combat")
 }
 
-/// Reads `at the beginning of {the|your} next [turn's] STEP [this turn]`
-/// or `at the beginning of the STEP {on|of} your next turn`.
+/// Reads `at the beginning of {the|your} next [turn's] STEP [this turn]`,
+/// `at the beginning of the STEP {on|of} your next turn` or `at the
+/// beginning of {the|your} first STEP [of the game]`.
 pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<DelayedStepTimingNode> {
@@ -133,6 +141,32 @@ pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
         }
         _ => return Err(cursor.fail("`the next` or `your next`")),
     };
+    // `the first upkeep`, `your first upkeep`, `your first main phase of
+    // the game` (CR 500.1): the step of the first turn of the game, or of
+    // the controller's first turn. `first main phase` alone names the
+    // precombat main phase of a turn (CR 505.1a), so with a main phase the
+    // game is written.
+    if word_at(cursor, 0, "first") && game_ordinal_step_follows(cursor) {
+        cursor.enter("delayed-step.timing.game-ordinal");
+        let step = if word_at(cursor, 1, "main") {
+            recognize_turn_step(cursor)?
+        } else {
+            cursor.consume("first")?;
+            cursor.enter("delayed-step.timing.game-ordinal.step");
+            recognize_turn_step(cursor)?
+        };
+        cursor.enter("delayed-step.timing.game-ordinal.scope");
+        if word_at(cursor, 0, "of") && word_at(cursor, 1, "the") && word_at(cursor, 2, "game") {
+            cursor.consume_phrase(&["of", "the", "game"])?;
+        }
+        return Ok(DelayedStepTimingNode {
+            step,
+            turn: match turn {
+                DelayedStepTurnNode::AnyTurn => DelayedStepTurnNode::FirstTurnOfGame,
+                _ => DelayedStepTurnNode::ControllerFirstTurnOfGame,
+            },
+        });
+    }
     // `the STEP on|of your next turn` (CR 500.1): the step names its turn
     // after it.
     if turn == DelayedStepTurnNode::AnyTurn && !word_at(cursor, 0, "next") {
@@ -176,6 +210,22 @@ pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
         return Ok(DelayedStepTimingNode { step, turn });
     }
     Ok(DelayedStepTimingNode { step, turn })
+}
+
+/// At `first` after `the` / `your`: a step of the first turn of the game.
+/// A step without a turn ordinal of its own (`first upkeep`, `first end
+/// step`) is the game's first one; `first main phase` names the precombat
+/// main phase of a turn unless `of the game` follows it.
+fn game_ordinal_step_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    if word_at(cursor, 1, "main") {
+        return word_at(cursor, 2, "phase")
+            && word_at(cursor, 3, "of")
+            && word_at(cursor, 4, "the")
+            && word_at(cursor, 5, "game");
+    }
+    ["upkeep", "draw", "end", "combat"]
+        .iter()
+        .any(|step| word_at(cursor, 1, step))
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {

@@ -382,6 +382,7 @@ pub(in crate::engine) fn keyword_rule_supported(rule: &Value) -> bool {
     match value_kind(rule) {
         Some("keywordAbility") => {
             keyword_kind_supported(&rule["ability"])
+                || crate::engine::pregame_actions::opening_hand_action_supported(&rule["ability"])
                 || ward_ability_supported(&rule["ability"])
                 || protection_ability_supported(&rule["ability"])
                 || keyword_programs::hexproof_from_supported(&rule["ability"])

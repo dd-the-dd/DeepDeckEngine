@@ -20922,3 +20922,6 @@ mod casting_keyword_rows_b26_runtime;
 
 #[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
 mod event_slots_and_matchers_b27_runtime;
+
+#[path = "tests/pregame_opening_hand_b28_runtime.rs"]
+mod pregame_opening_hand_b28_runtime;

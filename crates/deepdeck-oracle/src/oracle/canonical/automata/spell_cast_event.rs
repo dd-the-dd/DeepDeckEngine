@@ -32,11 +32,36 @@ pub(in crate::oracle::canonical) enum SpellCastOrdinalScope {
     Turn,
 }
 
+/// The period an ordinal counts spells in: `each turn` (CR 500) or `of the
+/// game`, from the first turn on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpellCastOrdinalPeriod {
+    Turn,
+    Game,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct SpellCastEventOrdinal {
     pub value: i64,
     pub basis: SpellCastOrdinalBasis,
     pub scope: SpellCastOrdinalScope,
+    pub period: SpellCastOrdinalPeriod,
+    /// `each opponent casts their first spell of the game`: the caster is
+    /// every member of the population, each counting their own spells. With
+    /// a game period each member's ordinal spell is cast at most once, so
+    /// the pattern occurs at most once per member.
+    pub each_caster: bool,
+}
+
+impl SpellCastEventOrdinal {
+    /// Whether the pattern occurs at most once for each member of its caster
+    /// population: a distributive caster whose own ordinal spell of the game
+    /// is observed (`each opponent casts their first spell of the game`).
+    pub(in crate::oracle::canonical) fn once_per_caster(&self) -> bool {
+        self.each_caster
+            && self.period == SpellCastOrdinalPeriod::Game
+            && self.scope == SpellCastOrdinalScope::Caster
+    }
 }
 
 /// One object or player a cast spell targets (CR 115.1, 601.2c).
@@ -155,6 +180,9 @@ struct SpellCastEventFrame {
     /// The turn owner was written distributively (`during each opponent's
     /// turn`), which names the turn as the ordinal's counting period.
     distributive_turn: bool,
+    /// `each opponent casts ...`: the caster population is distributive; only
+    /// an ordinal of the game makes each member's occurrence single.
+    each_caster: bool,
     record: Vec<SpellCastRecordFact>,
 }
 
@@ -439,13 +467,26 @@ fn read_spell_cast_event_atom(
         state = match state {
             SpellCastEventState::Subject => {
                 cursor.enter("event.spell-cast.caster");
-                frame.caster = try_recognize_event_actor_scope(cursor)?;
-                if frame.caster.is_none() {
-                    // `the fourth spell of a turn is cast`: the passive of
-                    // the same cast event, without a written caster.
-                    return recognize_turn_ordinal_cast(cursor);
+                // `each opponent casts their first spell of the game`: every
+                // opponent as the caster, each with their own spell history.
+                if peek_word(cursor, 0, "each")
+                    && peek_word(cursor, 1, "opponent")
+                    && peek_word(cursor, 2, "casts")
+                {
+                    cursor.enter("event.spell-cast.caster.distributive");
+                    cursor.consume_phrase(&["each", "opponent"])?;
+                    frame.caster = Some(SpellCastEventCaster::Opponent);
+                    frame.each_caster = true;
+                    SpellCastEventState::Cast
+                } else {
+                    frame.caster = try_recognize_event_actor_scope(cursor)?;
+                    if frame.caster.is_none() {
+                        // `the fourth spell of a turn is cast`: the passive of
+                        // the same cast event, without a written caster.
+                        return recognize_turn_ordinal_cast(cursor);
+                    }
+                    SpellCastEventState::Cast
                 }
-                SpellCastEventState::Cast
             }
             SpellCastEventState::Cast => {
                 cursor.enter("event.spell-cast.action");
@@ -567,6 +608,8 @@ fn read_spell_cast_event_atom(
                     value,
                     basis: SpellCastOrdinalBasis::AllSpellsByCasterThisTurn,
                     scope: SpellCastOrdinalScope::Caster,
+                    period: SpellCastOrdinalPeriod::Turn,
+                    each_caster: frame.each_caster,
                 });
                 SpellCastEventState::Query
             }
@@ -695,12 +738,37 @@ fn read_spell_cast_event_atom(
                 // `in a turn` names the same period as `each turn`.
                 if peek_word(cursor, 0, "in") {
                     cursor.consume_phrase(&["in", "a", "turn"])?;
+                } else if peek_word(cursor, 0, "of")
+                    && peek_word(cursor, 1, "the")
+                    && peek_word(cursor, 2, "game")
+                    && !frame.distributive_turn
+                {
+                    // `their first spell of the game`: the caster's spells
+                    // since the game began (CR 601.2i).
+                    cursor.consume_phrase(&["of", "the", "game"])?;
+                    if let Some(ordinal) = &mut frame.ordinal {
+                        ordinal.period = SpellCastOrdinalPeriod::Game;
+                    }
                 } else if !(frame.distributive_turn && !peek_word(cursor, 0, "each")) {
                     cursor.consume_phrase(&["each", "turn"])?;
                 }
                 SpellCastEventState::Complete
             }
             SpellCastEventState::Complete => {
+                // `each opponent casts a spell` is the occurrence `an
+                // opponent casts a spell`, written for a population whose
+                // members each cast once: only their ordinal spell of the
+                // game makes the distributive reading single.
+                if frame.each_caster {
+                    cursor.enter("event.spell-cast.caster.distributive-ordinal");
+                    cursor.require(
+                        frame
+                            .ordinal
+                            .as_ref()
+                            .is_some_and(SpellCastEventOrdinal::once_per_caster),
+                        "an ordinal spell of the game for a distributive caster (`each opponent casts their first spell of the game`)",
+                    )?;
+                }
                 cursor.enter("event.spell-cast.complete");
                 return Ok(Some(SpellCastEventNode {
                     caster: cursor.require_value(frame.caster, "a typed event caster")?,
@@ -787,6 +855,8 @@ fn recognize_turn_ordinal_cast(
             value,
             basis,
             scope: SpellCastOrdinalScope::Turn,
+            period: SpellCastOrdinalPeriod::Turn,
+            each_caster: false,
         }),
         triggering_player: TriggeringPlayerBinding,
         source_spell: false,

@@ -123,6 +123,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && effect.get("thisTurnOnly").is_none_or(Value::is_boolean)
                 // A step of the current turn only never waits for a later one.
                 && (effect.get("nextTurn").is_none() || effect.get("thisTurnOnly").is_none())
+                // `the first upkeep` / `your first upkeep`: the step of the
+                // game's (or the controller's) N-th turn, which neither
+                // waits for the next turn nor ends with this one.
+                && effect.get("gameTurnOrdinal").is_none_or(|ordinal| {
+                    ordinal.as_u64().is_some_and(|ordinal| ordinal > 0)
+                        && effect.get("nextTurn").is_none()
+                        && effect.get("thisTurnOnly").is_none()
+                })
                 // References captured when the trigger is created (CR 603.7c).
                 && effect.get("captureReferences").is_none_or(
                     super::super::captured_binding::captured_references_supported,
@@ -669,6 +677,9 @@ impl GameEngine {
                 let mut modifier = modifier;
                 if effect["thisTurnOnly"].as_bool() == Some(true) {
                     modifier["expiresAfterTurn"] = json!(self.state.turn_number);
+                }
+                if let Some(ordinal) = effect["gameTurnOrdinal"].as_u64() {
+                    modifier["gameTurnOrdinal"] = json!(ordinal);
                 }
                 if let Some(condition) = intervening {
                     modifier["condition"] = condition;
