@@ -124,6 +124,34 @@ Each shortcut leaves one `loopShortcutCompleted` event:
 The events of the performed iterations stay in the history (rules read it);
 `firstEventSequence`..`lastEventSequence` lets a UI collapse them.
 
+### Replay cost
+
+A replayed priority decision does not enumerate the player's legal actions
+(`priority/loop_replay.rs`):
+
+- The looping player's recorded action is validated alone: the legal actions
+  of its one source object (the card cast or the permanent activated) must
+  still contain it with the same route, targets and payment, as for a
+  submitted action. Otherwise the replay stops with `divergence`.
+- Whether a player is asked at all (it has a non-mana action), and a
+  `newLegalAction` defender's option identities, come from an option summary
+  cached by a digest of what the player's options depend on: the step, the
+  stack, permissions and rule modifiers, every permanent and every graveyard
+  and exile card, and the player's own life, counters, mana pool, land plays,
+  hand, command zone and library. A summary is computed only for a digest not
+  seen before in the window, and that computation stops at the first option
+  that answers the question (an option of a new identity, or one that makes
+  the player asked). A recorded pass is confirmed by one of the sources the
+  player could use when the loop was recorded still having an action.
+- The other breakpoints read the event history and the defender's life and
+  graveyard, without enumerating anything.
+
+The engine still executes every step (cast, triggers, state-based actions,
+events). The benchmarks `loop_shortcut_replay_benchmark` and
+`winning_loop_shortcut_benchmark` (in `priority/loop_protocol_tests.rs`, run
+with `DEEPDECK_PERF_BENCH=1`) time 1000 replayed iterations and a winning loop
+from the proposal to game over.
+
 ## Limits
 
 - Mandatory loops (CR 732.4, 732.5) keep their existing handling (the game is a
