@@ -17,7 +17,11 @@ fn toughness_at_most_x() -> ObjectPredicate {
 fn return_selected(bounds: Option<TargetCount>, query: ObjectQueryNode) -> LocalEffectNode {
     LocalEffectNode::SelectedPermanents(SelectedPermanentsEffectNode {
         action: SelectedPermanentAction::ReturnToOwnerHand,
-        operand: PermanentSelectionOperandNode { bounds, query },
+        operand: PermanentSelectionOperandNode {
+            bounds,
+            query,
+            definite_superlative: false,
+        },
         until: None,
     })
 }
@@ -135,6 +139,7 @@ fn an_unbounded_tap_choice_lowers_to_the_shared_choice_and_the_tap_action() {
                 controller: Some(ObjectControllerScope::AbilityController),
                 exclude_source: false,
             },
+            definite_superlative: false,
         },
         until: None,
     });

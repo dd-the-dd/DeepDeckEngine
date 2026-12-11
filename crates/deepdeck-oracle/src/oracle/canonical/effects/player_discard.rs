@@ -73,7 +73,7 @@ pub(in crate::oracle::canonical) fn lower_player_effect_subject(
             let [slot] = target.slots.as_slice() else {
                 return Err(PlayerDiscardLoweringError::InvalidDeclaredPlayerTarget);
             };
-            let (_, candidates) = lower_target_selector_candidates(&slot.selector)
+            let (_, candidates) = lower_target_slot_candidates(slot)
                 .ok_or(PlayerDiscardLoweringError::InvalidDeclaredPlayerTarget)?;
             // The slot's own bounds: one player, or the exact pair of a
             // reciprocal exchange (`two target players`, CR 701.12c).

@@ -19,6 +19,19 @@
 //! An object iteration binds each member in turn; its body's bindings are
 //! the program's, and `collect` republishes the union of a result every pass
 //! bound (the tokens each pass created) for the steps after the loop.
+//!
+//! ```json
+//! {"kind": "repeatWhileChosen", "player": {"kind": "controllerOf", ...},
+//!  "effects": [...], "accumulate": ["topCards", "actionResult:0"]}
+//! ```
+//!
+//! `As many times as you choose, you may ACTION` (CR 608.2d): before each
+//! performance the player chooses whether to perform it again; declining
+//! ends the loop. Each pass binds its own results, and every object-set
+//! binding named by `accumulate` is republished after the loop as the union
+//! of what every pass bound (`the cards exiled this way` names the cards of
+//! every pass). A binding no pass made is the empty set. A player who keeps
+//! choosing past the engine's resource limit is refused explicitly.
 use super::*;
 
 /// The most extra performances a repeated process may ask for before the
@@ -63,6 +76,19 @@ pub(super) fn program_iteration_supported(effect: &Value) -> Option<bool> {
                             .all(|child| effect_supported(&child))
                 })
         })),
+        Some("repeatWhileChosen") => Some(
+            player_reference_supported(&effect["player"])
+                && effect["effects"].as_array().is_some_and(|effects| {
+                    !effects.is_empty() && effects.iter().all(effect_supported)
+                })
+                && effect.get("accumulate").is_none_or(|names| {
+                    names.as_array().is_some_and(|names| {
+                        names
+                            .iter()
+                            .all(|name| name.as_str().is_some_and(|name| !name.is_empty()))
+                    })
+                }),
+        ),
         // A repetition is a step of its own process only: validated by the
         // enclosing `repeatableProcess`, never on its own.
         Some("repeatProcess" | "unresolvedRepeatedProcess") => Some(false),
@@ -147,6 +173,17 @@ impl GameEngine {
                 )?;
                 Ok(true)
             }
+            Some("repeatWhileChosen") => {
+                self.execute_chosen_repetition(
+                    effect,
+                    stack_object,
+                    bindings,
+                    decisions,
+                    provider,
+                    REPEATED_PROCESS_LIMIT,
+                )?;
+                Ok(true)
+            }
             Some("unresolvedRepeatedProcess") => Err(EngineError::new(
                 "a repetition whose process is not resolved reached execution",
             )),
@@ -208,6 +245,98 @@ impl GameEngine {
             *bindings = entry_bindings.clone();
             *decisions = entry_decisions.clone();
         }
+    }
+
+    /// `As many times as you choose, you may ACTION` (CR 608.2d): the player
+    /// chooses before every pass; a declined choice, or a game that ended,
+    /// stops the loop. The object sets the passes bound under the
+    /// `accumulate` names are republished as their union afterwards.
+    pub(super) fn execute_chosen_repetition(
+        &mut self,
+        effect: &Value,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &mut BTreeMap<String, Value>,
+        provider: &mut dyn DecisionProvider,
+        limit: usize,
+    ) -> Result<(), EngineError> {
+        let names = effect["accumulate"]
+            .as_array()
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut accumulated: BTreeMap<String, (Vec<String>, BTreeSet<String>)> = names
+            .iter()
+            .map(|name| (name.clone(), (Vec::new(), BTreeSet::new())))
+            .collect();
+        let Some(player_id) = self.resolve_player(&effect["player"], stack_object, bindings) else {
+            for name in &names {
+                bindings.insert(name.clone(), RuntimeBinding::Objects(Vec::new()));
+            }
+            return Ok(());
+        };
+        let mut performed = 0_usize;
+        loop {
+            if self.state.outcome.is_some() {
+                break;
+            }
+            let again = self.confirm_resolution_action(
+                stack_object,
+                provider,
+                &player_id,
+                "Perform the instruction again",
+            )?;
+            if !again {
+                break;
+            }
+            performed += 1;
+            if performed > limit {
+                return Err(EngineError::new(format!(
+                    "a chosen repetition was performed more than {limit} times; the engine refuses it"
+                )));
+            }
+            // A pass binds its own results: no binding of the last pass is
+            // read as this pass's.
+            for name in &names {
+                bindings.remove(name);
+            }
+            self.execute_effects(
+                &effect["effects"],
+                stack_object,
+                bindings,
+                decisions,
+                provider,
+            )?;
+            for name in &names {
+                let (members, seen) = accumulated
+                    .get_mut(name)
+                    .expect("every accumulated name has a collection");
+                match bindings.get(name) {
+                    None => {}
+                    Some(RuntimeBinding::Objects(objects)) => {
+                        for object in objects {
+                            if seen.insert(object.clone()) {
+                                members.push(object.clone());
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        return Err(EngineError::new(format!(
+                            "the accumulated result {name} of a chosen repetition is an object set"
+                        )));
+                    }
+                }
+            }
+        }
+        for (name, (members, _)) in accumulated {
+            bindings.insert(name, RuntimeBinding::Objects(members));
+        }
+        Ok(())
     }
 
     /// One pass per object of the iterated set, the member bound under

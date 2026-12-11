@@ -3447,10 +3447,19 @@ fn recognize_object_state_predicate(
     let mut negated = false;
     if !copula_read {
         if let Some((width, possession_negated)) = possession_verb_width(cursor) {
+            // `has` / `doesn't have`: the singular verb of one object, whose
+            // counters are `on it|him|her`, never `on them`.
+            let singular_verb = word_is(cursor, 0, "has")
+                || super::contraction_is(cursor, 0, "doesn", "t")
+                || word_is(cursor, 0, "does");
             for _ in 0..width {
                 consume_current(cursor)?;
             }
             cursor.enter("condition.sentence.object.possession");
+            cursor.require(
+                !(singular_verb && super::counter_qualifier_plural_location(cursor, 0)),
+                "a singular counter location (`on it`) agreeing with the singular possession verb",
+            )?;
             let predicate = recognize_possessed_characteristic_list(cursor)?;
             return Ok(if possession_negated {
                 ObjectPredicate::Not(Box::new(predicate))

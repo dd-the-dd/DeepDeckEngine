@@ -7,6 +7,7 @@ mod canonical;
 mod card_structure;
 mod characteristic_vocabulary;
 mod contextual_binding;
+mod cost_paid_set_binding;
 mod counter_name;
 mod entry_choice_binding;
 mod model;

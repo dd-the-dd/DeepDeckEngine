@@ -511,3 +511,7 @@ pub(in crate::oracle::canonical) use definite_role_reference::*;
 #[cfg(test)]
 #[path = "definite_object_description_tests.rs"]
 mod tests;
+
+#[path = "definite_superlative.rs"]
+mod superlative;
+pub(in crate::oracle::canonical) use superlative::*;

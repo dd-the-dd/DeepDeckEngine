@@ -118,28 +118,60 @@ pub(in crate::oracle::canonical) fn lower_player_status_action(
         } => json!({ "kind": "untilNextTurn", "player": controller() }),
         _ => return Err("a player keyword duration: until end of turn or until your next turn"),
     };
-    Ok(grant
+    grant
         .keywords
         .iter()
-        .map(|keyword| match keyword {
-            PlayerGrantedKeyword::Hexproof | PlayerGrantedKeyword::Shroud => json!({
-                "kind": "grantPlayerKeyword",
-                "player": player.clone(),
-                "keyword": if *keyword == PlayerGrantedKeyword::Hexproof {
-                    "hexproof"
-                } else {
-                    "shroud"
-                },
-                "duration": duration.clone(),
-            }),
-            PlayerGrantedKeyword::ProtectionFromEverything => json!({
-                "kind": "grantPlayerProtection",
-                "player": player.clone(),
-                "from": ["everything"],
-                "duration": duration.clone(),
-            }),
+        .map(|keyword| {
+            Ok(match keyword {
+                PlayerGrantedKeyword::Hexproof | PlayerGrantedKeyword::Shroud => json!({
+                    "kind": "grantPlayerKeyword",
+                    "player": player.clone(),
+                    "keyword": if *keyword == PlayerGrantedKeyword::Hexproof {
+                        "hexproof"
+                    } else {
+                        "shroud"
+                    },
+                    "duration": duration.clone(),
+                }),
+                // CR 702.11d: the player can't be the target of spells or
+                // abilities with a quality its opponents control.
+                PlayerGrantedKeyword::HexproofFrom(qualities) => json!({
+                    "kind": "grantPlayerKeyword",
+                    "player": player.clone(),
+                    "keyword": "hexproofFrom",
+                    "from": lower_player_keyword_qualities(qualities)?,
+                    "duration": duration.clone(),
+                }),
+                PlayerGrantedKeyword::ProtectionFromEverything => json!({
+                    "kind": "grantPlayerProtection",
+                    "player": player.clone(),
+                    "from": ["everything"],
+                    "duration": duration.clone(),
+                }),
+            })
         })
-        .collect())
+        .collect()
+}
+
+/// The qualities of a player's keyword: the shared protection-quality
+/// lowering, read about the source of a spell or ability (CR 702.11d). A
+/// player has no colors, so `each of its colors` names nothing; a quality
+/// chosen as the effect resolves needs a choice this player grant does not
+/// make; a source-kind quality is never a hexproof quality.
+fn lower_player_keyword_qualities(qualities: &[ProtectionQuality]) -> Result<Value, &'static str> {
+    if qualities.iter().any(|quality| {
+        matches!(
+            quality,
+            ProtectionQuality::ResolutionColorChoice
+                | ProtectionQuality::ProtectedObjectColors
+                | ProtectionQuality::SourceInDomain { .. }
+        )
+    }) {
+        return Err(
+            "a player keyword quality read about the source alone (a color, a card type or a characteristic)",
+        );
+    }
+    Ok(Value::Array(lower_protection_qualities(qualities)))
 }
 
 /// `distribute N counters among TARGETS` (CR 601.2d): the division of the

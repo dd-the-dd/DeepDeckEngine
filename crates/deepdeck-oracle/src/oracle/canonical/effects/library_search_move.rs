@@ -481,8 +481,12 @@ pub(in crate::oracle::canonical) fn effect_shuffles_controller_library(
         }
         // `each player shuffles`: every player, the controller among them,
         // shuffles their own library (CR 101.4).
+        // `each player who searched their library this way shuffles`: every
+        // player who performed the preceding population instruction, each
+        // searcher among them, shuffles their own library (CR 608.2c).
         LocalEffectNode::Performed(performed) => {
-            performer_is_every_player(&performed.performer)
+            (performer_is_every_player(&performed.performer)
+                || performer_is_every_performing_player(&performed.performer))
                 && effect_shuffles_controller_library(&performed.effect)
         }
         LocalEffectNode::OptionalSequence(body) => {
@@ -502,6 +506,27 @@ pub(in crate::oracle::canonical) fn performer_is_every_player(performer: &Perfor
             excluding_controller: false,
         }
     )
+}
+
+/// `each player who does|searched ... this way`: every player of the whole
+/// population who performed the preceding population instruction.
+pub(in crate::oracle::canonical) fn performer_is_every_performing_player(
+    performer: &PerformerNode,
+) -> bool {
+    let PerformerNode::FilteredPopulation(query) = performer else {
+        return false;
+    };
+    query.players == PlayerSetReferenceNode::EachPlayer
+        && !query.excluding_controller
+        && query.except.is_none()
+        && !query.unique
+        && matches!(
+            query.predicate,
+            Some(PlayerRelativePredicate::Performance {
+                performed: true,
+                ..
+            })
+        )
 }
 
 /// One choice of the found cards among the searched zones (CR 701.23a): the

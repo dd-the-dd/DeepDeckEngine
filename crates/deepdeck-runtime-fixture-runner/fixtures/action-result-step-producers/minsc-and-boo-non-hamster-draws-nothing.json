@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "minsc-and-boo-sacrificed-non-hamster-draws-nothing",
+  "seed": 29,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/action-result-step-producers-batch29.json",
+    "case": "exact-minsc-and-boo-sacrificed-creature-condition-across-when-you-do",
+    "ability": 2
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Minsc controller",
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-3",
+            "name": "Library Card 3",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-4",
+            "name": "Library Card 4",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-5",
+            "name": "Library Card 5",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-6",
+            "name": "Library Card 6",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "library-card-7",
+            "name": "Library Card 7",
+            "typeLine": "Instant"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "minsc-and-boo",
+            "name": "Minsc & Boo, Timeless Heroes",
+            "typeLine": "Legendary Planeswalker — Minsc",
+            "counters": {
+              "loyalty": 3
+            }
+          },
+          {
+            "id": "sacrificed-creature",
+            "name": "Bear",
+            "typeLine": "Creature — Bear",
+            "power": "5",
+            "toughness": "1"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "minsc-and-boo"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "sacrificed-creature",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "reflexiveTriggeredAbilityPutOnStack",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 15
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 0
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}
