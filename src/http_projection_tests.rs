@@ -95,3 +95,54 @@ fn a_face_down_exiled_card_without_a_grant_is_hidden_from_its_owner_too() {
             .all(|card| card.instance_id != id)
     );
 }
+
+#[test]
+fn a_hideaway_card_stays_linked_to_its_source_without_leaking_its_identity() {
+    // The records Hideaway writes (CR 702.75a, 406.3, 607.2a): the owner's
+    // look grant and the link to the source permanent.
+    let (mut view, id) = view_with_face_down_exile(Some("player-1"));
+    view.state.players[0].exile.truncate(1);
+    let definition = view.state.players[0].exile[0].definition.clone();
+    view.state.rule_modifiers.push(json!({
+        "kind": "exiledWithSource",
+        "sourceCardInstanceId": "player-1:spinerock-knoll:9",
+        "cardInstanceId": id,
+        "returnWhenSourceLeaves": false,
+        "lastKnownDefinition": definition,
+    }));
+    let link = |projected: &GameSessionView| {
+        projected
+            .state
+            .rule_modifiers
+            .iter()
+            .find(|modifier| modifier["kind"].as_str() == Some("exiledWithSource"))
+            .cloned()
+            .expect("the link to the source stays in the view")
+    };
+
+    let owner = project_session_view(view.clone(), "player-1");
+    let owner_link = link(&owner);
+    assert_eq!(owner_link["cardInstanceId"].as_str(), Some(id.as_str()));
+    assert_eq!(
+        owner.state.players[0].exile[0].definition.name,
+        "Hidden Wurm"
+    );
+
+    let opponent = project_session_view(view, "player-2");
+    let placeholder = &opponent.state.players[0].exile[0];
+    assert_eq!(placeholder.definition.name, "Hidden card");
+    let opponent_link = link(&opponent);
+    // The link names the placeholder, so the card is drawn under its source.
+    assert_eq!(
+        opponent_link["cardInstanceId"].as_str(),
+        Some(placeholder.instance_id.as_str())
+    );
+    assert_eq!(
+        opponent_link["sourceCardInstanceId"].as_str(),
+        Some("player-1:spinerock-knoll:9")
+    );
+    // Nothing in the opponent's view names the card or its real id.
+    let text = serde_json::to_string(&opponent.state).expect("the view serializes");
+    assert!(!text.contains("Hidden Wurm"), "the card's name leaks");
+    assert!(!text.contains(&id), "the card's real id leaks");
+}
