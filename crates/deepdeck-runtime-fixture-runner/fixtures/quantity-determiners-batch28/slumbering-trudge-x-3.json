@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "slumbering-trudge-x-3-batch28",
+  "seed": 280121,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/quantity-determiners-collection-partitives-batch28.json",
+    "case": "exact-slumbering-trudge-x-gated-enters-tapped",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "G",
+          "G",
+          "G",
+          "G"
+        ],
+        "hand": [
+          {
+            "id": "slumbering-trudge",
+            "name": "Slumbering Trudge",
+            "typeLine": "Creature — Plant Beast",
+            "manaCost": "{X}{G}",
+            "power": "6",
+            "toughness": "6"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "slumbering-trudge",
+      "declarationDecisions": {
+        "xValue": 3
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "slumbering-trudge",
+      "equals": true
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "slumbering-trudge",
+      "counter": "stun",
+      "equals": 0
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "slumbering-trudge",
+      "equals": false
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": []
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -73,7 +73,7 @@
       }
     },
     {
-      "id": "known-gap-exact-slumbering-trudge-second-sentence-enters-tapped",
+      "id": "exact-slumbering-trudge-x-gated-enters-tapped",
       "request": {
         "cardName": "Slumbering Trudge",
         "typeLine": "Creature — Plant Beast",
@@ -83,14 +83,46 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          { "pointer": "", "contains": "\"kind\":\"putEnteringCounters\"" },
+          { "pointer": "", "contains": "\"counter\":\"stun\"" },
+          { "pointer": "", "contains": "\"kind\":\"setEnteringState\"" },
+          { "pointer": "", "contains": "\"tapped\":true" },
+          { "pointer": "", "contains": "\"operator\":\"<=\"" }
+        ],
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "source-entry-counters",
-            "state": "replacement.entry-counters.complete"
+            "index": 0,
+            "rule": {
+              "kind": "replacementEffect",
+              "source": { "kind": "self" },
+              "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
+              "replacement": [
+                {
+                  "kind": "putEnteringCounters",
+                  "counter": "stun",
+                  "count": {
+                    "kind": "subtract",
+                    "left": { "kind": "integer", "value": 3 },
+                    "right": { "kind": "decisionResult", "decisionId": "xValue" }
+                  }
+                },
+                {
+                  "kind": "conditional",
+                  "condition": {
+                    "kind": "compare",
+                    "operator": "<=",
+                    "left": { "kind": "decisionResult", "decisionId": "xValue" },
+                    "right": { "kind": "integer", "value": 2 }
+                  },
+                  "then": [
+                    { "kind": "setEnteringState", "object": { "kind": "self" }, "tapped": true }
+                  ]
+                }
+              ]
+            }
           }
         ]
       }

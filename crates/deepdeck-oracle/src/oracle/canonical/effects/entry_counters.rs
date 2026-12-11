@@ -119,6 +119,20 @@ pub(in crate::oracle::canonical) fn parse_promoted_source_entry_counters(
             })
             .collect()
     };
+    let mut replacement = replacement;
+    if let Some(tapped_condition) = &node.tapped_condition {
+        // `If CONDITION, it enters tapped.` (CR 614.1c): checked as the
+        // source enters, beside the counter placement.
+        replacement.push(json!({
+            "kind": "conditional",
+            "condition": lower_condition(tapped_condition),
+            "then": [{
+                "kind": "setEnteringState",
+                "object": self_ref(),
+                "tapped": true,
+            }],
+        }));
+    }
     let mut rule = json!({
         "kind": "replacementEffect",
         "source": self_ref(),

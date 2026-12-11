@@ -42,6 +42,9 @@ pub(in crate::oracle::canonical) struct SourceEntryCountersNode {
     /// among which the controller chooses one as the source enters; empty
     /// for a single placement.
     pub alternatives: Vec<super::CounterPlacementNode>,
+    /// `... . If CONDITION, it enters tapped.`: the source also enters
+    /// tapped when this condition holds as it enters (CR 614.1c).
+    pub tapped_condition: Option<StaticConditionNode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +61,7 @@ enum State {
     Scale,
     Condition,
     Terminator,
+    TappedCondition,
     Complete,
 }
 
@@ -75,6 +79,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     let mut counter = None;
     let mut count = None;
     let mut condition = None;
+    let mut tapped_condition = None;
     let mut optional = false;
     let mut alternatives = Vec::new();
     let mut escapes = false;
@@ -330,9 +335,55 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
             State::Terminator => {
                 cursor.enter("replacement.entry-counters.terminator");
                 cursor.consume(".")?;
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("if"))
+                {
+                    State::TappedCondition
+                } else {
+                    State::Complete
+                }
+            }
+            State::TappedCondition => {
+                // `If X is 2 or less, it enters tapped.`: a second
+                // entering-state modification of the same replacement.
+                cursor.enter("replacement.entry-counters.tapped-condition");
+                cursor.consume("if")?;
+                tapped_condition = Some(recognize_static_condition(
+                    cursor,
+                    StaticConditionContext {
+                        source_subject: true,
+                        name_links,
+                        name_failure,
+                    },
+                )?);
+                cursor.consume(",")?;
+                let pronoun = cursor
+                    .peek()
+                    .filter(|raw| {
+                        ["it", "he", "she"]
+                            .iter()
+                            .any(|candidate| raw.eq_ignore_ascii_case(candidate))
+                    })
+                    .map(str::to_string);
+                let pronoun = cursor.require_value(pronoun, "the entering source pronoun `it`")?;
+                cursor.consume(&pronoun)?;
+                cursor.consume_phrase(&["enters", "tapped", "."])?;
+                State::Complete
+            }
+            State::Complete => {
                 // A keyword counter grants its keyword (CR 122.1b): a
                 // reminder of a keyword one of the placements grants.
-                if cursor.peek() == Some("(") {
+                let glossed = counter
+                    .iter()
+                    .chain(alternatives.iter().map(|placement| &placement.counter))
+                    .find(|counter| keyword_of_counter(counter).is_none());
+                if cursor.peek() == Some("(")
+                    && let Some(glossed) = glossed.filter(|_| alternatives.is_empty())
+                {
+                    // CR 122.1d: the stun counter's rule restated.
+                    super::recognize_counter_glossary_reminder(cursor, glossed.as_str())?;
+                } else if cursor.peek() == Some("(") {
                     cursor.enter("replacement.entry-counters.keyword-reminder");
                     let keywords = counter
                         .iter()
@@ -341,9 +392,6 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                         .collect::<Vec<_>>();
                     super::recognize_granted_keyword_reminder(cursor, &keywords, false)?;
                 }
-                State::Complete
-            }
-            State::Complete => {
                 cursor.enter("replacement.entry-counters.complete");
                 cursor.finish()?;
                 if escapes {
@@ -365,6 +413,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                     condition,
                     optional,
                     alternatives,
+                    tapped_condition,
                 });
             }
         };
