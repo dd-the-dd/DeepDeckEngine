@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! Riders    := Rider {"." Rider}
-//! Rider     := Policy | Retention
+//! Rider     := Policy | Retention | Spent
 //! Policy    := "Spend this mana only" USE {("or" | ", or") ["to"] USE}
 //!            | "This mana" ("can't" | "cannot") "be spent to cast" SPELLS
 //! USE       := "to cast" [a|an] SPELLS [ORIGIN]
@@ -13,6 +13,8 @@
 //! Retention := "Until end of" ("turn" | "combat") "," "you" ("don't" | "do
 //!              not") "lose this mana as steps and phases end"
 //!                                                     (CR 106.4, 500.4)
+//! Spent     := "If that mana is spent on" [a|an] SPELLS "," "that spell"
+//!              ("can't" | "cannot") "be countered"   (CR 106.6, 701.6)
 //! ```
 //!
 //! Each slot is read at most once; the retention is a per-unit attribute
@@ -45,6 +47,10 @@ pub(in crate::oracle::canonical) struct ManaSpendingPolicyNode {
     /// step ends of the combat phase only.
     pub retained_until_end_of_turn: bool,
     pub retained_until_end_of_combat: bool,
+    /// `If that mana is spent on SPELLS, that spell can't be countered`
+    /// (CR 106.6): the mana may pay for anything; a matching spell it pays
+    /// for can't be countered (CR 701.6).
+    pub spent_on_spell_cant_be_countered: Option<ObjectPredicate>,
 }
 
 impl ManaSpendingPolicyNode {
@@ -401,6 +407,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_retention_amendment(
             restriction: None,
             retained_until_end_of_turn: false,
             retained_until_end_of_combat: false,
+            spent_on_spell_cant_be_countered: None,
         },
     };
     cursor.require(
@@ -426,7 +433,40 @@ pub(in crate::oracle::canonical) fn recognize_mana_retention_amendment(
 pub(in crate::oracle::canonical) fn mana_result_rider_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    mana_spending_policy_starts(cursor) || mana_retention_starts(cursor)
+    mana_spending_policy_starts(cursor)
+        || mana_retention_starts(cursor)
+        || spent_mana_rider_starts(cursor)
+}
+
+/// Whether a whole `If that mana is spent on SPELLS, that spell can't be
+/// countered` rider starts here. Other spent-mana riders (e.g. "..., it
+/// gains haste") are not claimed, so they keep their own diagnostics.
+fn spent_mana_rider_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let opens = ["if", "that", "mana", "is", "spent", "on"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_at(cursor, offset, word));
+    opens && recognize_spent_mana_rider(&mut cursor.clone()).is_ok()
+}
+
+/// `If that mana is spent on SPELLS, that spell can't be countered`: the
+/// spells the produced mana makes uncounterable when it pays for them.
+fn recognize_spent_mana_rider(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("mana.rider.spent-on");
+    cursor.consume_phrase(&["if", "that", "mana", "is", "spent", "on"])?;
+    let spells = recognize_spell_query(cursor)?;
+    cursor.enter("mana.rider.spent-on.consequence");
+    cursor.consume(",")?;
+    cursor.consume_phrase(&["that", "spell"])?;
+    if word_at(cursor, 0, "cannot") {
+        cursor.consume("cannot")?;
+    } else {
+        cursor.consume("can't")?;
+    }
+    cursor.consume_phrase(&["be", "countered"])?;
+    Ok(spells)
 }
 
 /// The riders following a production: each rider sentence after the
@@ -440,6 +480,7 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         restriction: None,
         retained_until_end_of_turn: false,
         retained_until_end_of_combat: false,
+        spent_on_spell_cant_be_countered: None,
     };
     loop {
         let mut trial = cursor.clone();
@@ -449,7 +490,14 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         if !mana_result_rider_starts(&trial) {
             break;
         }
-        if mana_retention_starts(&trial) {
+        if spent_mana_rider_starts(&trial) {
+            trial.enter("mana.rider.spent");
+            trial.require(
+                policy.spent_on_spell_cant_be_countered.is_none(),
+                "one spent-mana rider for the produced mana",
+            )?;
+            policy.spent_on_spell_cant_be_countered = Some(recognize_spent_mana_rider(&mut trial)?);
+        } else if mana_retention_starts(&trial) {
             trial.enter("mana.rider.retention");
             trial.require(
                 !policy.retains(),
@@ -469,7 +517,10 @@ pub(in crate::oracle::canonical) fn recognize_mana_result_riders(
         }
         *cursor = trial;
     }
-    if policy.restriction.is_none() && !policy.retains() {
+    if policy.restriction.is_none()
+        && !policy.retains()
+        && policy.spent_on_spell_cant_be_countered.is_none()
+    {
         return Ok(production);
     }
     Ok(AddManaEffectNode::Qualified {

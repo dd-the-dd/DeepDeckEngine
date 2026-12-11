@@ -45,9 +45,35 @@ pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
                                 | RETAINED_UNTIL_END_OF_COMBAT
                                 | "producedBySnowSource"
                                 | "cantBeCountered"
+                                | CANT_BE_COUNTERED_SPELLS
                         )
                     })
             }))
+        && restriction
+            .get(CANT_BE_COUNTERED_SPELLS)
+            .is_none_or(|spells| {
+                restriction["cantBeCountered"].as_bool() == Some(true)
+                    && card_filter_supported(spells)
+            })
+}
+
+/// The spells a unit makes uncounterable when it pays for them (`If that
+/// mana is spent on SPELLS, that spell can't be countered`, CR 106.6):
+/// absent, every spell the unit pays for.
+pub(super) const CANT_BE_COUNTERED_SPELLS: &str = "cantBeCounteredSpells";
+
+/// Whether a unit with these attributes, spent on `spending_card`, makes
+/// that spell uncounterable (CR 701.6).
+pub(super) fn makes_spell_uncounterable(
+    restriction: &Value,
+    spending_card: Option<&CardDefinition>,
+) -> bool {
+    restriction["cantBeCountered"].as_bool() == Some(true)
+        && restriction
+            .get(CANT_BE_COUNTERED_SPELLS)
+            .is_none_or(|spells| {
+                spending_card.is_some_and(|card| matches_card_filter(card, spells))
+            })
 }
 
 /// Whether the step that begins next is still inside the combat phase

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/boseiju_who_shelters_all_fsm",
+  "cases": [
+    {
+      "id": "boseiju-shelters-spent-mana-rider-protects-instant-or-sorcery",
+      "request": {
+        "cardName": "Boseiju, Who Shelters All",
+        "typeLine": "Legendary Land",
+        "manaCost": null,
+        "oracleText": "Boseiju, Who Shelters All enters tapped.\n{T}, Pay 2 life: Add {C}. If that mana is spent on an instant or sorcery spell, that spell can't be countered.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    }
+  ]
+}

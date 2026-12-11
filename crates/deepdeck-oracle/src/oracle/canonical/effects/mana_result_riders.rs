@@ -70,6 +70,13 @@ pub(in crate::oracle::canonical) fn lower_mana_result_riders(
         }
         None => json!({}),
     };
+    // CR 106.6, 701.6: the units pay for anything; a spell matching the
+    // rider that they pay for can't be countered.
+    if let Some(predicate) = &policy.spent_on_spell_cant_be_countered {
+        attributes["cantBeCountered"] = json!(true);
+        attributes["cantBeCounteredSpells"] =
+            lower_spell_object_predicate(predicate).unwrap_or(Value::Null);
+    }
     if policy.retained_until_end_of_turn {
         attributes["retainedUntilEndOfTurn"] = json!(true);
     }
