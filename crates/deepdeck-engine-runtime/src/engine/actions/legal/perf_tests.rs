@@ -276,60 +276,71 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
     (actions.len(), format!("{hash:016x}"))
 }
 
-/// Prints the action-list digests of both boards (minutes per call today).
-#[test]
-#[ignore = "benchmark board: ~2 min per call in release before the fix"]
-fn performance_boards_keep_their_exact_legal_priority_actions() {
-    let aluren = aluren_board().try_legal_priority_actions(0).unwrap();
-    let modal = modal_board().try_legal_priority_actions(0).unwrap();
-    eprintln!(
-        "[legal-priority-digest] aluren={:?} modal={:?}",
-        digest(&aluren),
-        digest(&modal)
+// Digests recorded with the pre-optimization engine (commit a8dd974f).
+const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
+const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
+const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
+
+fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
+    assert_eq!(
+        digest(actions),
+        (expected.0, expected.1.to_string()),
+        "{board}"
     );
 }
 
-/// `cargo test -p deepdeck-engine-runtime --release --lib legal_priority_benchmark -- --ignored --nocapture`
+/// Atraxa alone on the Aluren board: an unpayable cost whose W and B can
+/// only come from one Lotus Petal, beside free Aluren/Omniscience routes.
+fn atraxa_board() -> GameEngine {
+    let mut engine = aluren_board();
+    engine.state.players[0]
+        .hand
+        .retain(|card| card.definition.name == "Atraxa, Grand Unifier");
+    engine
+}
+
 #[test]
-#[ignore = "benchmark"]
+fn performance_boards_keep_their_exact_legal_priority_actions() {
+    let atraxa = atraxa_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&atraxa, ATRAXA_DIGEST, "atraxa");
+    let modal = modal_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&modal, MODAL_DIGEST, "modal");
+}
+
+/// Times every board and checks the full Aluren board's digest. Runs only
+/// with `DEEPDECK_PERF_BENCH=1`:
+/// `cargo test -p deepdeck-engine-runtime --release --lib legal_priority_benchmark -- --nocapture`
+/// (`DEEPDECK_LEGAL_PRIORITY_PROFILE=1` adds the per-step breakdown).
+#[test]
 fn legal_priority_benchmark() {
-    for (name, engine) in [("aluren", aluren_board()), ("modal", modal_board())] {
-        let mut samples = (0..std::env::var("DEEPDECK_LEGAL_PRIORITY_SAMPLES")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(5))
+    if std::env::var_os("DEEPDECK_PERF_BENCH").is_none() {
+        return;
+    }
+    let samples = std::env::var("DEEPDECK_LEGAL_PRIORITY_SAMPLES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(5_usize)
+        .max(1);
+    for (name, engine, expected) in [
+        ("aluren", aluren_board(), ALUREN_DIGEST),
+        ("modal", modal_board(), MODAL_DIGEST),
+        ("atraxa", atraxa_board(), ATRAXA_DIGEST),
+    ] {
+        let mut timings = (0..samples)
             .map(|_| {
                 let started = Instant::now();
                 std::hint::black_box(engine.try_legal_priority_actions(0).unwrap());
                 started.elapsed().as_secs_f64() * 1000.0
             })
             .collect::<Vec<_>>();
-        samples.sort_by(f64::total_cmp);
-        let options = engine.try_legal_priority_actions(0).unwrap().len();
+        timings.sort_by(f64::total_cmp);
+        let actions = engine.try_legal_priority_actions(0).unwrap();
+        assert_digest(&actions, expected, name);
         println!(
-            "[legal-priority-bench] board={name} options={options} medianMs={:.2} minMs={:.2}",
-            samples[samples.len() / 2],
-            samples[0]
+            "[legal-priority-bench] board={name} options={} medianMs={:.2} minMs={:.2}",
+            actions.len(),
+            timings[timings.len() / 2],
+            timings[0]
         );
     }
-}
-
-/// One Atraxa spell-cast candidate on the Aluren board: the short profiling
-/// loop (`DEEPDECK_LEGAL_PRIORITY_PROFILE=1`).
-#[test]
-#[ignore = "benchmark"]
-fn atraxa_spell_cast_profile() {
-    let mut engine = aluren_board();
-    engine.state.players[0]
-        .hand
-        .retain(|card| card.definition.name == "Atraxa, Grand Unifier");
-    let started = Instant::now();
-    let actions = engine.try_legal_priority_actions(0).unwrap();
-    println!(
-        "[legal-priority-bench] board=atraxa options={} ms={:.1} digest={:?}",
-        actions.len(),
-        started.elapsed().as_secs_f64() * 1000.0,
-        digest(&actions)
-    );
-    assert_eq!(digest(&actions), (16, "b0ba856053892b4f".to_string()));
 }
