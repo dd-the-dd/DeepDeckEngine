@@ -1,0 +1,349 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch-set-superlative-antecedents-batch29",
+  "cases": [
+    {
+      "id": "exact-the-skullspore-nexus-die-batch-total-power",
+      "request": {
+        "cardName": "The Skullspore Nexus",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{6}{G}{G}",
+        "oracleText": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nWhenever one or more nontoken creatures you control die, create a green Fungus Dinosaur creature token with base power and toughness each equal to the total power of those creatures.\n{2}, {T}: Double target creature's power until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/aggregation",
+                "equals": "oneOrMore"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-drop-of-honey-definite-superlative-tie-chooser",
+      "request": {
+        "cardName": "Drop of Honey",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for least power, you choose one of them.\nWhen there are no creatures on the battlefield, sacrifice this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePermanents"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/property",
+                "equals": "power"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/direction",
+                "equals": "least"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "destroyPermanent"
+              },
+              {
+                "pointer": "/effects/1/cannotRegenerate",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-porphyry-nodes-definite-superlative-tie-chooser",
+      "request": {
+        "cardName": "Porphyry Nodes",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for least power, you choose one of them.\nWhen there are no creatures on the battlefield, sacrifice this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePermanents"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/property",
+                "equals": "power"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/direction",
+                "equals": "least"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "destroyPermanent"
+              },
+              {
+                "pointer": "/effects/1/cannotRegenerate",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-vulture-feathered-fiend-combat-damage-batch",
+      "request": {
+        "cardName": "Vulture, Feathered Fiend",
+        "typeLine": "Legendary Creature — Human Artificer Villain",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Flying\nWhenever one or more creatures you control with flying deal combat damage to a player, put a +1/+1 counter on each of those creatures and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-heroes-in-a-half-shell-combat-damage-batch-union",
+      "request": {
+        "cardName": "Heroes in a Half Shell",
+        "typeLine": "Legendary Creature — Mutant Ninja Turtle",
+        "manaCost": "{W}{U}{B}{R}{G}",
+        "oracleText": "Vigilance, menace, trample, haste\nWhenever one or more Mutants, Ninjas, and/or Turtles you control deal combat damage to a player, put a +1/+1 counter on each of those creatures and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-tamiyo-upriser-crowned-received-combat-damage-batch",
+      "request": {
+        "cardName": "Tamiyo, Upriser Crowned",
+        "typeLine": "Legendary Creature — Moonfolk Warrior",
+        "manaCost": "{4}{R}{W}",
+        "oracleText": "Flying, double strike, haste\nWhen Tamiyo enters, you become the monarch.\nWhenever one or more creatures deal combat damage to you while you're the monarch, tap those creatures and put a stun counter on each of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-polluted-cistern-face-card-types-among-arrived-cards",
+      "request": {
+        "cardName": "Polluted Cistern",
+        "typeLine": "Enchantment — Room",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever one or more cards are put into your graveyard from your library, each opponent loses 1 life for each card type among those cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-die-batch-gain-life-number-of-those-creatures",
+      "request": {
+        "cardName": "Batch Mourner",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever one or more creatures you control die, you gain life equal to the number of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-tapped-batch-counter-on-each-of-those-creatures",
+      "request": {
+        "cardName": "Batch Drill",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever one or more creatures you control become tapped, put a +1/+1 counter on each of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-exile-the-creature-you-control-with-greatest-toughness",
+      "request": {
+        "cardName": "Tallest Exile",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of your upkeep, exile the creature you control with the greatest toughness. If two or more creatures are tied for greatest toughness, you choose one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "choosePermanents"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/property",
+                "equals": "toughness"
+              },
+              {
+                "pointer": "/effects/0/candidates/extremum/direction",
+                "equals": "greatest"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-death-publishes-no-batch-set",
+      "request": {
+        "cardName": "Single Mourner",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever a creature you control dies, you gain life equal to the number of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-creature-without-superlative-stays-an-anaphor",
+      "request": {
+        "cardName": "Bare Honey",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature. It can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tie-rider-with-another-chooser",
+      "request": {
+        "cardName": "Opponent Honey",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for least power, target opponent chooses one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "definite-superlative.tie.chooser"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-tie-rider-restating-another-extreme",
+      "request": {
+        "cardName": "Crossed Honey",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for greatest power, you choose one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "definite-superlative.tie.extreme"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-superlative-head-of-an-opponent-population",
+      "request": {
+        "cardName": "Rival Honey",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature an opponent controls with the least power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "definite-superlative.population"
+          }
+        ]
+      }
+    }
+  ]
+}

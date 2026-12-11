@@ -220,6 +220,7 @@ mod quantity_replacement;
 mod quantity_slot;
 mod rebound;
 mod reference;
+mod reflexive_event;
 mod regenerate;
 mod relative_clause;
 mod repetition;
@@ -516,6 +517,7 @@ pub(super) use quantity_replacement::*;
 pub(super) use quantity_slot::*;
 pub(super) use rebound::*;
 pub(super) use reference::*;
+pub(super) use reflexive_event::*;
 pub(super) use regenerate::*;
 pub(super) use relative_clause::*;
 pub(super) use repetition::*;
@@ -779,6 +781,12 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// the actions it recognizes; a body reads it only before its own first
     /// action, which may replace it.
     pub outer_card_focus: bool,
+    /// The sequence's first clause may be the controller's permission (`you
+    /// may ACTION. ...`). Set only by a chosen repetition (`As many times as
+    /// you choose, you may ACTION.`, CR 608.2d), whose frame owns that
+    /// permission; every other first-clause permission belongs to the
+    /// program-level permission frames.
+    pub leading_permission: bool,
 }
 
 /// Surface agreement of an action verb with its explicit grammatical subject.
@@ -2962,8 +2970,9 @@ pub(in crate::oracle::canonical) use performer::{
     PerformedEffectNode, PerformerContext, PerformerNode, SeatDirection, affected_object_player_at,
     controller_reference_failure, damage_source_controller_at, object_relation_declaration_starts,
     performer_description, performer_modality, permission_sentence_end,
-    person_shifted_permission_tokens, person_shifted_tokens, recognize_declaring_performer,
-    recognize_object_relation_declaration, recognize_performer, same_controller_set_player,
+    person_shifted_permission_tokens, person_shifted_tokens, population_permission_end,
+    recognize_declaring_performer, recognize_object_relation_declaration, recognize_performer,
+    same_controller_set_player,
 };
 pub(in crate::oracle::canonical) use referenced_permanent_action::{
     OwnerLibraryPlacement, ReferencedPermanentAction, ReferencedPermanentActionAttempt,

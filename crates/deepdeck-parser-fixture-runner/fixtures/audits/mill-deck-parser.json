@@ -2295,24 +2295,29 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "entry-frame",
-            "state": "replacement.entry-frame.complete",
-            "found": "When"
+            "abilityType": "replacementEffect",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringGraveyardCard"
+              },
+              {
+                "pointer": "/replacement/1/then/0/kind",
+                "equals": "createReflexiveTrigger"
+              },
+              {
+                "pointer": "/replacement/1/then/0/eventCards/decisionId",
+                "equals": "graveyardEntryCopy"
+              }
+            ]
           }
         ]
       }

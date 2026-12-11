@@ -573,26 +573,55 @@ fn member_restated_count(body: &mut [Value], pending: &Value) -> Result<Value, &
     {
         return Err("a member result without an origin, performer or last known slot");
     }
-    let position = producer_positions(body)
-        .into_iter()
-        .rev()
-        .find(|position| verb.records_result(producer_member(body, *position)))
-        .ok_or("a preceding member action that the restated verb names")?;
-    let member = producer_member_mut(body, position);
-    let binding = match member.get("bind").and_then(Value::as_str) {
-        Some(existing) => existing.to_owned(),
-        None => {
-            let binding = producer_amount_binding(position);
-            member["bind"] = json!(binding);
-            binding
-        }
-    };
+    let binding = bind_member_result(body, verb)?;
     let objects = json!({ "kind": "boundObjects", "binding": binding });
     let restated = match pending.get("where") {
         None | Some(Value::Null) => objects,
         Some(filter) => json!({ "kind": "filterObjects", "objects": objects, "where": filter }),
     };
     Ok(json!({ "kind": "countObjects", "objects": restated }))
+}
+
+/// The binding of the member body's latest action recording `verb`'s
+/// objects, assigned by the compiler unless the action already binds them.
+fn bind_member_result(body: &mut [Value], verb: ActionResultVerb) -> Result<String, &'static str> {
+    let position = producer_positions(body)
+        .into_iter()
+        .rev()
+        .find(|position| verb.records_result(producer_member(body, *position)))
+        .ok_or("a preceding member action that the restated verb names")?;
+    let member = producer_member_mut(body, position);
+    Ok(match member.get("bind").and_then(Value::as_str) {
+        Some(existing) => existing.to_owned(),
+        None => {
+            let binding = producer_amount_binding(position);
+            member["bind"] = json!(binding);
+            binding
+        }
+    })
+}
+
+/// The count of the objects one member's performance of a population
+/// action affected, restated by a relative of a later population (`each
+/// opponent who didn't discard a nonland card this way`, CR 608.2c): the
+/// member body's latest action recording the restated verb, bound for the
+/// member, then filtered by the restated noun (on last known information
+/// for departed permanents, CR 608.2h). The producer loop evaluates it in
+/// each member's own scope (`recordMemberValues`). A restated slot no
+/// member record keeps (an origin, a performer) fails.
+pub(in crate::oracle::canonical) fn member_restated_result_count(
+    body: &mut [Value],
+    reference: &ActionResultReferenceNode,
+) -> Result<Value, &'static str> {
+    let pending = lower_action_result_objects(reference)?;
+    if pending.get("origin").is_some() || pending.get("performer").is_some() {
+        return Err("a member result without an origin or performer slot");
+    }
+    let binding = bind_member_result(body, reference.verb)?;
+    bound_result_count(
+        &pending,
+        json!({ "kind": "boundObjects", "binding": binding }),
+    )
 }
 
 /// Binds the member-step readers of a population's coordinated action list

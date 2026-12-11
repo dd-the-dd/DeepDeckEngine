@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "selection-slots-batch29",
+  "cases": [
+    {
+      "id": "exact-kaalia-zenith-seeker-three-and-or-slots",
+      "request": {
+        "cardName": "Kaalia, Zenith Seeker",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{R}{W}{B}",
+        "oracleText": "Flying, vigilance\nWhen Kaalia enters, look at the top six cards of your library. You may reveal an Angel card, a Demon card, and/or a Dragon card from among them and put them into your hand. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"id\":\"cardsForHand3\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"setDifference\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"subtract\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-relentless-pursuit-creature-and-or-land",
+      "request": {
+        "cardName": "Relentless Pursuit",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal the top four cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"id\":\"cardsForHand2\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-eivor-milled-and-or-slots-onto-battlefield",
+      "request": {
+        "cardName": "Eivor, Wolf-Kissed",
+        "typeLine": "Legendary Creature — Human Assassin Warrior",
+        "manaCost": "{3}{R}{G}{W}",
+        "oracleText": "Trample, haste\nWhenever Eivor deals combat damage to a player, you mill that many cards. You may put a Saga card and/or a land card from among them onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"id\":\"cardsForHand2\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-milled-each-slot-into-hand",
+      "request": {
+        "cardName": "Slot Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Mill four cards. You may put an artifact card and an enchantment card from among them into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"id\":\"cardsForHand2\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "\"kind\":\"subtract\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-qualifier-after-the-slot-collection",
+      "request": {
+        "cardName": "Slot Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal the top four cards of your library. You may put a creature card and/or a land card from among them with mana value 2 or less into your hand. Put the rest into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "card-action.move.destination"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-indefinite-superlative-needs-no-tie-rider",
+      "request": {
+        "cardName": "Blot Out",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-definite-superlative-without-tie-rider",
+      "request": {
+        "cardName": "Superlative Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, destroy the creature with the least power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "definite-superlative.tie.required"
+          }
+        ]
+      }
+    }
+  ]
+}

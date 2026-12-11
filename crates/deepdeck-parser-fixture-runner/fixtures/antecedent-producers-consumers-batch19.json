@@ -351,7 +351,7 @@
       }
     },
     {
-      "id": "known-gap-porphyry-nodes-superlative-definite",
+      "id": "exact-porphyry-nodes-superlative-definite",
       "request": {
         "cardName": "Porphyry Nodes",
         "typeLine": "Enchantment",
@@ -361,13 +361,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "permanent.subject.nominal-anaphor.antecedent"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

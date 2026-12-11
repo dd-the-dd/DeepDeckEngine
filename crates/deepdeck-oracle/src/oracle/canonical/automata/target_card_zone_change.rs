@@ -80,6 +80,8 @@ pub(in crate::oracle::canonical) fn legacy_target_card_move(
         || destination.face_down
         || destination.transformed
         || destination.entering_counters.is_some()
+        // A per-card destination choice has no historical node.
+        || !destination.alternatives.is_empty()
         || target.exclude_source
         || target.unbounded
     {

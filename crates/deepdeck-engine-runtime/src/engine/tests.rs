@@ -169,6 +169,9 @@ mod arcane_denial_runtime;
 #[path = "tests/effect_created_rules_runtime.rs"]
 mod effect_created_rules_runtime;
 
+#[path = "tests/card_action_bindings_delayed_lki_b29_runtime.rs"]
+mod card_action_bindings_delayed_lki_b29_runtime;
+
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
@@ -20938,6 +20941,14 @@ mod casting_keyword_rows_b26_runtime;
 #[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
 mod event_slots_and_matchers_b27_runtime;
 
+#[path = "tests/batch_set_superlative_b29_runtime.rs"]
+mod batch_set_superlative_b29_runtime;
+#[path = "tests/coordinated_player_object_quality_grants_b29_runtime.rs"]
+mod coordinated_player_object_quality_grants_b29_runtime;
+#[path = "tests/destination_choice_b29_runtime.rs"]
+mod destination_choice_b29_runtime;
+#[path = "tests/fixed_set_cost_b29_runtime.rs"]
+mod fixed_set_cost_b29_runtime;
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]
 mod legacy_residual_clusters_b28_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]

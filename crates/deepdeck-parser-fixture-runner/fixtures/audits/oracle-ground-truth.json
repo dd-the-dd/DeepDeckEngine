@@ -5321,23 +5321,25 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "source-entry-counters",
-            "state": "replacement.entry-counters.complete"
+            "abilityType": "replacementEffect",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/then/0/tapped",
+                "equals": true
+              }
+            ]
           }
         ]
       }
@@ -12814,24 +12816,15 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 1,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "static-source-combat-restriction",
-            "state": "selector.counter-qualifier.location",
-            "found": "him"
           }
         ]
       }

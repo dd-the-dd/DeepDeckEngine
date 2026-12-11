@@ -356,10 +356,10 @@ impl GameEngine {
             self.record_cards_entered_graveyard_event(player_id, cards, from);
         }
         for (observer, rule, matching) in arrival_observers {
-            let occurrences = if triggered_event_variants(&rule["event"])
+            let aggregated = triggered_event_variants(&rule["event"])
                 .into_iter()
-                .any(event_batch::event_is_aggregated)
-            {
+                .any(event_batch::event_is_aggregated);
+            let occurrences = if aggregated {
                 if self.aggregated_trigger_already_claimed(&observer.instance_id, &rule) {
                     continue;
                 }
@@ -378,7 +378,15 @@ impl GameEngine {
                     _ => None,
                 };
                 let mut decisions =
-                    BTreeMap::from([("triggeringCardIds".to_string(), Value::Array(ids))]);
+                    BTreeMap::from([("triggeringCardIds".to_string(), Value::Array(ids.clone()))]);
+                // The arrived cards as the batch's recorded set (`those
+                // cards`, CR 603.2c), read where each now is.
+                if aggregated {
+                    decisions.insert(
+                        crate::engine::references::EVENT_OBJECT_SET_DECISION.to_string(),
+                        Value::Array(ids),
+                    );
+                }
                 if let Some(owner) = holder {
                     decisions.insert("triggeringPlayerId".to_string(), Value::String(owner));
                 }
@@ -482,14 +490,25 @@ impl GameEngine {
                 }
             }
             for (rule, triggering_card_ids) in triggers {
-                self.put_triggered_ability_on_stack_with_decisions(
-                    &source,
-                    rule,
-                    BTreeMap::from([(
-                        "triggeringCardIds".to_string(),
-                        Value::Array(triggering_card_ids.into_iter().map(Value::String).collect()),
-                    )]),
-                );
+                let ids =
+                    Value::Array(triggering_card_ids.into_iter().map(Value::String).collect());
+                let mut decisions =
+                    BTreeMap::from([("triggeringCardIds".to_string(), ids.clone())]);
+                // `one or more cards leave your graveyard`: the departed cards
+                // as the batch's recorded set (`those cards`, CR 603.2c).
+                if triggered_event_variants(&rule["event"])
+                    .into_iter()
+                    .any(|event| {
+                        value_kind(event) == Some("cardsLeftGraveyard")
+                            && event["aggregation"].as_str().unwrap_or("oneOrMore") == "oneOrMore"
+                    })
+                {
+                    decisions.insert(
+                        crate::engine::references::EVENT_OBJECT_SET_DECISION.to_string(),
+                        ids,
+                    );
+                }
+                self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
                 if self.check_quantity_failure().is_err() {
                     return;
                 }

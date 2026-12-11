@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "player-relatives-batch29/kroxa-empty-hand-discarder-loses-life",
+  "seed": 29002,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": []
+    },
+    "effects": [
+      {
+        "kind": "forEachPlayer",
+        "players": {
+          "kind": "opponentsOf",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        },
+        "bind": "quantifiedPlayer",
+        "effects": [
+          {
+            "kind": "discardCards",
+            "player": {
+              "kind": "boundValue",
+              "id": "quantifiedPlayer"
+            },
+            "count": {
+              "kind": "integer",
+              "value": 1
+            },
+            "bind": "outcomeProducerAmount:0"
+          }
+        ],
+        "recordMemberValues": [
+          {
+            "as": "memberResult0:1",
+            "value": {
+              "kind": "countObjects",
+              "objects": {
+                "kind": "filterObjects",
+                "objects": {
+                  "kind": "boundObjects",
+                  "binding": "outcomeProducerAmount:0"
+                },
+                "where": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "cardTypeContains",
+                    "value": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "forEachPlayer",
+        "bind": "performer1",
+        "players": {
+          "kind": "recordedMemberPlayers",
+          "players": {
+            "kind": "opponentsOf",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          },
+          "record": "memberResult0:1",
+          "operator": "<",
+          "value": 1
+        },
+        "effects": [
+          {
+            "kind": "loseLife",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "amount": {
+              "kind": "integer",
+              "value": 3
+            },
+            "performer": {
+              "kind": "boundValue",
+              "id": "performer1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "Caster",
+        "life": 20,
+        "hand": [
+          {
+            "id": "kroxa-program",
+            "name": "Restated Discard Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{0}"
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "Land Discarder",
+        "life": 20,
+        "hand": [
+          {
+            "id": "p1-land",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest"
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "name": "Spell Discarder",
+        "life": 20,
+        "hand": []
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "p0",
+    "sourceDefinitionId": "kroxa-program"
+  },
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
+      "equals": 17
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p2",
+      "equals": 17
+    }
+  ]
+}

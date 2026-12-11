@@ -73,7 +73,7 @@
       }
     },
     {
-      "id": "known-gap-exact-slumbering-trudge-second-sentence-enters-tapped",
+      "id": "exact-slumbering-trudge-second-sentence-enters-tapped",
       "request": {
         "cardName": "Slumbering Trudge",
         "typeLine": "Creature — Plant Beast",
@@ -83,20 +83,29 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "source-entry-counters",
-            "state": "replacement.entry-counters.complete"
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/then/0/tapped",
+                "equals": true
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-end-blaze-epiphany-delayed-departed-object-power",
+      "id": "exact-end-blaze-epiphany-delayed-departed-object-power",
       "request": {
         "cardName": "End-Blaze Epiphany",
         "typeLine": "Instant",
@@ -106,12 +115,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPermanent\""
           }
         ]
       }

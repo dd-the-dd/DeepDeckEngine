@@ -182,7 +182,9 @@ fn an_optional_entry_cost_without_an_entry_runtime_fails_explicitly() {
         (
             "an_optional_entry_cost_without_an_entry_runtime_fails_explicitly",
             "Creature - Dragon",
-            "As this creature enters, you may discard a Dragon card. If you don't, this creature enters tapped.",
+            // A discard is a resolution cost the entry replacement pays
+            // (`payEntryCost`); revealing two cards has no entry runtime.
+            "As this creature enters, you may reveal two Dragon cards from your hand. If you don't, this creature enters tapped.",
             "engine.gap.resolution-cost-action",
         ),
         (

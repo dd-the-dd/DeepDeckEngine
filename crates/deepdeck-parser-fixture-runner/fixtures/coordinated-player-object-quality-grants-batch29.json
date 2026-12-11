@@ -1,0 +1,430 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/coordinated-player-object-quality-grants-batch29",
+  "cases": [
+    {
+      "id": "veil-of-summer-exact",
+      "request": {
+        "cardName": "Veil of Summer",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2",
+                "equals": {
+                  "kind": "grantPlayerKeyword",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "keyword": "hexproofFrom",
+                  "from": [
+                    "blue",
+                    "black"
+                  ],
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/3/object/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/3/ability/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    "blue",
+                    "black"
+                  ]
+                }
+              },
+              {
+                "pointer": "/effects/3/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-and-creatures-hexproof-from-red-unused-combination",
+      "request": {
+        "cardName": "Coordinated quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "You and creatures you control gain hexproof from red until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "grantPlayerKeyword",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "keyword": "hexproofFrom",
+                  "from": [
+                    "red"
+                  ],
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    "red"
+                  ]
+                }
+              },
+              {
+                "pointer": "/effects/2",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-and-permanents-hexproof-from-two-colors-until-next-turn-sibling",
+      "request": {
+        "cardName": "Coordinated quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Until your next turn, you and permanents you control gain hexproof from white and from red."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0",
+                "equals": {
+                  "kind": "grantPlayerKeyword",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "keyword": "hexproofFrom",
+                  "from": [
+                    "white",
+                    "red"
+                  ],
+                  "duration": {
+                    "kind": "untilNextTurn",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/1/ability/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    "white",
+                    "red"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-gain-hexproof-from-black-sibling",
+      "request": {
+        "cardName": "Player quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "You gain hexproof from black until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "equals": [
+                  {
+                    "kind": "grantPlayerKeyword",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "keyword": "hexproofFrom",
+                    "from": [
+                      "black"
+                    ],
+                    "duration": {
+                      "kind": "untilEndOfCurrentTurn"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "target-creature-gains-hexproof-from-white-sibling",
+      "request": {
+        "cardName": "Object quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Target creature gains hexproof from white until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/ability/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    "white"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "players-gain-hexproof-sibling",
+      "request": {
+        "cardName": "Player-set grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Players gain hexproof until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "grantPlayerKeyword"
+              },
+              {
+                "pointer": "/effects/0/effects/0/keyword",
+                "equals": "hexproof"
+              },
+              {
+                "pointer": "/effects/0/effects/0/duration",
+                "equals": {
+                  "kind": "untilEndOfCurrentTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-and-permanents-flying-near-miss",
+      "request": {
+        "cardName": "Coordinated quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "You and permanents you control gain flying until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.subject.controller-and-objects.keywords"
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-and-permanents-hexproof-from-and-flying-near-miss",
+      "request": {
+        "cardName": "Coordinated quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "You and permanents you control gain hexproof from blue and flying until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "you-gain-hexproof-from-each-of-its-colors-near-miss",
+      "request": {
+        "cardName": "Player quality grant source",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "You gain hexproof from each of its colors until end of turn."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.player-action.status"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tam-mindful-first-year-exact",
+      "request": {
+        "cardName": "Tam, Mindful First-Year",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{1}{G}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Each other creature you control has hexproof from each of its colors.\n{T}: Target creature you control becomes all colors until end of turn."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantKeywordAbility"
+              },
+              {
+                "pointer": "/modifiers/0/ability/ability",
+                "equals": {
+                  "kind": "hexproofFrom",
+                  "from": [
+                    {
+                      "kind": "sharesColorWithProtected"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

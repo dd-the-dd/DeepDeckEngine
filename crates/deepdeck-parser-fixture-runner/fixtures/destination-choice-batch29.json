@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "destination-choice-batch29",
+  "cases": [
+    {
+      "id": "exact-green-suns-twilight-battlefield-or-hand-choice-with-gapped-rest",
+      "request": {
+        "cardName": "Green Sun's Twilight",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}",
+        "oracleText": "Reveal the top X plus one cards of your library. Choose a creature card and/or a land card from among them. Put those cards into your hand and the rest on the bottom of your library in a random order. If X is 5 or more, instead put the chosen cards onto the battlefield or into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "destinationChoice"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"setDifference\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dinas-guidance-hand-or-elided-graveyard",
+      "request": {
+        "cardName": "Dina's Guidance",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{G}",
+        "oracleText": "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "destinationChoice"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"graveyard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-until-card-battlefield-or-hand",
+      "request": {
+        "cardName": "Destination Choice Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}{U}{R}",
+        "oracleText": "Exile cards from the top of your library until you exile a nonland permanent card. Put that card onto the battlefield or into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "destinationChoice"
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"battlefield\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-target-card-hand-or-battlefield-tapped",
+      "request": {
+        "cardName": "Destination Choice Combination",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return target creature card from your graveyard to your hand or onto the battlefield tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "destinationChoice"
+          },
+          {
+            "pointer": "",
+            "contains": "\"tapped\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-zone-list-ends-before-exile-verb",
+      "request": {
+        "cardName": "Zone List Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a nonland card from that player's graveyard or hand and exile it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"union\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-or-exile-is-a-second-action-not-a-destination",
+      "request": {
+        "cardName": "Destination Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Exile cards from the top of your library until you exile a nonland permanent card. Put that card onto the battlefield or exile it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "destinationChoice"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-library-without-position",
+      "request": {
+        "cardName": "Destination Near Miss Library",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Search your library for a creature card, reveal it, put it into your hand or library, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "card-action.move.destination"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-heterogeneous-union-without-zone",
+      "request": {
+        "cardName": "Union Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Exile all artifacts and all cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "permanent.operand.collection"
+          }
+        ]
+      }
+    }
+  ]
+}

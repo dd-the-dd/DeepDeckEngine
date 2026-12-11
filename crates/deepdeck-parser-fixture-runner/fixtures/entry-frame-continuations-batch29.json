@@ -1,0 +1,478 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "entry-frame-continuations-batch29",
+  "cases": [
+    {
+      "id": "exact-slumbering-trudge-conditional-tapped-continuation",
+      "request": {
+        "cardName": "Slumbering Trudge",
+        "typeLine": "Creature — Plant Beast",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/0/counter",
+                "equals": "stun"
+              },
+              {
+                "pointer": "/replacement/0/count/kind",
+                "equals": "subtract"
+              },
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/condition/kind",
+                "equals": "compare"
+              },
+              {
+                "pointer": "/replacement/1/condition/left/decisionId",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/replacement/1/then/0/kind",
+                "equals": "setEnteringState"
+              },
+              {
+                "pointer": "/replacement/1/then/0/tapped",
+                "equals": true
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-superior-spider-man-graveyard-copy-reflexive-exile",
+      "request": {
+        "cardName": "Superior Spider-Man",
+        "typeLine": "Legendary Creature — Spider Human Hero",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringGraveyardCard"
+              },
+              {
+                "pointer": "",
+                "contains": "\"createReflexiveTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"reflexiveTriggerCreated\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"triggeringCard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"eventCards\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-apocalypse-hydra-conditional-additional-counters",
+      "request": {
+        "cardName": "Apocalypse Hydra",
+        "typeLine": "Creature — Hydra",
+        "manaCost": "{X}{R}{G}",
+        "oracleText": "This creature enters with X +1/+1 counters on it. If X is 5 or more, it enters with an additional X +1/+1 counters on it.\n{1}{R}, Remove a +1/+1 counter from this creature: It deals 1 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/then/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/1/then/0/count/decisionId",
+                "equals": "xValue"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sibling-rescuer-sphinx-optional-return-cost-then-counter",
+      "request": {
+        "cardName": "Rescuer Sphinx",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Flying\nAs this creature enters, you may return a nonland permanent you control to its owner's hand. If you do, this creature enters with a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/condition/value",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "putEnteringCounters"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "sibling-theorists-sanctum-optional-behold-with-reminder",
+      "request": {
+        "cardName": "Theorist's Sanctum",
+        "typeLine": "Land — Island",
+        "manaCost": "",
+        "oracleText": "({T}: Add {U}.)\nAs this land enters, you may behold a Jace. If you don't, this land enters tapped. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\n{2}{U}, {T}: Empower Jace 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-optional-behold-fallback-tapped-ir",
+      "request": {
+        "cardName": "Probe Beholding Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "As this land enters, you may behold a Dragon. If you don't, this land enters tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "chooseBehold"
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "not"
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "setEnteringState"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-named-source-optional-life-payment-pronoun-outcome",
+      "request": {
+        "cardName": "Probe Gate",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "As Probe Gate enters, you may pay 3 life. If you don't, it enters tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/condition/value",
+                "equals": false
+              },
+              {
+                "pointer": "/replacement/0/then/0/tapped",
+                "equals": true
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "unused-combination-x-counters-then-conditional-tapped-no-new-code",
+      "request": {
+        "cardName": "Probe Sprout",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with X +1/+1 counters on it. If X is 3 or more, it enters tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "putEnteringCounters"
+              },
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/condition/operator",
+                "equals": ">="
+              },
+              {
+                "pointer": "/replacement/1/then/0/kind",
+                "equals": "setEnteringState"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-duskwalker-kicked-entry-keyword-reminder",
+      "request": {
+        "cardName": "Duskwalker",
+        "typeLine": "Creature — Human Minion",
+        "manaCost": "{B}",
+        "oracleText": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it and with fear. (It can't be blocked except by artifact creatures and/or black creatures.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "known-gap-dacks-duplicate-dethrone-copy-exception",
+      "request": {
+        "cardName": "Dack's Duplicate",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has haste and dethrone. (Whenever it attacks the player with the most life or tied for most life, put a +1/+1 counter on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.reminder.subject.pronoun",
+            "found": "Whenever"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-conditional-continuation-body-is-not-an-entering-state",
+      "request": {
+        "cardName": "Probe Sprout",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{X}{G}",
+        "oracleText": "This creature enters with X +1/+1 counters on it. If X is 2 or less, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "messageContains": "another entering state of the same replacement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-when-you-do-after-a-mandatory-entry",
+      "request": {
+        "cardName": "Probe Sprout",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{1}{G}",
+        "oracleText": "This creature enters with a +1/+1 counter on it. When you do, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.entry-continuation.outcome"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mariposa-military-base-outcome-body-is-a-player-counter",
+      "request": {
+        "cardName": "Mariposa Military Base",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "You may have this land enter tapped. If you do, you get two rad counters.\n{T}: Add {C}.\n{5}, {T}: Draw a card. This ability costs {1} less to activate for each rad counter you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "messageContains": "another entering state of the same replacement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dominion-saboteur-copied-counter-quantity",
+      "request": {
+        "cardName": "Dominion Saboteur",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-exception-quoted-ability-reminder-is-not-a-keyword-reminder",
+      "request": {
+        "cardName": "Copycrook",
+        "typeLine": "Creature — Shapeshifter Rogue",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has \"Whenever this creature attacks, it connives.\" (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

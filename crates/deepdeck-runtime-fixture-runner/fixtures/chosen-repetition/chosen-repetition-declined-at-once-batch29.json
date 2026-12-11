@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "chosen-repetition-declined-at-once-batch29",
+  "seed": 290104,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "repeatWhileChosen",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "effects": [
+          {
+            "id": "topCards",
+            "kind": "bind",
+            "value": {
+              "count": {
+                "kind": "integer",
+                "value": 1
+              },
+              "kind": "libraryTopCards",
+              "zone": {
+                "kind": "library",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "bind": "repeatedResult:0.1",
+            "cards": {
+              "binding": "topCards",
+              "kind": "boundObjects"
+            },
+            "kind": "moveCards",
+            "to": {
+              "faceDown": false,
+              "kind": "exile",
+              "player": {
+                "kind": "ownerOf",
+                "object": {
+                  "kind": "candidate"
+                }
+              }
+            }
+          }
+        ],
+        "accumulate": [
+          "topCards",
+          "repeatedResult:0.1"
+        ]
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "compare",
+          "left": {
+            "binding": "repeatedResult:0.1",
+            "kind": "sumBoundObjectProperty",
+            "property": "manaValue"
+          },
+          "operator": "<=",
+          "right": {
+            "kind": "integer",
+            "value": 13
+          }
+        },
+        "then": [
+          {
+            "kind": "gainLife",
+            "amount": {
+              "kind": "integer",
+              "value": 5
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Repetition controller",
+        "hand": [
+          {
+            "id": "calamity-probe",
+            "name": "Calamity Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{7}{R}"
+          }
+        ],
+        "library": [
+          {
+            "id": "kept-six",
+            "name": "Kept Six",
+            "typeLine": "Sorcery",
+            "manaCost": "{6}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "life": 20
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "calamity-probe"
+  },
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 25
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

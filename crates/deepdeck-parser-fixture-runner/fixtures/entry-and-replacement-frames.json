@@ -474,12 +474,61 @@
       }
     },
     {
-      "id": "near-miss-optional-entry-discard-has-no-entry-runtime",
+      "id": "sibling-optional-entry-discard-is-a-paid-entry-cost",
       "request": {
         "cardName": "Probe Discard Drake",
         "typeLine": "Creature — Dragon",
         "manaCost": "{2}{R}",
         "oracleText": "As this creature enters, you may discard a Dragon card. If you don't, this creature enters tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/condition/value",
+                "equals": false
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "setEnteringState"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-optional-entry-reveal-of-two-cards-has-no-entry-runtime",
+      "request": {
+        "cardName": "Probe Reveal Drake",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{2}{R}",
+        "oracleText": "As this creature enters, you may reveal two Dragon cards from your hand. If you don't, this creature enters tapped.",
         "layout": "normal",
         "faces": []
       },
@@ -794,10 +843,27 @@
             "index": 0,
             "status": "canonical",
             "ruleAssertions": [
-              { "pointer": "/modifiers/0/kind", "equals": "replaceDraw" },
-              { "pointer": "/modifiers/0/player", "equals": { "kind": "controllerOf", "object": { "kind": "self" } } },
-              { "pointer": "/condition", "contains": "library" },
-              { "pointer": "/modifiers/0/effects", "contains": "winGame" }
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/player",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              {
+                "pointer": "/condition",
+                "contains": "library"
+              },
+              {
+                "pointer": "/modifiers/0/effects",
+                "contains": "winGame"
+              }
             ]
           }
         ]

@@ -479,6 +479,16 @@ pub(in crate::oracle::canonical) enum Extreme {
 }
 
 impl Extreme {
+    /// The one superlative lexeme shared by every object-query reader:
+    /// `greatest|highest` and `least|lowest` (CR 107.1).
+    pub(in crate::oracle::canonical) fn from_word(raw: &str) -> Option<Self> {
+        match raw.to_ascii_lowercase().as_str() {
+            "greatest" | "highest" => Some(Self::Greatest),
+            "least" | "lowest" => Some(Self::Least),
+            _ => None,
+        }
+    }
+
     pub(in crate::oracle::canonical) const fn ir_name(self) -> &'static str {
         match self {
             Self::Greatest => "greatest",

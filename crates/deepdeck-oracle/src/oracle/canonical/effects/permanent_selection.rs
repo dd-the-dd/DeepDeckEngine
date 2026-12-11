@@ -8,8 +8,14 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
     scope: Option<&str>,
 ) -> Result<Vec<Value>, TargetlessLoweringError> {
     let operand = &effect.operand;
-    let (predicate, controller_filter) =
-        lower_permanent_query_in_context(&operand.query, declarations)?;
+    // A chosen operand ranked within its own candidates (`the creature with
+    // the least power`) is the choice's extremum, not a candidate filter.
+    let ranked = operand
+        .bounds
+        .as_ref()
+        .and_then(|_| split_selection_extremum(&operand.query));
+    let query = ranked.as_ref().map_or(&operand.query, |(query, _)| query);
+    let (predicate, controller_filter) = lower_permanent_query_in_context(query, declarations)?;
     let Some(bounds) = &operand.bounds else {
         // `all|each QUERY`: every matching permanent on resolution, no
         // decision. The collection reads a controller population
@@ -43,6 +49,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
                     exile["until"] = json!({"kind":"sourceLeavesBattlefield"});
                 }
                 exile
+            }
+            SelectedPermanentAction::Destroy { cannot_regenerate } => {
+                lower_destroy_selected(objects, cannot_regenerate)
             }
             SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
                 unreachable!("the shuffle is lowered before the single-instruction actions")
@@ -78,6 +87,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
     // `another creature you control` (CR 109.5 source exclusion).
     if operand.query.exclude_source {
         candidates["excludeSource"] = json!(true);
+    }
+    if let Some((_, extremum)) = &ranked {
+        candidates["extremum"] = extremum.clone();
     }
     let choice = json!({"kind":"choosePermanents", "id":id, "player":controller(),
         "candidates":candidates, "minimum":minimum, "maximum":maximum});
@@ -121,11 +133,25 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
                     "player":{"kind":"ownerOf","object":{"kind":"candidate"}},
                     "faceDown":false},
             }),
+            // The shared destruction writer destroys every chosen
+            // permanent (CR 701.8), honoring `can't be regenerated`.
+            SelectedPermanentAction::Destroy { cannot_regenerate } => {
+                lower_destroy_selected(decision_result(&id), cannot_regenerate)
+            }
             SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
                 unreachable!("the shuffle is lowered before the single-instruction actions")
             }
         },
     ])
+}
+
+/// `destroy OBJECTS [. It can't be regenerated]` over selected permanents.
+fn lower_destroy_selected(objects: Value, cannot_regenerate: bool) -> Value {
+    let mut destroy = json!({"kind":"destroyPermanent", "permanent":objects});
+    if cannot_regenerate {
+        destroy["cannotRegenerate"] = json!(true);
+    }
+    destroy
 }
 
 /// `shuffle all|each QUERY into their owners' libraries` (CR 701.24b): the

@@ -445,6 +445,7 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
                     from: fragment.node,
                     via: None,
                     random: false,
+                    slots: None,
                 }));
             }
             if let Some(object) = card_pronoun_object_antecedent(cursor, fragment.node, nominal) {
@@ -881,6 +882,27 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             CardSelectionOperandAttempt::NotClaimed
             | CardSelectionOperandAttempt::RejectedCandidate(_) => {}
         }
+        // `Target opponent chooses one.` (Intuition), `Exile the top three
+        // cards of your library. Choose one.`: a bare count closing the
+        // sentence names that many members of the observed collection, the
+        // elided `of them` (CR 608.2d), as before a destination. A mode
+        // count is the modal parent's (`choose one —`); the lowerer proves
+        // the observed collection, and fails without one.
+        if let Some(count) = super::elided_collection_choice_count(&trial) {
+            trial.enter("card-action.choose.elided-collection");
+            trial.advance_to(trial.position() + 1)?;
+            *cursor = trial;
+            return Ok(Some(CardActionNode::Choose(CardSelectionOperandNode {
+                quantity: CardSelectionQuantityNode::Exactly(NumericExpression::Atom(
+                    NumericAtom::Integer(count),
+                )),
+                predicate: None,
+                from: CardCollectionReferenceNode::Antecedent,
+                via: None,
+                random: false,
+                slots: None,
+            })));
+        }
         // `choose an instant or sorcery card in your graveyard`: a chosen
         // quantity of a named zone's cards, read by the shared zone
         // collection. `all cards in ZONE` chooses nothing and stays unread.
@@ -972,7 +994,9 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         }
     }
     let cards = operand(cursor)?;
-    let destination = recognize_card_action_destination(cursor, "move")?;
+    // `put that card onto the battlefield or into your hand`: the move's
+    // destination may be a per-card destination choice (CR 608.2d).
+    let destination = super::recognize_card_move_destination_choice(cursor)?;
     Ok(Some(moved_cards(cursor, cards, destination)))
 }
 
@@ -1045,7 +1069,13 @@ fn moved_cards(
             reference,
             object:
                 object @ (PermanentEffectReference::Target(_) | PermanentEffectReference::TargetSet(_)),
-        } if destination.zone == CardZoneName::Battlefield && Some(object) != card_target => {
+        } if (destination.zone == CardZoneName::Battlefield
+            || destination
+                .alternatives
+                .iter()
+                .any(|alternative| alternative.zone == CardZoneName::Battlefield))
+            && Some(object) != card_target =>
+        {
             CardOperandNode::Reference(reference)
         }
         cards => cards,
@@ -2814,6 +2844,7 @@ fn try_recognize_permitted_card_query(
                     from,
                     via,
                     random: false,
+                    slots: None,
                 })
             }
             PermittedCardOrigin::Zone {
@@ -3352,6 +3383,7 @@ fn recognize_card_permission_frame(
                 from,
                 via,
                 random: false,
+                slots: None,
             }),
             PermittedCardOrigin::Zone {
                 zone,
@@ -3569,6 +3601,7 @@ pub(in crate::oracle::canonical) fn recognize_card_action_destination(
             attacking: None,
             origin: modifiers.origin,
             until: None,
+            alternatives: Vec::new(),
         });
     }
     cursor.enter("card-action.move.destination");
