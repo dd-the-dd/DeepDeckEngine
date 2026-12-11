@@ -9,7 +9,8 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, DecisionChoice, DecisionKind, DecisionProvider, EffectivePowerToughness,
     EngineDecisionRequest, EngineError, GameEngine, GameMode, GameSetup, GameState, LegalAction,
-    RandomAi, decision_number_bounds, validate_decision_card_instance_ids,
+    PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
+    validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -1052,6 +1053,32 @@ fn sideboard_decision(
     }
 }
 
+/// The state a player's sideboarding decision is offered with. Between games
+/// every card returns to its owner's deck or sideboard, but the ended game no
+/// longer holds a losing player's cards at all: they left that game with their
+/// owner (CR 800.4a). The decision therefore shows the player's own pool, its
+/// main deck as the library and its sideboard, under the ids it offers, so a
+/// player who lost the game sees and can move every card like the winner.
+fn sideboarding_pool_state(state: &GameState, player: &PlayerDeck) -> GameState {
+    let mut pool = state.clone();
+    if let Some(seat) = pool.players.iter_mut().find(|seat| seat.id == player.id) {
+        let (sideboard, library) = player
+            .cards
+            .iter()
+            .enumerate()
+            .filter(|(_, card)| !card.is_token && !card.is_game_piece && !card.is_commander)
+            .map(|(index, card)| deck_card_instance(&player.id, card, index))
+            .partition::<Vec<_>, _>(|card| card.definition.is_sideboard);
+        seat.hand.clear();
+        seat.battlefield.clear();
+        seat.graveyard.clear();
+        seat.exile.clear();
+        seat.library = library;
+        seat.sideboard = sideboard;
+    }
+    pool
+}
+
 fn apply_sideboarding(
     setup: &mut GameSetup,
     state: &GameState,
@@ -1107,7 +1134,8 @@ fn apply_sideboarding(
         // An AI can time out or return the request's empty default.  Sideboarding
         // must never abort a match in that case: keeping the already legal main
         // deck is the neutral (and deterministic) fallback.
-        let final_main_deck = match provider.choose_card_instance_ids(state, &request) {
+        let pool_state = sideboarding_pool_state(state, player);
+        let final_main_deck = match provider.choose_card_instance_ids(&pool_state, &request) {
             Ok(selection) if validate_decision_card_instance_ids(&request, &selection).is_ok() => {
                 selection.into_iter().collect::<BTreeSet<_>>()
             }
@@ -2031,6 +2059,7 @@ mod tests {
         CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest, EngineError,
         GameEndReason, GameEngine, GameMode, GameSetup, GameState, PlayerDeck,
     };
+    use std::collections::BTreeMap;
 
     struct SideboardProvider {
         selections: Vec<Vec<String>>,
@@ -2250,5 +2279,117 @@ mod tests {
 
         assert!(setup.players[0].cards[0].is_sideboard);
         assert!(!setup.players[0].cards[1].is_sideboard);
+    }
+
+    /// Records, per sideboarding decision, the zone of every offered card in
+    /// the state the decision came with, then keeps the current main deck.
+    struct PoolRecordingProvider {
+        zones_by_player: BTreeMap<String, BTreeMap<String, &'static str>>,
+    }
+
+    impl DecisionProvider for PoolRecordingProvider {
+        fn choose(
+            &mut self,
+            _state: &GameState,
+            _request: &EngineDecisionRequest,
+        ) -> Result<usize, EngineError> {
+            Ok(0)
+        }
+
+        fn choose_card_instance_ids(
+            &mut self,
+            state: &GameState,
+            request: &EngineDecisionRequest,
+        ) -> Result<Vec<String>, EngineError> {
+            let Some(DecisionChoice::CardSelection {
+                candidate_card_instance_ids,
+                ..
+            }) = request.choice.as_ref()
+            else {
+                panic!("expected a card selection")
+            };
+            let seat = state
+                .players
+                .iter()
+                .find(|seat| seat.id == request.player_id)
+                .expect("the deciding player is seated");
+            let zones = candidate_card_instance_ids
+                .iter()
+                .map(|id| {
+                    let zone = if seat.library.iter().any(|card| card.instance_id == *id) {
+                        "library"
+                    } else if seat.sideboard.iter().any(|card| card.instance_id == *id) {
+                        "sideboard"
+                    } else {
+                        "missing"
+                    };
+                    (id.clone(), zone)
+                })
+                .collect();
+            self.zones_by_player
+                .insert(request.player_id.clone(), zones);
+            Ok(request.options[0].decisions["initialMainDeckIds"]
+                .as_array()
+                .expect("initial main deck")
+                .iter()
+                .filter_map(|id| id.as_str().map(ToOwned::to_owned))
+                .collect())
+        }
+    }
+
+    #[test]
+    fn a_player_who_lost_the_game_is_offered_every_card_of_its_pool_to_sideboard() {
+        let deck = |id: &str| PlayerDeck {
+            id: id.to_string(),
+            name: id.to_string(),
+            starting_life: 20,
+            cards: (0..60)
+                .map(|index| sideboard_card(&format!("{id}-main-{index}"), false))
+                .chain((0..15).map(|index| sideboard_card(&format!("{id}-side-{index}"), true)))
+                .collect(),
+        };
+        let mut setup = GameSetup {
+            players: vec![deck("winner"), deck("loser")],
+            opening_hand_size: 7,
+            starting_player: 0,
+        };
+        let mut engine = GameEngine::new(setup.clone(), 1).unwrap();
+        engine.forfeit_player("loser", GameEndReason::LifeTotal);
+        let ended = engine.state().clone();
+        let loser_seat = ended
+            .players
+            .iter()
+            .find(|seat| seat.id == "loser")
+            .unwrap();
+        assert!(
+            loser_seat.library.is_empty() && loser_seat.sideboard.is_empty(),
+            "the ended game removed the loser's cards (CR 800.4a)"
+        );
+        let mut provider = PoolRecordingProvider {
+            zones_by_player: BTreeMap::new(),
+        };
+
+        apply_sideboarding(&mut setup, &ended, &mut provider, 1).unwrap();
+
+        for player_id in ["winner", "loser"] {
+            let zones = &provider.zones_by_player[player_id];
+            assert_eq!(zones.len(), 75, "{player_id} is offered its whole pool");
+            assert_eq!(
+                zones.values().filter(|zone| **zone == "library").count(),
+                60,
+                "{player_id}'s main deck is its library"
+            );
+            assert_eq!(
+                zones.values().filter(|zone| **zone == "sideboard").count(),
+                15,
+                "{player_id}'s sideboard is shown as its sideboard"
+            );
+        }
+        assert!(
+            setup.players[1].cards[60..]
+                .iter()
+                .all(|card| card.is_sideboard),
+            "keeping the main deck leaves the sideboard unchanged"
+        );
     }
 }
