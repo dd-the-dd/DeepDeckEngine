@@ -90,6 +90,35 @@
             "index": 0,
             "status": "canonical",
             "recognizer": "native",
+            "rule": {
+              "kind": "replacementEffect",
+              "source": { "kind": "self" },
+              "event": { "kind": "wouldEnterBattlefield", "object": { "kind": "self" } },
+              "replacement": [
+                {
+                  "kind": "putEnteringCounters",
+                  "counter": "stun",
+                  "count": {
+                    "kind": "subtract",
+                    "left": { "kind": "integer", "value": 3 },
+                    "right": { "kind": "decisionResult", "decisionId": "xValue" }
+                  }
+                },
+                {
+                  "kind": "conditional",
+                  "condition": {
+                    "kind": "compare",
+                    "operator": "<=",
+                    "left": { "kind": "decisionResult", "decisionId": "xValue" },
+                    "right": { "kind": "integer", "value": 2 }
+                  },
+                  "then": [
+                    { "kind": "setEnteringState", "object": { "kind": "self" }, "tapped": true }
+                  ],
+                  "else": []
+                }
+              ]
+            },
             "ruleAssertions": [
               {
                 "pointer": "/replacement/1/kind",
