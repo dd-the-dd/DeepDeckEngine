@@ -1146,8 +1146,8 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "effect.start",
-            "found": "When"
+            "state": "event.object.complement",
+            "found": "attached"
           }
         ]
       }
@@ -3476,7 +3476,7 @@
           },
           {
             "index": 2,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility"
           }
@@ -3486,7 +3486,7 @@
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
             "automaton": "source-entry-counters",
-            "state": "keyword.reminder.granted",
+            "state": "replacement.entry-frame.counter-reminder",
             "found": "("
           }
         ]

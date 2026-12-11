@@ -2305,16 +2305,82 @@ pub(in crate::oracle::canonical) fn recognize_counter_qualifier(
     cursor.consume(if singular { "counter" } else { "counters" })?;
     cursor.enter("selector.counter-qualifier.location");
     cursor.consume("on")?;
-    match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
-        Some("it") => cursor.consume("it")?,
-        Some("them") => cursor.consume("them")?,
-        _ => return Err(cursor.fail("`it` or `them` after the counter location")),
+    // `on it` / `on him` / `on her` (the singular object pronoun of the
+    // lexicon row below) or the plural `on them`; the number stays the one
+    // written, never widened between the two.
+    match cursor.peek() {
+        Some(raw) if singular_object_pronoun(raw) || raw.eq_ignore_ascii_case("them") => {
+            let raw = raw.to_string();
+            cursor.consume(&raw)?;
+        }
+        _ => {
+            return Err(cursor.fail("`it`, `him`, `her` or `them` after the counter location"));
+        }
     }
     Ok(SelectorPredicate::HasCounter(super::CounterPresence {
         counter,
         minimum,
         maximum,
     }))
+}
+
+/// True when the counter qualifier beginning `offset` tokens ahead locates
+/// its counters with the plural pronoun (`... counters on them`). A
+/// singular possession verb (`has`) agrees only with a singular pronoun.
+/// Lookahead only.
+pub(in crate::oracle::canonical) fn counter_qualifier_plural_location(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    if !counter_qualifier_starts(cursor, offset) {
+        return false;
+    }
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset + at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (1..10)
+        .find(|at| (word(*at, "counter") || word(*at, "counters")) && word(at + 1, "on"))
+        .is_some_and(|at| word(at + 2, "them"))
+}
+
+/// The lexicon row of the singular source-or-anaphor pronoun (CR 608.2c,
+/// 201.5): a card that names itself with a gendered pronoun (`Kaito has one
+/// or more loyalty counters on him, he's a 3/4 Ninja creature`) uses the
+/// same pronoun as `it` / `it's`. One row, read by every reader of the
+/// pronoun's case: the object case (`on it|him|her`), the subject case
+/// (`it|he|she has`) and the subject contracted with the copula
+/// (`it's|he's|she's`). The plural `them` / `they` is not in this row.
+const SINGULAR_PRONOUN_FORMS: [(&str, &str, &str); 3] = [
+    ("it", "it", "it's"),
+    ("him", "he", "he's"),
+    ("her", "she", "she's"),
+];
+
+/// The object case of the singular source-or-anaphor pronoun: `it`, `him`,
+/// `her`.
+pub(in crate::oracle::canonical) fn singular_object_pronoun(raw: &str) -> bool {
+    SINGULAR_PRONOUN_FORMS
+        .iter()
+        .any(|(object, _, _)| raw.eq_ignore_ascii_case(object))
+}
+
+/// The subject case of the singular source-or-anaphor pronoun: `it`, `he`,
+/// `she`.
+pub(in crate::oracle::canonical) fn singular_subject_pronoun(raw: &str) -> bool {
+    SINGULAR_PRONOUN_FORMS
+        .iter()
+        .any(|(_, subject, _)| raw.eq_ignore_ascii_case(subject))
+}
+
+/// The subject case contracted with the copula: `it's`, `he's`, `she's`,
+/// with either apostrophe.
+pub(in crate::oracle::canonical) fn singular_subject_copula(raw: &str) -> bool {
+    let raw = raw.replace('\u{2019}', "'");
+    SINGULAR_PRONOUN_FORMS
+        .iter()
+        .any(|(_, _, copula)| raw.eq_ignore_ascii_case(copula))
 }
 
 /// A word that can begin a keyword qualifier (`flying`, `first strike`).

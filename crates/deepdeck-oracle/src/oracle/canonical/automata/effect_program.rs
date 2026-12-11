@@ -38,6 +38,10 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
         /// ability triggers on the objects the producer affected that the
         /// noun names, instead of on its performance (CR 603.12).
         result: Option<ReflexiveResultNode>,
+        /// `Whenever a land enters this way,`: one reflexive ability for
+        /// each restated object instead of one for the action (CR 603.2c,
+        /// 603.12). Only an outcome with a `result` has it.
+        result_each_object: bool,
         /// `When you do, if CONDITION, BODY.`: the reflexive ability's
         /// intervening `if` (CR 603.4, 603.12), checked when the reflexive
         /// ability would trigger and again as it resolves. Only a reflexive
@@ -114,6 +118,16 @@ pub(in crate::oracle::canonical) enum EffectProgramNode {
     /// (CR 700.3). The lowering composes shared card choices, the pile
     /// choice and ordinary moves, or wraps the two options.
     ChoiceProcedure(Box<ChoiceProcedureNode>),
+    /// `As many times as you choose, you may ACTION.` (CR 608.2d): the
+    /// controller chooses before each performance whether to perform the
+    /// permitted instruction again. `body` is a sequence whose first action
+    /// is that instruction (`you may ACTION`, the introducer's sentence);
+    /// its later actions are the following sentences, performed once after
+    /// the loop and reading the results of every performance (`the cards
+    /// exiled this way`). A mandatory instruction is an explicit failure.
+    ChosenRepetition {
+        body: Box<EffectProgramNode>,
+    },
 }
 
 /// The part of an instruction producer an outcome connector observes.
@@ -170,7 +184,7 @@ impl EffectProgramNode {
             | Self::Modal { sentence, .. }
             | Self::TurnOrder { sentence, .. } => sentence,
             Self::ChoiceProcedure(frame) => frame.inner_sequence(),
-            Self::OncePerTurn { body } => body.inner_sequence(),
+            Self::OncePerTurn { body } | Self::ChosenRepetition { body } => body.inner_sequence(),
         }
     }
     /// Program steps in written order; a single program is its own one step.
@@ -218,7 +232,7 @@ impl EffectProgramNode {
             }
             // The one rule-creating instruction of the sentence.
             Self::CreatedReplacement { .. } => 1,
-            Self::OncePerTurn { body } => body.action_count(),
+            Self::OncePerTurn { body } | Self::ChosenRepetition { body } => body.action_count(),
             Self::Modal { modal, .. } => modal.action_count(),
             Self::TurnOrder { sentence, .. } => sentence.effects.len(),
             Self::ChoiceProcedure(frame) => frame.action_count(),
@@ -253,6 +267,12 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
     // sentences are ordinary program steps.
     if super::turn_order_frame_starts(cursor) {
         return recognize_turn_order_program(cursor, name_links, name_failure, context);
+    }
+    // `As many times as you choose, you may ACTION.` (CR 608.2d): the
+    // sentence's permitted instruction is performed again each time its
+    // controller chooses to; later sentences are ordinary program steps.
+    if chosen_repetition_starts(cursor) {
+        return recognize_chosen_repetition_program(cursor, name_links, name_failure, context);
     }
     // `PRODUCER. ACTOR separates those cards into two piles. ...` and
     // `FACING faces a villainous choice — OPTION, or OPTION.`: a procedure
@@ -310,13 +330,14 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
         let outcome_start = if mandatory_outcome_follows_first_sentence(cursor) {
             Some(cursor.position())
         } else {
-            match (
+            [
                 later_optional_outcome_block(cursor),
                 later_mandatory_outcome_block(cursor),
-            ) {
-                (Some(optional), Some(mandatory)) => Some(optional.min(mandatory)),
-                (optional, mandatory) => optional.or(mandatory),
-            }
+                later_chosen_repetition_start(cursor),
+            ]
+            .into_iter()
+            .flatten()
+            .min()
         };
         let failure = match replacing_sentence(cursor)
             .or_else(|| super::postposed_replacing_sentence(cursor))
@@ -373,13 +394,16 @@ pub(in crate::oracle::canonical) fn recognize_effect_program_with_context(
         // sentences are then an ordinary, separately bounded program step.
         // The earliest later block: an optional-cost block or a mandatory
         // sentence followed by its outcome connector.
-        let block_start = match (
+        // A later chosen repetition (`As many times as you choose, ...`)
+        // opens its own block the same way.
+        let block_start = [
             later_optional_outcome_block(cursor),
             later_mandatory_outcome_block(cursor),
-        ) {
-            (Some(optional), Some(reflexive)) => Some(optional.min(reflexive)),
-            (optional, reflexive) => optional.or(reflexive),
-        };
+            later_chosen_repetition_start(cursor),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         let Some(block_start) = block_start.filter(|_| !other_player_permission) else {
             if other_player_permission {
                 return recognize_other_player_permission(
@@ -497,6 +521,150 @@ fn recognize_turn_order_program(
         name_failure,
         context,
     )
+}
+
+/// The introducer of a chosen repetition (lexical lookahead only).
+const CHOSEN_REPETITION_INTRODUCER: [&str; 7] = ["as", "many", "times", "as", "you", "choose", ","];
+
+fn chosen_repetition_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    CHOSEN_REPETITION_INTRODUCER
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+}
+
+/// Absolute index of the first later top-level sentence that opens a chosen
+/// repetition (`As many times as you choose,`). Lexical lookahead only; the
+/// frame proves it afterwards. Reminders are other frames' text.
+fn later_chosen_repetition_start(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut offset = 0;
+    while let Some(raw) = cursor.peek_ahead(offset) {
+        match raw {
+            "\"" => quoted = !quoted,
+            _ if quoted => {}
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            "." if depth == 0 => {
+                let start = cursor.position() + offset + 1;
+                let mut probe = cursor.clone();
+                if probe.advance_to(start).is_ok() && chosen_repetition_starts(&probe) {
+                    return Some(start);
+                }
+            }
+            _ => {}
+        }
+        offset += 1;
+    }
+    None
+}
+
+/// `As many times as you choose, you may ACTION. [STEPS]` (CR 608.2d): the
+/// introducer owns the permitted instruction of its sentence. That sentence
+/// alone must be one instruction its controller may perform; a mandatory
+/// body (`As many times as you choose, exile ...`) or another player's
+/// permission names no such choice and fails here instead of being read as
+/// one performance. The rest of the text is read with the instruction by
+/// the shared program, so a later sentence's restated result (`the cards
+/// exiled this way`) and antecedent (`those cards`) name the instruction as
+/// an earlier action of the same sequence; the lowering then performs that
+/// first action as the loop and the sequence's later actions after it.
+fn recognize_chosen_repetition_program(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<EffectProgramNode> {
+    cursor.enter("program.chosen-repetition");
+    cursor.consume_phrase(&CHOSEN_REPETITION_INTRODUCER)?;
+    let end = cursor.require_value(
+        top_level_sentence_end(cursor),
+        "a repeated instruction ending with a period",
+    )?;
+    cursor.enter("program.chosen-repetition.permission");
+    cursor.require(
+        optional_program_starts(cursor) && sentence_then_width(cursor) == 0,
+        "an instruction the controller may perform each time (`you may ACTION`)",
+    )?;
+    // The frame owns the permission of its sentence: the shared sequence
+    // reads it as the first action of the sentences after it.
+    let repetition_context = EffectRecognitionContext {
+        leading_permission: true,
+        ..context.clone()
+    };
+    let context = &repetition_context;
+    // The repeated sentence on its own: exactly one controller's optional
+    // instruction, with the number of actions it performs.
+    let mut sentence = cursor.clone();
+    let instruction = sentence.bounded(end, |cursor| {
+        recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
+            .map(EffectProgramNode::Sequence)
+    })?;
+    sentence.enter("program.chosen-repetition.body");
+    let repeated = sentence.require_value(
+        controller_permitted_actions(&instruction),
+        "one instruction the controller may perform (`you may ACTION`), without an outcome",
+    )?;
+    // The same sentence read with the rest of the text, as one sequence:
+    // the later sentences' restated results (`the cards exiled this way`)
+    // and antecedents (`those cards`) name the repeated instruction.
+    let program = recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
+        .map(EffectProgramNode::Sequence)?;
+    let mut steps = Vec::new();
+    push_program_steps(&mut steps, program);
+    cursor.enter("program.chosen-repetition.sequence");
+    cursor.require(
+        match &steps[0] {
+            EffectProgramNode::Sequence(sequence) => matches!(
+                sequence.effects.first(),
+                Some(LocalEffectNode::OptionalSequence(body)) if body.effects.len() == repeated
+            ),
+            // The permission read as its own program step (`you may ACTION.`
+            // followed by independent sentences).
+            optional @ EffectProgramNode::Optional { .. } => {
+                controller_permitted_actions(optional) == Some(repeated)
+            }
+            _ => false,
+        },
+        "the repeated instruction as the first action of the sentences after it",
+    )?;
+    let first = steps.remove(0);
+    steps.insert(
+        0,
+        EffectProgramNode::ChosenRepetition {
+            body: Box::new(first),
+        },
+    );
+    Ok(match steps.len() {
+        1 => steps.remove(0),
+        _ => EffectProgramNode::Steps(steps),
+    })
+}
+
+/// The number of actions of `program` when it is one instruction its
+/// controller may perform: a sentence whose one action is the controller's
+/// permitted sequence.
+fn controller_permitted_actions(program: &EffectProgramNode) -> Option<usize> {
+    match program {
+        EffectProgramNode::Sequence(sequence) => match sequence.effects.as_slice() {
+            [LocalEffectNode::OptionalSequence(body)] => Some(body.effects.len()),
+            _ => None,
+        },
+        // `you may ACTION.` read by the program's permission frame.
+        EffectProgramNode::Optional {
+            player: LocalPlayerReference::Controller,
+            body,
+        } => match body.as_ref() {
+            EffectProgramNode::Sequence(sequence) => Some(sequence.effects.len()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// `[LEADING.] FRAME. [STEPS]`: the sentences before the frame (absolute
@@ -1005,6 +1173,7 @@ fn recognize_optional_cost_block(
         otherwise,
         scope: ProducerScope::Sentence,
         result: None,
+        result_each_object: false,
         guard,
     })
 }
@@ -1247,6 +1416,7 @@ fn recognize_optional_action_block(
         otherwise,
         scope: ProducerScope::Sentence,
         result: reading.result,
+        result_each_object: reading.each_object,
         guard,
     })
 }
@@ -1513,6 +1683,7 @@ fn recognize_instruction_outcome_block(
         otherwise,
         scope,
         result: reading.result,
+        result_each_object: reading.each_object,
         guard,
     })
 }
@@ -1830,6 +2001,10 @@ fn producer_connector_at(
                         .map(|width| (PerformanceOutcome::Reflexive, width))
                 })
         })
+        .or_else(|| {
+            super::reflexive_event_connector_at(cursor, offset)
+                .map(|width| (PerformanceOutcome::Reflexive, width))
+        })
 }
 
 /// True when the connector at `offset` restates the producer's instruction.
@@ -1840,6 +2015,7 @@ fn restated_connector_at(
 ) -> bool {
     outcome_connector_at(cursor, offset).is_none()
         && reflexive_result_connector_at(cursor, offset).is_none()
+        && super::reflexive_event_connector_at(cursor, offset).is_none()
         && producer.is_some_and(|(start, end)| {
             restated_declined_connector_at(cursor, offset, start, end).is_some()
         })
@@ -1883,6 +2059,7 @@ fn read_outcome_connector(
             outcome: PerformanceOutcome::Reflexive,
             restated: false,
             result: Some(result),
+            each_object: false,
         });
     }
     // `When it connives this way,` (CR 603.12): the restated instruction's
@@ -1901,6 +2078,7 @@ fn read_outcome_connector(
             outcome: PerformanceOutcome::Reflexive,
             restated: false,
             result: None,
+            each_object: false,
         });
     }
     if let Some((start, end)) = producer
@@ -1917,12 +2095,32 @@ fn read_outcome_connector(
             outcome: PerformanceOutcome::Declined,
             restated: true,
             result: None,
+            each_object: false,
+        });
+    }
+    // `When a land enters this way,` (CR 603.12): the shared event clause,
+    // restating the objects the instruction affected (`reflexive_event.rs`).
+    if outcome_connector_at(cursor, 0).is_none()
+        && super::reflexive_event_connector_at(cursor, 0).is_some()
+    {
+        cursor.enter("program.outcome.reflexive-event");
+        cursor.require(
+            slot.performer != OutcomePerformer::OtherPlayer,
+            "a reflexive `When EVENT this way` after an instruction the controller performs",
+        )?;
+        let event = super::recognize_reflexive_event_connector(cursor)?;
+        return Ok(ConnectorReading {
+            outcome: PerformanceOutcome::Reflexive,
+            restated: false,
+            result: Some(event.result),
+            each_object: event.each_object,
         });
     }
     Ok(ConnectorReading {
         outcome: recognize_outcome_connector_after(cursor, slot)?,
         restated: false,
         result: None,
+        each_object: false,
     })
 }
 
@@ -1986,6 +2184,8 @@ struct ConnectorReading {
     restated: bool,
     /// `When you VERB NOUN this way`: the reflexive event's restated objects.
     result: Option<ReflexiveResultNode>,
+    /// `Whenever EVENT this way`: one reflexive ability per restated object.
+    each_object: bool,
 }
 
 /// End (exclusive, absolute) of the current top-level sentence, including
@@ -2077,6 +2277,10 @@ pub(in crate::oracle::canonical) fn effect_program_operator_follows(
         || super::turn_order_frame_starts(cursor)
         // A pile separation or villainous choice owns sentences of its own.
         || super::choice_procedure_frame_start(cursor).is_some()
+        // `As many times as you choose, you may ...` (CR 608.2d), here or in
+        // a later sentence: a chosen repetition owns its program block.
+        || chosen_repetition_starts(cursor)
+        || later_chosen_repetition_start(cursor).is_some()
 }
 
 fn optional_program_starts(cursor: &OracleTokenCursor<'_>) -> bool {

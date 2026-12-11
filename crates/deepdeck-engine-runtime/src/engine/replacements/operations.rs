@@ -393,6 +393,11 @@ impl GameEngine {
                         card.flags.insert("copiedEquipment".to_string(), true);
                     }
                 }
+                // CR 603.12: `When you do`, the reflexive ability an optional
+                // entry choice creates (`entering/reflexive.rs`).
+                Some("createReflexiveTrigger") => {
+                    self.create_entry_reflexive_trigger(card, operation, decisions)?;
+                }
                 Some("conditional") => {
                     let branch = if self.condition_value(
                         &operation["condition"],

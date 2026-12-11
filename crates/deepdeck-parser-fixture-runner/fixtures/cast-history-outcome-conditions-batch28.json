@@ -601,14 +601,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "found": "You",
-            "state": "effect.start"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }

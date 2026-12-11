@@ -230,11 +230,16 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
             player_reference_supported(&event["player"])
         }
         Some("spellCast") if !cast_events::spell_cast_modifiers_supported(event) => false,
-        // `their first spell of the game`: the cast matcher counts a
-        // caster's spells of the current turn only. Until it reads the
-        // game's cast records, a game-period ordinal is an explicit engine
-        // gap, never a turn ordinal.
-        Some("spellCast") if event.get("spellCastOrdinalPeriod").is_some() => false,
+        // `their first spell of the game`: the cast matcher counts the
+        // game's cast records; a period other than `game` (the turn is the
+        // default) or a period without an ordinal is refused.
+        Some("spellCast")
+            if event.get("spellCastOrdinalPeriod").is_some_and(|period| {
+                period.as_str() != Some("game") || event.get("spellCastOrdinal").is_none()
+            }) =>
+        {
+            false
+        }
         Some("cardsEnteredGraveyard" | "dungeonCompleted") => {
             player_reference_supported(&event["player"])
                 && event.get("where").is_none_or(card_filter_supported)

@@ -15,7 +15,18 @@
 //!       | "you" "may" COST "." OUTCOME SOURCE "enters" ENTERING-STATE
 //!         [CONDITION] "."
 //! CHOICE := "choose" DOMAIN
+//! CONTINUATION := "If" CONDITION "," ENTRY "."         (CR 614.1c)
+//!               | OUTCOME "," ENTRY "."                (`If you do|don't`)
+//!               | "When" "you" "do" "," PROGRAM          (CR 603.12)
+//! ENTRY := ("it" | SOURCE) "enters" ENTERING-STATE
 //! ```
+//!
+//! Each sentence after the frame's own is read by one continuation reader
+//! (`recognize_entry_continuations`): a preposed condition over the cast X
+//! or the entering object (the shared sentence condition) whose body is
+//! another entering state, an outcome of the optional entry choice whose
+//! body is another entering state, or the reflexive ability that choice
+//! creates. Any other sentence fails at the continuation's own state.
 //!
 //! Every element is an independent typed child: the source is the shared
 //! source reference, counters reuse the shared counter name and numeric atom,
@@ -169,6 +180,59 @@ pub(in crate::oracle::canonical) struct EntryFrameNode {
     /// `As SOURCE enters, [you may] VERB any number of OBJECTS. SOURCE
     /// enters with ... for each NOUN VERBed this way.` (CR 614.12).
     pub counted_action: Option<EntryCountedFrameNode>,
+    /// The sentences after the frame's own (`recognize_entry_continuations`).
+    pub continuations: Vec<EntryContinuationNode>,
+}
+
+/// One sentence after the sentence of an entry replacement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum EntryContinuationNode {
+    /// `If CONDITION, it enters STATE.` (CR 614.1c): the same replacement
+    /// applies STATE when CONDITION holds as the permanent enters.
+    Conditional {
+        condition: SourceEntryConditionNode,
+        state: EnteringStateNode,
+    },
+    /// `If you do|don't, it enters STATE.` (CR 614.1c): STATE applies on that
+    /// outcome of the optional entry choice of the frame.
+    Outcome {
+        outcome: PerformanceOutcome,
+        state: EnteringStateNode,
+    },
+    /// `When you do, PROGRAM` (CR 603.12): making the optional entry choice
+    /// creates a reflexive triggered ability.
+    Reflexive(ReflexiveEntryProgram),
+}
+
+/// The program of a reflexive ability an optional entry choice creates.
+#[derive(Clone, Debug)]
+pub(in crate::oracle::canonical) struct ReflexiveEntryProgram {
+    pub program: super::EffectProgramNode,
+    /// `that card` names the card the entry copied, chosen in a graveyard
+    /// (CR 707.9, 400.7): the program reads it as the card the reflexive
+    /// event names while it is still in that graveyard.
+    pub copied_card: Option<super::CardZoneName>,
+    /// The tokens the program was read from; two programs read from the
+    /// same span of the same ability are the same program.
+    pub tokens: std::ops::Range<usize>,
+}
+
+impl PartialEq for ReflexiveEntryProgram {
+    fn eq(&self, other: &Self) -> bool {
+        self.tokens == other.tokens && self.copied_card == other.copied_card
+    }
+}
+
+impl Eq for ReflexiveEntryProgram {}
+
+/// What a continuation knows of the entry sentence it follows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct EntryContinuationFrame {
+    /// The entry is an optional choice (`You may have SOURCE enter ...`)
+    /// whose outcome a connector reads; a mandatory entry has none.
+    pub optional: bool,
+    /// The optional entry copies a card chosen in a graveyard.
+    pub copies_graveyard_card: bool,
 }
 
 /// A counted entry body: the shared counted action and the shared entering
@@ -192,6 +256,7 @@ impl EntryFrameNode {
             choice: None,
             optional_cost: None,
             counted_action: None,
+            continuations: Vec::new(),
         }
     }
 }
@@ -253,7 +318,7 @@ fn recognize_entry_counters(
     let mut counters = Vec::new();
     loop {
         cursor.enter("replacement.entry-frame.counters.quantity");
-        let atom = recognize_numeric_atom(cursor)?;
+        let atom = recognize_additional_quantity(cursor)?;
         cursor.require(
             !matches!(atom, NumericAtom::Integer(value) if value <= 0),
             "a positive counter quantity",
@@ -291,6 +356,24 @@ fn recognize_entry_counters(
         cursor.require_value(pronoun, "the entering source pronoun `it`, `him` or `her`")?;
     cursor.consume(&pronoun)?;
     Ok(counters)
+}
+
+/// `an additional X +1/+1 counters` (CR 122.6): the article of `an
+/// additional` before a written quantity is not itself the count. Without a
+/// following quantity, `an additional +1/+1 counter` is the one counter the
+/// article counts.
+fn recognize_additional_quantity(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumericAtom> {
+    if (word_at(cursor, 0, "a") || word_at(cursor, 0, "an")) && word_at(cursor, 1, "additional") {
+        let checkpoint = cursor.checkpoint();
+        let article = cursor.peek().unwrap_or_default().to_string();
+        cursor.consume(&article)?;
+        cursor.consume("additional")?;
+        match recognize_numeric_atom(cursor) {
+            Ok(atom) => return Ok(atom),
+            Err(_) => cursor.rollback(checkpoint),
+        }
+    }
+    recognize_numeric_atom(cursor)
 }
 
 /// Whether an ability the permanent enters with starts at `offset`: a
@@ -571,15 +654,15 @@ fn recognize_entry_condition(
 /// counter itself carries (CR 122.1d: a stun counter replaces untapping).
 /// It adds no rule, so it is read only after such a counter, as the last
 /// parenthesized group of the ability.
-fn recognize_intrinsic_counter_reminder(
+pub(in crate::oracle::canonical) fn recognize_intrinsic_counter_reminder<'c>(
     cursor: &mut OracleTokenCursor<'_>,
-    counters: &[EntryCounterNode],
+    counters: impl IntoIterator<Item = &'c CounterName>,
 ) -> MachineResult<()> {
     cursor.enter("replacement.entry-frame.counter-reminder");
     cursor.require(
         counters
-            .iter()
-            .any(|counter| counter.counter.as_str() == "stun"),
+            .into_iter()
+            .any(|counter| counter.as_str() == "stun"),
         "a reminder only after a counter with an intrinsic rule (CR 122.1d)",
     )?;
     cursor.consume("(")?;
@@ -605,7 +688,7 @@ fn recognize_trailing_entry_choice(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<Option<EntryChoiceNode>> {
     cursor.enter("replacement.entry-frame.trailing-choice");
-    if cursor.peek().is_none() {
+    if !word_at(cursor, 0, "as") {
         return Ok(None);
     }
     cursor.consume_phrase(&["as", "it", "enters", ","])?;
@@ -732,14 +815,222 @@ fn recognize_entering_state_frame(
         cursor.consume(".")?;
     }
     if cursor.peek() == Some("(") {
-        recognize_intrinsic_counter_reminder(cursor, &frame.counters)?;
+        recognize_entry_sentence_reminder(cursor, &frame)?;
     }
     if frame.copy.is_none() && !frame.optional && frame.condition.is_none() {
         frame.choice = recognize_trailing_entry_choice(cursor)?;
     }
+    frame.continuations = recognize_entry_continuations(
+        cursor,
+        EntryContinuationFrame {
+            optional: frame.optional,
+            copies_graveyard_card: frame
+                .copy
+                .as_ref()
+                .is_some_and(|copy| copy.graveyard.is_some()),
+        },
+        name_links,
+        name_failure,
+    )?;
+    if !frame.continuations.is_empty() {
+        cursor.enter("replacement.entry-frame.continuation.applicability");
+        // The frame's own condition gates its whole replacement; a following
+        // sentence is applied independently of it.
+        cursor.require(
+            frame.condition.is_none(),
+            "an entry sentence without its own condition before a continuation",
+        )?;
+        if cursor.peek() == Some("(") {
+            recognize_intrinsic_counter_reminder(
+                cursor,
+                frame
+                    .counters
+                    .iter()
+                    .chain(frame.continuations.iter().flat_map(continuation_counters))
+                    .map(|counter| &counter.counter),
+            )?;
+        }
+    }
     cursor.enter("replacement.entry-frame.complete");
     cursor.finish()?;
     Ok(frame)
+}
+
+/// The reminder closing an entry sentence: the rules of a keyword the
+/// permanent enters with or that its copy exceptions grant (CR 207.2, the
+/// shared granted-keyword reminder), else the restated rule of a counter
+/// with an intrinsic rule (a stun counter, CR 122.1d).
+fn recognize_entry_sentence_reminder(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: &EntryFrameNode,
+) -> MachineResult<()> {
+    let keywords = frame
+        .keywords
+        .iter()
+        .chain(
+            frame
+                .copy
+                .iter()
+                .filter_map(|copy| copy.exceptions.changes.as_ref())
+                .flat_map(|changes| changes.characteristics.keywords.iter()),
+        )
+        .cloned()
+        .collect::<Vec<_>>();
+    if keywords.is_empty() {
+        return recognize_intrinsic_counter_reminder(
+            cursor,
+            frame.counters.iter().map(|counter| &counter.counter),
+        );
+    }
+    cursor.enter("replacement.entry-frame.keyword-reminder");
+    super::recognize_granted_keyword_reminder(cursor, &keywords, false)
+}
+
+/// The counters a continuation's entering state places.
+pub(in crate::oracle::canonical) fn continuation_counters(
+    continuation: &EntryContinuationNode,
+) -> &[EntryCounterNode] {
+    match continuation {
+        EntryContinuationNode::Conditional { state, .. }
+        | EntryContinuationNode::Outcome { state, .. } => &state.counters,
+        EntryContinuationNode::Reflexive(_) => &[],
+    }
+}
+
+/// The subject of a sentence continuing an entry: `it` before the entry verb
+/// (the one object the replacement modifies) or the source itself. Only
+/// another entering state of the same source continues the replacement; any
+/// other instruction (`draw a card`) is not an entry modification (CR
+/// 614.1c) and is never folded into it.
+fn recognize_same_entering_source(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<()> {
+    let source = if word_at(cursor, 0, "it") && cursor.peek_ahead(1).is_some_and(is_entry_verb) {
+        cursor.consume("it")?;
+        LocalObjectReference::SourceSelf
+    } else if word_at(cursor, 0, "this")
+        || super::source_reference_starts_at(
+            cursor.position(),
+            cursor.peek(),
+            name_links,
+            name_failure,
+        )
+    {
+        recognize_entering_source(cursor, name_links, name_failure)?
+    } else {
+        return Err(cursor.fail(
+            "`it enters` or `SOURCE enters`: another entering state of the same replacement (CR 614.1c)",
+        ));
+    };
+    cursor.require(
+        source == LocalObjectReference::SourceSelf,
+        "the same entering source",
+    )
+}
+
+/// `it enters STATE.` / `SOURCE enters STATE.` as the body of a continuation:
+/// `it` names the entering source, the one object the replacement modifies.
+fn recognize_continuation_entry(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<EnteringStateNode> {
+    cursor.enter("replacement.entry-continuation.source");
+    recognize_same_entering_source(cursor, name_links, name_failure)?;
+    recognize_entry_verb(cursor, false)?;
+    let state = recognize_entering_state(cursor, name_links, name_failure)?;
+    cursor.enter("replacement.entry-continuation.state");
+    cursor.require(
+        state.copy.is_none(),
+        "an entering state without a second copy (CR 707.9)",
+    )?;
+    cursor.enter("replacement.entry-continuation.terminator");
+    cursor.consume(".")?;
+    Ok(state)
+}
+
+/// The context of the program of a reflexive ability an entry choice
+/// creates: the entering permanent is its source, and `that card` names the
+/// card the entry copied in a graveyard.
+fn reflexive_entry_context(copied_card: Option<super::CardZoneName>) -> EffectRecognitionContext {
+    let mut context = super::triggered_body_context(
+        EffectRecognitionContext::for_source(LocalObjectReference::SourceSelf),
+        None,
+    );
+    context.frame.event_card = copied_card;
+    context
+}
+
+/// Reads every sentence after an entry sentence: `If CONDITION, it enters
+/// STATE.` (the shared sentence condition, over the cast X or the entering
+/// object), `If you do|don't, it enters STATE.` and `When you do, PROGRAM`
+/// after an optional entry choice. The reader stops before anything else
+/// (the end, or a reminder its parent owns); an outcome after a mandatory
+/// entry, or a body that is not an entering state, fails here explicitly.
+pub(in crate::oracle::canonical) fn recognize_entry_continuations(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: EntryContinuationFrame,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<Vec<EntryContinuationNode>> {
+    let mut continuations = Vec::new();
+    loop {
+        if super::outcome_connector_at(cursor, 0).is_some() {
+            cursor.enter("replacement.entry-continuation.outcome");
+            cursor.require(
+                frame.optional,
+                "an optional entry choice (`You may have ...`) whose outcome the connector reads",
+            )?;
+            let outcome = recognize_outcome_connector_after(
+                cursor,
+                ActionResultSlot {
+                    performer: OutcomePerformer::Controller,
+                },
+            )?;
+            if outcome == PerformanceOutcome::Reflexive {
+                cursor.enter("replacement.entry-continuation.reflexive");
+                let copied_card = frame
+                    .copies_graveyard_card
+                    .then_some(super::CardZoneName::Graveyard);
+                let start = cursor.position();
+                let program = super::recognize_effect_program_with_context(
+                    cursor,
+                    name_links,
+                    name_failure,
+                    &reflexive_entry_context(copied_card),
+                )?;
+                continuations.push(EntryContinuationNode::Reflexive(ReflexiveEntryProgram {
+                    program,
+                    copied_card,
+                    tokens: start..cursor.position(),
+                }));
+            } else {
+                let state = recognize_continuation_entry(cursor, name_links, name_failure)?;
+                cursor.enter("replacement.entry-continuation.outcome-state");
+                cursor.require(
+                    state.condition.is_none(),
+                    "an outcome entering state without a condition of its own",
+                )?;
+                continuations.push(EntryContinuationNode::Outcome { outcome, state });
+            }
+        } else if word_at(cursor, 0, "if") || word_at(cursor, 0, "unless") {
+            let condition = recognize_entry_condition(cursor, name_links, name_failure)?;
+            let condition = cursor.require_value(condition, "an entry condition")?;
+            cursor.enter("replacement.entry-continuation.condition.separator");
+            cursor.consume(",")?;
+            let state = recognize_continuation_entry(cursor, name_links, name_failure)?;
+            cursor.enter("replacement.entry-continuation.condition.state");
+            cursor.require(
+                state.condition.is_none(),
+                "one condition for a conditional entering state",
+            )?;
+            continuations.push(EntryContinuationNode::Conditional { condition, state });
+        } else {
+            return Ok(continuations);
+        }
+    }
 }
 
 /// `you may COST. OUTCOME, SOURCE enters STATE [CONDITION].`: the optional
@@ -778,11 +1069,7 @@ fn recognize_optional_entry_cost(
         "`If you do` or `If you don't` deciding the entering state",
     )?;
     cursor.enter("replacement.entry-cost.outcome-source");
-    let source = recognize_entering_source(cursor, name_links, name_failure)?;
-    cursor.require(
-        source == LocalObjectReference::SourceSelf,
-        "the same entering source",
-    )?;
+    recognize_same_entering_source(cursor, name_links, name_failure)?;
     recognize_entry_verb(cursor, false)?;
     let state = recognize_entering_state(cursor, name_links, name_failure)?;
     cursor.enter("replacement.entry-cost.outcome-terminator");
@@ -864,6 +1151,21 @@ fn recognize_as_enters_frame(
         return Err(
             cursor.fail("a choice or an optional cost made as the source enters (CR 614.12)")
         );
+    }
+    // `(To behold a Jace, ...)`: the printed reminder of an optional keyword
+    // action cost restates its rules definition (CR 207.2, 701.4a).
+    if cursor.peek() == Some("(")
+        && let Some(EntryOptionalCostNode {
+            cost: PaymentActionNode::KeywordAction(action),
+            ..
+        }) = &frame.optional_cost
+    {
+        cursor.enter("replacement.entry-cost.reminder");
+        let reminder = super::recognize_keyword_action_cost_reminder(cursor, [action]);
+        cursor.require_value(
+            reminder,
+            "the printed reminder of the optional entry keyword action",
+        )?;
     }
     cursor.enter("replacement.entry-frame.complete");
     cursor.finish()?;

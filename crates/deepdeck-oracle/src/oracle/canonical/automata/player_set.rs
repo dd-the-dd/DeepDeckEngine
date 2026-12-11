@@ -601,6 +601,13 @@ pub(in crate::oracle::canonical) enum PlayerRelativePredicate {
     /// `producer`, which every member of this population was given. The
     /// runtime records each member's measured performance of that action.
     Performance { producer: usize, performed: bool },
+    /// `who discarded a card this way`, `who didn't discard a nonland card
+    /// this way`, `who drew two or more cards this way` (CR 608.2c): the
+    /// objects the member's own performance of the immediately preceding
+    /// population action affected, restated by the same verb and counted
+    /// against a threshold. The runtime records each member's count while
+    /// the producer's player loop runs.
+    ActionResult(MemberActionResult),
     /// `who controls more lands than you`, `who has at least two more cards
     /// in hand than you do`, `with more life than you` (CR 102.1): one
     /// measure of the member compared with the same measure of the ability's
@@ -626,6 +633,20 @@ impl PlayerRelativePredicate {
                 | Self::BeingAttacked
         )
     }
+}
+
+/// The restated result of one member's performance of the preceding
+/// population action (`who didn't discard a nonland card this way`): the
+/// producer's effect index, the restated objects (the shared action-result
+/// reference: verb and noun), the count those objects must reach, and
+/// whether the relative is negated. A member satisfies the relative when
+/// its count meets `threshold`, or fails it when `negated`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct MemberActionResult {
+    pub producer: usize,
+    pub reference: super::ActionResultReferenceNode,
+    pub threshold: super::CountThreshold,
+    pub negated: bool,
 }
 
 /// An event of this turn a population member took part in (CR 119.3 life
@@ -954,6 +975,9 @@ fn recognize_player_relative_predicate(
     if let Some((elided, width)) = elliptical_performance_at(cursor, plural) {
         return recognize_performance_relative(cursor, population, context, elided, width);
     }
+    if let Some(written) = written_performance_at(cursor, plural) {
+        return recognize_written_performance(cursor, population, context, written);
+    }
     if super::past_cast_verb_at(cursor, 0).is_some() {
         // `each opponent who cast a spell this turn`, `who didn't cast a
         // creature spell this turn` (CR 601.2i): the simple past is the same
@@ -1067,20 +1091,30 @@ fn elliptical_performance_at(
     cursor: &OracleTokenCursor<'_>,
     plural: bool,
 ) -> Option<(ElidedPerformance, usize)> {
-    if plural {
-        return None;
-    }
     let words = holder_words(cursor, 2);
-    let (performance, width) = match (
-        words[0].replace('\u{2019}', "'").as_str(),
-        words[1].as_str(),
-    ) {
-        ("does" | "did", "not") => (ElidedPerformance::DidNot, 2),
-        ("does" | "did", _) => (ElidedPerformance::Did, 1),
-        ("doesn't" | "didn't", _) => (ElidedPerformance::DidNot, 1),
+    let auxiliary = words[0].replace('\u{2019}', "'");
+    let (performance, width) = match (auxiliary.as_str(), words[1].as_str()) {
+        ("does" | "did" | "do", "not") => (ElidedPerformance::DidNot, 2),
+        ("does" | "did" | "do", _) => (ElidedPerformance::Did, 1),
+        ("doesn't" | "didn't" | "don't", _) => (ElidedPerformance::DidNot, 1),
         ("can't" | "cannot", _) => (ElidedPerformance::CouldNot, 1),
         _ => return None,
     };
+    // The relative closes its noun phrase (`for each opponent who does,
+    // ...`, `deals 3 damage to each opponent who didn't.`): nothing of the
+    // relative follows the auxiliary, for a singular or a plural member.
+    if cursor
+        .peek_ahead(width)
+        .is_none_or(|next| matches!(next, "," | "." | ";"))
+    {
+        return Some((performance, width));
+    }
+    // Before a main verb only a singular member is read: after a plural
+    // noun the main verb's base form cannot be told from a written-out
+    // relative verb (`do` and `don't` agree only with a plural member).
+    if plural || matches!(auxiliary.as_str(), "do" | "don't") {
+        return None;
+    }
     let main = cursor.peek_ahead(width)?;
     let finite = super::lookup_auxiliary(main).is_some()
         || super::lookup_verb(main, &super::ALL_LEMMAS).is_some_and(|(_, forms)| {
@@ -1114,10 +1148,11 @@ fn recognize_performance_relative(
         "an immediately preceding instruction of each player of a population that `who does` / `who didn't` restates",
     )?;
     cursor.require(
-        super::population_within_producer(
+        super::population_observed_by_producer(
             &producer,
             population.players,
             population.excluding_controller,
+            elided == ElidedPerformance::Did,
         ),
         "a population whose every member was given the preceding instruction",
     )?;
@@ -1130,6 +1165,205 @@ fn recognize_performance_relative(
         producer: producer.effect_index,
         performed: elided == ElidedPerformance::Did,
     })
+}
+
+/// The verb of a written-out restatement of the preceding population
+/// action, read from the shared verb lexicon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RestatedVerb {
+    /// A verb whose action records the objects it affected (`discard`,
+    /// `draw`, `sacrifice`, `mill`, `exile`, `reveal`, `tap`, `return`):
+    /// the relative counts the member's own restated objects.
+    Result(super::ActionResultVerb),
+    /// `search a|their library` (CR 701.23): a search records no object a
+    /// count could read; the relative observes the member's performance.
+    SearchLibrary,
+}
+
+/// The restated action verb of a lexicon lemma, if the lemma names one.
+fn restated_verb(lemma: super::VerbLemma) -> Option<RestatedVerb> {
+    use super::{ActionResultVerb as Result, VerbLemma as Lemma};
+    Some(RestatedVerb::Result(match lemma {
+        Lemma::Discard => Result::Discarded,
+        Lemma::Draw => Result::Drawn,
+        Lemma::Sacrifice => Result::Sacrificed,
+        Lemma::Mill => Result::Milled,
+        Lemma::Exile => Result::Exiled,
+        Lemma::Reveal => Result::Revealed,
+        Lemma::Tap => Result::Tapped,
+        Lemma::Return => Result::Returned,
+        Lemma::Search => return Some(RestatedVerb::SearchLibrary),
+        _ => return None,
+    }))
+}
+
+/// A written-out relative restating the preceding population action at the
+/// cursor (after `who`): its negation width, its verb, and the offset of
+/// `this way` that closes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WrittenPerformance {
+    negation: usize,
+    verb: RestatedVerb,
+    this_way: usize,
+}
+
+/// `[didn't|did not|doesn't|does not|don't|do not] VERB OBJECTS this way`
+/// after `who` (CR 608.2c): the relative restates the instruction the
+/// preceding population action gave each member, by the same verb. A
+/// negated verb takes the base form; otherwise the simple past, or the
+/// present that agrees with the member noun (`who searches a library this
+/// way`). Without `this way` before the clause ends the relative restates
+/// no action and the proposition grammar keeps the phrase. Lexical
+/// lookahead only.
+fn written_performance_at(
+    cursor: &OracleTokenCursor<'_>,
+    plural: bool,
+) -> Option<WrittenPerformance> {
+    let words = holder_words(cursor, 2);
+    let first = words[0].replace('\u{2019}', "'");
+    let negation = match (first.as_str(), words[1].as_str()) {
+        ("did" | "does" | "do", "not") => 2,
+        ("didn't" | "doesn't" | "don't", _) => 1,
+        _ => 0,
+    };
+    let raw = cursor.peek_ahead(negation)?;
+    let (entry, forms) = super::lookup_verb(raw, &super::ALL_LEMMAS)?;
+    let verb = restated_verb(entry.lemma)?;
+    let agrees = if negation > 0 {
+        forms.contains(&super::VerbForm::Base)
+    } else {
+        forms.contains(&super::VerbForm::Past)
+            || forms.contains(if plural {
+                &super::VerbForm::Base
+            } else {
+                &super::VerbForm::ThirdPersonSingular
+            })
+    };
+    if !agrees {
+        return None;
+    }
+    let this_way = (negation + 1..negation + 16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";" | ":"))
+        })
+        .find(|offset| word_at(cursor, *offset, "this") && word_at(cursor, offset + 1, "way"))?;
+    Some(WrittenPerformance {
+        negation,
+        verb,
+        this_way,
+    })
+}
+
+/// `who discarded a card this way`, `who didn't discard a nonland card this
+/// way`, `who drew two or more cards this way`, `who searched their library
+/// this way` (CR 608.2c): the written-out restatement of the instruction
+/// the immediately preceding population action (the context's performance
+/// producer) gave each member. The restated objects are the shared object
+/// query bounded before `this way`, counted on what the member's own
+/// performance affected; a search, which records no object, restates the
+/// member's performance itself. A negated relative needs every member of
+/// the population to have been given the instruction. Without a producer
+/// the restatement names no action and fails here; a producer that is not
+/// the restated verb's action fails when the program is lowered.
+fn recognize_written_performance(
+    cursor: &mut OracleTokenCursor<'_>,
+    population: PopulationRestriction,
+    context: &PlayerRelativeContext,
+    written: WrittenPerformance,
+) -> MachineResult<PlayerRelativePredicate> {
+    cursor.enter("player-set.relative.who.this-way");
+    let negated = written.negation > 0;
+    let start = cursor.position();
+    cursor.advance_to(start + written.negation + 1)?;
+    cursor.enter("player-set.relative.who.this-way.producer");
+    let producer = cursor.require_value(
+        context.performance_producer,
+        "an immediately preceding instruction of each player of a population that the relative restates `this way`",
+    )?;
+    cursor.require(
+        super::population_observed_by_producer(
+            &producer,
+            population.players,
+            population.excluding_controller,
+            !negated,
+        ),
+        "a population whose every member was given the preceding instruction",
+    )?;
+    let end = start + written.this_way;
+    let predicate = match written.verb {
+        RestatedVerb::SearchLibrary => {
+            cursor.enter("player-set.relative.who.this-way.searched-library");
+            cursor.require(
+                producer.searches_library,
+                "a preceding instruction that searches each member's library",
+            )?;
+            cursor.require(
+                word_at(cursor, 0, "their") || word_at(cursor, 0, "a"),
+                "`their library` or `a library` after `searched`",
+            )?;
+            cursor.advance_to(cursor.position() + 1)?;
+            cursor.consume("library")?;
+            PlayerRelativePredicate::Performance {
+                producer: producer.effect_index,
+                performed: !negated,
+            }
+        }
+        RestatedVerb::Result(verb) => {
+            cursor.enter("player-set.relative.who.this-way.objects");
+            let threshold = recognize_restated_count(cursor)?;
+            let query = cursor.bounded(end, super::recognize_object_query)?;
+            cursor.enter("player-set.relative.who.this-way.query");
+            cursor.require(
+                query.controller.is_none() && query.predicate.has_nominal_head(),
+                "a nominal object phrase without a controller relation",
+            )?;
+            let domain = if verb.preserves_card_characteristics() {
+                super::ObjectKind::Card
+            } else {
+                super::ObjectKind::Permanent
+            };
+            cursor.require(
+                query.predicate.is_in_domain(domain),
+                "objects of the kind the restated action affects (cards, or permanents)",
+            )?;
+            PlayerRelativePredicate::ActionResult(MemberActionResult {
+                producer: producer.effect_index,
+                reference: super::ActionResultReferenceNode::new(query.predicate, verb),
+                threshold,
+                negated,
+            })
+        }
+    };
+    cursor.enter("player-set.relative.who.this-way.end");
+    cursor.require(
+        cursor.position() == end,
+        "the restated objects ending at `this way`",
+    )?;
+    cursor.consume_phrase(&["this", "way"])?;
+    Ok(predicate)
+}
+
+/// The count of a restated object phrase: `a`/`an`/`one` (at least one), a
+/// bare cardinal (`two nonland cards`: at least two), or the shared count
+/// threshold (`two or more`, `at least two`, `exactly one`).
+fn recognize_restated_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<super::CountThreshold> {
+    let bare = cursor.peek().and_then(|raw| {
+        raw.parse::<i64>()
+            .ok()
+            .or_else(|| super::super::parse_number_word(raw))
+    });
+    if let Some(value) = bare
+        && !word_at(cursor, 1, "or")
+    {
+        cursor.require(value >= 1, "a positive count of restated objects")?;
+        cursor.advance_to(cursor.position() + 1)?;
+        return Ok(super::CountThreshold::at_least(value));
+    }
+    super::recognize_count_threshold(cursor, true)
 }
 
 /// `lost life this turn`, `was|were dealt [combat] damage this turn`,

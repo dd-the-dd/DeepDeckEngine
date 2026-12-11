@@ -373,11 +373,16 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         })
         .map(|card| card.instance_id.clone())
         .collect::<BTreeSet<_>>();
+    // Real id -> placeholder id of each face-down exiled card hidden from
+    // the viewer, so a link naming it can follow the placeholder.
+    let mut exile_placeholder_ids = BTreeMap::new();
     for player in &mut view.state.players {
         for (index, card) in player.exile.iter_mut().enumerate() {
             if hidden_exile_card_ids.contains(&card.instance_id) {
-                hidden_instance_ids.insert(card.instance_id.clone());
+                let real_id = card.instance_id.clone();
+                hidden_instance_ids.insert(real_id.clone());
                 hidden_card(card, "exile", index);
+                exile_placeholder_ids.insert(real_id, card.instance_id.clone());
                 card.flags.insert("faceDown".to_string(), true);
             }
         }
@@ -402,9 +407,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
             }
-            if top_library_index == Some(index)
-                && (known_library_card_ids.contains(card.instance_id.as_str())
-                    || revealed_library_tops.contains(&player.id))
+            // A card the viewer knows stays visible wherever it is: the engine
+            // drops the record as soon as a change the viewer did not make
+            // (a shuffle, an unseen reorder) leaves its position uncertain.
+            // Ponder's player sees all three cards it put back, not only
+            // the top one.
+            if known_library_card_ids.contains(card.instance_id.as_str())
+                || (top_library_index == Some(index) && revealed_library_tops.contains(&player.id))
             {
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
@@ -470,9 +479,35 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     {
         view.decision = None;
     }
-    view.state.rule_modifiers.retain(|modifier| {
-        modifier["kind"].as_str() != Some("observedCardsNote")
-            || modifier["viewerId"].as_str() == Some(viewer_player_id)
+    view.state.rule_modifiers.retain_mut(|modifier| {
+        match modifier["kind"].as_str() {
+            // Another player's private knowledge names the real id (which
+            // carries the card's identity) of a card this viewer cannot see.
+            Some("observedCardsNote") | Some("knownHiddenCard") => {
+                modifier["viewerId"].as_str() == Some(viewer_player_id)
+            }
+            // CR 607.2a link of a card exiled with a source (Hideaway, ...).
+            // The link stays public so the card can be drawn under its
+            // source, but a hidden card is named by its placeholder id and
+            // its last known definition is withheld (CR 406.3).
+            Some("exiledWithSource") => {
+                let Some(card_id) = modifier["cardInstanceId"].as_str() else {
+                    return true;
+                };
+                if !hidden_instance_ids.contains(card_id) {
+                    return true;
+                }
+                let Some(placeholder) = exile_placeholder_ids.get(card_id) else {
+                    return false;
+                };
+                modifier["cardInstanceId"] = json!(placeholder);
+                if let Some(record) = modifier.as_object_mut() {
+                    record.remove("lastKnownDefinition");
+                }
+                true
+            }
+            _ => true,
+        }
     });
     view.chosen_values = battlefield_chosen_values(&view.state);
     view
@@ -3284,6 +3319,54 @@ mod tests {
             "Hidden card"
         );
         view.state.rule_modifiers.clear();
+
+        // Ponder puts three known cards back: the player sees every one of
+        // them where it lies, not only the top card; an unknown card stays
+        // hidden. The library vector is bottom first.
+        let mut ponder_view = view.clone();
+        ponder_view.state.players[1].library = vec![
+            private_card("player-2", "player-2:library:deep", "Island"),
+            private_card("player-2", "player-2:library:third", "Daze"),
+            private_card("player-2", "player-2:library:second", "Lightning Bolt"),
+            private_card("player-2", "player-2:library:0", "Brainstorm"),
+        ];
+        ponder_view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": [
+                "player-2:library:0",
+                "player-2:library:second",
+                "player-2:library:third",
+            ],
+        }));
+        let after_ponder = project_session_view(ponder_view.clone(), "player-2");
+        let seen = after_ponder.state.players[1]
+            .library
+            .iter()
+            .map(|card| {
+                (
+                    card.definition.name.as_str(),
+                    card.flags.get("knownToViewer") == Some(&true),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            seen,
+            [
+                ("Hidden card", false),
+                ("Daze", true),
+                ("Lightning Bolt", true),
+                ("Brainstorm", true),
+            ]
+        );
+        let ponder_for_opponent = project_session_view(ponder_view, "player-1");
+        assert!(
+            ponder_for_opponent.state.players[1]
+                .library
+                .iter()
+                .all(|card| card.definition.name == "Hidden card")
+        );
 
         view.state.players[1].hand.push(private_card(
             "player-2",

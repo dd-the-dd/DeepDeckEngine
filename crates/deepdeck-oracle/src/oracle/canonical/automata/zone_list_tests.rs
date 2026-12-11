@@ -62,3 +62,32 @@ fn zone_complement_reads_one_holder_over_its_excluded_zones() {
         CardZoneSetNode::Listed(vec![CardZoneName::Graveyard, CardZoneName::Exile])
     );
 }
+
+/// One list uses one connector, and the verb `exile` opening its own object
+/// is never a zone: `graveyard or hand and exile it` lists two zones and
+/// leaves `and exile it` to the parent, while `graveyards and exile` keeps
+/// its zone.
+#[test]
+fn zone_list_ends_before_a_mixed_connector_or_an_exile_verb() {
+    let tokens = recognize_entities("graveyard or hand and exile it.");
+    let mut cursor = OracleTokenCursor::new("zone-list", &tokens);
+    assert_eq!(
+        recognize_card_zone_list(&mut cursor).unwrap(),
+        vec![CardZoneName::Graveyard, CardZoneName::Hand]
+    );
+    assert_eq!(cursor.peek(), Some("and"));
+    let tokens = recognize_entities("graveyard and exile that card.");
+    let mut cursor = OracleTokenCursor::new("zone-list", &tokens);
+    assert_eq!(
+        recognize_card_zone_list(&mut cursor).unwrap(),
+        vec![CardZoneName::Graveyard]
+    );
+    assert_eq!(cursor.peek(), Some("and"));
+    let tokens = recognize_entities("graveyards and exile.");
+    let mut cursor = OracleTokenCursor::new("zone-list", &tokens);
+    assert_eq!(
+        recognize_card_zone_list(&mut cursor).unwrap(),
+        vec![CardZoneName::Graveyard, CardZoneName::Exile]
+    );
+    assert_eq!(cursor.peek(), Some("."));
+}
