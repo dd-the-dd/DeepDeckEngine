@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 #   * the unit-test total matches the reviewed count (update it with the tests).
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$expectedUnitTestCount = 2805
+$expectedUnitTestCount = 2806
 $expectedDedicatedEngineTestFileCount = 460
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}

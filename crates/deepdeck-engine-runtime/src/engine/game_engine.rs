@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// A deck card as a game starts with it: the `{player}:{card}:{index}` instance
+/// the engine builds for the library and the sideboard. Between the games of a
+/// match the session rebuilds a player's card pool from these instances.
+pub fn deck_card_instance(
+    player_id: &str,
+    definition: &CardDefinition,
+    index: usize,
+) -> CardInstance {
+    card_instance(player_id, definition, index)
+}
+
 #[derive(Clone)]
 pub struct GameEngine {
     pub(in crate::engine) state: GameState,

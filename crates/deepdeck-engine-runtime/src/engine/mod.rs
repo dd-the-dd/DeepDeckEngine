@@ -319,7 +319,7 @@ pub use decisions::{
 };
 pub use deepdeck_engine_state::EngineError;
 use filters::*;
-pub use game_engine::GameEngine;
+pub use game_engine::{GameEngine, deck_card_instance};
 #[cfg(test)]
 use mana_payment::phyrexian_life_payment;
 use mana_payment::{
