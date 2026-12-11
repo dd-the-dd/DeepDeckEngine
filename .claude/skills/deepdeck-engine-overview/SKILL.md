@@ -53,7 +53,7 @@ section you need.
 | "card parses but does the wrong thing in game" | `deepdeck-engine-runtime` | one domain under `engine/` |
 | "the agent / player view does not see X" | `deepdeck-engine-server` | `src/http.rs`, `src/session.rs` |
 | "CI fails" / "how do I test this" | `deepdeck-engine-testing` | scripts, fixtures |
-| "plan a batch" / spawn agents / write a workflow | `deepdeck-lean-agents` (budget ~1M tokens per batch) | none |
+| "plan a batch" / spawn agents / write a workflow | `deepdeck-lean-agents` (budget ~5M tokens per batch) | none |
 
 ## Budget discipline (every agent, every task)
 
