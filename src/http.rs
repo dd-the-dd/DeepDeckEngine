@@ -64,6 +64,8 @@ struct CreateLocalDeckGameRequest {
     seed: u64,
     #[serde(default)]
     game_mode: GameMode,
+    #[serde(default)]
+    best_of: Option<u32>,
     #[serde(default = "default_http_max_turns")]
     max_turns: u32,
     #[serde(default)]
@@ -1801,6 +1803,10 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
             return error_response(400, format!("Invalid local deck game request: {error}"));
         }
     };
+    if let Err(error) = crate::session::resolve_session_best_of(request.game_mode, request.best_of)
+    {
+        return session_error_response(error);
+    }
     if request.players.len() < 2 || request.players.len() > 4 {
         return error_response(400, "Local deck games require two to four players");
     }
@@ -1896,6 +1902,7 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
         },
         seed: request.seed,
         game_mode: request.game_mode,
+        best_of: request.best_of,
         max_turns: request.max_turns,
         human_player_ids: request.human_player_ids,
         combat_declaration_revision_player_ids: None,
@@ -2740,6 +2747,32 @@ pub fn serve(addr: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_deck_best_of_rejects_invalid_lengths_before_loading_decks() {
+        for (mode, best_of) in [
+            ("legacy", 0),
+            ("legacy", 2),
+            ("legacy", 9),
+            ("commander", 3),
+        ] {
+            let response = create_local_deck_game(
+                &json!({
+                    "players":[],"seed":1,"gameMode":mode,"bestOf":best_of
+                })
+                .to_string(),
+            );
+            assert_eq!(response.status, 400);
+            assert!(response.body.contains("bestOf"));
+        }
+        for best_of in [json!(1), json!(3), Value::Null] {
+            let request: CreateLocalDeckGameRequest = serde_json::from_value(json!({
+                "players":[],"seed":1,"gameMode":"legacy","bestOf":best_of
+            }))
+            .unwrap();
+            assert_eq!(request.best_of, best_of.as_u64().map(|n| n as u32));
+        }
+    }
 
     #[test]
     fn configured_http_worker_stack_parses_large_oracle_requests() {

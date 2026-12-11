@@ -176,6 +176,9 @@ pub struct CreateGameSessionRequest {
     pub seed: u64,
     #[serde(default)]
     pub game_mode: GameMode,
+    /// Accepted encounter length; omitted preserves Legacy BO3 and BO1 elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_of: Option<u32>,
     #[serde(default = "default_max_turns")]
     pub max_turns: u32,
     #[serde(default)]
@@ -208,6 +211,22 @@ pub struct CreateGameSessionRequest {
     pub wait_timeout_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_decision_timeout_ms: Option<u64>,
+}
+
+pub(crate) fn resolve_session_best_of(
+    game_mode: GameMode,
+    requested: Option<u32>,
+) -> Result<u32, GameSessionError> {
+    let best_of = requested.unwrap_or(if game_mode == GameMode::Legacy { 3 } else { 1 });
+    if !matches!(best_of, 1 | 3 | 5 | 7) {
+        return Err(GameSessionError::new("bestOf must be one of 1, 3, 5 or 7"));
+    }
+    if game_mode != GameMode::Legacy && best_of != 1 {
+        return Err(GameSessionError::new(
+            "Only Legacy supports multi-game series; this format requires bestOf 1",
+        ));
+    }
+    Ok(best_of)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1012,6 +1031,8 @@ impl GameSessionManager {
         &self,
         request: CreateGameSessionRequest,
     ) -> Result<GameSessionView, GameSessionError> {
+        let accepted_best_of = resolve_session_best_of(request.game_mode, request.best_of)?;
+        let games_to_win = accepted_best_of / 2 + 1;
         if let Some(history) = &self.history {
             let status = history.status().map_err(GameSessionError::new)?;
             let stored_bytes = status
@@ -1208,7 +1229,7 @@ impl GameSessionManager {
             error: None,
             match_state: (game_mode == GameMode::Legacy).then(|| GameMatchState {
                 game_number: 1,
-                games_to_win: 2,
+                games_to_win,
                 phase: "game".to_string(),
                 wins_by_player_id: match_setup
                     .players
@@ -1236,6 +1257,7 @@ impl GameSessionManager {
                     "sessionId": session_id,
                     "seed": request.seed,
                     "gameMode": game_mode,
+                    "bestOf": accepted_best_of,
                     "maxTurns": request.max_turns,
                     "humanPlayerIds": request.human_player_ids,
                     "combatDeclarationRevisionPlayerIds": combat_declaration_revision_player_ids,
@@ -1366,7 +1388,6 @@ impl GameSessionManager {
                 let provider = HistoryDecisionProvider::new(provider, history);
                 let mut provider = ObservedDecisionProvider::new(provider);
                 const MAX_SESSION_RECOVERIES_PER_CHECKPOINT: usize = 3;
-                let games_to_win = if game_mode == GameMode::Legacy { 2 } else { 1 };
                 let mut game_number = 1_u32;
                 let mut wins_by_player_id = match_setup
                     .players
@@ -1889,6 +1910,7 @@ mod tests {
                 },
                 seed: 1,
                 game_mode: GameMode::Free,
+                best_of: None,
                 max_turns: 1,
                 human_player_ids: Vec::new(),
                 combat_declaration_revision_player_ids: None,

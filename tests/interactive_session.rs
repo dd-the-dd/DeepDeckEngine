@@ -268,6 +268,7 @@ fn human_request(setup: GameSetup, seed: u64) -> CreateGameSessionRequest {
         max_mulligans: None,
         wait_timeout_ms: 30_000,
         game_mode: Default::default(),
+        best_of: None,
         combat_declaration_revision_player_ids: None,
         hold_priority_player_ids: Vec::new(),
         human_player_ids: setup
