@@ -395,6 +395,9 @@ pub enum ActionKind {
     ChooseResolution,
     MoveCommanderToCommandZone,
     LeaveCommanderInZone,
+    /// Propose a loop shortcut (CR 732.2a): offered in a priority decision
+    /// once the same action sequence has repeated with identical effects.
+    ProposeLoopShortcut,
 }
 
 impl ActionKind {
