@@ -64,6 +64,7 @@ fn option(source: &str, declared_output: &[&str]) -> OrderedManaChoice {
         .expect("declared test activation"),
         commuting_rank: None,
         spendable_symbols: declared_output.len(),
+        cost_tier: 0,
     }
 }
 

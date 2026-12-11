@@ -14555,6 +14555,177 @@ fn lotus_petal_makes_a_colored_spell_playable_and_is_sacrificed_for_payment() {
 }
 
 #[test]
+fn automatic_payment_taps_one_land_and_keeps_lotus_petal() {
+    for land_type in ["Basic Land - Forest", "Land"] {
+        let mut lotus_definition = test_definition("a-lotus-petal", "Artifact");
+        lotus_definition.name = "Lotus Petal".to_string();
+        lotus_definition.rules = no_lands_rules(
+            "Lotus Petal",
+            "Artifact",
+            Some("{0}"),
+            "{T}, Sacrifice this artifact: Add one mana of any color.",
+        );
+        let mut spell_definition = test_definition("one-drop", "Sorcery");
+        spell_definition.mana_cost = "{1}".to_string();
+        spell_definition.rules = vec![json!({
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": [{
+                "kind": "gainLife",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "amount": { "kind": "integer", "value": 1 },
+            }],
+        })];
+
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        engine.state.active_player = 0;
+        engine.state.priority_player = Some(0);
+        engine.state.players[0].battlefield = vec![
+            test_instance("a-lotus-petal", lotus_definition, "player-0"),
+            mana_source("land-1", land_type, "{G}", None),
+            mana_source("land-2", land_type, "{G}", None),
+            mana_source("land-3", land_type, "{G}", None),
+        ];
+        engine.state.players[0].hand =
+            vec![test_instance("one-drop", spell_definition, "player-0")];
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+
+        let casts = engine
+            .legal_priority_actions(0)
+            .into_iter()
+            .filter(|action| {
+                action.kind == ActionKind::CastSpell
+                    && action.card_instance_id.as_deref() == Some("one-drop")
+            })
+            .collect::<Vec<_>>();
+        let cast = casts.first().expect("the one-drop is castable");
+        assert_eq!(
+            cast.payment_sources.len(),
+            1,
+            "{land_type}: {:?}",
+            casts.iter().map(|c| &c.payment_sources).collect::<Vec<_>>()
+        );
+        assert!(
+            cast.payment_sources[0].starts_with("land-"),
+            "{land_type}: {:?}",
+            cast.payment_sources
+        );
+
+        engine
+            .apply_priority_action(cast, &mut RandomAi::seeded(1))
+            .expect("cast with automatic payment");
+        let battlefield = &engine.state.players[0].battlefield;
+        assert!(
+            battlefield
+                .iter()
+                .any(|card| card.instance_id == "a-lotus-petal" && !card.tapped),
+            "{land_type}: Lotus Petal stays untapped on the battlefield"
+        );
+        assert_eq!(
+            battlefield.iter().filter(|card| card.tapped).count(),
+            1,
+            "{land_type}: exactly one land taps"
+        );
+        assert!(engine.state.players[0].mana_pool.is_empty());
+    }
+}
+
+#[test]
+fn automatic_payment_uses_ancient_tomb_when_needed_before_lotus_petal() {
+    for (cost, tomb_taps, forests_tapped) in [("{4}", true, 2), ("{1}", false, 1)] {
+        let mut tomb_definition = test_definition("a-ancient-tomb", "Land");
+        tomb_definition.name = "Ancient Tomb".to_string();
+        tomb_definition.rules = no_lands_rules(
+            "Ancient Tomb",
+            "Land",
+            None,
+            "{T}: Add {C}{C}. This land deals 2 damage to you.",
+        );
+        let mut lotus_definition = test_definition("a-lotus-petal", "Artifact");
+        lotus_definition.name = "Lotus Petal".to_string();
+        lotus_definition.rules = no_lands_rules(
+            "Lotus Petal",
+            "Artifact",
+            Some("{0}"),
+            "{T}, Sacrifice this artifact: Add one mana of any color.",
+        );
+        let mut spell_definition = test_definition("karn-like", "Sorcery");
+        spell_definition.mana_cost = cost.to_string();
+        spell_definition.rules = vec![json!({
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": [{
+                "kind": "gainLife",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "amount": { "kind": "integer", "value": 1 },
+            }],
+        })];
+
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        engine.state.active_player = 0;
+        engine.state.priority_player = Some(0);
+        engine.state.players[0].battlefield = vec![
+            test_instance("a-lotus-petal", lotus_definition, "player-0"),
+            test_instance("a-ancient-tomb", tomb_definition, "player-0"),
+            mana_source("forest-1", "Basic Land - Forest", "{G}", None),
+            mana_source("forest-2", "Basic Land - Forest", "{G}", None),
+        ];
+        engine.state.players[0].hand =
+            vec![test_instance("karn-like", spell_definition, "player-0")];
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+
+        let cast = engine
+            .try_legal_priority_actions(0)
+            .unwrap()
+            .into_iter()
+            .find(|action| {
+                action.kind == ActionKind::CastSpell
+                    && action.card_instance_id.as_deref() == Some("karn-like")
+            })
+            .unwrap_or_else(|| panic!("{cost}: castable with automatic payment"));
+        assert!(
+            !cast.payment_sources.contains(&"a-lotus-petal".to_string()),
+            "{cost}: {:?}",
+            cast.payment_sources
+        );
+        engine
+            .apply_priority_action(&cast, &mut RandomAi::seeded(1))
+            .expect("cast with automatic payment");
+        let player = &engine.state.players[0];
+        let tapped = |id: &str| {
+            player
+                .battlefield
+                .iter()
+                .any(|card| card.instance_id == id && card.tapped)
+        };
+        assert!(
+            player
+                .battlefield
+                .iter()
+                .any(|card| card.instance_id == "a-lotus-petal" && !card.tapped),
+            "{cost}: Lotus Petal is kept"
+        );
+        assert_eq!(tapped("a-ancient-tomb"), tomb_taps, "{cost}");
+        assert_eq!(
+            ["forest-1", "forest-2"]
+                .iter()
+                .filter(|id| tapped(id))
+                .count(),
+            forests_tapped,
+            "{cost}"
+        );
+        assert_eq!(player.life, if tomb_taps { 18 } else { 20 }, "{cost}");
+        assert!(player.mana_pool.is_empty(), "{cost}");
+    }
+}
+
+#[test]
 fn lifelink_and_deathtouch_apply_to_damage_while_indestructible_survives_lethal_damage() {
     let mut engine = test_engine(2);
     let mut source = test_instance("source", test_definition("source", "Creature"), "player-0");
