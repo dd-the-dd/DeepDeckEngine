@@ -114,11 +114,88 @@ impl LegalPriorityProfile {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static FULL_LEGAL_PRIORITY_COMPUTATIONS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
+/// How many unscoped legal-priority computations this thread has run.
+#[cfg(test)]
+pub(in crate::engine) fn full_legal_priority_computations() -> usize {
+    FULL_LEGAL_PRIORITY_COMPUTATIONS.with(std::cell::Cell::get)
+}
+
 impl GameEngine {
     pub(in crate::engine) fn try_legal_priority_actions(
         &self,
         player_index: usize,
     ) -> Result<Vec<LegalAction>, EngineError> {
+        Ok(self
+            .legal_priority_actions_in_scope(player_index, None, None)?
+            .0)
+    }
+
+    /// The legal priority actions of `player_index` whose source object is
+    /// `source`: exactly the actions of `try_legal_priority_actions` with
+    /// that `card_instance_id`, without generating the other sources'
+    /// actions. Validates one chosen action (its card, route, targets and
+    /// payment) against the current game.
+    pub(in crate::engine) fn legal_priority_actions_of_source(
+        &self,
+        player_index: usize,
+        source: &str,
+    ) -> Result<Vec<LegalAction>, EngineError> {
+        Ok(self
+            .legal_priority_actions_in_scope(player_index, Some(source), None)?
+            .0)
+    }
+
+    /// The legal priority actions of `player_index`, unless one satisfying
+    /// `wanted` is found first: then the generation stops after the group of
+    /// actions it belongs to, and the actions generated so far are returned
+    /// with `true`. With `false`, the list is complete.
+    pub(in crate::engine) fn legal_priority_actions_until(
+        &self,
+        player_index: usize,
+        wanted: &dyn Fn(&LegalAction) -> bool,
+    ) -> Result<(Vec<LegalAction>, bool), EngineError> {
+        self.legal_priority_actions_in_scope(player_index, None, Some(wanted))
+    }
+
+    /// The pass option of `player_index`'s priority decision.
+    pub(in crate::engine) fn pass_priority_action(&self, player_index: usize) -> LegalAction {
+        let player = &self.state.players[player_index];
+        LegalAction {
+            id: format!("pass:{}:{}", player.id, self.state.events.len()),
+            kind: ActionKind::PassPriority,
+            player_id: player.id.clone(),
+            label: "Pass priority".to_string(),
+            card_instance_id: None,
+            payment_sources: Vec::new(),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+            target_order: Vec::new(),
+            attacker_id: None,
+            blocker_id: None,
+        }
+    }
+
+    fn legal_priority_actions_in_scope(
+        &self,
+        player_index: usize,
+        scope: Option<&str>,
+        wanted: Option<&dyn Fn(&LegalAction) -> bool>,
+    ) -> Result<(Vec<LegalAction>, bool), EngineError> {
+        #[cfg(test)]
+        if scope.is_none() {
+            FULL_LEGAL_PRIORITY_COMPUTATIONS.with(|count| count.set(count.get() + 1));
+        }
+        let admitted = |card: &CardInstance| scope.is_none_or(|source| card.instance_id == source);
+        // Generators that only produce actions of battlefield permanents are
+        // skipped when the scope is a card in another zone.
+        let battlefield_scope =
+            scope.is_none_or(|source| self.permanent_position(source).is_some());
         self.state
             .players
             .get(player_index)
@@ -133,6 +210,7 @@ impl GameEngine {
         let mut card_sources = player
             .hand
             .iter()
+            .filter(|card| admitted(card))
             .map(|card| (card, "hand"))
             .collect::<Vec<_>>();
         let mut seen_sources = player
@@ -168,6 +246,7 @@ impl GameEngine {
             .chain(player.exile.iter().map(|card| (card, "exile")))
             .chain(player.library.last().map(|card| (card, "library")))
             .chain(permission_named)
+            .filter(|(card, _)| admitted(card))
             .collect::<Vec<_>>();
         profile.time("casting_source_routes", || {
             for (card, zone) in candidates {
@@ -184,6 +263,8 @@ impl GameEngine {
                 self.state.step,
                 GameStep::PrecombatMain | GameStep::PostcombatMain
             );
+        let found =
+            |actions: &[LegalAction]| wanted.is_some_and(|wanted| actions.iter().any(wanted));
         profile.time("push_companion_actions", || {
             self.push_companion_actions(&session, player_index, player, active_main, &mut actions)
         })?;
@@ -201,6 +282,16 @@ impl GameEngine {
             )
         })?;
 
+        if found(&actions) {
+            let actions = self.finish_legal_priority_actions(
+                player_index,
+                scope,
+                actions,
+                &mut profile,
+                started,
+            );
+            return Ok((actions, true));
+        }
         profile.time("push_spell_cast_actions", || {
             self.push_spell_cast_actions(
                 &session,
@@ -210,9 +301,20 @@ impl GameEngine {
                 &card_sources,
                 &was_discarded_this_turn,
                 &has_mayhem,
+                scope,
                 &mut actions,
             )
         })?;
+        if found(&actions) {
+            let actions = self.finish_legal_priority_actions(
+                player_index,
+                scope,
+                actions,
+                &mut profile,
+                started,
+            );
+            return Ok((actions, true));
+        }
         profile.time(
             "alternative_casts_and_hand_keywords",
             || -> Result<(), EngineError> {
@@ -253,7 +355,7 @@ impl GameEngine {
                         &mut actions,
                     )?;
                 }
-                for card in &player.hand {
+                for card in player.hand.iter().filter(|card| admitted(card)) {
                     if self.player_activations_prohibited(&player.id) {
                         continue;
                     }
@@ -286,6 +388,16 @@ impl GameEngine {
                 Ok(())
             },
         )?;
+        if found(&actions) {
+            let actions = self.finish_legal_priority_actions(
+                player_index,
+                scope,
+                actions,
+                &mut profile,
+                started,
+            );
+            return Ok((actions, true));
+        }
         profile.time("push_off_battlefield_activation_actions", || {
             self.push_off_battlefield_activation_actions(
                 &session,
@@ -294,44 +406,76 @@ impl GameEngine {
                 &mut actions,
             )
         })?;
-        profile.time("push_equip_actions", || {
-            self.push_equip_actions(&session, player_index, player, active_main, &mut actions)
-        })?;
-        profile.time("push_room_unlock_actions", || {
-            self.push_room_unlock_actions(&session, player_index, player, active_main, &mut actions)
-        })?;
-        profile.time("push_splinter_twin_actions", || {
-            self.push_splinter_twin_actions(player, &mut actions)
-        })?;
-        profile.time("push_dragon_throne_actions", || {
-            self.push_dragon_throne_actions(&session, player_index, player, &mut actions)
-        })?;
-        profile.time("push_turn_face_up_actions", || {
-            self.push_turn_face_up_actions(&session, player_index, player, &mut actions)
-        })?;
-        let mana_actions = profile.time("mana_activation_actions", || {
-            session.mana_activation_actions(player_index)
-        })?;
-        actions.extend(mana_actions);
-        profile.time("push_permanent_activation_actions", || {
-            self.push_permanent_activation_actions(&session, player_index, player, &mut actions)
-        })?;
+        if found(&actions) {
+            let actions = self.finish_legal_priority_actions(
+                player_index,
+                scope,
+                actions,
+                &mut profile,
+                started,
+            );
+            return Ok((actions, true));
+        }
+        if battlefield_scope {
+            profile.time("push_equip_actions", || {
+                self.push_equip_actions(&session, player_index, player, active_main, &mut actions)
+            })?;
+            profile.time("push_room_unlock_actions", || {
+                self.push_room_unlock_actions(
+                    &session,
+                    player_index,
+                    player,
+                    active_main,
+                    &mut actions,
+                )
+            })?;
+            profile.time("push_splinter_twin_actions", || {
+                self.push_splinter_twin_actions(player, &mut actions)
+            })?;
+            profile.time("push_dragon_throne_actions", || {
+                self.push_dragon_throne_actions(&session, player_index, player, &mut actions)
+            })?;
+            profile.time("push_turn_face_up_actions", || {
+                self.push_turn_face_up_actions(&session, player_index, player, &mut actions)
+            })?;
+            let mana_actions = profile.time("mana_activation_actions", || {
+                session.mana_activation_actions(player_index)
+            })?;
+            actions.extend(mana_actions);
+            profile.time("push_permanent_activation_actions", || {
+                self.push_permanent_activation_actions(&session, player_index, player, &mut actions)
+            })?;
+        }
+        if found(&actions) {
+            let actions = self.finish_legal_priority_actions(
+                player_index,
+                scope,
+                actions,
+                &mut profile,
+                started,
+            );
+            return Ok((actions, true));
+        }
         profile.time("push_life_for_mana_actions", || {
             self.push_life_for_mana_actions(player, &mut actions)
         })?;
-        actions.push(LegalAction {
-            id: format!("pass:{}:{}", player.id, self.state.events.len()),
-            kind: ActionKind::PassPriority,
-            player_id: player.id.clone(),
-            label: "Pass priority".to_string(),
-            card_instance_id: None,
-            payment_sources: Vec::new(),
-            decisions: BTreeMap::new(),
-            targets: BTreeMap::new(),
-            target_order: Vec::new(),
-            attacker_id: None,
-            blocker_id: None,
-        });
+        let actions =
+            self.finish_legal_priority_actions(player_index, scope, actions, &mut profile, started);
+        Ok((actions, false))
+    }
+
+    /// Adds the pass option and applies the rules that remove options
+    /// (split second, phasing) and the source scope.
+    fn finish_legal_priority_actions(
+        &self,
+        player_index: usize,
+        scope: Option<&str>,
+        mut actions: Vec<LegalAction>,
+        profile: &mut LegalPriorityProfile,
+        started: Instant,
+    ) -> Vec<LegalAction> {
+        let player = &self.state.players[player_index];
+        actions.push(self.pass_priority_action(player_index));
         let split_second = profile.time("split_second_check", || {
             self.state.stack.iter().any(|object| {
                 stack_object_is_spell(object)
@@ -379,6 +523,9 @@ impl GameEngine {
                 .as_deref()
                 .is_none_or(|source| !phased_out_sources.contains(source))
         });
+        if let Some(source) = scope {
+            actions.retain(|action| action.card_instance_id.as_deref() == Some(source));
+        }
         let elapsed = started.elapsed();
         profile.report(elapsed, actions.len());
         if elapsed >= Duration::from_millis(500) {
@@ -394,6 +541,6 @@ impl GameEngine {
                 actions.len(),
             );
         }
-        Ok(actions)
+        actions
     }
 }

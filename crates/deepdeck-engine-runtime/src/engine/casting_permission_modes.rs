@@ -825,8 +825,9 @@ impl GameEngine {
                     != Some(true)
             {
                 let player = self.player_index(&action.player_id)?;
+                let source = action.card_instance_id.as_deref().unwrap_or_default();
                 let authorized = self
-                    .try_legal_priority_actions(player)?
+                    .legal_priority_actions_of_source(player, source)?
                     .iter()
                     .any(|current| {
                         current.kind == action.kind

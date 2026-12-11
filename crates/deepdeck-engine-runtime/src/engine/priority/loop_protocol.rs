@@ -71,6 +71,10 @@ pub(in crate::engine) struct RecordedStep {
     answer: RecordedAnswer,
     label: String,
     option_identities: BTreeSet<String>,
+    /// The source object of a recorded priority action.
+    source: Option<String>,
+    /// The source objects of the decision's non-mana options.
+    option_sources: Vec<String>,
 }
 
 impl RecordedStep {
@@ -146,6 +150,24 @@ struct DefenderWatch {
 }
 
 type ReplayStop = (&'static str, Option<(String, LoopBreakpoint)>);
+
+/// What the loop body expects at a priority decision of the replay.
+pub(in crate::engine) enum ReplayPriorityExpectation {
+    /// The body answers it: passing, or acting with the source object.
+    Recorded {
+        pass: bool,
+        source: Option<String>,
+        key: String,
+        /// The source objects of the recorded decision's non-mana options.
+        option_sources: Vec<String>,
+    },
+    /// The body has no decision here: the player was not asked when the loop
+    /// was recorded (it had nothing but mana abilities and a pass).
+    Unrecorded,
+    /// The replay ends at this decision (its iterations are done), so the
+    /// player is asked.
+    Ends,
+}
 
 struct LoopReplay {
     looper: String,
@@ -308,6 +330,32 @@ fn request_signature(state: &GameState, request: &EngineDecisionRequest) -> Stri
     )
 }
 
+/// A priority decision of `player_id` without its options, which the
+/// replay never builds: what the body's checks read of a priority request.
+fn bare_priority_request(player_id: &str) -> EngineDecisionRequest {
+    EngineDecisionRequest {
+        id: String::new(),
+        kind: DecisionKind::Priority,
+        player_id: player_id.to_string(),
+        source_card: None,
+        source_card_instance_id: None,
+        choice: None,
+        options: Vec::new(),
+    }
+}
+
+fn option_sources(request: &EngineDecisionRequest) -> Vec<String> {
+    let mut sources = Vec::new();
+    for option in &request.options {
+        if let (Some(_), Some(source)) = (loop_option_identity(option), &option.card_instance_id)
+            && !sources.contains(source)
+        {
+            sources.push(source.clone());
+        }
+    }
+    sources
+}
+
 fn option_identities(request: &EngineDecisionRequest) -> BTreeSet<String> {
     if request.kind != DecisionKind::Priority {
         return BTreeSet::new();
@@ -343,6 +391,88 @@ impl<'a> LoopProtocol<'a> {
 
     pub(in crate::engine) fn replay_rng_peek(&self) -> Option<u64> {
         self.replay.as_ref().map(|replay| replay.rng_peek)
+    }
+
+    /// The option identities of the recorded iteration, when `player_id` is
+    /// a defender stopping on new legal actions.
+    pub(in crate::engine) fn new_legal_action_baseline(
+        &self,
+        player_id: &str,
+    ) -> Option<BTreeSet<String>> {
+        self.replay.as_ref()?.watches.iter().find_map(|watch| {
+            (watch.player_id == player_id
+                && watch.breakpoints.contains(&LoopBreakpoint::NewLegalAction))
+            .then(|| watch.baseline_actions.clone())
+        })
+    }
+
+    /// What the body expects at `player_id`'s priority decision now, without
+    /// consuming it.
+    pub(in crate::engine) fn priority_expectation(
+        &self,
+        state: &GameState,
+        player_id: &str,
+    ) -> ReplayPriorityExpectation {
+        let Some(replay) = self.replay.as_ref() else {
+            return ReplayPriorityExpectation::Ends;
+        };
+        let checkpoint = state.stack.is_empty() && player_id == replay.looper;
+        let cursor = if checkpoint && replay.cursor == replay.body.len() {
+            if replay.completed + 1 >= replay.requested {
+                return ReplayPriorityExpectation::Ends;
+            }
+            0
+        } else {
+            replay.cursor
+        };
+        let signature = request_signature(state, &bare_priority_request(player_id));
+        match replay.body.get(cursor) {
+            Some(step)
+                if step.player_id == player_id
+                    && step.kind == DecisionKind::Priority
+                    && step.signature == signature =>
+            {
+                let RecordedAnswer::Option(key) = &step.answer else {
+                    return ReplayPriorityExpectation::Unrecorded;
+                };
+                ReplayPriorityExpectation::Recorded {
+                    pass: !step.is_nonpass_priority_action_of(player_id),
+                    source: step.source.clone(),
+                    key: key.clone(),
+                    option_sources: step.option_sources.clone(),
+                }
+            }
+            _ => ReplayPriorityExpectation::Unrecorded,
+        }
+    }
+
+    /// Consumes the body's answer to `player_id`'s priority decision without
+    /// building its options: the same breakpoint, completion and divergence
+    /// checks as an asked decision, with the defender's option identities
+    /// given by the caller (only needed by a `newLegalAction` watch). Returns
+    /// the recorded option key, or `None` once the replay stopped here.
+    pub(in crate::engine) fn replay_priority_answer(
+        &mut self,
+        state: &GameState,
+        player_id: &str,
+        identities: Option<&BTreeSet<String>>,
+    ) -> Option<String> {
+        let request = bare_priority_request(player_id);
+        let outcome = Self::replay_outcome(self.replay.as_mut()?, state, &request, identities);
+        match outcome {
+            Ok(RecordedAnswer::Option(key)) => Some(key),
+            Ok(_) => {
+                self.stop_replay(state, "divergence", None);
+                None
+            }
+            Err((reason, breakpoint)) => {
+                let breakpoint = breakpoint
+                    .as_ref()
+                    .map(|(player_id, breakpoint)| (player_id.as_str(), *breakpoint));
+                self.stop_replay(state, reason, breakpoint);
+                None
+            }
+        }
     }
 
     pub(in crate::engine) fn offer(&self) -> Option<&LoopOffer> {
@@ -541,7 +671,7 @@ impl<'a> LoopProtocol<'a> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Option<RecordedAnswer> {
-        let outcome = Self::replay_outcome(self.replay.as_mut()?, state, request);
+        let outcome = Self::replay_outcome(self.replay.as_mut()?, state, request, None);
         match outcome {
             Ok(answer) => Some(answer),
             Err((reason, breakpoint)) => {
@@ -559,6 +689,7 @@ impl<'a> LoopProtocol<'a> {
         replay: &mut LoopReplay,
         state: &GameState,
         request: &EngineDecisionRequest,
+        identities: Option<&BTreeSet<String>>,
     ) -> Result<RecordedAnswer, ReplayStop> {
         Self::update_watches(replay, state);
         let checkpoint = request.kind == DecisionKind::Priority
@@ -586,7 +717,10 @@ impl<'a> LoopProtocol<'a> {
                 replay.watches.iter().find(|watch| {
                     watch.player_id == request.player_id
                         && watch.breakpoints.contains(&LoopBreakpoint::NewLegalAction)
-                        && !option_identities(request).is_subset(&watch.baseline_actions)
+                        && !match identities {
+                            Some(identities) => identities.is_subset(&watch.baseline_actions),
+                            None => option_identities(request).is_subset(&watch.baseline_actions),
+                        }
                 })
             })
             .flatten()
@@ -613,6 +747,7 @@ impl<'a> LoopProtocol<'a> {
         request: &EngineDecisionRequest,
         answer: RecordedAnswer,
         label: String,
+        source: Option<String>,
     ) {
         if self.replay.is_some() {
             return;
@@ -624,6 +759,8 @@ impl<'a> LoopProtocol<'a> {
             answer,
             label,
             option_identities: option_identities(request),
+            source,
+            option_sources: option_sources(request),
         });
     }
 }
@@ -660,6 +797,7 @@ impl DecisionProvider for LoopProtocol<'_> {
                 request,
                 RecordedAnswer::Option(loop_action_key(selected)),
                 selected.label.clone(),
+                selected.card_instance_id.clone(),
             );
         }
         Ok(index)
@@ -685,6 +823,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             request,
             RecordedAnswer::Number(value),
             value.to_string(),
+            None,
         );
         Ok(value)
     }
@@ -706,6 +845,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             request,
             RecordedAnswer::Cards(cards.clone()),
             cards.join(", "),
+            None,
         );
         Ok(cards)
     }
@@ -727,6 +867,7 @@ impl DecisionProvider for LoopProtocol<'_> {
             request,
             RecordedAnswer::Name(name.clone()),
             name.clone(),
+            None,
         );
         Ok(name)
     }

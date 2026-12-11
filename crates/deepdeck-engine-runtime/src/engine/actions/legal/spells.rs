@@ -13,6 +13,7 @@ impl GameEngine {
         card_sources: &[(&CardInstance, &str)],
         was_discarded_this_turn: &dyn Fn(&CardInstance) -> bool,
         has_mayhem: &dyn Fn(&CardInstance) -> bool,
+        scope: Option<&str>,
         actions: &mut Vec<LegalAction>,
     ) -> Result<(), EngineError> {
         let casting_sources = card_sources
@@ -53,6 +54,7 @@ impl GameEngine {
                     .into_iter()
                     .map(|(card, source_zone)| (card, source_zone, None, false)),
             )
+            .filter(|(card, _, _, _)| scope.is_none_or(|source| card.instance_id == source))
             .collect::<Vec<_>>();
 
         for (card, source_zone, split_face_index, fused) in casting_sources

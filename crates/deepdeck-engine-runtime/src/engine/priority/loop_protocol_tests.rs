@@ -3,6 +3,7 @@
 //! identical iterations, reaches the same state as manual play, and stops
 //! at a defender's breakpoint or at any decision the loop body did not make.
 
+use super::super::actions::full_legal_priority_computations;
 use super::super::*;
 use crate::model::{PlayableCardInput, compile_playable_card};
 use crate::oracle::OracleCardParseRequest;
@@ -151,6 +152,8 @@ struct LoopScript {
     proposed: bool,
     /// The defender's priority options and Treasure count, per decision.
     defender_priority_options: Vec<(Vec<String>, usize)>,
+    /// When the looping player named the iteration count.
+    proposed_at: Option<Instant>,
 }
 
 impl DecisionProvider for LoopScript {
@@ -223,6 +226,9 @@ impl DecisionProvider for LoopScript {
         else {
             return Err(EngineError::new("not a number decision"));
         };
+        if decision_id == "loopShortcutIterations" {
+            self.proposed_at = Some(Instant::now());
+        }
         Ok(match decision_id.as_str() {
             "loopShortcutIterations" => self.shortcut.unwrap_or(*minimum),
             "loopShortcutAcceptedIterations" => self.accept.unwrap_or(*maximum).min(*maximum),
@@ -359,6 +365,378 @@ fn a_decision_the_body_did_not_make_stops_the_shortcut() {
         .expect("the defender is asked once it can act");
     assert!(labels.iter().any(|label| label.contains("Big Bolt")));
     assert_eq!(*treasures, 4);
+}
+
+/// The small board with a drain engine instead of the mill engine: each
+/// Lion entering makes the defender lose 1 life, so the loop wins the game.
+fn drain_board(defender_life: i32) -> GameEngine {
+    let mut engine = loop_board(Defender::Idle);
+    let drain = compiled(
+        "Drain Engine",
+        "Enchantment",
+        "{1}{B}",
+        "Whenever a creature you control enters, each opponent loses 1 life.",
+        None,
+    );
+    let looper = &mut engine.state.players[0];
+    looper
+        .battlefield
+        .retain(|card| card.definition.name == "Aluren");
+    looper
+        .battlefield
+        .push(card_instance("player-0", &drain, 3));
+    engine.state.players[1].life = defender_life;
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+fn winner(engine: &GameEngine) -> Option<String> {
+    engine
+        .state
+        .outcome
+        .as_ref()
+        .and_then(|outcome| outcome.winner.clone())
+}
+
+#[test]
+fn a_winning_loop_ends_the_game_and_the_shortcut_at_once() {
+    // The looper asks for every iteration it may; the defender is at 5
+    // life, so the fifth Lion (the third replayed one) wins.
+    let mut manual = drain_board(5);
+    manual
+        .run_priority_window(&mut LoopScript {
+            casts: 5,
+            ..LoopScript::default()
+        })
+        .unwrap();
+    assert_eq!(winner(&manual).as_deref(), Some("player-0"));
+    assert_eq!(spells_cast(&manual), 5);
+
+    let mut shortcut = drain_board(5);
+    let mut script = LoopScript {
+        casts: 2,
+        shortcut: Some(MAX_LOOP_SHORTCUT_ITERATIONS),
+        ..LoopScript::default()
+    };
+    shortcut.run_priority_window(&mut script).unwrap();
+    let summary = shortcut_summary(&shortcut);
+    assert_eq!(summary["stopReason"], "gameEnded", "{summary}");
+    assert_eq!(summary["requestedIterations"], MAX_LOOP_SHORTCUT_ITERATIONS);
+    // Two whole replayed iterations, then the game ends inside the third:
+    // nothing runs after the game is over.
+    assert_eq!(summary["performedIterations"], 2, "{summary}");
+    assert_eq!(winner(&shortcut).as_deref(), Some("player-0"));
+    assert_eq!(spells_cast(&shortcut), 5);
+    assert_eq!(
+        summary["lastEventSequence"].as_u64(),
+        Some(shortcut.state.events.len() as u64 - 1),
+        "the summary is the last event: {summary}"
+    );
+    assert_eq!(state_digest(&shortcut), state_digest(&manual));
+}
+
+/// The small board with a life-gain engine instead of the mill engine:
+/// nothing the loop does reaches the defender, so no breakpoint fires.
+fn warden_board() -> GameEngine {
+    let mut engine = loop_board(Defender::Idle);
+    let warden = compiled(
+        "Warden Engine",
+        "Enchantment",
+        "{W}",
+        "Whenever a creature you control enters, you gain 1 life.",
+        None,
+    );
+    let looper = &mut engine.state.players[0];
+    looper
+        .battlefield
+        .retain(|card| card.definition.name == "Aluren");
+    looper
+        .battlefield
+        .push(card_instance("player-0", &warden, 3));
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+#[test]
+fn two_hundred_replayed_iterations_reach_the_state_of_two_hundred_manual_ones() {
+    // Manually, one Lion per priority window: a single window would reach
+    // its safety budget long before 202 casts.
+    let mut manual = warden_board();
+    for _ in 0..202 {
+        manual
+            .run_priority_window(&mut LoopScript {
+                casts: 1,
+                ..LoopScript::default()
+            })
+            .unwrap();
+    }
+    assert_eq!(spells_cast(&manual), 202);
+    assert_eq!(manual.state.players[0].life, 222);
+
+    let mut shortcut = warden_board();
+    let mut script = LoopScript {
+        casts: 2,
+        shortcut: Some(200),
+        breakpoints: LoopBreakpoint::ALL
+            .iter()
+            .map(|breakpoint| breakpoint.name())
+            .collect(),
+        ..LoopScript::default()
+    };
+    let computations_before = full_legal_priority_computations();
+    shortcut.run_priority_window(&mut script).unwrap();
+    let computations = full_legal_priority_computations() - computations_before;
+    let summary = shortcut_summary(&shortcut);
+    assert_eq!(summary["stopReason"], "completed", "{summary}");
+    assert_eq!(summary["performedIterations"], 200);
+    assert_eq!(spells_cast(&shortcut), 202);
+    assert_eq!(state_digest(&shortcut), state_digest(&manual));
+    // The replay enumerates a player's legal actions only at a decision
+    // whose option digest is new, never at every replayed decision. Here the
+    // looper's life changes every iteration, so its unasked decisions are
+    // summarised again each time (about 3 small enumerations per
+    // iteration); the defender's digest repeats and is summarised once.
+    let replayed_decisions = shortcut
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "priorityPassed")
+        .count();
+    assert!(
+        computations < replayed_decisions,
+        "{computations} full computations for {replayed_decisions} passes"
+    );
+}
+
+#[test]
+fn a_source_scoped_computation_is_the_full_one_filtered_to_that_source() {
+    for engine in [
+        combo_board(),
+        loop_board(Defender::TreasureHoarder { mountain: true }),
+    ] {
+        for player in 0..engine.state.players.len() {
+            let full = engine.try_legal_priority_actions(player).unwrap();
+            let state = &engine.state.players[player];
+            let sources = state
+                .hand
+                .iter()
+                .chain(&state.battlefield)
+                .chain(&state.graveyard)
+                .map(|card| card.instance_id.clone())
+                .collect::<BTreeSet<_>>();
+            for source in sources {
+                let scoped = engine
+                    .legal_priority_actions_of_source(player, &source)
+                    .unwrap();
+                let expected = full
+                    .iter()
+                    .filter(|action| action.card_instance_id.as_deref() == Some(source.as_str()))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    serde_json::to_value(&scoped).unwrap(),
+                    serde_json::to_value(&expected).unwrap(),
+                    "{source}"
+                );
+            }
+        }
+    }
+}
+
+/// The Sultai Aluren board of the legal-priority benchmark (Omniscience,
+/// free creatures, Force of Will, Brainstorm, a mana base) around the Lion
+/// loop, which gains its controller 1 life per iteration. The defender holds
+/// Shock with untapped Mountains, so it is asked (and passes) at every
+/// priority decision of the body. No breakpoint fires: nothing reaches the
+/// defender's graveyard, life or library.
+fn combo_board() -> GameEngine {
+    let mut engine = loop_board(Defender::Idle);
+    let card = |name: &str, type_line: &str, mana: &str, text: &str, pt: Option<&str>| {
+        compiled(name, type_line, mana, text, pt)
+    };
+    let tropical = card(
+        "Tropical Island",
+        "Land — Forest Island",
+        "",
+        "({T}: Add {G} or {U}.)",
+        None,
+    );
+    let forest = card("Forest", "Basic Land — Forest", "", "({T}: Add {G}.)", None);
+    let tomb = card(
+        "Ancient Tomb",
+        "Land",
+        "",
+        "{T}: Add {C}{C}. This land deals 2 damage to you.",
+        None,
+    );
+    let petal = card(
+        "Lotus Petal",
+        "Artifact",
+        "{0}",
+        "{T}, Sacrifice this artifact: Add one mana of any color.",
+        None,
+    );
+    let omniscience = card(
+        "Omniscience",
+        "Enchantment",
+        "{7}{U}{U}{U}",
+        "You may cast spells from your hand without paying their mana costs.",
+        None,
+    );
+    let warden = card(
+        "Warden Engine",
+        "Enchantment",
+        "{W}",
+        "Whenever a creature you control enters, you gain 1 life.",
+        None,
+    );
+    let atraxa = card(
+        "Atraxa, Grand Unifier",
+        "Legendary Creature — Phyrexian Angel",
+        "{3}{G}{W}{U}{B}",
+        "Flying, vigilance, deathtouch, lifelink\nWhen Atraxa enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order.",
+        Some("7/7"),
+    );
+    let force = card(
+        "Force of Will",
+        "Instant",
+        "{3}{U}{U}",
+        "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+        None,
+    );
+    let brainstorm = card(
+        "Brainstorm",
+        "Instant",
+        "{U}",
+        "Draw three cards, then put two cards from your hand on top of your library in any order.",
+        None,
+    );
+    let mountain = card(
+        "Mountain",
+        "Basic Land — Mountain",
+        "",
+        "({T}: Add {R}.)",
+        None,
+    );
+    let shock = card(
+        "Shock",
+        "Instant",
+        "{R}",
+        "Shock deals 2 damage to any target.",
+        None,
+    );
+    let mut serial = 100;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        card_instance(owner, definition, serial)
+    };
+    let looper = &mut engine.state.players[0];
+    // The Mill Engine of the small board would mill the defender.
+    looper
+        .battlefield
+        .retain(|card| card.definition.name == "Aluren");
+    for definition in [
+        &omniscience,
+        &warden,
+        &tropical,
+        &tropical,
+        &forest,
+        &tomb,
+        &petal,
+    ] {
+        looper.battlefield.push(put(definition, "player-0"));
+    }
+    for definition in [&atraxa, &force, &brainstorm, &force] {
+        looper.hand.push(put(definition, "player-0"));
+    }
+    let defender = &mut engine.state.players[1];
+    for definition in [&mountain, &mountain, &mountain] {
+        defender.battlefield.push(put(definition, "player-1"));
+    }
+    defender.hand.push(put(&shock, "player-1"));
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// Times an accepted shortcut of the Lion loop on the combo board, with
+/// every breakpoint and with none. Runs only with `DEEPDECK_PERF_BENCH=1`:
+/// `cargo test -p deepdeck-engine-runtime --release --lib loop_shortcut_replay_benchmark -- --nocapture`
+/// (`DEEPDECK_LOOP_BENCH_ITERATIONS` sets the count, 1000 by default).
+#[test]
+fn loop_shortcut_replay_benchmark() {
+    if std::env::var_os("DEEPDECK_PERF_BENCH").is_none() {
+        return;
+    }
+    let iterations = std::env::var("DEEPDECK_LOOP_BENCH_ITERATIONS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(MAX_LOOP_SHORTCUT_ITERATIONS);
+    for breakpoints in [
+        vec!["newLegalAction", "cardToGraveyard", "draw", "lifeChange"],
+        Vec::new(),
+    ] {
+        let run = |iterations: i32| {
+            let mut engine = combo_board();
+            // The first cast leaves the opening hand, so the loop repeats
+            // identically from the second one on.
+            let mut script = LoopScript {
+                casts: 3,
+                shortcut: Some(iterations),
+                breakpoints: breakpoints.clone(),
+                ..LoopScript::default()
+            };
+            let started = Instant::now();
+            engine.run_priority_window(&mut script).unwrap();
+            let elapsed = started.elapsed();
+            let summary = shortcut_summary(&engine);
+            assert_eq!(summary["stopReason"], "completed", "{summary}");
+            assert_eq!(summary["performedIterations"], iterations);
+            elapsed
+        };
+        // One replayed iteration: the manual iterations, the negotiation and
+        // the final decisions, which every run pays once.
+        let fixed = run(1);
+        let total = run(iterations);
+        let replay = total.saturating_sub(fixed);
+        println!(
+            "[loop-shortcut-bench] breakpoints={breakpoints:?} iterations={iterations} totalMs={:.1} fixedMs={:.1} replayMs={:.1} perIterationMs={:.3}",
+            total.as_secs_f64() * 1000.0,
+            fixed.as_secs_f64() * 1000.0,
+            replay.as_secs_f64() * 1000.0,
+            replay.as_secs_f64() * 1000.0 / f64::from((iterations - 1).max(1)),
+        );
+    }
+}
+
+/// Times the winning loop from the proposal to game over: the looper asks
+/// for 1000 iterations and the defender, at 20 life, dies in the
+/// eighteenth replayed one. Runs only with `DEEPDECK_PERF_BENCH=1`:
+/// `cargo test -p deepdeck-engine-runtime --release --lib winning_loop_shortcut_benchmark -- --nocapture`
+#[test]
+fn winning_loop_shortcut_benchmark() {
+    if std::env::var_os("DEEPDECK_PERF_BENCH").is_none() {
+        return;
+    }
+    let mut engine = drain_board(20);
+    let mut script = LoopScript {
+        casts: 2,
+        shortcut: Some(MAX_LOOP_SHORTCUT_ITERATIONS),
+        ..LoopScript::default()
+    };
+    engine.run_priority_window(&mut script).unwrap();
+    let elapsed = script
+        .proposed_at
+        .expect("the shortcut is proposed")
+        .elapsed();
+    let summary = shortcut_summary(&engine);
+    assert_eq!(summary["stopReason"], "gameEnded", "{summary}");
+    assert_eq!(winner(&engine).as_deref(), Some("player-0"));
+    println!(
+        "[loop-shortcut-bench] winning loop: requested={} performed={} proposalToGameOverMs={:.1}",
+        summary["requestedIterations"],
+        summary["performedIterations"],
+        elapsed.as_secs_f64() * 1000.0,
+    );
 }
 
 #[test]
