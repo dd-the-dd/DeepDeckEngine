@@ -85,6 +85,17 @@ fn chosen_name_persists_and_drives_tax_prohibition_and_mana_exception() {
         stored_decision_value(&flute.definition, "chosenCardName"),
         Some("Named Device")
     );
+    let named = engine
+        .state
+        .events
+        .iter()
+        .find(|event| event.kind == "cardNameChosen")
+        .expect("the as-enters card name is logged publicly");
+    assert_eq!(named.card_instance_id.as_deref(), Some("disruptor-flute"));
+    assert_eq!(named.player_id.as_deref(), Some("player-0"));
+    assert_eq!(named.detail["name"], "Named Device");
+    assert_eq!(named.detail["value"], "Named Device");
+    assert_eq!(named.detail["sourceName"], "Disruptor Flute");
     engine.state.players[0].battlefield.push(flute);
 
     let mut named_spell = test_definition("named-device-spell", "Artifact");

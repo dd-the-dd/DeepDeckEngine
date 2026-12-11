@@ -281,6 +281,11 @@ pub struct GameSessionView {
     pub state: GameState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub calculated_stats: BTreeMap<String, EffectivePowerToughness>,
+    /// Public as-enters choices of battlefield permanents (a Pithing Needle's
+    /// named card, a chosen color or creature type), keyed by permanent
+    /// instance id, then by decision id. Filled by the per-viewer projection.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub chosen_values: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<EngineDecisionRequest>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1383,6 +1388,7 @@ impl GameSessionManager {
         let initial_view = GameSessionView {
             analytics_recording: analytics.is_some(),
             calculated_stats: GameEngine::effective_power_toughness(engine.state()),
+            chosen_values: BTreeMap::new(),
             decision: None,
             error: None,
             match_state: (game_mode == GameMode::Legacy).then(|| GameMatchState {
