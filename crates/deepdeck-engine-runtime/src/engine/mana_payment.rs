@@ -689,7 +689,9 @@ impl GameEngine {
                 };
             }
             // Closed production: every continuation activates some of these
-            // fixed-output producers, at most once per source.
+            // fixed-output producers, at most once per source. A pass limited
+            // to cheaper cost tiers only reaches its admitted producers; it
+            // records the skipped ones so the next pass still runs.
             if state.closed_production
                 && closed_production_cannot_pay(
                     requirement,
@@ -700,12 +702,21 @@ impl GameEngine {
                     state
                         .choices
                         .iter()
-                        .filter(|option| option.spendable_symbols > 0)
+                        .filter(|option| {
+                            option.spendable_symbols > 0 && option.cost_tier <= max_tier
+                        })
                         .map(|option| {
                             (option.source_id.as_str(), option.choice.symbols.as_slice())
                         }),
                 )
             {
+                if state
+                    .choices
+                    .iter()
+                    .any(|option| option.cost_tier > max_tier)
+                {
+                    *skipped = true;
+                }
                 return Ok(None);
             }
             if prefix.len() >= MAX_ACTIVATIONS {
@@ -806,33 +817,22 @@ pub(super) fn closed_production_cannot_pay<'a>(
     outputs: impl Iterator<Item = (&'a str, &'a [String])>,
 ) -> bool {
     let positive = |amount: i32| usize::try_from(amount.max(0)).unwrap_or(0);
-    let mut reachable = BTreeMap::<&str, usize>::new();
-    let mut total = 0;
-    for symbol in pool {
-        total += 1;
-        *reachable.entry(symbol).or_default() += 1;
-    }
-    let mut source_maxima = BTreeMap::<(&str, Option<&str>), usize>::new();
+    let pool = pool.collect::<Vec<_>>();
+    let mut choices_by_source = BTreeMap::<&str, Vec<&[String]>>::new();
     for (source, symbols) in outputs {
-        let maximum = source_maxima.entry((source, None)).or_default();
-        *maximum = (*maximum).max(symbols.len());
-        for symbol in requirement.colored.keys() {
-            let produced = symbols
-                .iter()
-                .filter(|produced| *produced == symbol)
-                .count();
-            let maximum = source_maxima
-                .entry((source, Some(symbol.as_str())))
-                .or_default();
-            *maximum = (*maximum).max(produced);
-        }
+        choices_by_source.entry(source).or_default().push(symbols);
     }
-    for ((_, symbol), maximum) in source_maxima {
-        match symbol {
-            None => total += maximum,
-            Some(symbol) => *reachable.entry(symbol).or_default() += maximum,
-        }
-    }
+    let total = pool.len()
+        + choices_by_source
+            .values()
+            .map(|choices| {
+                choices
+                    .iter()
+                    .map(|symbols| symbols.len())
+                    .max()
+                    .unwrap_or(0)
+            })
+            .sum::<usize>();
     let required = positive(requirement.generic)
         + positive(requirement.snow)
         + requirement
@@ -842,10 +842,44 @@ pub(super) fn closed_production_cannot_pay<'a>(
             .map(positive)
             .sum::<usize>()
         + requirement.hybrid.len();
-    total < required
-        || requirement.colored.iter().any(|(symbol, amount)| {
-            reachable.get(symbol.as_str()).copied().unwrap_or(0) < positive(*amount)
-        })
+    if total < required {
+        return true;
+    }
+    // Hall's condition: every set of required colored symbols needs at
+    // least as many units able to pay one of them, counting each source's
+    // best single output for that set (a source activates at most once).
+    // Singleton sets are the per-symbol bound.
+    let colors = requirement
+        .colored
+        .iter()
+        .filter(|(_, amount)| positive(**amount) > 0)
+        .collect::<Vec<_>>();
+    (1_usize..(1 << colors.len())).any(|mask| {
+        let selected = |symbol: &str| {
+            colors
+                .iter()
+                .enumerate()
+                .any(|(index, (color, _))| mask & (1 << index) != 0 && color.as_str() == symbol)
+        };
+        let needed = colors
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| mask & (1 << index) != 0)
+            .map(|(_, (_, amount))| positive(**amount))
+            .sum::<usize>();
+        let available = pool.iter().filter(|symbol| selected(symbol)).count()
+            + choices_by_source
+                .values()
+                .map(|choices| {
+                    choices
+                        .iter()
+                        .map(|symbols| symbols.iter().filter(|symbol| selected(symbol)).count())
+                        .max()
+                        .unwrap_or(0)
+                })
+                .sum::<usize>();
+        available < needed
+    })
 }
 
 /// The mana a cast record distinguishes (CR 106.1, 601.2h): the five colors

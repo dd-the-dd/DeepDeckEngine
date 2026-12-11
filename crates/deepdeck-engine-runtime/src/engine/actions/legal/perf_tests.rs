@@ -313,3 +313,23 @@ fn legal_priority_benchmark() {
         );
     }
 }
+
+/// One Atraxa spell-cast candidate on the Aluren board: the short profiling
+/// loop (`DEEPDECK_LEGAL_PRIORITY_PROFILE=1`).
+#[test]
+#[ignore = "benchmark"]
+fn atraxa_spell_cast_profile() {
+    let mut engine = aluren_board();
+    engine.state.players[0]
+        .hand
+        .retain(|card| card.definition.name == "Atraxa, Grand Unifier");
+    let started = Instant::now();
+    let actions = engine.try_legal_priority_actions(0).unwrap();
+    println!(
+        "[legal-priority-bench] board=atraxa options={} ms={:.1} digest={:?}",
+        actions.len(),
+        started.elapsed().as_secs_f64() * 1000.0,
+        digest(&actions)
+    );
+    assert_eq!(digest(&actions), (16, "b0ba856053892b4f".to_string()));
+}

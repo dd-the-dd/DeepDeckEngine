@@ -36,14 +36,45 @@ impl<'a> LegalPriorityCardTimer<'a> {
     }
 }
 
+thread_local! {
+    static CARD_PHASES: std::cell::RefCell<BTreeMap<&'static str, (u32, Duration)>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// Times one phase of a spell-cast candidate when profiling is enabled; the
+/// enclosing `LegalPriorityCardTimer` prints the accumulated phases.
+fn legal_priority_phase<T>(name: &'static str, run: impl FnOnce() -> T) -> T {
+    if !legal_priority_profile_enabled() {
+        return run();
+    }
+    let started = Instant::now();
+    let value = run();
+    let elapsed = started.elapsed();
+    CARD_PHASES.with(|phases| {
+        let mut phases = phases.borrow_mut();
+        let entry = phases.entry(name).or_default();
+        entry.0 += 1;
+        entry.1 += elapsed;
+    });
+    value
+}
+
 impl Drop for LegalPriorityCardTimer<'_> {
     fn drop(&mut self) {
         if let Some((started, card, zone)) = self.started {
             let elapsed = started.elapsed();
+            let phases = CARD_PHASES.with(|phases| std::mem::take(&mut *phases.borrow_mut()));
             if elapsed.as_micros() >= 1000 {
+                let phases = phases
+                    .iter()
+                    .map(|(name, (count, duration))| {
+                        format!("{name}={count}x{:.1}", duration.as_secs_f64() * 1000.0)
+                    })
+                    .collect::<Vec<_>>();
                 eprintln!(
-                    "[legal-priority-profile] spellCast card={card:?} zone={zone} ms={:.1}",
-                    elapsed.as_secs_f64() * 1000.0
+                    "[legal-priority-profile] spellCast card={card:?} zone={zone} ms={:.1} {}",
+                    elapsed.as_secs_f64() * 1000.0,
+                    phases.join(" ")
                 );
             }
         }
