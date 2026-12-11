@@ -4087,6 +4087,52 @@ pub(in crate::oracle::canonical) fn recognize_numeric_property_comparison_tail(
     )
 }
 
+/// `has|have` before the shared numeric comparison of one object, the form a
+/// relative clause states (`that has mana value 2 or less`, CR 202.3): the
+/// same comparison `with` introduces, over literal values only.
+pub(in crate::oracle::canonical) fn possessed_numeric_comparison_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("has") || raw.eq_ignore_ascii_case("have"))
+        && cursor.peek_ahead(1).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("mana")
+                || raw.eq_ignore_ascii_case("power")
+                || raw.eq_ignore_ascii_case("toughness")
+        })
+}
+
+pub(in crate::oracle::canonical) fn recognize_possessed_numeric_comparison(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<SelectorPredicate> {
+    cursor.enter("selector.numeric-comparison.possession");
+    let verb = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+    cursor.consume(&verb)?;
+    recognize_numeric_comparison_from(
+        cursor,
+        ComparisonRhsAdmission::Literal,
+        NumericComparisonState::Property,
+        None,
+    )
+}
+
+/// The possession verb and one per-object `with` qualifier atom (see
+/// [`qualifiers::possession_qualifier_form`]), when one starts.
+pub(in crate::oracle::canonical) fn possession_qualifier_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    qualifiers::possession_qualifier_form(cursor).is_some()
+}
+
+pub(in crate::oracle::canonical) fn recognize_possession_qualifier(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<SelectorPredicate> {
+    let form = qualifiers::possession_qualifier_form(cursor)
+        .ok_or_else(|| cursor.fail("`has` and a per-object qualifier"))?;
+    qualifiers::recognize_possession_qualifier(cursor, form)
+}
+
 fn recognize_numeric_comparison_from(
     cursor: &mut OracleTokenCursor<'_>,
     admission: ComparisonRhsAdmission,
