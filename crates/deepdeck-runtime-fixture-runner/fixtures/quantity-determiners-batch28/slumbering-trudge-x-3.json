@@ -4,7 +4,7 @@
   "seed": 280121,
   "ruleFrom": {
     "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/quantity-determiners-collection-partitives-batch28.json",
-    "case": "exact-slumbering-trudge-x-gated-enters-tapped",
+    "case": "exact-slumbering-trudge-second-sentence-enters-tapped",
     "ability": 0
   },
   "initialState": {

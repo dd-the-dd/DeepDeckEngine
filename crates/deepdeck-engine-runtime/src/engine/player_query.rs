@@ -469,3 +469,23 @@ impl GameEngine {
 #[cfg(test)]
 #[path = "player_query_tests.rs"]
 mod tests;
+
+/// Whether a member's recorded count `recorded` satisfies the comparison a
+/// `recordedMemberPlayers` population names against `value` (`who didn't
+/// discard a nonland card this way`: fewer than one). `None` for an
+/// unknown operator, so an unread comparison is never approximated.
+pub(super) fn recorded_member_comparison(
+    operator: &str,
+    recorded: i32,
+    value: i32,
+) -> Option<bool> {
+    Some(match operator {
+        ">=" => recorded >= value,
+        ">" => recorded > value,
+        "<=" => recorded <= value,
+        "<" => recorded < value,
+        "==" => recorded == value,
+        "!=" => recorded != value,
+        _ => return None,
+    })
+}

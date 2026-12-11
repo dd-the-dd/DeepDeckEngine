@@ -792,6 +792,7 @@ pub(in crate::oracle::canonical) fn last_program_copy_instruction_mut(
         | super::EffectProgramNode::OncePerTurn { .. }
         | super::EffectProgramNode::Modal { .. }
         | super::EffectProgramNode::TurnOrder { .. }
+        | super::EffectProgramNode::ChosenRepetition { .. }
         | super::EffectProgramNode::ChoiceProcedure(_) => None,
     }
 }

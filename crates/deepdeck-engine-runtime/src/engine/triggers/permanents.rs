@@ -439,9 +439,31 @@ impl GameEngine {
                 Value::String(reason.to_string()),
             ),
         ]);
+        // `one or more` deaths record their members with their last known
+        // characteristics (CR 603.2c, 603.10a): `those creatures`.
+        let died_last_known = self.event_member_last_known(died);
         for (source, rule) in triggers {
+            let records_set = triggered_event_variants(&rule["event"])
+                .into_iter()
+                .any(event_batch::event_is_aggregated);
             if self.aggregated_trigger_already_claimed(&source.instance_id, &rule) {
+                if records_set {
+                    self.join_event_object_set_member(
+                        &source.instance_id,
+                        &rule,
+                        &died.instance_id,
+                        Some(&died_last_known),
+                    );
+                }
                 continue;
+            }
+            let mut trigger_decisions = decisions.clone();
+            if records_set {
+                self.record_event_object_set_member(
+                    &mut trigger_decisions,
+                    &died.instance_id,
+                    Some(died_last_known.clone()),
+                );
             }
             let multiplicity = trigger_sources
                 .sources()
@@ -451,7 +473,7 @@ impl GameEngine {
             self.put_triggered_ability_on_stack_with_multiplicity(
                 &source,
                 rule,
-                decisions.clone(),
+                trigger_decisions,
                 multiplicity,
                 trigger_multiplicity::CapturedOccurrence::Death,
             );

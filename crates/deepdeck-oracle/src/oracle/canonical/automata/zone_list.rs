@@ -34,6 +34,8 @@ pub(in crate::oracle::canonical) fn recognize_card_zone_list(
 ) -> MachineResult<Vec<CardZoneName>> {
     let mut state = State::Zone;
     let mut zones = Vec::new();
+    // The connector that joined the list so far; one list uses one.
+    let mut previous_connector: Option<String> = None;
     loop {
         state = match state {
             State::Zone => {
@@ -62,9 +64,15 @@ pub(in crate::oracle::canonical) fn recognize_card_zone_list(
                         cursor.consume(",")?;
                         State::AfterComma
                     }
-                    Some("and" | "or" | "and/or") => {
+                    Some("and" | "or" | "and/or")
+                        if !zone_list_ends_before_connector(
+                            cursor,
+                            previous_connector.as_deref(),
+                        ) =>
+                    {
                         let word = cursor.peek().unwrap().to_owned();
                         cursor.consume(&word)?;
+                        previous_connector = Some(word);
                         State::Zone
                     }
                     _ => State::Complete,
@@ -88,6 +96,42 @@ pub(in crate::oracle::canonical) fn recognize_card_zone_list(
             }
         }
     }
+}
+
+/// A word that opens an object operand after a verb (`exile it`, `exile
+/// that card`, `exile the rest`, `exile up to two ...`).
+fn object_operand_starts(raw: &str) -> bool {
+    raw.parse::<i64>().is_ok()
+        || super::super::parse_number_word(raw).is_some()
+        || raw == "X"
+        || [
+            "it", "them", "that", "those", "this", "these", "the", "a", "an", "target", "all",
+            "each", "up", "another", "card", "cards",
+        ]
+        .iter()
+        .any(|word| raw.eq_ignore_ascii_case(word))
+}
+
+/// Whether a coordinated zone list ends before the connector at the cursor
+/// (`and`, `or`, `and/or`) although a zone word may follow it. One list
+/// uses one connector: after `that player's graveyard or hand`, `and exile
+/// it` joins a second instruction to the sentence, not a third zone. The
+/// verb `exile` opening its own object (`and exile it`, `or exile the
+/// rest`) is never a zone either. Any other connector stays the list's, so
+/// a dangling one still fails in the list. Pure lookahead.
+pub(in crate::oracle::canonical) fn zone_list_ends_before_connector(
+    cursor: &OracleTokenCursor<'_>,
+    previous: Option<&str>,
+) -> bool {
+    let Some(connector) = cursor.peek() else {
+        return false;
+    };
+    let mixed = previous.is_some_and(|previous| !previous.eq_ignore_ascii_case(connector));
+    let exile_verb = cursor
+        .peek_ahead(1)
+        .is_some_and(|zone| zone.eq_ignore_ascii_case("exile"))
+        && cursor.peek_ahead(2).is_some_and(object_operand_starts);
+    mixed || exile_verb
 }
 
 fn comma_continues_zone_list(next: Option<&str>) -> bool {

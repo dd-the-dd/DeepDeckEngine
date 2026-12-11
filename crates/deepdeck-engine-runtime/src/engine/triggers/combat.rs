@@ -807,10 +807,21 @@ impl GameEngine {
                             "combatDamageSourceIds".to_string(),
                             Value::Array(source_ids),
                         );
+                        // `those creatures` (CR 510.2, 603.2c).
+                        crate::engine::effect_domains::event_object_set::append_event_object_set_member(
+                            &mut pending.decisions,
+                            source_id,
+                            None,
+                        );
                     } else {
                         let mut received_decisions = decisions.clone();
                         received_decisions
                             .insert("combatDamageSourceIds".to_string(), json!([source_id]));
+                        crate::engine::effect_domains::event_object_set::append_event_object_set_member(
+                            &mut received_decisions,
+                            source_id,
+                            None,
+                        );
                         self.put_triggered_ability_on_stack_with_decisions(
                             &source,
                             rule,
@@ -822,21 +833,42 @@ impl GameEngine {
                     }
                     continue;
                 }
-                let grouped_trigger_already_pending = triggered_event_variants(&rule["event"])
-                    .iter()
-                    .any(|event| {
-                        value_kind(event) == Some("controlledCreaturesCombatDamageToPlayer")
-                    })
-                    && self.state.stack.iter().any(|object| {
+                let grouped_trigger =
+                    triggered_event_variants(&rule["event"])
+                        .iter()
+                        .any(|event| {
+                            value_kind(event) == Some("controlledCreaturesCombatDamageToPlayer")
+                        });
+                let mut grouped_trigger_already_pending = false;
+                if grouped_trigger {
+                    // The grouped sources join the pending trigger as its
+                    // recorded set (`those creatures`, CR 510.2, 603.2c).
+                    for pending in self.state.stack.iter_mut().filter(|object| {
                         object.card.instance_id == source.instance_id
                             && object.ability_rule.as_ref() == Some(&rule)
                             && object.decisions["triggeringPlayerId"].as_str() == Some(player_id)
-                    });
+                    }) {
+                        crate::engine::effect_domains::event_object_set::append_event_object_set_member(
+                            &mut pending.decisions,
+                            source_id,
+                            None,
+                        );
+                        grouped_trigger_already_pending = true;
+                    }
+                }
                 if !grouped_trigger_already_pending {
+                    let mut grouped_decisions = decisions.clone();
+                    if grouped_trigger {
+                        crate::engine::effect_domains::event_object_set::append_event_object_set_member(
+                            &mut grouped_decisions,
+                            source_id,
+                            None,
+                        );
+                    }
                     self.put_triggered_ability_on_stack_with_decisions(
                         &source,
                         rule,
-                        decisions.clone(),
+                        grouped_decisions,
                     );
                     if self.check_quantity_failure().is_err() {
                         return;

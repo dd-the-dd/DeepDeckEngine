@@ -1069,18 +1069,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
             "status": "canonical"
-          }
-        ],
-        "diagnostics": [
+          },
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
+            "index": 1,
+            "status": "canonical"
           }
         ]
       }

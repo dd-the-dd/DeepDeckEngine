@@ -64,6 +64,104 @@ pub(in crate::oracle::canonical) struct CardSelectionOperandNode {
     /// with its replayable random source instead of the acting player (CR
     /// 608.2d). The same candidates and quantity as the player's choice.
     pub random: bool,
+    /// `a creature card and/or a land card from among them`: separately
+    /// headed card phrases, each its own choice of one card (CR 608.2d);
+    /// `predicate` is then their union. `None` for one shared quantity.
+    pub slots: Option<CardSelectionSlots>,
+}
+
+/// How the separately headed card phrases of one selection combine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CardSelectionSlotJoin {
+    /// `a creature card and a land card`: one card of each phrase.
+    Each,
+    /// `a creature card and/or a land card`: one card of any of the
+    /// phrases, at least one card in all when one can be chosen.
+    AnyOrAll,
+}
+
+/// The phrases of a selection of one card per phrase (`an Angel card, a
+/// Demon card, and/or a Dragon card`), in written order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct CardSelectionSlots {
+    pub predicates: Vec<ObjectPredicate>,
+    pub join: CardSelectionSlotJoin,
+}
+
+/// `, a|an`, `and a|an`, `and/or a|an`, `, and a|an`, `, and/or a|an` at the
+/// cursor: another separately headed card phrase of a selection list. Pure
+/// lookahead.
+fn selection_slot_separator_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut offset = 0;
+    if cursor.peek() == Some(",") {
+        offset += 1;
+    }
+    if cursor
+        .peek_ahead(offset)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("and/or"))
+    {
+        offset += 1;
+    }
+    offset > 0
+        && cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+}
+
+/// `a creature card and/or a land card`, `an Angel card, a Demon card,
+/// and/or a Dragon card`: after the selection's `a|an`, a list of
+/// separately headed card phrases, each read by the shared card-phrase
+/// reader (CR 608.2d). The final connector names how the phrases combine;
+/// earlier items are separated by commas. `None` consumes nothing: one
+/// phrase, or one shared quantity, is the ordinary query's.
+fn recognize_selection_slots(
+    trial: &mut OracleTokenCursor<'_>,
+    quantity: &CardSelectionQuantityNode,
+) -> MachineResult<Option<CardSelectionSlots>> {
+    if !matches!(
+        quantity,
+        CardSelectionQuantityNode::Exactly(NumericExpression::Atom(NumericAtom::Integer(1)))
+    ) {
+        return Ok(None);
+    }
+    let mut probe = trial.clone();
+    let Ok(first) = super::recognize_search_card_alternatives(&mut probe, false) else {
+        return Ok(None);
+    };
+    if !selection_slot_separator_starts(&probe) {
+        return Ok(None);
+    }
+    probe.enter("collection.selection.slots");
+    let mut predicates = vec![first];
+    let join = loop {
+        probe.require(
+            selection_slot_separator_starts(&probe),
+            "a list separator before the next card phrase, ending with `and` or `and/or`",
+        )?;
+        if probe.peek() == Some(",") {
+            probe.consume(",")?;
+        }
+        let connector = probe
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("and") || raw.eq_ignore_ascii_case("and/or"))
+            .map(str::to_ascii_lowercase);
+        if let Some(connector) = &connector {
+            probe.consume(connector)?;
+        }
+        let article = probe.peek().unwrap_or_default().to_owned();
+        probe.consume(&article)?;
+        probe.enter("collection.selection.slots.phrase");
+        predicates.push(super::recognize_search_card_alternatives(
+            &mut probe, false,
+        )?);
+        match connector.as_deref() {
+            Some("and/or") => break CardSelectionSlotJoin::AnyOrAll,
+            Some(_) => break CardSelectionSlotJoin::Each,
+            None => {}
+        }
+    };
+    *trial = probe;
+    Ok(Some(CardSelectionSlots { predicates, join }))
 }
 
 /// `that weren't cast [this way]` / `not cast this way` after a restated
@@ -244,6 +342,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 from: CardCollectionReferenceNode::Antecedent,
                 via: Some(via),
                 random: false,
+                slots: None,
             });
         }
         // The shared object determiner reads the quantity; a phrase without
@@ -302,9 +401,11 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 from: CardCollectionReferenceNode::Antecedent,
                 via: None,
                 random,
+                slots: None,
             });
         }
         let mut quantity = quantity;
+        let mut slots = None;
         let mut via = None;
         let mut zone_source = false;
         let mut linked_source = false;
@@ -344,16 +445,50 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
             }
             // A comma continues a coordinated type list (`an artifact,
             // instant, or sorcery card`); any other comma is the parent's.
-            let query = recognize_object_noun_query(&mut trial, ObjectQueryContext::ORDINARY)?;
-            trial.require(
-                query.relations().is_empty(),
-                "an unscoped predicate over the bound card collection",
-            )?;
-            trial.require(
-                query.predicate().is_in_domain(ObjectKind::Card),
-                "an explicit card-domain predicate",
-            )?;
+            // A counted selection owns one quota for its whole predicate:
+            // separately headed quantities (`a creature card and/or a land
+            // card`) are independent choices, never one union of one card.
+            // Those phrases, each with its own `a|an`, are the slots of
+            // the selection, read before the shared-quota query.
+            slots = recognize_selection_slots(&mut trial, &quantity)?;
+            let predicate = match &slots {
+                // Each phrase is a `card` phrase of the shared card-phrase
+                // reader: the card domain by construction.
+                Some(slots) => ObjectPredicate::Union(slots.predicates.clone()),
+                None => {
+                    let context = match &quantity {
+                        CardSelectionQuantityNode::Exactly(count)
+                        | CardSelectionQuantityNode::UpTo(count) => {
+                            ObjectQueryContext::shared_quota(count)
+                        }
+                        _ => ObjectQueryContext::ORDINARY,
+                    };
+                    let query = recognize_object_noun_query(&mut trial, context)?;
+                    trial.require(
+                        query.relations().is_empty(),
+                        "an unscoped predicate over the bound card collection",
+                    )?;
+                    trial.require(
+                        query.predicate().is_in_domain(ObjectKind::Card),
+                        "an explicit card-domain predicate",
+                    )?;
+                    query.predicate().clone()
+                }
+            };
             trial.enter("collection.selection.source-relation");
+            if slots.is_some() {
+                // One card per phrase from one bound collection.
+                trial.enter("collection.selection.slots.source");
+                trial.require(
+                    trial
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("from"))
+                        && trial
+                            .peek_ahead(1)
+                            .is_some_and(|raw| raw.eq_ignore_ascii_case("among")),
+                    "`from among` a bound collection after separately headed card phrases",
+                )?;
+            }
             if matches!(quantity, CardSelectionQuantityNode::All { .. })
                 && !super::card_location_starts(&trial)
                 && this_way_verb_starts(&trial)
@@ -392,7 +527,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 via = try_recognize_restated_producer(&mut trial)?;
             }
             committed = true;
-            Some(query.predicate().clone())
+            Some(predicate)
         };
         if zone_source {
             let predicate = continue_selection_predicate(&mut trial, predicate, &quantity)?;
@@ -402,6 +537,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 from: CardCollectionReferenceNode::Zone,
                 via: None,
                 random,
+                slots: None,
             });
         }
         if linked_source {
@@ -412,6 +548,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 from: CardCollectionReferenceNode::Linked,
                 via: None,
                 random,
+                slots: None,
             });
         }
         if via.is_some() {
@@ -422,6 +559,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 from: CardCollectionReferenceNode::Antecedent,
                 via,
                 random,
+                slots,
             });
         }
         trial.enter("collection.selection.source");
@@ -445,13 +583,20 @@ pub(in crate::oracle::canonical) fn try_recognize_card_selection_operand(
                 ) && matches!(quantity, CardSelectionQuantityNode::AnyNumber)),
             "the antecedent collection after of/from among",
         )?;
-        let predicate = continue_selection_predicate(&mut trial, predicate, &quantity)?;
+        // A postnominal item after the collection would qualify every
+        // slot's phrase at once; the slots keep their own qualifiers only.
+        let predicate = if slots.is_some() {
+            predicate
+        } else {
+            continue_selection_predicate(&mut trial, predicate, &quantity)?
+        };
         Ok(CardSelectionOperandNode {
             quantity,
             predicate,
             from,
             via: None,
             random,
+            slots,
         })
     })();
     match result {

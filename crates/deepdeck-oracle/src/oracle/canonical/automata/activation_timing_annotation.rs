@@ -193,42 +193,6 @@ pub(in crate::oracle::canonical) fn recognize_owned_ability_reminder(
     ))
 }
 
-/// Reads `(GLOSSARY)` restating the rule of a counter kind the parent
-/// places (CR 122.1d: `stun`), whatever its printed number. Fails when the
-/// counter kind has no glossary.
-pub(in crate::oracle::canonical) fn recognize_counter_glossary_reminder(
-    cursor: &mut OracleTokenCursor<'_>,
-    counter: &str,
-) -> MachineResult<()> {
-    cursor.enter("replacement.counter-glossary-reminder");
-    let glossaries = DEFINED_TERM_GLOSSARIES
-        .iter()
-        .filter(|entry| {
-            entry.owners.len() == 1
-                && matches!(entry.owners[0], [kind, "counter"] if kind.eq_ignore_ascii_case(counter))
-        })
-        .flat_map(|entry| entry.glossaries.iter())
-        .collect::<Vec<_>>();
-    cursor.require(
-        !glossaries.is_empty(),
-        "a reminder restating the rule of a counter this ability places",
-    )?;
-    cursor.consume("(")?;
-    let start = cursor.checkpoint();
-    let mut furthest: Option<super::super::MachineFailure> = None;
-    for glossary in glossaries {
-        cursor.rollback(start);
-        match cursor
-            .consume_phrase(glossary)
-            .and_then(|()| cursor.consume(")"))
-        {
-            Ok(()) => return Ok(()),
-            Err(failure) => keep_furthest(&mut furthest, failure),
-        }
-    }
-    Err(furthest.expect("a counter glossary was tried"))
-}
-
 /// The glossary of a defined term or rule an ability uses: read only when
 /// every owner phrase occurs in the ability's own tokens before it. Each
 /// glossary restates its rule; several printed wordings may restate it.

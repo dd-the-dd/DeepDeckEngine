@@ -552,6 +552,7 @@ impl GameEngine {
             &action.targets,
             &mut stack_decisions,
         );
+        self.record_casting_chosen_cost_paid_sets(&spell_definition, action, &mut stack_decisions);
         // CR 614.1c, 400.7: a consumed next-spell rule's entry counters
         // (`That creature enters with an additional +1/+1 counter on it.`)
         // ride on this stack object to the permanent it becomes.
@@ -618,6 +619,7 @@ impl GameEngine {
         self.apply_casting_exile_costs(action, &spell_definition)?;
         self.apply_casting_chosen_object_costs(action, &spell_definition)?;
         self.apply_casting_chosen_objects_costs(action, &spell_definition)?;
+        self.apply_casting_fixed_set_costs(action, &spell_definition, &stack_id)?;
         self.apply_casting_random_discard_costs(action, &spell_definition, &card_id)?;
         self.apply_casting_put_counter_costs(action, &spell_definition, provider)?;
         self.apply_escalate_costs_with_provider(action, &spell_definition, provider)?;

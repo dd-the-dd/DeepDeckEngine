@@ -64,6 +64,24 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     })
                 })
         }
+        // CR 603.12: the reflexive ability an optional entry choice creates.
+        // It declares nothing; `eventCards` names the decision whose chosen
+        // cards are the cards of its event (`triggeringCard`).
+        Some("createReflexiveTrigger") => {
+            value_kind(&operation["source"]) == Some("self")
+                // The entering permanent's controller (CR 603.3a).
+                && value_kind(&operation["controller"]) == Some("controllerOf")
+                && value_kind(&operation["controller"]["object"]) == Some("self")
+                && operation.get("ability").is_some_and(|ability| {
+                    triggered_rule_supported(ability)
+                        && ability["declaration"]["decisions"]
+                            .as_array()
+                            .is_none_or(Vec::is_empty)
+                })
+                && operation.get("eventCards").is_none_or(|cards| {
+                    value_kind(cards) == Some("decisionResult") && cards["decisionId"].is_string()
+                })
+        }
         Some("discardChosenCardOrReplaceEntry") => {
             operation["decisionId"].is_string()
                 && operation["destination"].as_str() == Some("graveyard")

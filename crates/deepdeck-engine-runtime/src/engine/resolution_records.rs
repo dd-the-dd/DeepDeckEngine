@@ -486,8 +486,17 @@ impl GameEngine {
     ) -> Option<i32> {
         let property = property(expression)?;
         let binding = expression["binding"].as_str()?;
-        let Some(RuntimeBinding::Objects(objects)) = bindings.get(binding) else {
-            return None;
+        // A set a casting cost paid with is recorded on the spell's
+        // decisions, not bound by an action of its program (CR 601.2h).
+        let objects = match bindings.get(binding) {
+            Some(RuntimeBinding::Objects(objects)) => objects.clone(),
+            Some(_) => return None,
+            None => decisions
+                .get(binding)?
+                .as_array()?
+                .iter()
+                .map(|id| id.as_str().map(ToOwned::to_owned))
+                .collect::<Option<Vec<_>>>()?,
         };
         let filter = expression.get("where").filter(|filter| !filter.is_null());
         let recorded = decisions.get(&effect_domains::bound_object_lki_key(binding));
@@ -497,7 +506,7 @@ impl GameEngine {
             Property::ManaValue => "manaValue",
         };
         let mut total = 0_i32;
-        for instance_id in objects {
+        for instance_id in &objects {
             let value = if let Some(record) =
                 recorded.and_then(|records| records.get(instance_id.as_str()))
             {

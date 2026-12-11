@@ -1383,6 +1383,26 @@ fn recognize_untargeted_zone_change(
                 },
             ))
         }
+        // `destroy a creature you control`, `destroy the creature with the
+        // least power` (CR 608.2d): the chosen permanents are destroyed,
+        // with the regeneration amendment of their number and the tie
+        // chooser of a definite superlative.
+        (ZoneChangeAction::Destroy, VerbObjectOperandNode::Selection(operand)) => {
+            cursor.enter("effect.zone-change.selection.destroy");
+            let cannot_regenerate = if plural {
+                super::recognize_plural_regeneration_amendment(cursor)?
+            } else {
+                super::recognize_scalar_regeneration_amendment(cursor)?
+            };
+            super::recognize_superlative_tie_rider(cursor, &operand)?;
+            Ok(LocalEffectNode::SelectedPermanents(
+                super::SelectedPermanentsEffectNode {
+                    action: super::SelectedPermanentAction::Destroy { cannot_regenerate },
+                    operand,
+                    until: None,
+                },
+            ))
+        }
         (
             ZoneChangeAction::Destroy,
             VerbObjectOperandNode::Collection {
@@ -1412,6 +1432,7 @@ fn recognize_untargeted_zone_change(
                     operand: super::PermanentSelectionOperandNode {
                         bounds: None,
                         query: objects,
+                        definite_superlative: false,
                     },
                     until: None,
                 },
@@ -1423,6 +1444,7 @@ fn recognize_untargeted_zone_change(
         ) => {
             cursor.enter("effect.zone-change.selection.return");
             recognize_owner_hand_destination(cursor, plural)?;
+            super::recognize_superlative_tie_rider(cursor, &operand)?;
             Ok(LocalEffectNode::SelectedPermanents(
                 super::SelectedPermanentsEffectNode {
                     action: super::SelectedPermanentAction::ReturnToOwnerHand,
@@ -1441,6 +1463,7 @@ fn recognize_untargeted_zone_change(
                     operand: super::PermanentSelectionOperandNode {
                         bounds: None,
                         query: objects,
+                        definite_superlative: false,
                     },
                     until: None,
                 },
@@ -1448,6 +1471,7 @@ fn recognize_untargeted_zone_change(
         }
         (ZoneChangeAction::Exile, VerbObjectOperandNode::Selection(operand)) => {
             cursor.enter("effect.zone-change.selection.exile");
+            super::recognize_superlative_tie_rider(cursor, &operand)?;
             Ok(LocalEffectNode::SelectedPermanents(
                 super::SelectedPermanentsEffectNode {
                     action: super::SelectedPermanentAction::Exile,
@@ -1521,6 +1545,7 @@ fn recognize_preposed_owner_hand_return(
         VerbObjectOperandNode::Collection { objects, .. } => super::PermanentSelectionOperandNode {
             bounds: None,
             query: objects,
+            definite_superlative: false,
         },
         VerbObjectOperandNode::Selection(operand) => operand,
         _ => {
@@ -1658,6 +1683,7 @@ fn recognize_related_collection(
             Ok(super::PermanentSelectionOperandNode {
                 bounds: None,
                 query: objects,
+                definite_superlative: false,
             })
         }
         _ => Err(cursor.fail(

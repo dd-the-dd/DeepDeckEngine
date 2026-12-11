@@ -1,0 +1,906 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "action-result-step-producers-batch29",
+  "cases": [
+    {
+      "id": "exact-minsc-and-boo-sacrificed-creature-condition-across-when-you-do",
+      "request": {
+        "cardName": "Minsc & Boo, Timeless Heroes",
+        "typeLine": "Legendary Planeswalker — Minsc",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "When Minsc & Boo enters and at the beginning of your upkeep, you may create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n+1: Put three +1/+1 counters on up to one target creature with trample or haste.\n−2: Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards.\nMinsc & Boo, Timeless Heroes can be your commander.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "activationLimit": {
+                "id": "loyaltyAbility",
+                "kind": "oncePerTurn"
+              },
+              "costs": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": -2
+                  },
+                  "kind": "payLoyalty",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "action": {
+                    "bind": "outcomeProducerResult:0",
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "sacrificePermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "performAction",
+                  "onPerformed": [
+                    {
+                      "ability": {
+                        "declaration": {
+                          "decisions": [
+                            {
+                              "candidates": {
+                                "kind": "anyTarget"
+                              },
+                              "id": "targetDamageable",
+                              "kind": "chooseTargets",
+                              "maximum": 1,
+                              "minimum": 1
+                            }
+                          ],
+                          "kind": "castingDeclaration"
+                        },
+                        "effects": [
+                          {
+                            "id": "whereX",
+                            "kind": "bind",
+                            "value": {
+                              "kind": "powerOf",
+                              "object": {
+                                "binding": "outcomeProducerResult:0",
+                                "kind": "singleBoundObject"
+                              }
+                            }
+                          },
+                          {
+                            "amount": {
+                              "id": "whereX",
+                              "kind": "boundValue"
+                            },
+                            "kind": "dealDamage",
+                            "recipient": {
+                              "id": "targetDamageable",
+                              "kind": "chosenTarget"
+                            },
+                            "source": {
+                              "kind": "self"
+                            }
+                          },
+                          {
+                            "condition": {
+                              "kind": "objectMatchesFilter",
+                              "object": {
+                                "kind": "boundObjects",
+                                "binding": "outcomeProducerResult:0"
+                              },
+                              "where": {
+                                "kind": "subtypeContains",
+                                "value": "Hamster"
+                              }
+                            },
+                            "else": [],
+                            "kind": "conditional",
+                            "then": [
+                              {
+                                "count": {
+                                  "id": "whereX",
+                                  "kind": "boundValue"
+                                },
+                                "kind": "drawCards",
+                                "player": {
+                                  "kind": "controllerOf",
+                                  "object": {
+                                    "kind": "self"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "event": {
+                          "kind": "reflexiveTriggerCreated",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "triggeredAbility",
+                        "source": {
+                          "kind": "self"
+                        }
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createReflexiveTrigger",
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "abilityCount": 4
+      }
+    },
+    {
+      "id": "exact-iron-man-sacrificed-artifact-mana-value-after-then-you-may",
+      "request": {
+        "cardName": "Iron Man, Titan of Innovation",
+        "typeLine": "Legendary Artifact Creature — Human Hero",
+        "manaCost": "{3}{U}{R}",
+        "oracleText": "Flying, haste\nGenius Industrialist — Whenever Iron Man attacks, create a Treasure token, then you may sacrifice a noncreature artifact. If you do, search your library for an artifact card with mana value equal to 1 plus the sacrificed artifact's mana value, put it onto the battlefield tapped, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"manaValueOf\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"singleBoundObject\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"bind\":\"effectStepObject:0\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardManaValue"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shadow-mana-value-of-the-sacrificed-permanent-paid-resolution-cost",
+      "request": {
+        "cardName": "Shadow, Mysterious Assassin",
+        "typeLine": "Legendary Creature — Human Assassin",
+        "manaCost": "{2}{B}",
+        "oracleText": "Deathtouch\nThrow — Whenever Shadow deals combat damage to a player, you may sacrifice another nonland permanent. If you do, draw two cards and each opponent loses life equal to the mana value of the sacrificed permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"optionalPayCostPerformEffects\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"bindPaidObject\":\"resolutionCostPaidObject:0\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"manaValueOf\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardManaValue"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reweave-shares-a-card-type-with-the-sacrificed-permanent",
+      "request": {
+        "cardName": "Reweave",
+        "typeLine": "Instant — Arcane",
+        "manaCost": "{5}{U}",
+        "oracleText": "Target permanent's controller sacrifices it. If the player does, they reveal cards from the top of their library until they reveal a permanent card that shares a card type with the sacrificed permanent, put that card onto the battlefield, then shuffle.\nSplice onto Arcane {2}{U}{U} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"sharesCharacteristic\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"effectStepObject:0\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"singleBoundObject\""
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentPower"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardManaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-grab-the-prize-discarded-card-of-a-spell-additional-cost",
+      "request": {
+        "cardName": "Grab the Prize",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, discard a card.\nDraw two cards. If the discarded card wasn't a land card, Grab the Prize deals 2 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"bindObjectAs\":\"discardedCardObject\""
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"kind\":\"objectMatchesFilter\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chomping-mastasaur-discarded-card-mana-value-across-reflexive-discard",
+      "request": {
+        "cardName": "Chomping Mastasaur",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Whenever this creature enters or attacks, discard a card, then seek a nonland card. When you discard a card this way, this creature deals damage equal to the discarded card's mana value to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"manaValueOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"singleBoundObject\""
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentPower"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardManaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dimir-house-guard-transmute-discarded-source-card",
+      "request": {
+        "cardName": "Dimir House Guard",
+        "typeLine": "Creature — Skeleton",
+        "manaCost": "{3}{B}",
+        "oracleText": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nSacrifice a creature: Regenerate this creature.\nTransmute {1}{B}{B} ({1}{B}{B}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/2/rule",
+            "contains": "\"kind\":\"sharesCharacteristic\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/2/rule",
+            "notContains": "discardedCardObject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-muddle-the-mixture-transmute-discarded-source-card",
+      "request": {
+        "cardName": "Muddle the Mixture",
+        "typeLine": "Instant",
+        "manaCost": "{U}{U}",
+        "oracleText": "Counter target instant or sorcery spell.\nTransmute {1}{U}{U} ({1}{U}{U}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"characteristic\":\"manaValue\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-grozoth-transmute-discarded-source-card",
+      "request": {
+        "cardName": "Grozoth",
+        "typeLine": "Creature — Leviathan",
+        "manaCost": "{6}{U}{U}{U}",
+        "oracleText": "Defender (This creature can't attack.)\nWhen this creature enters, you may search your library for any number of cards that have mana value 9, reveal them, put them into your hand, then shuffle.\n{4}: This creature loses defender until end of turn.\nTransmute {1}{U}{U} ({1}{U}{U}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/3/rule",
+            "contains": "\"characteristic\":\"manaValue\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/2/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/3/rule",
+            "notContains": "discardedCardObject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-clutch-of-the-undercity-transmute-discarded-source-card",
+      "request": {
+        "cardName": "Clutch of the Undercity",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}{B}",
+        "oracleText": "Return target permanent to its owner's hand. Its controller loses 3 life.\nTransmute {1}{U}{B} ({1}{U}{B}, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "contains": "\"characteristic\":\"manaValue\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-activated-sacrifice-step-condition-across-when-you-do",
+      "request": {
+        "cardName": "Bone Augur",
+        "typeLine": "Creature — Zombie Cleric",
+        "manaCost": "{2}{B}",
+        "oracleText": "{1}{B}, {T}: Sacrifice a creature. When you do, target player loses 1 life. If the sacrificed creature was a Zombie, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"objectMatchesFilter\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"boundObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"Zombie\""
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentPower"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardManaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-optional-discard-condition-and-mana-value",
+      "request": {
+        "cardName": "Ember Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "You may discard a card. If you do, Ember Ledger deals damage equal to the mana value of the discarded card to any target. If the discarded card was an instant card, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"kind\":\"optionalPayCostPerformEffects\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"kind\":\"manaValueOf\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"kind\":\"boundObjects\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mandatory-discard-condition-across-when-you-do",
+      "request": {
+        "cardName": "Ember Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Discard a card. When you do, Ember Ledger deals 2 damage to any target. If the discarded card was an instant card, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"kind\":\"objectMatchesFilter\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "contains": "\"kind\":\"boundObjects\""
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          }
+        ]
+      }
+    },
+    {
+      "id": "regression-trigger-sacrificed-toughness-read-by-the-participle-path",
+      "request": {
+        "cardName": "Grim Ledger",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, sacrifice a creature. When you do, you gain life equal to the sacrificed creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"toughnessOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"singleBoundObject\""
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentPower"
+              },
+              {
+                "pointer": "",
+                "notContains": "sacrificedPermanentManaValue"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardObject"
+              },
+              {
+                "pointer": "",
+                "notContains": "discardedCardManaValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrificed-creature-condition-without-any-producer",
+      "request": {
+        "cardName": "Hollow Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card. If the sacrificed creature was a Zombie, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrificed-creature-power-read-only-by-the-declined-outcome",
+      "request": {
+        "cardName": "Spurned Ledger",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, you may sacrifice another creature. If you don't, you gain life equal to the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-sacrifice-steps-compete-for-the-sacrificed-creature",
+      "request": {
+        "cardName": "Twin Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Sacrifice a creature. Sacrifice an artifact. When you do, you gain life equal to the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-two-creatures-names-no-single-sacrificed-creature",
+      "request": {
+        "cardName": "Pair Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Sacrifice two creatures. When you do, you gain life equal to the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-opponent-sacrifices-names-no-single-sacrificed-creature",
+      "request": {
+        "cardName": "Many Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent sacrifices a creature. You gain life equal to the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-player-discards-names-no-single-discarded-card",
+      "request": {
+        "cardName": "Every Ledger",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Each player discards a card. Every Ledger deals damage equal to the discarded card's mana value to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.sacrificed-cost-object.source"
+          }
+        ]
+      }
+    }
+  ]
+}

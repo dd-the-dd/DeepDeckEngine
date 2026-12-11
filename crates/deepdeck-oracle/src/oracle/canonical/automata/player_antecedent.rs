@@ -111,6 +111,11 @@ pub(in crate::oracle::canonical) struct PopulationPerformanceProducer {
     pub players: PlayerSetReferenceNode,
     pub excluding_controller: bool,
     pub optional: bool,
+    /// The instruction each member was given is a library search (CR
+    /// 701.23): a written-out restatement `who searched their library this
+    /// way` names the members who performed it. A search records no object
+    /// a count could read, so only its performance is observed.
+    pub searches_library: bool,
 }
 
 /// The population performance producer the immediately preceding action is,
@@ -137,6 +142,7 @@ pub(in crate::oracle::canonical) fn population_performance_producer(
                 players: *players,
                 excluding_controller: *excluding_controller,
                 optional: false,
+                searches_library: false,
             });
         }
         _ => return None,
@@ -153,7 +159,41 @@ pub(in crate::oracle::canonical) fn population_performance_producer(
         players: *players,
         excluding_controller: *excluding_controller,
         optional: matches!(node.effect.as_ref(), LocalEffectNode::OptionalSequence(_)),
+        searches_library: instruction_searches_library(node.effect.as_ref()),
     })
+}
+
+/// Whether a member's instruction opens with a library search (CR 701.23),
+/// alone or as the first action of a permission (`each player may search
+/// their library for ... and put ...`). Every later action of the
+/// instruction belongs to the same performance (CR 608.2c, 609.3).
+fn instruction_searches_library(effect: &LocalEffectNode) -> bool {
+    match effect {
+        LocalEffectNode::ControllerLibrarySearch(_) | LocalEffectNode::OptionalLibrarySearch(_) => {
+            true
+        }
+        LocalEffectNode::OptionalSequence(sequence) => sequence
+            .effects
+            .first()
+            .is_some_and(instruction_searches_library),
+        _ => false,
+    }
+}
+
+/// True when the producer's record decides the relative for every member of
+/// the consumer population (CR 608.2c). A member outside the producer's
+/// population was never given its instruction: it did not perform it, so a
+/// positive outcome (`each player who does`, `who searched their library
+/// this way`) may restate the instruction of a narrower population; a
+/// negative one (`who didn't`, `who can't`) needs every member to have been
+/// given the instruction.
+pub(in crate::oracle::canonical) fn population_observed_by_producer(
+    producer: &PopulationPerformanceProducer,
+    players: PlayerSetReferenceNode,
+    excluding_controller: bool,
+    performed: bool,
+) -> bool {
+    performed || population_within_producer(producer, players, excluding_controller)
 }
 
 /// True when every member of the consumer population is a member of the

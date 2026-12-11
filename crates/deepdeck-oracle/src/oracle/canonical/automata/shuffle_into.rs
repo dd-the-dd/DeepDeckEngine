@@ -98,6 +98,7 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_zones_into_library(
                 attacking: None,
                 origin: None,
                 until: None,
+                alternatives: Vec::new(),
             },
         })
         .collect::<Vec<_>>();
@@ -247,6 +248,7 @@ pub(in crate::oracle::canonical) fn recognize_shuffle_library_destination(
         attacking: None,
         origin: None,
         until: None,
+        alternatives: Vec::new(),
     })
 }
 

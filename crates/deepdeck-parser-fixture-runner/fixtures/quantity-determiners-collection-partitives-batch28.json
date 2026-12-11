@@ -73,7 +73,7 @@
       }
     },
     {
-      "id": "exact-slumbering-trudge-x-gated-enters-tapped",
+      "id": "exact-slumbering-trudge-second-sentence-enters-tapped",
       "request": {
         "cardName": "Slumbering Trudge",
         "typeLine": "Creature — Plant Beast",
@@ -85,16 +85,11 @@
       "expect": {
         "outcome": "success",
         "cardStatus": "canonical",
-        "resultAssertions": [
-          { "pointer": "", "contains": "\"kind\":\"putEnteringCounters\"" },
-          { "pointer": "", "contains": "\"counter\":\"stun\"" },
-          { "pointer": "", "contains": "\"kind\":\"setEnteringState\"" },
-          { "pointer": "", "contains": "\"tapped\":true" },
-          { "pointer": "", "contains": "\"operator\":\"<=\"" }
-        ],
         "abilities": [
           {
             "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
             "rule": {
               "kind": "replacementEffect",
               "source": { "kind": "self" },
@@ -119,16 +114,27 @@
                   },
                   "then": [
                     { "kind": "setEnteringState", "object": { "kind": "self" }, "tapped": true }
-                  ]
+                  ],
+                  "else": []
                 }
               ]
-            }
+            },
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/replacement/1/then/0/tapped",
+                "equals": true
+              }
+            ]
           }
         ]
       }
     },
     {
-      "id": "known-gap-exact-end-blaze-epiphany-delayed-departed-object-power",
+      "id": "exact-end-blaze-epiphany-delayed-departed-object-power",
       "request": {
         "cardName": "End-Blaze Epiphany",
         "typeLine": "Instant",
@@ -138,12 +144,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPermanent\""
           }
         ]
       }

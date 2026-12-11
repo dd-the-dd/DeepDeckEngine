@@ -2,8 +2,12 @@
 
 mod decisions;
 #[cfg(test)]
+#[path = "entry_continuation_tests.rs"]
+mod entry_continuation_tests;
+#[cfg(test)]
 #[path = "entry_cost_tests.rs"]
 mod entry_cost_tests;
+mod reflexive;
 
 use super::super::*;
 

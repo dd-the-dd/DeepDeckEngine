@@ -19,6 +19,10 @@
 //! enters with ...`: the same replacement, conditioned on the source's own
 //! escape cast record (the shared `CastChoice::Escaped` atom). Whether the
 //! face can produce that record is checked after card composition.
+//! The sentences after the modification are the shared entry continuations
+//! (`entry_frame::recognize_entry_continuations`): `If X is 2 or less, it
+//! enters tapped.` is another entering state of the same replacement,
+//! applied when its condition holds as the permanent enters (CR 614.1c).
 use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 use super::super::{MachineResult, OracleTokenCursor};
@@ -42,9 +46,8 @@ pub(in crate::oracle::canonical) struct SourceEntryCountersNode {
     /// among which the controller chooses one as the source enters; empty
     /// for a single placement.
     pub alternatives: Vec<super::CounterPlacementNode>,
-    /// `... . If CONDITION, it enters tapped.`: the source also enters
-    /// tapped when this condition holds as it enters (CR 614.1c).
-    pub tapped_condition: Option<StaticConditionNode>,
+    /// The sentences after the modification (CR 614.1c, 603.12).
+    pub continuations: Vec<super::EntryContinuationNode>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +64,6 @@ enum State {
     Scale,
     Condition,
     Terminator,
-    TappedCondition,
     Complete,
 }
 
@@ -79,10 +81,10 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
     let mut counter = None;
     let mut count = None;
     let mut condition = None;
-    let mut tapped_condition = None;
     let mut optional = false;
     let mut alternatives = Vec::new();
     let mut escapes = false;
+    let mut continuations = Vec::new();
     // `a number of KIND counters on it equal to AMOUNT`: the shared deferred
     // quantity, closed after the recipient (CR 107.1).
     let mut deferred = None;
@@ -335,63 +337,59 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
             State::Terminator => {
                 cursor.enter("replacement.entry-counters.terminator");
                 cursor.consume(".")?;
-                if cursor
-                    .peek()
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("if"))
-                {
-                    State::TappedCondition
-                } else {
-                    State::Complete
+                // A keyword counter grants its keyword (CR 122.1b): a
+                // reminder of a keyword one of the placements grants.
+                let keywords = counter
+                    .iter()
+                    .chain(alternatives.iter().map(|placement| &placement.counter))
+                    .filter_map(keyword_of_counter)
+                    .collect::<Vec<_>>();
+                if cursor.peek() == Some("(") && !keywords.is_empty() {
+                    cursor.enter("replacement.entry-counters.keyword-reminder");
+                    super::recognize_granted_keyword_reminder(cursor, &keywords, false)?;
                 }
-            }
-            State::TappedCondition => {
-                // `If X is 2 or less, it enters tapped.`: a second
-                // entering-state modification of the same replacement.
-                cursor.enter("replacement.entry-counters.tapped-condition");
-                cursor.consume("if")?;
-                tapped_condition = Some(recognize_static_condition(
-                    cursor,
-                    StaticConditionContext {
-                        source_subject: true,
-                        name_links,
-                        name_failure,
-                    },
-                )?);
-                cursor.consume(",")?;
-                let pronoun = cursor
-                    .peek()
-                    .filter(|raw| {
-                        ["it", "he", "she"]
+                // A stun counter's reminder restates its own rule (CR 122.1d).
+                if cursor.peek() == Some("(") {
+                    super::recognize_intrinsic_counter_reminder(
+                        cursor,
+                        counter
                             .iter()
-                            .any(|candidate| raw.eq_ignore_ascii_case(candidate))
-                    })
-                    .map(str::to_string);
-                let pronoun = cursor.require_value(pronoun, "the entering source pronoun `it`")?;
-                cursor.consume(&pronoun)?;
-                cursor.consume_phrase(&["enters", "tapped", "."])?;
+                            .chain(alternatives.iter().map(|placement| &placement.counter)),
+                    )?;
+                }
+                continuations = super::recognize_entry_continuations(
+                    cursor,
+                    super::EntryContinuationFrame {
+                        optional,
+                        copies_graveyard_card: false,
+                    },
+                    name_links,
+                    name_failure,
+                )?;
+                if !continuations.is_empty() {
+                    cursor.enter("replacement.entry-counters.continuation.applicability");
+                    // The modification's own condition gates its whole
+                    // replacement; a following sentence is applied
+                    // independently of it.
+                    cursor.require(
+                        condition.is_none() && !escapes && alternatives.is_empty(),
+                        "one unconditioned counter placement before a continuation",
+                    )?;
+                    if cursor.peek() == Some("(") {
+                        super::recognize_intrinsic_counter_reminder(
+                            cursor,
+                            counter.iter().chain(
+                                continuations
+                                    .iter()
+                                    .flat_map(super::continuation_counters)
+                                    .map(|placement| &placement.counter),
+                            ),
+                        )?;
+                    }
+                }
                 State::Complete
             }
             State::Complete => {
-                // A keyword counter grants its keyword (CR 122.1b): a
-                // reminder of a keyword one of the placements grants.
-                let glossed = counter
-                    .iter()
-                    .chain(alternatives.iter().map(|placement| &placement.counter))
-                    .find(|counter| keyword_of_counter(counter).is_none());
-                if cursor.peek() == Some("(")
-                    && let Some(glossed) = glossed.filter(|_| alternatives.is_empty())
-                {
-                    // CR 122.1d: the stun counter's rule restated.
-                    super::recognize_counter_glossary_reminder(cursor, glossed.as_str())?;
-                } else if cursor.peek() == Some("(") {
-                    cursor.enter("replacement.entry-counters.keyword-reminder");
-                    let keywords = counter
-                        .iter()
-                        .chain(alternatives.iter().map(|placement| &placement.counter))
-                        .filter_map(keyword_of_counter)
-                        .collect::<Vec<_>>();
-                    super::recognize_granted_keyword_reminder(cursor, &keywords, false)?;
-                }
                 cursor.enter("replacement.entry-counters.complete");
                 cursor.finish()?;
                 if escapes {
@@ -413,7 +411,7 @@ pub(in crate::oracle::canonical) fn recognize_source_entry_counters(
                     condition,
                     optional,
                     alternatives,
-                    tapped_condition,
+                    continuations,
                 });
             }
         };

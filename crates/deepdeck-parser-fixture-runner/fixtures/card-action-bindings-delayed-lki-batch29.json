@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-action-bindings-delayed-lki-batch29",
+  "cases": [
+    {
+      "id": "exact-end-blaze-epiphany-departed-power-and-delayed-play-scope",
+      "request": {
+        "cardName": "End-Blaze Epiphany",
+        "typeLine": "Instant",
+        "manaCost": "{X}{R}",
+        "oracleText": "End-Blaze Epiphany deals X damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"powerOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPermanent\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"untilEndOfNextTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cryptek-departed-card-returns",
+      "request": {
+        "cardName": "Cryptek",
+        "typeLine": "Artifact Creature — Necron Wizard",
+        "manaCost": "{3}{B}",
+        "oracleText": "{1}{B}, {T}: Choose another target artifact creature you control. When that creature dies this turn, return it to the battlefield tapped under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-scintillating-encore-departed-card-returns",
+      "request": {
+        "cardName": "Scintillating Encore",
+        "typeLine": "Instant",
+        "manaCost": "{W/B}",
+        "oracleText": "Target creature you control perpetually gets +2/+0. When that creature dies this turn, return it to the battlefield tapped under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-together-forever-that-card-is-the-departed-card",
+      "request": {
+        "cardName": "Together Forever",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}{W}",
+        "oracleText": "When this enchantment enters, support 2. (Put a +1/+1 counter on each of up to two target creatures.)\n{1}: Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringCard\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-waltz-of-rage-created-trigger-reader-stays-in-scope",
+      "request": {
+        "cardName": "Waltz of Rage",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"untilEndOfNextTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-fire-giants-fury-created-trigger-reader-stays-in-scope",
+      "request": {
+        "cardName": "Fire Giant's Fury",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target Giant you control gets +2/+2 and gains trample until end of turn. Whenever it deals combat damage to a player this turn, exile that many cards from the top of your library. Until the end of your next turn, you may play those cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"untilEndOfNextTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-loyal-inventor-optional-search-observation-exported",
+      "request": {
+        "cardName": "Loyal Inventor",
+        "typeLine": "Creature — Human Artificer",
+        "manaCost": "{2}{U}",
+        "oracleText": "Vigilance\nWhen this creature enters, you may search your library for an artifact card, reveal it, then shuffle. Put that card into your hand if you control an Assassin. Otherwise, put that card on top of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"optionalCards\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-departure-life-equal-to-last-known-toughness",
+      "request": {
+        "cardName": "Toughness Vigil",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. When that creature dies this turn, you gain life equal to its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"toughnessOf\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"triggeringPermanent\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-count-equal-to-its-power-without-antecedent",
+      "request": {
+        "cardName": "Orphan Count",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile a number of cards from the top of your library equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-departed-mana-value-has-no-last-known-read",
+      "request": {
+        "cardName": "Mana Vigil",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. When that creature dies this turn, you gain life equal to its mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-delayed-result-reader-after-an-unrelated-instruction",
+      "request": {
+        "cardName": "Severed Vigil",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. When that creature dies this turn, exile the top card of your library. You gain 2 life. Until the end of your next turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
