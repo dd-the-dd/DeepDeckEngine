@@ -105,6 +105,22 @@ impl GameEngine {
                         "decisionId": decision_id,
                         "value": chosen_value,
                     }));
+                    // CR 614.12, 607.2: an as-enters choice is public; log it
+                    // so every player sees what the permanent named.
+                    let (event_kind, mut detail) = if decision_id == "chosenCardName" {
+                        ("cardNameChosen", json!({ "name": chosen_value }))
+                    } else {
+                        ("entryChoiceMade", json!({}))
+                    };
+                    detail["decisionId"] = json!(decision_id);
+                    detail["value"] = json!(chosen_value);
+                    detail["sourceName"] = json!(card.definition.name);
+                    self.record_event(
+                        event_kind,
+                        Some(card.controller.clone()),
+                        Some(card.instance_id.clone()),
+                        detail,
+                    );
                     stored_choice_binding::bind_stored_choice(
                         &mut card.definition,
                         decision_id,
