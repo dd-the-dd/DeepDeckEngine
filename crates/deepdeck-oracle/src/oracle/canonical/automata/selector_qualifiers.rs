@@ -106,6 +106,37 @@ pub(super) fn without_qualifier_form(cursor: &OracleTokenCursor<'_>) -> Option<W
     })
 }
 
+/// `has` / `have` before a per-object qualifier (`has an odd mana value`,
+/// `has an activated ability`): the possession verb of a relative clause
+/// states the same atom `with` states, never a set constraint or a
+/// superlative. Pure lookahead.
+pub(super) fn possession_qualifier_form(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<WithQualifierForm> {
+    if !(word_at(cursor, 0, "has") || word_at(cursor, 0, "have")) {
+        return None;
+    }
+    qualifier_form_after_preposition(cursor).filter(|form| {
+        matches!(
+            form,
+            WithQualifierForm::ManaCostSymbol
+                | WithQualifierForm::ManaValueParity
+                | WithQualifierForm::AbilityPresence
+                | WithQualifierForm::KeywordAbility
+        )
+    })
+}
+
+/// Reads the possession verb and one per-object qualifier (see
+/// [`possession_qualifier_form`]).
+pub(super) fn recognize_possession_qualifier(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: WithQualifierForm,
+) -> MachineResult<SelectorPredicate> {
+    let verb = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+    recognize_qualifier_after(cursor, &verb, form, false)
+}
+
 /// The qualifier form after the preposition at the cursor (`with` or
 /// `without`). Pure lookahead.
 fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<WithQualifierForm> {

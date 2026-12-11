@@ -9,9 +9,59 @@ use crate::oracle::syntax::AbilityInput;
 pub(in crate::oracle::canonical) fn claims_deck_construction_keyword_family(
     input: &AbilityInput<'_>,
 ) -> bool {
-    deck_construction_keyword_starts(&OracleTokenCursor::new(
-        "deck-construction-keyword-claim",
-        input.tokens,
+    let cursor = OracleTokenCursor::new("deck-construction-keyword-claim", input.tokens);
+    deck_construction_keyword_starts(&cursor) || companion_keyword_starts(&cursor)
+}
+
+/// CR 702.139a: the companion condition is a pair of starting-deck card
+/// filters composed from the shared object query; CR 116.2g: the special
+/// action puts the companion into hand for its cost at sorcery timing.
+fn parse_companion_keyword(input: &AbilityInput<'_>) -> MachineResult<CanonicalRuleDraft> {
+    let mut cursor = OracleTokenCursor::new("companion-keyword", input.tokens);
+    let node = recognize_companion_keyword(&mut cursor)?;
+    cursor.enter("lower.keyword.companion.condition");
+    let lower = |cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredicate| {
+        let filter = lower_card_object_predicate(predicate);
+        if filter.is_null() {
+            Err(cursor.fail("a starting-deck card predicate with a typed card filter"))
+        } else {
+            Ok(filter)
+        }
+    };
+    let deck_condition = match &node.condition {
+        CompanionCondition::EveryStartingDeckCard { scope, requirement } => json!({
+            "kind": "everyStartingDeckCard",
+            "where": match scope {
+                Some(scope) => lower(&cursor, scope)?,
+                None => Value::Null,
+            },
+            "satisfies": lower(&cursor, requirement)?,
+        }),
+        CompanionCondition::MinimumDeckSizeExtra(count) => json!({
+            "kind": "minimumDeckSizeExtra",
+            "count": { "kind": "integer", "value": count },
+        }),
+    };
+    let acquisition_cost = match &node.acquisition {
+        Some(cost) => lower_resource_mana_payment(cost),
+        None => json!({ "kind": "payMana", "manaCost": "{3}" }),
+    };
+    Ok(draft(
+        json!({
+            "kind": "keywordAbility",
+            "source": self_ref(),
+            "ability": {
+                "kind": "companion",
+                "deckCondition": deck_condition,
+                "acquisitionCost": acquisition_cost,
+                "timing": { "kind": "sorceryTiming" },
+            },
+        }),
+        &[
+            "Recognize the companion keyword and its starting-deck condition (CR 702.139a)",
+            "Compose the condition from the shared card query and relative predicate",
+            "Type the special action's cost and sorcery timing (CR 116.2g)",
+        ],
     ))
 }
 
@@ -35,6 +85,9 @@ fn lower_deck_construction_keyword(keyword: &DeckConstructionKeyword) -> Value {
 pub(in crate::oracle::canonical) fn parse_deck_construction_keyword(
     input: &AbilityInput<'_>,
 ) -> MachineResult<CanonicalRuleDraft> {
+    if companion_keyword_starts(&OracleTokenCursor::new("companion-keyword", input.tokens)) {
+        return parse_companion_keyword(input);
+    }
     let mut cursor = OracleTokenCursor::new("deck-construction-keyword", input.tokens);
     let keyword = recognize_deck_construction_keyword(&mut cursor)?;
     if let DeckConstructionKeyword::PartnerWith { name } = &keyword {

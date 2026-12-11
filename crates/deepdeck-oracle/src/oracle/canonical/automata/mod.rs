@@ -64,6 +64,7 @@ mod color_set_mana;
 mod color_set_query;
 mod combat_restriction;
 mod command_zone_action;
+mod companion_keyword;
 mod comparison_difference;
 mod compound_activated;
 mod compound_exile;
@@ -2953,6 +2954,7 @@ pub(super) use trigger_guard::*;
 pub(super) use trigger_program::*;
 
 pub(super) use boolean_condition::*;
+pub(super) use companion_keyword::*;
 pub(super) use deck_construction_keyword::*;
 pub(super) use definite_object_description::*;
 pub(super) use token_window::*;
