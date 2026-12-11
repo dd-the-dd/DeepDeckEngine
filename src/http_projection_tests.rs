@@ -55,6 +55,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             analytics_recording: false,
             state,
             calculated_stats: BTreeMap::new(),
+            chosen_values: BTreeMap::new(),
             decision: None,
             error: None,
             match_state: None,
@@ -94,6 +95,35 @@ fn a_face_down_exiled_card_without_a_grant_is_hidden_from_its_owner_too() {
             .iter()
             .all(|card| card.instance_id != id)
     );
+}
+
+#[test]
+fn every_viewer_sees_the_card_name_a_permanent_chose_as_it_entered() {
+    let (mut view, _) = view_with_face_down_exile(None);
+    let mut needle = view.state.players[0].library.pop().expect("a library card");
+    needle.definition.name = "Pithing Needle".to_string();
+    needle.definition.rules.push(json!({
+        "kind": "storedDecisionValue",
+        "decisionId": "chosenCardName",
+        "value": "Grim Lavamancer",
+    }));
+    let needle_id = needle.instance_id.clone();
+    view.state.players[0].battlefield.push(needle);
+
+    for viewer in ["player-1", "player-2"] {
+        let projected = project_session_view(view.clone(), viewer);
+        assert_eq!(
+            projected.chosen_values[&needle_id]
+                .get("chosenCardName")
+                .map(String::as_str),
+            Some("Grim Lavamancer"),
+        );
+        let json = serde_json::to_value(&projected).expect("view serializes");
+        assert_eq!(
+            json["chosenValues"][&needle_id]["chosenCardName"],
+            "Grim Lavamancer"
+        );
+    }
 }
 
 #[test]
