@@ -42,7 +42,10 @@ impl LaterLibraryShuffles {
                     any: super::library_search_move::effect_shuffles_a_library(effect),
                     controller: (performer == searcher
                         || performer
-                            .is_some_and(super::library_search_move::performer_is_every_player))
+                            .is_some_and(super::library_search_move::performer_is_every_player)
+                        || performer.is_some_and(
+                            super::library_search_move::performer_is_every_performing_player,
+                        ))
                         && super::library_search_move::effect_shuffles_controller_library(effect),
                 }
             })
@@ -2287,6 +2290,9 @@ impl CardCollectionMemory {
             self.complement_exclusions.clear();
             self.removed_up_to_size = 0;
         }
+        if let Some(slots) = &selection.slots {
+            return self.lower_selection_slots(cursor, selection, slots, from, effects);
+        }
         // A bare `card` noun is the domain itself and filters nothing; any
         // other predicate keeps its lowering, never silently dropped.
         let predicate = selection
@@ -2388,6 +2394,86 @@ impl CardCollectionMemory {
             self.removed_up_to_size = self.removed_up_to_size.max(fixed.unwrap_or(0));
         }
         Ok((result, fixed))
+    }
+
+    /// `a creature card and/or a land card from among them` (CR 608.2d):
+    /// one choice of at most one card per phrase, in written order, each
+    /// among the collection's cards of its phrase that no earlier phrase
+    /// chose, so one card never fills two phrases. `and` chooses one card
+    /// of every phrase that has one; `and/or` chooses at least one card in
+    /// all when any phrase has one: a phrase must be chosen when no earlier
+    /// phrase was and no later phrase has a candidate left. The selected
+    /// cards are the union of the choices.
+    fn lower_selection_slots(
+        &mut self,
+        cursor: &OracleTokenCursor<'_>,
+        selection: &CardSelectionOperandNode,
+        slots: &CardSelectionSlots,
+        from: Value,
+        effects: &mut Vec<Value>,
+    ) -> MachineResult<(Value, Option<i64>)> {
+        let mut cursor = cursor.clone();
+        cursor.enter("lower.card-action.selection.slots");
+        cursor.require(
+            !selection.random
+                && matches!(
+                    selection.quantity,
+                    CardSelectionQuantityNode::Exactly(NumericExpression::Atom(
+                        NumericAtom::Integer(1)
+                    ))
+                ),
+            "one card chosen by the player for each separately headed phrase",
+        )?;
+        let filters = slots
+            .predicates
+            .iter()
+            .map(lower_card_object_predicate)
+            .collect::<Vec<_>>();
+        let mut chosen: Vec<Value> = Vec::with_capacity(filters.len());
+        for (index, filter) in filters.iter().enumerate() {
+            let earlier = json!({"kind":"union", "sets":chosen.clone()});
+            let candidates = if chosen.is_empty() {
+                from.clone()
+            } else {
+                difference(from.clone(), earlier.clone())
+            };
+            let available = count(json!({"kind":"filterObjects",
+                "objects":candidates.clone(), "where":filter.clone()}));
+            let one = json!({"kind":"minimum", "operands":[integer(1), available.clone()]});
+            let minimum = match slots.join {
+                CardSelectionSlotJoin::Each => one.clone(),
+                CardSelectionSlotJoin::AnyOrAll => {
+                    let mut owed = integer(1);
+                    if !chosen.is_empty() {
+                        owed = json!({"kind":"subtract", "left":owed, "right":count(earlier)});
+                    }
+                    let later = &filters[index + 1..];
+                    if !later.is_empty() {
+                        let later_filter = match later {
+                            [only] => only.clone(),
+                            several => json!({"kind":"or", "operands":several}),
+                        };
+                        let later_available = count(json!({"kind":"filterObjects",
+                            "objects":candidates.clone(),
+                            "where":later_filter}));
+                        owed = json!({"kind":"subtract", "left":owed, "right":later_available});
+                    }
+                    json!({"kind":"maximum", "operands":[integer(0),
+                        {"kind":"minimum", "operands":[owed, available]}]})
+                }
+            };
+            let id = fresh("cardsForHand", &mut self.next_selection);
+            self.allocated_ids.insert(id.clone());
+            effects.push(json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "from":candidates, "where":filter, "minimum":minimum, "maximum":one}));
+            chosen.push(decision_result(&id));
+        }
+        let result = json!({"kind":"union", "sets":chosen});
+        self.selected.push(result.clone());
+        self.complement_exclusions.push(result.clone());
+        let maximum = i64::try_from(filters.len()).ok();
+        self.mention((result.clone(), maximum));
+        Ok((result, maximum))
     }
 
     /// `the top|bottom [N] [QUERY] card(s) of OWNER graveyard`: the

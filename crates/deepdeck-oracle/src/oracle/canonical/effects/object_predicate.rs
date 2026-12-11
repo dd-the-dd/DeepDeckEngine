@@ -977,7 +977,10 @@ pub(in crate::oracle::canonical) fn lower_permanent_collection(
 
 /// Whether some branch of `predicate` explicitly names an object domain
 /// other than `domain` (`spell`, `card`).
-fn names_object_kind_other_than(predicate: &ObjectPredicate, domain: ObjectKind) -> bool {
+pub(in crate::oracle::canonical) fn names_object_kind_other_than(
+    predicate: &ObjectPredicate,
+    domain: ObjectKind,
+) -> bool {
     match predicate {
         ObjectPredicate::ObjectKind(kind) => *kind != domain,
         ObjectPredicate::Not(operand) => names_object_kind_other_than(operand, domain),

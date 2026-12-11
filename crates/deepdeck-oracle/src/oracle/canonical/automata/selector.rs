@@ -2324,6 +2324,27 @@ pub(in crate::oracle::canonical) fn recognize_counter_qualifier(
     }))
 }
 
+/// True when the counter qualifier beginning `offset` tokens ahead locates
+/// its counters with the plural pronoun (`... counters on them`). A
+/// singular possession verb (`has`) agrees only with a singular pronoun.
+/// Lookahead only.
+pub(in crate::oracle::canonical) fn counter_qualifier_plural_location(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> bool {
+    if !counter_qualifier_starts(cursor, offset) {
+        return false;
+    }
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset + at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    (1..10)
+        .find(|at| (word(*at, "counter") || word(*at, "counters")) && word(at + 1, "on"))
+        .is_some_and(|at| word(at + 2, "them"))
+}
+
 /// The lexicon row of the singular source-or-anaphor pronoun (CR 608.2c,
 /// 201.5): a card that names itself with a gendered pronoun (`Kaito has one
 /// or more loyalty counters on him, he's a 3/4 Ninja creature`) uses the

@@ -2303,7 +2303,7 @@
             "index": 0,
             "status": "canonical",
             "recognizer": "native",
-            "abilityType": "staticAbility",
+            "abilityType": "replacementEffect",
             "ruleAssertions": [
               {
                 "pointer": "/replacement/0/kind",

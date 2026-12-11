@@ -445,6 +445,7 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
                     from: fragment.node,
                     via: None,
                     random: false,
+                    slots: None,
                 }));
             }
             if let Some(object) = card_pronoun_object_antecedent(cursor, fragment.node, nominal) {
@@ -899,6 +900,7 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
                 from: CardCollectionReferenceNode::Antecedent,
                 via: None,
                 random: false,
+                slots: None,
             })));
         }
         // `choose an instant or sorcery card in your graveyard`: a chosen
@@ -2842,6 +2844,7 @@ fn try_recognize_permitted_card_query(
                     from,
                     via,
                     random: false,
+                    slots: None,
                 })
             }
             PermittedCardOrigin::Zone {
@@ -3380,6 +3383,7 @@ fn recognize_card_permission_frame(
                 from,
                 via,
                 random: false,
+                slots: None,
             }),
             PermittedCardOrigin::Zone {
                 zone,

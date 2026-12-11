@@ -16,6 +16,11 @@ use super::{
 pub(in crate::oracle::canonical) struct PermanentSelectionOperandNode {
     pub bounds: Option<TargetCount>,
     pub query: ObjectQueryNode,
+    /// `the creature with the least power` (CR 608.2d): a definite
+    /// description of the one object holding the extreme value, which needs
+    /// the tie rider naming who chooses among tied objects. An indefinite
+    /// `a creature with the greatest power among ...` is the chooser's own.
+    pub definite_superlative: bool,
 }
 
 impl PermanentSelectionOperandNode {
@@ -161,6 +166,7 @@ pub(in crate::oracle::canonical) fn recognize_permanent_selection_operand(
                 return Ok(PermanentSelectionOperandNode {
                     bounds: frame.bounds,
                     query: cursor.require_value(frame.query, "selection query")?,
+                    definite_superlative: false,
                 });
             }
         };

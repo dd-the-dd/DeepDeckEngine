@@ -1844,7 +1844,7 @@ fn recognize_effect_sequence_attempt_scoped(
                                 // ordinary readers stopped at: that deeper
                                 // failure names the missing concept, never
                                 // the subject sink at `you`.
-                                if memory.effects.is_empty() {
+                                if memory.effects.is_empty() && !action_context.leading_permission {
                                     // The program's first clause: the
                                     // program-level permission frames (`You
                                     // may X. If you do, Y.`) own its reading,
@@ -2118,8 +2118,37 @@ fn recognize_effect_sequence_attempt_scoped(
                                             )
                                         }) {
                                         Err(verb) => Err(furthest(failure, verb)),
-                                        Ok((tokens, subject_end)) => {
+                                        Ok((mut tokens, subject_end)) => {
                                             let _ = subject.advance_to(subject_end);
+                                            // `each player may VERB ..., then each
+                                            // player who ...`: the population's
+                                            // permission ends at the comma that
+                                            // hands the sentence on (CR 608.2c);
+                                            // its body reads that comma as its
+                                            // sentence end.
+                                            if matches!(
+                                                performer,
+                                                super::PerformerNode::Population { .. }
+                                            ) {
+                                                let handed_on = {
+                                                    let mut probe = subject.with_tokens(&tokens);
+                                                    probe
+                                                        .consume_phrase(&["you", "may"])
+                                                        .ok()
+                                                        .and_then(|()| {
+                                                            super::population_permission_end(&probe)
+                                                                .ok()
+                                                        })
+                                                        .filter(|end| {
+                                                            tokens.get(*end).is_some_and(|token| {
+                                                                token.raw == ","
+                                                            })
+                                                        })
+                                                };
+                                                if let Some(end) = handed_on {
+                                                    tokens[end].raw = ".".to_string();
+                                                }
+                                            }
                                             let mut shifted = subject.with_tokens(&tokens);
                                             let mut permission_context = action_context.clone();
                                             // CR 118.12: the payer decides before

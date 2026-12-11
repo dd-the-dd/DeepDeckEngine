@@ -120,8 +120,8 @@
         "abilityCount": 1,
         "resultAssertions": [
           {
-            "pointer": "",
-            "notContains": "chooseCards"
+            "pointer": "/abilities/0/rule/declaration/decisions/0/kind",
+            "equals": "chooseModes"
           }
         ]
       }

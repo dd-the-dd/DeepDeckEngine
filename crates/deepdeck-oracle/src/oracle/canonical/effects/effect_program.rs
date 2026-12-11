@@ -1205,7 +1205,12 @@ fn moves_one_chosen_card(before: &[Value], member: &Value) -> bool {
     if member["kind"] != "moveCards" || member["cards"]["kind"] != "decisionResult" {
         return false;
     }
-    let Some(id) = member["cards"]["id"].as_str() else {
+    // `decisionResult` names its decision by `decisionId` (older lowerings
+    // by `id`).
+    let Some(id) = member["cards"]["decisionId"]
+        .as_str()
+        .or_else(|| member["cards"]["id"].as_str())
+    else {
         return false;
     };
     let one = json!({ "kind": "integer", "value": 1 });
@@ -1221,7 +1226,9 @@ fn moves_one_chosen_card(before: &[Value], member: &Value) -> bool {
             effect["kind"].as_str(),
             Some("chooseCards" | "conjureCards")
         ) && effect["id"].as_str() == Some(id)
-            && at_most_one(&effect["count"])
+            // An exact count, or a bounded choice (`minimum`/`maximum`)
+            // of at most one card.
+            && (at_most_one(&effect["count"]) || at_most_one(&effect["maximum"]))
     })
 }
 
@@ -1923,6 +1930,22 @@ fn lower_chosen_repetition(
     mut lowered: LoweredEffectSequence,
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.chosen-repetition");
+    // An optional instruction whose result a later sentence reads first
+    // binds that result's declined default (`optionalCards`, no cards). The
+    // loop binds every accumulated result, empty after no performance, so
+    // the default is subsumed by the loop and dropped.
+    while lowered.effects.len() > 1
+        && lowered.effects[0]["kind"] == "bind"
+        && lowered.effects[1]["kind"] == "optionalEffects"
+        && lowered.effects[1]["effects"]
+            .as_array()
+            .is_some_and(|effects| {
+                super::card_action::defined_binding_names(effects)
+                    .contains_key(lowered.effects[0]["id"].as_str().unwrap_or_default())
+            })
+    {
+        lowered.effects.remove(0);
+    }
     let Some(optional) = lowered.effects.first() else {
         return Err(cursor.fail("one optional instruction the player chooses to repeat"));
     };

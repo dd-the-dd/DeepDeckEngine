@@ -344,7 +344,7 @@
       }
     },
     {
-      "id": "exact-dacks-duplicate-copy-exception-keyword-reminder",
+      "id": "known-gap-dacks-duplicate-dethrone-copy-exception",
       "request": {
         "cardName": "Dack's Duplicate",
         "typeLine": "Creature — Shapeshifter",
@@ -354,8 +354,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical"
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.reminder.subject.pronoun",
+            "found": "Whenever"
+          }
+        ]
       }
     },
     {

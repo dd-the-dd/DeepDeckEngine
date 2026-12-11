@@ -333,8 +333,7 @@
         "diagnostics": [
           {
             "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "on"
+            "state": "lower.card-action.move.origin-library"
           }
         ]
       }

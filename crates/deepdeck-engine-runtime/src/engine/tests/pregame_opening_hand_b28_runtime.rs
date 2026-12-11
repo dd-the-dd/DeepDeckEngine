@@ -275,7 +275,12 @@ const ANNEX: &str = "You may reveal this card from your opening hand. If you do,
 /// ordinal counts, then the cast publication (CR 601.2i).
 fn opponent_casts(engine: &mut GameEngine, id: &str) {
     let definition = test_definition(id, "Instant");
-    let card = test_instance(id, definition.clone(), "player-0");
+    let mut card = test_instance(id, definition.clone(), "player-0");
+    // A spell on the stack is an admitted object (CR 400.7): the counter
+    // the trigger resolves names its incarnation.
+    engine
+        .assign_new_object_incarnation(&mut card)
+        .expect("the cast spell is admitted");
     let stack_id = format!("stack:{id}");
     engine.state.stack.push(StackObject {
         id: stack_id.clone(),
@@ -365,7 +370,8 @@ fn the_game_ordinal_spell_cast_is_executable_and_other_periods_are_refused() {
     let rule = |period: Option<&str>, ordinal: Option<i64>| {
         let mut event = json!({
             "kind": "spellCast",
-            "where": { "kind": "spell" },
+            // `a spell` filters nothing: the parser's IR has no filter.
+            "where": null,
             "opponentOfSourceController": true,
         });
         if let Some(period) = period {
@@ -382,10 +388,15 @@ fn the_game_ordinal_spell_cast_is_executable_and_other_periods_are_refused() {
                 "action": "reveal",
                 "effects": [{
                     "kind": "installCreatedTrigger",
+                    "controller": { "kind": "controllerOf", "object": { "kind": "self" } },
                     "event": event,
                     "duration": { "kind": "restOfGame" },
                     "oneShot": false,
-                    "effects": [{ "kind": "gainLife", "player": { "kind": "abilityController" }, "amount": 1 }],
+                    "effects": [{
+                        "kind": "gainLife",
+                        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                        "amount": { "kind": "integer", "value": 1 },
+                    }],
                 }],
             },
         })

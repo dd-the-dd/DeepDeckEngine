@@ -1081,8 +1081,13 @@ fn lower_cost_paid_set(node: &CostPaidSetNode) -> Value {
             predicate,
             ObjectPredicate::ObjectKind(ObjectKind::Card | ObjectKind::Permanent)
         ),
-        "permanentWhere": lower_permanent_object_predicate(predicate),
-        "cardWhere": lower_card_object_predicate(predicate),
+        // Each domain's filter exists only when the restated noun names no
+        // other object domain (`cards` has no permanent filter); the binder
+        // treats a missing filter as a noun the cost does not guarantee.
+        "permanentWhere": (!names_object_kind_other_than(predicate, ObjectKind::Permanent))
+            .then(|| lower_permanent_object_predicate(predicate)),
+        "cardWhere": (!names_object_kind_other_than(predicate, ObjectKind::Card))
+            .then(|| lower_card_object_predicate(predicate)),
         "measure": match node.measure {
             CostPaidSetMeasure::Count => "count",
             CostPaidSetMeasure::Total(property) => selector_property_ir_name(property),

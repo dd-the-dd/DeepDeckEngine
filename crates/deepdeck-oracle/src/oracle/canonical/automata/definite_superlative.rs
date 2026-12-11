@@ -142,6 +142,7 @@ pub(in crate::oracle::canonical) fn recognize_definite_superlative_selection(
             maximum: TargetCountBound::Amount(NumericExpression::from(1)),
         }),
         query,
+        definite_superlative: true,
     })
 }
 
@@ -186,13 +187,23 @@ pub(in crate::oracle::canonical) fn superlative_tie_rider_starts(
 /// the nominal must follow from the head, the extreme and the property must
 /// restate the superlative's, and the chooser must be the ability
 /// controller (the selection's chooser). Returns false without consuming
-/// when no rider starts here; a rider that starts and does not restate the
-/// superlative, or names another chooser, is an explicit failure.
+/// when no rider starts here after a selection that is no definite
+/// superlative; a superlative without its rider, a rider that does not
+/// restate the superlative, or one naming another chooser is an explicit
+/// failure.
 pub(in crate::oracle::canonical) fn recognize_superlative_tie_rider(
     cursor: &mut OracleTokenCursor<'_>,
     selection: &PermanentSelectionOperandNode,
 ) -> MachineResult<bool> {
     if !superlative_tie_rider_starts(cursor) {
+        // Several objects may share the extreme value; without a rider
+        // naming who chooses among them (CR 608.2d), the definite
+        // description names no one object.
+        if selection.definite_superlative {
+            cursor.enter("definite-superlative.tie.required");
+            return Err(cursor
+                .fail("a tie rider naming who chooses among objects tied for the superlative"));
+        }
         return Ok(false);
     }
     cursor.enter("definite-superlative.tie.selection");

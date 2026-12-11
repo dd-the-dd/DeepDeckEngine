@@ -591,31 +591,46 @@ fn recognize_chosen_repetition_program(
         optional_program_starts(cursor) && sentence_then_width(cursor) == 0,
         "an instruction the controller may perform each time (`you may ACTION`)",
     )?;
+    // The frame owns the permission of its sentence: the shared sequence
+    // reads it as the first action of the sentences after it.
+    let repetition_context = EffectRecognitionContext {
+        leading_permission: true,
+        ..context.clone()
+    };
+    let context = &repetition_context;
     // The repeated sentence on its own: exactly one controller's optional
     // instruction, with the number of actions it performs.
     let mut sentence = cursor.clone();
     let instruction = sentence.bounded(end, |cursor| {
-        recognize_effect_program_with_context(cursor, name_links, name_failure, context)
+        recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
+            .map(EffectProgramNode::Sequence)
     })?;
     sentence.enter("program.chosen-repetition.body");
     let repeated = sentence.require_value(
         controller_permitted_actions(&instruction),
         "one instruction the controller may perform (`you may ACTION`), without an outcome",
     )?;
-    // The same sentence read with the rest of the text.
-    let program = recognize_effect_program_with_context(cursor, name_links, name_failure, context)?;
+    // The same sentence read with the rest of the text, as one sequence:
+    // the later sentences' restated results (`the cards exiled this way`)
+    // and antecedents (`those cards`) name the repeated instruction.
+    let program = recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
+        .map(EffectProgramNode::Sequence)?;
     let mut steps = Vec::new();
     push_program_steps(&mut steps, program);
     cursor.enter("program.chosen-repetition.sequence");
     cursor.require(
-        matches!(
-            &steps[0],
-            EffectProgramNode::Sequence(sequence)
-                if matches!(
-                    sequence.effects.first(),
-                    Some(LocalEffectNode::OptionalSequence(body)) if body.effects.len() == repeated
-                )
-        ),
+        match &steps[0] {
+            EffectProgramNode::Sequence(sequence) => matches!(
+                sequence.effects.first(),
+                Some(LocalEffectNode::OptionalSequence(body)) if body.effects.len() == repeated
+            ),
+            // The permission read as its own program step (`you may ACTION.`
+            // followed by independent sentences).
+            optional @ EffectProgramNode::Optional { .. } => {
+                controller_permitted_actions(optional) == Some(repeated)
+            }
+            _ => false,
+        },
         "the repeated instruction as the first action of the sentences after it",
     )?;
     let first = steps.remove(0);
@@ -638,6 +653,14 @@ fn controller_permitted_actions(program: &EffectProgramNode) -> Option<usize> {
     match program {
         EffectProgramNode::Sequence(sequence) => match sequence.effects.as_slice() {
             [LocalEffectNode::OptionalSequence(body)] => Some(body.effects.len()),
+            _ => None,
+        },
+        // `you may ACTION.` read by the program's permission frame.
+        EffectProgramNode::Optional {
+            player: LocalPlayerReference::Controller,
+            body,
+        } => match body.as_ref() {
+            EffectProgramNode::Sequence(sequence) => Some(sequence.effects.len()),
             _ => None,
         },
         _ => None,
@@ -2254,6 +2277,10 @@ pub(in crate::oracle::canonical) fn effect_program_operator_follows(
         || super::turn_order_frame_starts(cursor)
         // A pile separation or villainous choice owns sentences of its own.
         || super::choice_procedure_frame_start(cursor).is_some()
+        // `As many times as you choose, you may ...` (CR 608.2d), here or in
+        // a later sentence: a chosen repetition owns its program block.
+        || chosen_repetition_starts(cursor)
+        || later_chosen_repetition_start(cursor).is_some()
 }
 
 fn optional_program_starts(cursor: &OracleTokenCursor<'_>) -> bool {

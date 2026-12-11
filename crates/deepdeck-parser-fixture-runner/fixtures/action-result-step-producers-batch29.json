@@ -188,35 +188,55 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"kind\":\"manaValueOf\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"kind\":\"singleBoundObject\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"bind\":\"effectStepObject:0\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentPower"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentManaValue"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
             "notContains": "discardedCardManaValue"
           }
         ]
@@ -237,35 +257,55 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"kind\":\"optionalPayCostPerformEffects\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"bindPaidObject\":\"resolutionCostPaidObject:0\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"kind\":\"manaValueOf\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentPower"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentPower"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentManaValue"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "sacrificedPermanentManaValue"
+          },
+          {
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardManaValue"
+          },
+          {
+            "pointer": "/abilities/1/rule",
             "notContains": "discardedCardManaValue"
           }
         ]
@@ -341,11 +381,11 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"bindObjectAs\":\"discardedCardObject\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"kind\":\"objectMatchesFilter\""
           }
         ]
@@ -417,11 +457,19 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/2/rule",
             "contains": "\"kind\":\"sharesCharacteristic\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/2/rule",
             "notContains": "discardedCardObject"
           }
         ]
@@ -442,11 +490,15 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"characteristic\":\"manaValue\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
             "notContains": "discardedCardObject"
           }
         ]
@@ -467,11 +519,23 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/3/rule",
             "contains": "\"characteristic\":\"manaValue\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/2/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/3/rule",
             "notContains": "discardedCardObject"
           }
         ]
@@ -492,11 +556,15 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/1/rule",
             "contains": "\"characteristic\":\"manaValue\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
+            "notContains": "discardedCardObject"
+          },
+          {
+            "pointer": "/abilities/1/rule",
             "notContains": "discardedCardObject"
           }
         ]
@@ -572,35 +640,35 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"kind\":\"optionalPayCostPerformEffects\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"kind\":\"manaValueOf\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"kind\":\"boundObjects\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentPower"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentManaValue"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardManaValue"
           }
         ]
@@ -621,31 +689,31 @@
         "cardStatus": "canonical",
         "resultAssertions": [
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"kind\":\"objectMatchesFilter\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "contains": "\"kind\":\"boundObjects\""
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentPower"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "sacrificedPermanentManaValue"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardObject"
           },
           {
-            "pointer": "",
+            "pointer": "/abilities/0/rule",
             "notContains": "discardedCardManaValue"
           }
         ]

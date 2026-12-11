@@ -665,7 +665,7 @@
       }
     },
     {
-      "id": "near-miss-entry-keyword-with-reminder",
+      "id": "sibling-entry-keyword-with-granted-keyword-reminder",
       "request": {
         "cardName": "Duskwalker",
         "typeLine": "Creature — Human Minion",
@@ -675,12 +675,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "state": "replacement.entry-frame.counter-reminder"
+            "index": 1,
+            "status": "canonical"
           }
         ]
       }

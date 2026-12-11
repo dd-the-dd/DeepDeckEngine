@@ -187,6 +187,40 @@ pub(in crate::oracle::canonical) fn permission_sentence_end(
     Err(cursor.fail("a complete permission sentence"))
 }
 
+/// The end of a population's permission (`each player may VERB ...`): its
+/// sentence, or the `, then` that hands the sentence to another quantified
+/// subject (`each player may draw a card, then each player who drew a card
+/// this way gains 1 life`, CR 608.2c). The later subject's instruction is a
+/// separate step of the sequence, not part of each member's permission.
+pub(in crate::oracle::canonical) fn population_permission_end(
+    cursor: &OracleTokenCursor<'_>,
+) -> MachineResult<usize> {
+    let sentence_end = permission_sentence_end(cursor)?;
+    let mut depth = 0usize;
+    let mut quoted = false;
+    for offset in 0..sentence_end - cursor.position() {
+        match cursor.peek_ahead(offset) {
+            Some("\"" | "\u{201c}" | "\u{201d}") => quoted = !quoted,
+            _ if quoted => {}
+            Some("(") => depth += 1,
+            Some(")") => depth = depth.saturating_sub(1),
+            Some(",")
+                if depth == 0
+                    && cursor
+                        .peek_ahead(offset + 1)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("then"))
+                    && cursor
+                        .peek_ahead(offset + 2)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("each")) =>
+            {
+                return Ok(cursor.position() + offset);
+            }
+            _ => {}
+        }
+    }
+    Ok(sentence_end)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct PerformedEffectNode {
     pub performer: PerformerNode,

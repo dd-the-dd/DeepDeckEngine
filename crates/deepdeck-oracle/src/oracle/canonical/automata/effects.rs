@@ -1432,6 +1432,7 @@ fn recognize_untargeted_zone_change(
                     operand: super::PermanentSelectionOperandNode {
                         bounds: None,
                         query: objects,
+                        definite_superlative: false,
                     },
                     until: None,
                 },
@@ -1462,6 +1463,7 @@ fn recognize_untargeted_zone_change(
                     operand: super::PermanentSelectionOperandNode {
                         bounds: None,
                         query: objects,
+                        definite_superlative: false,
                     },
                     until: None,
                 },
@@ -1543,6 +1545,7 @@ fn recognize_preposed_owner_hand_return(
         VerbObjectOperandNode::Collection { objects, .. } => super::PermanentSelectionOperandNode {
             bounds: None,
             query: objects,
+            definite_superlative: false,
         },
         VerbObjectOperandNode::Selection(operand) => operand,
         _ => {
@@ -1680,6 +1683,7 @@ fn recognize_related_collection(
             Ok(super::PermanentSelectionOperandNode {
                 bounds: None,
                 query: objects,
+                definite_superlative: false,
             })
         }
         _ => Err(cursor.fail(

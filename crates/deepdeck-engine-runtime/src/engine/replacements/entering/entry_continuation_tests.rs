@@ -159,9 +159,11 @@ fn superior_spider_man() -> CardInstance {
                         "effects": [{
                             "kind": "moveCards",
                             "cards": { "kind": "triggeringCard" },
+                            // The parser's destination: the moved card's
+                            // owner's exile (CR 400.3).
                             "to": {
                                 "kind": "exile",
-                                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                                "player": { "kind": "ownerOf", "object": { "kind": "candidate" } },
                                 "faceDown": false,
                             },
                         }],

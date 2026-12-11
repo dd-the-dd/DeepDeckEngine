@@ -200,6 +200,7 @@ fn recognize_at_least_one_selection(
                 maximum: TargetCountBound::Unbounded,
             }),
             query: objects,
+            definite_superlative: false,
         },
     ))
 }
@@ -328,6 +329,7 @@ fn recognize_quantified_permanent_operand(
                 PermanentSelectionOperandNode {
                     bounds: Some(bounds),
                     query: objects,
+                    definite_superlative: false,
                 },
             ))
         }
