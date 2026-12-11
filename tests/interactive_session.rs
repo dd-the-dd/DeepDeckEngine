@@ -256,6 +256,7 @@ fn setup(players: Vec<PlayerDeck>, opening_hand_size: usize) -> GameSetup {
 
 fn human_request(setup: GameSetup, seed: u64) -> CreateGameSessionRequest {
     CreateGameSessionRequest {
+        record_analytics: true,
         ai_controller_by_player_id: Default::default(),
         analytics_deck_session_by_player_id: Default::default(),
         analytics_context_id: None,
