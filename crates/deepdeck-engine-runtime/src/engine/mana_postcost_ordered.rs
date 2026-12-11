@@ -426,7 +426,7 @@ impl GameEngine {
                     .spend_restriction
                     .as_ref()
                     .is_some_and(|restriction| {
-                        restriction["cantBeCountered"].as_bool() == Some(true)
+                        super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
                     })
                     .then_some(*index)
             })

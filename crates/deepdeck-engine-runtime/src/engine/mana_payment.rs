@@ -282,12 +282,16 @@ impl GameEngine {
                     })
                 })
                 .and_then(|choice| choice.spend_restriction.as_ref())
-                .is_some_and(|restriction| restriction["cantBeCountered"].as_bool() == Some(true))
+                .is_some_and(|restriction| {
+                    super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
+                })
         }) || pool_indices.iter().any(|pool_index| {
             player.mana_pool[*pool_index]
                 .spend_restriction
                 .as_ref()
-                .is_some_and(|restriction| restriction["cantBeCountered"].as_bool() == Some(true))
+                .is_some_and(|restriction| {
+                    super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
+                })
         });
         Ok(found.then_some(ManaPayment {
             activations: selected,

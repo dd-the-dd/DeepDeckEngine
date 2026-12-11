@@ -500,3 +500,73 @@ fn constrained_mana_groups_enumerate_their_legal_productions() {
         ])
     );
 }
+
+/// `If that mana is spent on an instant or sorcery spell, that spell can't
+/// be countered` (Boseiju, Who Shelters All; CR 106.6, 701.6): the mana pays
+/// for anything; only a matching spell it pays for becomes uncounterable.
+/// The automatic payment taps the land and pays its 2 life.
+#[test]
+fn a_spent_mana_rider_protects_only_the_matching_spell_it_pays_for() {
+    let rules = parsed_rules(
+        "Boseiju, Who Shelters All",
+        "Legendary Land",
+        "",
+        "Boseiju, Who Shelters All enters tapped.\n{T}, Pay 2 life: Add {C}. If that mana is spent on an instant or sorcery spell, that spell can't be countered.",
+    );
+    let mana_rule = rules
+        .iter()
+        .find(|rule| rule["kind"] == "manaAbility")
+        .expect("a mana ability")
+        .clone();
+    assert!(rule_is_executable(&mana_rule), "{mana_rule:#}");
+    let restriction = mana_rule["effects"][0]["spendRestriction"].clone();
+    assert!(restriction.get("kind").is_none(), "{restriction:#}");
+    assert_eq!(restriction["cantBeCountered"], true, "{restriction:#}");
+    assert!(mana_spend_restriction_supported(&restriction));
+    let instant = definition("instant", "Instant", vec![]);
+    let sorcery = definition("sorcery", "Sorcery", vec![]);
+    let creature = definition("creature", "Creature — Bear", vec![]);
+
+    let land = definition("boseiju", "Legendary Land", vec![mana_rule]);
+    let mut e = engine();
+    put_onto_battlefield(&mut e, 0, &land);
+    let plan = |e: &GameEngine, spell: &CardDefinition| {
+        let mut resolve = |source: &CardInstance, spending: Option<&CardDefinition>| {
+            Ok::<_, Infallible>(e.mana_choices_for_permanent(source, spending, false, false))
+        };
+        e.try_plan_mana_payment(
+            0,
+            &["{1}".to_string()],
+            &BTreeSet::new(),
+            Some(spell),
+            None,
+            Some("hand"),
+            &mut resolve,
+        )
+        .expect("infallible")
+        .expect("the land pays {1}")
+    };
+    for (spell, protected) in [(&instant, true), (&sorcery, true), (&creature, false)] {
+        let payment = plan(&e, spell);
+        assert_eq!(payment.cant_be_countered, protected, "{}", spell.type_line);
+        assert_eq!(payment.activations.len(), 1);
+        assert_eq!(
+            payment.activations[0].life_cost, 2,
+            "the 2-life cost is paid"
+        );
+        let decision = mana_payment_decision(&payment);
+        assert_eq!(decision[0]["lifePaid"], 2, "{decision:#}");
+    }
+
+    // The same unit floating in the pool keeps its rider.
+    let mut e = engine();
+    e.state.players[0].mana_pool = vec![FloatingMana {
+        symbol: "C".to_string(),
+        spend_restriction: Some(restriction),
+    }];
+    for (spell, protected) in [(&instant, true), (&creature, false)] {
+        let payment = plan(&e, spell);
+        assert_eq!(payment.cant_be_countered, protected, "{}", spell.type_line);
+        assert_eq!(payment.pool_indices, vec![0]);
+    }
+}
