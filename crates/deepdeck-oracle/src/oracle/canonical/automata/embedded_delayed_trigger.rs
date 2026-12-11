@@ -399,10 +399,12 @@ fn specialized_event_follows(cursor: &OracleTokenCursor<'_>) -> bool {
 pub(in crate::oracle::canonical) fn effect_created_rule_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
-    // `When you discard a nonland card this way,` is the reflexive ability
-    // of the instruction before it (CR 603.12), also owned by the program.
+    // `When you discard a nonland card this way,` and `When a land enters
+    // this way,` are the reflexive ability of the instruction before it (CR
+    // 603.12), also owned by the program.
     if super::outcome_connector_at(cursor, 0).is_some()
         || super::reflexive_result_connector_at(cursor, 0).is_some()
+        || super::reflexive_event_connector_at(cursor, 0).is_some()
     {
         return false;
     }

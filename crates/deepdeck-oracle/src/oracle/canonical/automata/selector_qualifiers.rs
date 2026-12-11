@@ -120,7 +120,7 @@ fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<Wi
     if word_at(cursor, 1, "equal") && !word_at(cursor, 2, "or") && !word_at(cursor, 2, "to") {
         return Some(WithQualifierForm::Equal);
     }
-    if word_at(cursor, 1, "the") && cursor.peek_ahead(2).and_then(extreme_from_word).is_some() {
+    if word_at(cursor, 1, "the") && cursor.peek_ahead(2).and_then(Extreme::from_word).is_some() {
         return Some(WithQualifierForm::Extremum);
     }
     let symbol = cursor
@@ -162,14 +162,6 @@ fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<Wi
 fn population_noun_starts(raw: &str) -> bool {
     lookup_card_type(raw, AcceptedForms::SingularOrPlural).is_some()
         || lookup_object_domain(raw, AcceptedForms::SingularOrPlural).is_some()
-}
-
-fn extreme_from_word(raw: &str) -> Option<Extreme> {
-    match raw.to_ascii_lowercase().as_str() {
-        "greatest" | "highest" => Some(Extreme::Greatest),
-        "least" | "lowest" => Some(Extreme::Least),
-        _ => None,
-    }
 }
 
 fn mana_symbol_class(raw: &str) -> Option<ManaCostSymbolClass> {
@@ -558,7 +550,7 @@ fn recognize_extremum(
         .peek()
         .ok_or_else(|| cursor.fail("`greatest` or `least`"))?
         .to_string();
-    let extreme = extreme_from_word(&raw).ok_or_else(|| cursor.fail("`greatest` or `least`"))?;
+    let extreme = Extreme::from_word(&raw).ok_or_else(|| cursor.fail("`greatest` or `least`"))?;
     cursor.advance_to(cursor.position() + 1)?;
     cursor.enter("selector.superlative.property");
     let property = recognize_selector_numeric_property(cursor)?;

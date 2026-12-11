@@ -220,9 +220,12 @@ fn bind_pending_action_result_objects(
                 .and_then(Value::as_str)
                 .and_then(ActionResultVerb::from_ir_name)
                 .ok_or("a known restated verb")?;
-            // A sentence condition (no reader of its own) may restate the
-            // optional instruction just before it (`action_result_lowering.rs`).
-            let condition = map.get("reader").is_none() && reader.is_some();
+            // A sentence condition may restate the optional instruction just
+            // before it (`action_result_lowering.rs`), whether its count has
+            // no reader of its own or is a total that records its reader
+            // (`If the total mana value of the cards exiled this way`, read
+            // over a chosen repetition, CR 608.2d).
+            let condition = reader.is_some();
             let reader = map
                 .get("reader")
                 .and_then(Value::as_u64)
@@ -1058,7 +1061,38 @@ fn lower_numeric_quantity(quantity: &NumericQuantity) -> Option<Value> {
         // Without a target resolver only a recipient with a context-free
         // value is lowered.
         NumericQuantity::DamageReceivedThisTurn(node) => lower_damage_received(node, None),
+        // The set a casting cost of the spell paid with: pending until card
+        // composition binds it to the same face's cost
+        // (`cost_paid_set_binding.rs`), which reads the noun in the domain
+        // of that cost's objects.
+        NumericQuantity::CostPaidSet(node) => Some(lower_cost_paid_set(node)),
     }
+}
+
+/// The pending read of a cost-paid set (`CostPaidSetNode`). The noun is
+/// lowered in both object domains: the binder compares the one of the
+/// producing cost's zone with the predicate that cost guarantees.
+fn lower_cost_paid_set(node: &CostPaidSetNode) -> Value {
+    let predicate = &node.reference.predicate;
+    json!({
+        "kind": crate::oracle::cost_paid_set_binding::PENDING_COST_PAID_SET,
+        "verb": node.reference.verb.ir_name(),
+        "generic": matches!(
+            predicate,
+            ObjectPredicate::ObjectKind(ObjectKind::Card | ObjectKind::Permanent)
+        ),
+        // Each domain's filter exists only when the restated noun names no
+        // other object domain (`cards` has no permanent filter); the binder
+        // treats a missing filter as a noun the cost does not guarantee.
+        "permanentWhere": (!names_object_kind_other_than(predicate, ObjectKind::Permanent))
+            .then(|| lower_permanent_object_predicate(predicate)),
+        "cardWhere": (!names_object_kind_other_than(predicate, ObjectKind::Card))
+            .then(|| lower_card_object_predicate(predicate)),
+        "measure": match node.measure {
+            CostPaidSetMeasure::Count => "count",
+            CostPaidSetMeasure::Total(property) => selector_property_ir_name(property),
+        },
+    })
 }
 
 /// The field of a pending restated result that asks for the sum of one
@@ -1138,6 +1172,7 @@ pub(in crate::oracle::canonical) fn lower_selector_numeric_comparison(
 mod tests;
 
 /// Context supplied only by a parent that owns the original typed target slot.
+#[derive(Clone)]
 pub(in crate::oracle::canonical) struct NumericTargetSlot {
     pub binding: TargetBinding,
     pub target_id: String,

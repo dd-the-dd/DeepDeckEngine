@@ -101,8 +101,8 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "generic-trigger-program",
-            "state": "effect.start",
-            "found": "When"
+            "state": "event.object.complement",
+            "found": "attached"
           }
         ]
       }

@@ -33,6 +33,9 @@ pub(in crate::oracle::canonical) enum QuantifiedPlayerAction {
     /// procedure of the whole population, never a per-member primitive; it
     /// is the list's only action (`choice_procedure.rs`).
     Vote(super::VoteNode),
+    /// `gain KEYWORDS DURATION` (CR 702.11d, 702.18d): each member's own
+    /// player keyword grant, read by the singular subjects' status child.
+    Status(super::PlayerStatusAction),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

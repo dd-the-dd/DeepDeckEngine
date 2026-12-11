@@ -283,6 +283,7 @@ fn program_in_slice(program: &EffectProgramNode) -> bool {
         | EffectProgramNode::OncePerTurn { .. }
         | EffectProgramNode::Modal { .. }
         | EffectProgramNode::TurnOrder { .. }
+        | EffectProgramNode::ChosenRepetition { .. }
         | EffectProgramNode::ChoiceProcedure(_) => false,
     }
 }

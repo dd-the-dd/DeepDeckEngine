@@ -407,9 +407,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
             }
-            if top_library_index == Some(index)
-                && (known_library_card_ids.contains(card.instance_id.as_str())
-                    || revealed_library_tops.contains(&player.id))
+            // A card the viewer knows stays visible wherever it is: the engine
+            // drops the record as soon as a change the viewer did not make
+            // (a shuffle, an unseen reorder) leaves its position uncertain.
+            // Ponder's player sees all three cards it put back, not only
+            // the top one.
+            if known_library_card_ids.contains(card.instance_id.as_str())
+                || (top_library_index == Some(index) && revealed_library_tops.contains(&player.id))
             {
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
@@ -3284,6 +3288,54 @@ mod tests {
             "Hidden card"
         );
         view.state.rule_modifiers.clear();
+
+        // Ponder puts three known cards back: the player sees every one of
+        // them where it lies, not only the top card; an unknown card stays
+        // hidden. The library vector is bottom first.
+        let mut ponder_view = view.clone();
+        ponder_view.state.players[1].library = vec![
+            private_card("player-2", "player-2:library:deep", "Island"),
+            private_card("player-2", "player-2:library:third", "Daze"),
+            private_card("player-2", "player-2:library:second", "Lightning Bolt"),
+            private_card("player-2", "player-2:library:0", "Brainstorm"),
+        ];
+        ponder_view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": [
+                "player-2:library:0",
+                "player-2:library:second",
+                "player-2:library:third",
+            ],
+        }));
+        let after_ponder = project_session_view(ponder_view.clone(), "player-2");
+        let seen = after_ponder.state.players[1]
+            .library
+            .iter()
+            .map(|card| {
+                (
+                    card.definition.name.as_str(),
+                    card.flags.get("knownToViewer") == Some(&true),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            seen,
+            [
+                ("Hidden card", false),
+                ("Daze", true),
+                ("Lightning Bolt", true),
+                ("Brainstorm", true),
+            ]
+        );
+        let ponder_for_opponent = project_session_view(ponder_view, "player-1");
+        assert!(
+            ponder_for_opponent.state.players[1]
+                .library
+                .iter()
+                .all(|card| card.definition.name == "Hidden card")
+        );
 
         view.state.players[1].hand.push(private_card(
             "player-2",

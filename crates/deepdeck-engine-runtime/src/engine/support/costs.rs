@@ -172,6 +172,9 @@ pub(in crate::engine) fn resolution_optional_card_cost_supported(cost: &Value) -
 pub(in crate::engine) fn additional_cost_supported(cost: &Value) -> bool {
     cost_supported(cost)
         || (value_kind(cost) == Some("repeat") && casting_cost::repeated_cost_supported(cost))
+        // CR 601.2h: every payable object, evaluated when the spell's costs
+        // are paid (`casting/costs.rs`); never an activation cost.
+        || crate::engine::casting::fixed_set_cost_supported(cost)
 }
 
 pub(in crate::engine) fn activated_cost_supported(cost: &Value) -> bool {

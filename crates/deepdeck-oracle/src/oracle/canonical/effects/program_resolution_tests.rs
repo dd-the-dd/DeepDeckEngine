@@ -164,6 +164,7 @@ fn outside_slice_is_structural_and_checked_program_keeps_native_ir_exact() {
             predicate: Some(ObjectPredicate::ObjectKind(ObjectKind::Card)),
             via: None,
             random: false,
+            slots: None,
         },
     )));
     // Query reference resolution has not migrated, even with a literal count.

@@ -81,6 +81,9 @@ pub(super) fn granted_keyword_rule_executes(rule: &Value) -> bool {
         equip_ability_supported(ability)
             || keyword_kind_supported(ability)
             || ward_ability_supported(ability)
+            // CR 702.11d: targeting reads a granted `hexproof from` through
+            // `temporary_hexproof_from_card_for_permanent`.
+            || keyword_programs::hexproof_from_supported(ability)
             || matches!(
                 value_kind(ability),
                 Some("toxic" | "annihilator" | "undying" | "persist" | "exalted")
