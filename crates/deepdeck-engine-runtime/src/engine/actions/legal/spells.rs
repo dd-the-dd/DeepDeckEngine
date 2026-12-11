@@ -59,7 +59,11 @@ impl GameEngine {
             .iter()
             .filter(|(card, _, _, _)| !is_land(&card.definition))
         {
-            if !self.spell_cast_legality_allows(&player.id, card, source_zone) {
+            let _card_timer =
+                super::LegalPriorityCardTimer::start(&card.definition.name, source_zone);
+            if !super::legal_priority_phase("legality", || {
+                self.spell_cast_legality_allows(&player.id, card, source_zone)
+            }) {
                 continue;
             }
             // The permission behind this cast, evaluated on the characteristics
@@ -121,8 +125,9 @@ impl GameEngine {
             {
                 continue;
             }
-            let Some(mut declarations) =
-                session.declarations_for_card_source(&card.definition, &player.id, Some(card))?
+            let Some(mut declarations) = super::legal_priority_phase("declarations", || {
+                session.declarations_for_card_source(&card.definition, &player.id, Some(card))
+            })?
             else {
                 continue;
             };
@@ -184,22 +189,25 @@ impl GameEngine {
                     continue;
                 }
             }
-            let routes = self.prepare_casting_routes(
-                card,
-                &player.id,
-                source_zone,
-                declarations,
-                permission,
-                sorcery_timing
-                    || unconditional_instant_timing
-                    || commander_conditional_flash
-                    || alternative_timing
-                    || timing_cost.is_some(),
-            )?;
+            let routes = super::legal_priority_phase("routes", || {
+                self.prepare_casting_routes(
+                    card,
+                    &player.id,
+                    source_zone,
+                    declarations,
+                    permission,
+                    sorcery_timing
+                        || unconditional_instant_timing
+                        || commander_conditional_flash
+                        || alternative_timing
+                        || timing_cost.is_some(),
+                )
+            })?;
             let mut prepared_declarations = Vec::new();
             for route in routes {
-                let Some(expanded) =
-                    session.expand_splice_declarations(route.declarations, card, &player.id)?
+                let Some(expanded) = super::legal_priority_phase("splice", || {
+                    session.expand_splice_declarations(route.declarations, card, &player.id)
+                })?
                 else {
                     continue;
                 };
@@ -287,11 +295,13 @@ impl GameEngine {
                         .decisions
                         .insert("exileOnLeaveStack".to_string(), Value::Bool(true));
                 }
-                if !self.prepare_priority_cast_declaration(
-                    card,
-                    source_zone,
-                    &mut declaration.decisions,
-                ) {
+                if !super::legal_priority_phase("preparePriorityCast", || {
+                    self.prepare_priority_cast_declaration(
+                        card,
+                        source_zone,
+                        &mut declaration.decisions,
+                    )
+                }) {
                     continue;
                 }
                 if *source_zone == "graveyard"
@@ -432,14 +442,16 @@ impl GameEngine {
                     &card.definition,
                     &declaration.targets,
                 ));
-                let mut mana_costs = self.checked_casting_mana_costs_with_adjustments(
-                    &card.definition,
-                    &player.id,
-                    &declaration.decisions,
-                    Some(card),
-                    commander_increases.clone(),
-                    targeting_reduction,
-                )?;
+                let mut mana_costs = super::legal_priority_phase("castingManaCosts", || {
+                    self.checked_casting_mana_costs_with_adjustments(
+                        &card.definition,
+                        &player.id,
+                        &declaration.decisions,
+                        Some(card),
+                        commander_increases.clone(),
+                        targeting_reduction,
+                    )
+                })?;
                 if top_library_cast {
                     declaration
                         .decisions
@@ -629,14 +641,17 @@ impl GameEngine {
                     self.card_zone_owner_id(&card.instance_id, source_zone)
                         .is_none_or(|owner| owner == player.id),
                 );
-                let Some((payment, convoke_sources)) = session.convoke_payment_for_mana_costs(
-                    player_index,
-                    &mana_costs,
-                    &reserved,
-                    Some(&card.definition),
-                    Some(payment_zone),
-                    convoke_count,
-                )?
+                let Some((payment, convoke_sources)) =
+                    super::legal_priority_phase("payment", || {
+                        session.convoke_payment_for_mana_costs(
+                            player_index,
+                            &mana_costs,
+                            &reserved,
+                            Some(&card.definition),
+                            Some(payment_zone),
+                            convoke_count,
+                        )
+                    })?
                 else {
                     continue;
                 };
