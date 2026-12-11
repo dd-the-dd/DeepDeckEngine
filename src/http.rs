@@ -509,7 +509,36 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
             _ => true,
         }
     });
+    view.chosen_values = battlefield_chosen_values(&view.state);
     view
+}
+
+/// CR 614.12, 607.2: as-enters choices (`choose a card name`, a color, a
+/// creature type) are public. Exposes them per permanent so a client can
+/// annotate the card without decoding its rules.
+fn battlefield_chosen_values(
+    state: &crate::engine::GameState,
+) -> BTreeMap<String, BTreeMap<String, String>> {
+    state
+        .players
+        .iter()
+        .flat_map(|player| player.battlefield.iter())
+        .filter_map(|permanent| {
+            let values = permanent
+                .definition
+                .rules
+                .iter()
+                .filter(|rule| rule["kind"].as_str() == Some("storedDecisionValue"))
+                .filter_map(|rule| {
+                    Some((
+                        rule["decisionId"].as_str()?.to_string(),
+                        rule["value"].as_str()?.to_string(),
+                    ))
+                })
+                .collect::<BTreeMap<_, _>>();
+            (!values.is_empty()).then(|| (permanent.instance_id.clone(), values))
+        })
+        .collect()
 }
 
 /// Build the private information projection sent to a single AI player.
@@ -535,6 +564,7 @@ pub(crate) fn project_ai_state(
             revision: 0,
             state,
             calculated_stats: BTreeMap::new(),
+            chosen_values: BTreeMap::new(),
             decision: Some(request.clone()),
             error: None,
             match_state: None,
@@ -3120,6 +3150,7 @@ mod tests {
                 outcome: None,
             },
             calculated_stats: BTreeMap::new(),
+            chosen_values: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
                 id: "priority:1".to_string(),
                 kind: crate::engine::DecisionKind::Priority,
