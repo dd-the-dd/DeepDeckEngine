@@ -7,13 +7,15 @@ impl GameEngine {
         &mut self,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
-        let mut shortcut_provider = LoopShortcutDecisionProvider::new(provider);
-        self.run_priority_window_with_shortcuts(&mut shortcut_provider)
+        let mut protocol = LoopProtocol::new(LoopShortcutDecisionProvider::new(provider));
+        let result = self.run_priority_window_with_shortcuts(&mut protocol);
+        self.finish_loop_shortcut(&mut protocol);
+        result
     }
 
     fn run_priority_window_with_shortcuts(
         &mut self,
-        provider: &mut dyn DecisionProvider,
+        provider: &mut LoopProtocol<'_>,
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         let started = Instant::now();
@@ -27,7 +29,20 @@ impl GameEngine {
             BTreeMap::<(String, String), Vec<LoopResourceSnapshot>>::new();
         let mut loop_iteration_allowances = BTreeMap::<(String, String), usize>::new();
         let mut automatic_resolution_states = BTreeSet::<u64>::new();
-        for action_number in 0..MAX_PRIORITY_ACTIONS {
+        let mut next_action_number = 0_usize;
+        let mut manual_actions = 0_usize;
+        loop {
+            let action_number = next_action_number;
+            next_action_number += 1;
+            // Replayed loop-shortcut iterations are bounded by the agreed
+            // count; only decisions the players make use the safety budget.
+            if !provider.replay_active() {
+                if manual_actions == MAX_PRIORITY_ACTIONS {
+                    break;
+                }
+                manual_actions += 1;
+            }
+            self.flush_loop_shortcut_summary(provider);
             self.check_quantity_failure()?;
             if provider.is_cancelled() {
                 return Err(EngineError::new("game session cancelled"));
@@ -60,7 +75,7 @@ impl GameEngine {
             self.resolve_commander_zone_choices(provider)?;
             self.commit_pending_triggered_targets(provider)?;
             self.state.priority_player = Some(priority_player);
-            let options = self.try_legal_priority_actions(priority_player)?;
+            let mut options = self.try_legal_priority_actions(priority_player)?;
             let player_id = self.state.players[priority_player].id.clone();
             let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
             let has_non_mana_action = options.iter().any(|action| {
@@ -87,6 +102,17 @@ impl GameEngine {
                     .cloned()
                     .ok_or_else(|| EngineError::new("priority window has no pass action"))?
             } else {
+                if provider.replay_active() && provider.replay_rng_peek() != Some(self.rng_peek()) {
+                    // CR 732.3: a shortcut cannot depend on a random result.
+                    provider.stop_replay(&self.state, "randomness", None);
+                }
+                if self.state.stack.is_empty()
+                    && !provider.replay_active()
+                    && provider.mark_checkpoint(&player_id, self.loop_delta_snapshot())
+                    && let Some(offer) = provider.offer()
+                {
+                    options.push(self.loop_shortcut_offer_action(offer, action_number));
+                }
                 let request = EngineDecisionRequest {
                     id: format!(
                         "priority:{}:{}:{action_number}",
@@ -111,54 +137,69 @@ impl GameEngine {
                         request.id
                     ))
                 })?;
-                let fingerprint = self.priority_state_fingerprint();
-                let loop_key = (fingerprint, player_id.clone());
-                let seen = actions_chosen_by_state
-                    .get(&loop_key)
-                    .cloned()
-                    .unwrap_or_default();
-                let repetition_key = (player_id.clone(), selected.id.clone());
-                let resource_snapshot = self.loop_resource_snapshot();
-                let prior_action_occurrence = loop_resource_history.get(&repetition_key);
-                let state_is_equal_or_greater = prior_action_occurrence.is_some_and(|history| {
-                    history
-                        .iter()
-                        .any(|earlier| resource_snapshot.dominates(earlier))
-                });
-                let bounded_progress_loop = !state_is_equal_or_greater
-                    && prior_action_occurrence.is_some()
-                    && self.priority_action_has_renewable_cost(&selected);
-                loop_resource_history
-                    .entry(repetition_key.clone())
-                    .or_default()
-                    .push(resource_snapshot);
-                // CR 732 applies when the sequence can return to a functionally
-                // equivalent state, or to one that retains every previously
-                // available resource. We also allow a bounded shortcut when the
-                // repeated action itself has a renewable cost: its useful effects
-                // may still change life totals, hands, or libraries. Every chosen
-                // iteration is executed normally, so those finite effects can end
-                // the sequence without being incorrectly treated as unbounded.
-                let repeated_action = seen.contains(&selected.id)
-                    || state_is_equal_or_greater
-                    || bounded_progress_loop;
-                let loop_kind = if bounded_progress_loop {
-                    "boundedProgressLoop"
+                self.flush_loop_shortcut_summary(provider);
+                if selected.kind == ActionKind::ProposeLoopShortcut {
+                    self.negotiate_loop_shortcut(provider, priority_player, action_number)?;
+                    continue;
+                }
+                if provider.replay_active() {
+                    // A replayed answer: the legacy repetition bookkeeping
+                    // below would ask the players again.
+                    selected
                 } else {
-                    "optionalStateLoop"
-                };
-                let repetition_allowed = if !repeated_action {
-                    true
-                } else if let Some(remaining) = loop_iteration_allowances.get_mut(&repetition_key) {
-                    if *remaining == 0 {
-                        false
+                    let fingerprint = self.priority_state_fingerprint();
+                    let loop_key = (fingerprint, player_id.clone());
+                    let seen = actions_chosen_by_state
+                        .get(&loop_key)
+                        .cloned()
+                        .unwrap_or_default();
+                    let repetition_key = (player_id.clone(), selected.id.clone());
+                    let resource_snapshot = self.loop_resource_snapshot();
+                    let prior_action_occurrence = loop_resource_history.get(&repetition_key);
+                    let state_is_equal_or_greater =
+                        prior_action_occurrence.is_some_and(|history| {
+                            history
+                                .iter()
+                                .any(|earlier| resource_snapshot.dominates(earlier))
+                        });
+                    let bounded_progress_loop = !state_is_equal_or_greater
+                        && prior_action_occurrence.is_some()
+                        && self.priority_action_has_renewable_cost(&selected);
+                    loop_resource_history
+                        .entry(repetition_key.clone())
+                        .or_default()
+                        .push(resource_snapshot);
+                    // CR 732 applies when the sequence can return to a functionally
+                    // equivalent state, or to one that retains every previously
+                    // available resource. We also allow a bounded shortcut when the
+                    // repeated action itself has a renewable cost: its useful effects
+                    // may still change life totals, hands, or libraries. Every chosen
+                    // iteration is executed normally, so those finite effects can end
+                    // the sequence without being incorrectly treated as unbounded.
+                    let repeated_action = seen.contains(&selected.id)
+                        || state_is_equal_or_greater
+                        || bounded_progress_loop;
+                    let loop_kind = if bounded_progress_loop {
+                        "boundedProgressLoop"
                     } else {
-                        *remaining -= 1;
+                        "optionalStateLoop"
+                    };
+                    let repetition_allowed = if !repeated_action {
                         true
-                    }
-                } else {
-                    let repeat_count = self.choose_number(
-                        provider,
+                    } else if let Some(remaining) =
+                        loop_iteration_allowances.get_mut(&repetition_key)
+                    {
+                        if *remaining == 0 {
+                            false
+                        } else {
+                            *remaining -= 1;
+                            true
+                        }
+                    } else {
+                        // Asked outside the loop-shortcut recording: it is not
+                        // part of the repeated action sequence.
+                        let repeat_count = self.choose_number(
+                        provider.players_provider(),
                         format!(
                             "loop-iterations:{}:{}:{action_number}",
                             self.state.turn_number, priority_player
@@ -175,77 +216,79 @@ impl GameEngine {
                         },
                         selected.card_instance_id.clone(),
                     )?;
-                    loop_iteration_allowances.insert(
-                        repetition_key.clone(),
-                        usize::try_from(repeat_count.saturating_sub(1)).unwrap_or(0),
-                    );
-                    self.record_event(
-                        "loopIterationCountChosen",
-                        Some(player_id.clone()),
-                        selected.card_instance_id.clone(),
-                        json!({
-                            "actionId": selected.id,
-                            "iterations": repeat_count,
-                            "loopKind": loop_kind,
-                            "stateNonDepleting": !bounded_progress_loop,
-                            "iterationsAreExecuted": true,
-                        }),
-                    );
-                    if repeat_count > 0 {
-                        provider.begin_loop_shortcut(
-                            &player_id,
-                            &selected.id,
-                            usize::try_from(repeat_count).unwrap_or(0),
+                        loop_iteration_allowances.insert(
+                            repetition_key.clone(),
+                            usize::try_from(repeat_count.saturating_sub(1)).unwrap_or(0),
                         );
-                    }
-                    repeat_count > 0
-                };
-                if repetition_allowed {
-                    provider.begin_loop_iteration(&player_id, &selected.id);
-                }
-                let selected = if !repetition_allowed {
-                    let mut alternatives = request
-                        .options
-                        .iter()
-                        .filter(|candidate| {
-                            candidate.kind != ActionKind::PassPriority
-                                && candidate.id != selected.id
-                                && !seen.contains(&candidate.id)
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    alternatives.shuffle(&mut self.rng);
-                    let replacement = alternatives.into_iter().next().or_else(|| {
-                        request
-                            .options
-                            .iter()
-                            .find(|candidate| candidate.kind == ActionKind::PassPriority)
-                            .cloned()
-                    });
-                    if let Some(replacement) = replacement {
                         self.record_event(
-                            "decisionLoopAvoided",
+                            "loopIterationCountChosen",
                             Some(player_id.clone()),
                             selected.card_instance_id.clone(),
                             json!({
-                                "decisionKind": "priority",
-                                "repeatedActionId": selected.id,
-                                "replacementActionId": replacement.id,
+                                "actionId": selected.id,
+                                "iterations": repeat_count,
                                 "loopKind": loop_kind,
+                                "stateNonDepleting": !bounded_progress_loop,
+                                "iterationsAreExecuted": true,
                             }),
                         );
-                        replacement
+                        if repeat_count > 0 {
+                            provider.begin_loop_shortcut(
+                                &player_id,
+                                &selected.id,
+                                usize::try_from(repeat_count).unwrap_or(0),
+                            );
+                        }
+                        repeat_count > 0
+                    };
+                    if repetition_allowed {
+                        provider.begin_loop_iteration(&player_id, &selected.id);
+                    }
+                    let selected = if !repetition_allowed {
+                        let mut alternatives = request
+                            .options
+                            .iter()
+                            .filter(|candidate| {
+                                candidate.kind != ActionKind::PassPriority
+                                    && candidate.kind != ActionKind::ProposeLoopShortcut
+                                    && candidate.id != selected.id
+                                    && !seen.contains(&candidate.id)
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        alternatives.shuffle(&mut self.rng);
+                        let replacement = alternatives.into_iter().next().or_else(|| {
+                            request
+                                .options
+                                .iter()
+                                .find(|candidate| candidate.kind == ActionKind::PassPriority)
+                                .cloned()
+                        });
+                        if let Some(replacement) = replacement {
+                            self.record_event(
+                                "decisionLoopAvoided",
+                                Some(player_id.clone()),
+                                selected.card_instance_id.clone(),
+                                json!({
+                                    "decisionKind": "priority",
+                                    "repeatedActionId": selected.id,
+                                    "replacementActionId": replacement.id,
+                                    "loopKind": loop_kind,
+                                }),
+                            );
+                            replacement
+                        } else {
+                            selected
+                        }
                     } else {
                         selected
-                    }
-                } else {
+                    };
+                    actions_chosen_by_state
+                        .entry(loop_key)
+                        .or_default()
+                        .insert(selected.id.clone());
                     selected
-                };
-                actions_chosen_by_state
-                    .entry(loop_key)
-                    .or_default()
-                    .insert(selected.id.clone());
-                selected
+                }
             };
 
             if action.kind == ActionKind::PassPriority {
@@ -277,7 +320,7 @@ impl GameEngine {
             automatic_resolution_states.clear();
             let action_count = action_occurrences.entry(action.id.clone()).or_default();
             *action_count += 1;
-            if *action_count >= 2 {
+            if *action_count >= 2 && !provider.replay_active() {
                 let fingerprint = self.priority_state_fingerprint();
                 let occurrences = repeated_states.entry(fingerprint).or_default();
                 *occurrences += 1;

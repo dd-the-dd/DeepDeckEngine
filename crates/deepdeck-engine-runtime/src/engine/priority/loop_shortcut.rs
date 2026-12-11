@@ -41,6 +41,17 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
         }
     }
 
+    /// The players' own provider, bypassing the legacy choice reuse.
+    pub(in crate::engine) fn players_provider(&mut self) -> &mut dyn DecisionProvider {
+        &mut *self.inner
+    }
+
+    /// Drops the legacy choice reuse: an accepted loop shortcut replays
+    /// its own recorded decisions instead.
+    pub(in crate::engine) fn end_reused_choices(&mut self) {
+        self.active = None;
+    }
+
     fn action_matches_reused_choice(
         request: &EngineDecisionRequest,
         candidate: &LegalAction,
