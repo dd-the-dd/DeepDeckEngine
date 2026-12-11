@@ -215,15 +215,14 @@ impl GameEngine {
         if self.mana_production_requires_postcost(None) {
             return true;
         }
-        // A producer with a followup (Ancient Tomb's damage) is excluded from
-        // the pure planner; only ordered execution can use it automatically.
+        // A producer whose only followup harms its controller (Ancient
+        // Tomb's damage) is excluded from the pure planner; only ordered
+        // execution can use it automatically.
         if self.state.players.get(player_index).is_some_and(|player| {
             player.battlefield.iter().any(|source| {
                 !source.tapped
                     && source.definition.printed_rules().iter().any(|rule| {
-                        value_kind(rule) == Some("manaAbility")
-                            && mana_ability_execution::automatic_payment_capability(rule)
-                                == mana_ability_execution::AutomaticManaPaymentCapability::NeedsOrderedExecution
+                        value_kind(rule) == Some("manaAbility") && automatic_drawback_producer(rule)
                     })
             })
         }) {
@@ -293,9 +292,10 @@ impl GameEngine {
     /// (see `OrderedManaState::closed_production`) whose largest spendable
     /// outputs cannot reach the requirement, no activation order can pay
     /// it. `false` only means the search must decide.
-    /// The ordered planner's producers for one source. A producer with a
-    /// followup (Ancient Tomb's damage) is executed in order, so it is
-    /// offered here; one that needs activation decisions is not, and a
+    /// The ordered planner's producers for one source. A producer whose
+    /// followup only harms its controller (Ancient Tomb) is executed in
+    /// order, so it is offered here. Any other followup (Pristine
+    /// Talisman's life gain) still requires explicit activation, and a
     /// followup the checked discovery cannot predict keeps the pure plan.
     fn ordered_mana_activation_plan(
         &self,
@@ -303,18 +303,12 @@ impl GameEngine {
         spending_card: Option<&CardDefinition>,
         context: &mana_projection_context::ManaProjectionContext<'_>,
     ) -> Result<mana_checked_discovery::CheckedManaActivationPlan, EngineError> {
-        let capabilities = source
+        let ordered_followup = source
             .definition
             .printed_rules()
             .iter()
             .filter(|rule| value_kind(rule) == Some("manaAbility"))
-            .map(mana_ability_execution::automatic_payment_capability)
-            .collect::<Vec<_>>();
-        let ordered_followup = capabilities.contains(
-            &mana_ability_execution::AutomaticManaPaymentCapability::NeedsOrderedExecution,
-        ) && !capabilities.contains(
-            &mana_ability_execution::AutomaticManaPaymentCapability::NeedsActivationDecisions,
-        );
+            .any(automatic_drawback_producer);
         if ordered_followup
             && let Ok(plan) = self.checked_mana_activation_plan_in_context(
                 source,
@@ -755,4 +749,28 @@ impl GameEngine {
         // Each immediate activation already published its tap receipt once.
         Ok(Vec::new())
     }
+}
+
+/// A mana ability automatic payment may activate in order although it does
+/// more than add mana: no activation decision, and every followup only
+/// damages its controller or makes them lose life (Ancient Tomb, City of
+/// Brass). A followup the player may want to choose, such as gaining life
+/// or drawing, keeps the ability explicit.
+fn automatic_drawback_producer(rule: &Value) -> bool {
+    let controller = |player: &Value| {
+        value_kind(player) == Some("controllerOf") && value_kind(&player["object"]) == Some("self")
+    };
+    mana_ability_execution::automatic_payment_capability(rule)
+        == mana_ability_execution::AutomaticManaPaymentCapability::NeedsOrderedExecution
+        && rule["costs"].as_array().into_iter().flatten().all(|cost| {
+            !matches!(
+                value_kind(cost),
+                Some("putCounters" | "putCountersOnSource")
+            )
+        })
+        && mana_ability_execution::followup_effects(rule).all(|effect| match value_kind(effect) {
+            Some("dealDamage") => controller(&effect["recipient"]),
+            Some("loseLife") => controller(&effect["player"]),
+            _ => false,
+        })
 }
