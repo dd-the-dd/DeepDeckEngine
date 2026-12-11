@@ -15,6 +15,10 @@ pub(super) struct OrderedManaChoice {
     pub commuting_rank: Option<usize>,
     /// How many of the produced symbols the planned payment may spend.
     pub spendable_symbols: usize,
+    /// Automatic payment preference (see `mana_payment::mana_cost_tier`):
+    /// 0 only taps, 1 has a side effect or life cost (Ancient Tomb),
+    /// 2 sacrifices its source or costs extra mana (Lotus Petal).
+    pub cost_tier: u8,
 }
 
 pub(super) struct OrderedManaState {
@@ -211,6 +215,19 @@ impl GameEngine {
         if self.mana_production_requires_postcost(None) {
             return true;
         }
+        // A producer whose only followup harms its controller (Ancient
+        // Tomb's damage) is excluded from the pure planner; only ordered
+        // execution can use it automatically.
+        if self.state.players.get(player_index).is_some_and(|player| {
+            player.battlefield.iter().any(|source| {
+                !source.tapped
+                    && source.definition.printed_rules().iter().any(|rule| {
+                        value_kind(rule) == Some("manaAbility") && automatic_drawback_producer(rule)
+                    })
+            })
+        }) {
+            return true;
+        }
         // Every granted producer is executed/revalidated in order, so earlier
         // costs cannot leave stale availability for a later payment activation.
         if self.has_active_granted_mana_programs() {
@@ -275,6 +292,37 @@ impl GameEngine {
     /// (see `OrderedManaState::closed_production`) whose largest spendable
     /// outputs cannot reach the requirement, no activation order can pay
     /// it. `false` only means the search must decide.
+    /// The ordered planner's producers for one source. A producer whose
+    /// followup only harms its controller (Ancient Tomb) is executed in
+    /// order, so it is offered here. Any other followup (Pristine
+    /// Talisman's life gain) still requires explicit activation, and a
+    /// followup the checked discovery cannot predict keeps the pure plan.
+    fn ordered_mana_activation_plan(
+        &self,
+        source: &CardInstance,
+        spending_card: Option<&CardDefinition>,
+        context: &mana_projection_context::ManaProjectionContext<'_>,
+    ) -> Result<mana_checked_discovery::CheckedManaActivationPlan, EngineError> {
+        let ordered_followup = source
+            .definition
+            .printed_rules()
+            .iter()
+            .filter(|rule| value_kind(rule) == Some("manaAbility"))
+            .any(automatic_drawback_producer);
+        if ordered_followup
+            && let Ok(plan) = self.checked_mana_activation_plan_in_context(
+                source,
+                spending_card,
+                true,
+                true,
+                context,
+            )
+        {
+            return Ok(plan);
+        }
+        self.checked_mana_activation_plan_in_context(source, spending_card, true, false, context)
+    }
+
     pub(super) fn ordered_payment_is_unreachable(
         &self,
         player_index: usize,
@@ -302,13 +350,8 @@ impl GameEngine {
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
         {
             // An unsupported producer is the search's to report.
-            let Ok(plan) = self.checked_mana_activation_plan_in_context(
-                permanent,
-                spending_card,
-                true,
-                false,
-                &context,
-            ) else {
+            let Ok(plan) = self.ordered_mana_activation_plan(permanent, spending_card, &context)
+            else {
                 return false;
             };
             for choice in plan.into_activation_choices() {
@@ -440,21 +483,23 @@ impl GameEngine {
         // Each source's certified producers, read once for this world: the
         // declarations below look their producer up in the same plan.
         let mut plans = BTreeMap::<String, Vec<ManaChoice>>::new();
-        let declared =
-            shadow.try_mana_activation_actions_with(
-                player_index,
-                &mut |source| {
-                    if excluded_sources.contains(&source.instance_id) {
-                        return Ok(Vec::new());
-                    }
-                    let choices = shadow.checked_mana_activation_plan_in_context(
-                    source, spending_card, true, false, &context,
-                ).map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices)?;
-                    plans.insert(source.instance_id.clone(), choices.clone());
-                    Ok(choices)
-                },
-                &mut |rule, controller, source| {
-                    shadow.try_declarations_for_activated_rule_with_budget(
+        let declared = shadow.try_mana_activation_actions_with(
+            player_index,
+            &mut |source| {
+                if excluded_sources.contains(&source.instance_id) {
+                    return Ok(Vec::new());
+                }
+                let choices = shadow
+                    .ordered_mana_activation_plan(source, spending_card, &context)
+                    .map(
+                        mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices,
+                    )?;
+                plans.insert(source.instance_id.clone(), choices.clone());
+                Ok(choices)
+            },
+            &mut |rule, controller, source| {
+                shadow
+                    .try_declarations_for_activated_rule_with_budget(
                         rule,
                         controller,
                         source,
@@ -463,24 +508,25 @@ impl GameEngine {
                                 "automatic mana declaration unexpectedly requires a budget choice",
                             ))
                         },
-                    ).map_err(declaration_result::DeclarationDependencyFailure::into_engine_error)
-                },
-                &mut |index, costs, excluded, _, ability_source| {
-                    // An activation cost must be funded by mana already present,
-                    // not by a future activation hidden in a reverse aggregate.
-                    shadow.try_plan_mana_payment(
-                        index,
-                        costs,
-                        excluded,
-                        None,
-                        ability_source,
-                        None,
-                        &mut |_: &CardInstance, _: Option<&CardDefinition>| {
-                            Ok::<Vec<ManaChoice>, EngineError>(Vec::new())
-                        },
                     )
-                },
-            )?;
+                    .map_err(declaration_result::DeclarationDependencyFailure::into_engine_error)
+            },
+            &mut |index, costs, excluded, _, ability_source| {
+                // An activation cost must be funded by mana already present,
+                // not by a future activation hidden in a reverse aggregate.
+                shadow.try_plan_mana_payment(
+                    index,
+                    costs,
+                    excluded,
+                    None,
+                    ability_source,
+                    None,
+                    &mut |_: &CardInstance, _: Option<&CardDefinition>| {
+                        Ok::<Vec<ManaChoice>, EngineError>(Vec::new())
+                    },
+                )
+            },
+        )?;
         let mut choices = Vec::new();
         let mut every_choice_once_per_source = true;
         let mut deferred_branch_error = None;
@@ -505,13 +551,7 @@ impl GameEngine {
             let planned = match plans.get(source_id) {
                 Some(choices) => choices.clone(),
                 None => shadow
-                    .checked_mana_activation_plan_in_context(
-                        source,
-                        spending_card,
-                        true,
-                        false,
-                        &context,
-                    )?
+                    .ordered_mana_activation_plan(source, spending_card, &context)?
                     .into_activation_choices(),
             };
             let declaration_choice = planned
@@ -572,9 +612,16 @@ impl GameEngine {
                         ability_source,
                         spending_source_zone,
                     );
+                    let pure = origin
+                        .as_ref()
+                        .and_then(|origin| origin.program(source))
+                        .is_none_or(|rule| {
+                            mana_ability_execution::automatic_payment_capability(rule).is_safe()
+                        });
                     choices.push(OrderedManaChoice {
                         source_id: source_id.to_string(),
                         spendable_symbols: if spendable { result.symbols.len() } else { 0 },
+                        cost_tier: mana_payment::mana_cost_tier(&result, pure),
                         choice: result,
                         declaration,
                         commuting_rank,
@@ -702,4 +749,28 @@ impl GameEngine {
         // Each immediate activation already published its tap receipt once.
         Ok(Vec::new())
     }
+}
+
+/// A mana ability automatic payment may activate in order although it does
+/// more than add mana: no activation decision, and every followup only
+/// damages its controller or makes them lose life (Ancient Tomb, City of
+/// Brass). A followup the player may want to choose, such as gaining life
+/// or drawing, keeps the ability explicit.
+fn automatic_drawback_producer(rule: &Value) -> bool {
+    let controller = |player: &Value| {
+        value_kind(player) == Some("controllerOf") && value_kind(&player["object"]) == Some("self")
+    };
+    mana_ability_execution::automatic_payment_capability(rule)
+        == mana_ability_execution::AutomaticManaPaymentCapability::NeedsOrderedExecution
+        && rule["costs"].as_array().into_iter().flatten().all(|cost| {
+            !matches!(
+                value_kind(cost),
+                Some("putCounters" | "putCountersOnSource")
+            )
+        })
+        && mana_ability_execution::followup_effects(rule).all(|effect| match value_kind(effect) {
+            Some("dealDamage") => controller(&effect["recipient"]),
+            Some("loseLife") => controller(&effect["player"]),
+            _ => false,
+        })
 }

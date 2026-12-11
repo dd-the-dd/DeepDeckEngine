@@ -198,7 +198,12 @@ impl GameEngine {
                 > 1;
             let animated_land =
                 is_land(&permanent.definition) && self.permanent_is_creature(permanent);
-            let priority = if animated_land {
+            // Sources whose every output costs more than a tap (sacrifice,
+            // life, extra mana) are spent only when nothing cheaper can pay.
+            let extra_cost = choices.iter().all(mana_choice_has_extra_cost);
+            let priority = if extra_cost {
+                6
+            } else if animated_land {
                 5
             } else if restricted_for_spell {
                 0
@@ -304,6 +309,26 @@ impl GameEngine {
             cant_be_countered,
             ordered: false,
         }))
+    }
+}
+
+/// Whether producing this output costs anything beyond tapping its source:
+/// sacrificing it (Lotus Petal, Treasure), life, or additional mana
+/// (Chromatic Sphere). Automatic payment uses such outputs last.
+pub(super) fn mana_choice_has_extra_cost(choice: &ManaChoice) -> bool {
+    mana_cost_tier(choice, true) > 0
+}
+
+/// 0: only taps. 1: life or a side effect beyond the mana (Ancient Tomb).
+/// 2: sacrifices its source or costs extra mana (Lotus Petal, Chromatic
+/// Sphere, Treasure). Lower tiers are preferred by automatic payment.
+pub(super) fn mana_cost_tier(choice: &ManaChoice, pure_production: bool) -> u8 {
+    if choice.sacrifices_source || !choice.activation_requirement.is_empty() {
+        2
+    } else if choice.life_cost > 0 || !pure_production {
+        1
+    } else {
+        0
     }
 }
 
@@ -578,6 +603,8 @@ impl GameEngine {
             prefix: &mut Vec<ManaActivation>,
             ranks: &mut Vec<Option<usize>>,
             projections: &mut usize,
+            max_tier: u8,
+            skipped: &mut bool,
         ) -> Result<Option<ManaPayment>, EngineError>
         where
             P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
@@ -688,6 +715,10 @@ impl GameEngine {
             }
             let last_rank = ranks.last().copied().flatten();
             for option in state.choices {
+                if option.cost_tier > max_tier {
+                    *skipped = true;
+                    continue;
+                }
                 // Commuting activations are explored in battlefield order
                 // only: a later-ordered permutation reaches the same world
                 // and is visited after its ordered twin, so it cannot be the
@@ -707,7 +738,15 @@ impl GameEngine {
                     sacrifices_source: option.choice.sacrifices_source,
                     declaration: Some(Box::new(option.declaration)),
                 });
-                let outcome = visit(requirement, project, prefix, ranks, projections);
+                let outcome = visit(
+                    requirement,
+                    project,
+                    prefix,
+                    ranks,
+                    projections,
+                    max_tier,
+                    skipped,
+                );
                 prefix.pop();
                 ranks.pop();
                 match outcome {
@@ -731,13 +770,27 @@ impl GameEngine {
             }
         }
 
-        visit(
-            requirement,
-            project,
-            &mut Vec::new(),
-            &mut Vec::new(),
-            &mut 0,
-        )
+        // Prefer a payment that only taps, then one with side effects or
+        // life (Ancient Tomb), and only then sources that sacrifice
+        // themselves or cost extra mana (Lotus Petal). A cheaper pass that
+        // skipped a source falls back to the next one with a fresh budget.
+        for max_tier in 0..=2 {
+            let mut skipped = false;
+            let outcome = visit(
+                requirement,
+                project,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut 0,
+                max_tier,
+                &mut skipped,
+            );
+            // A pass that skipped nothing explored the whole search.
+            if !skipped || max_tier == 2 || matches!(outcome, Ok(Some(_))) {
+                return outcome;
+            }
+        }
+        unreachable!("the last pass admits every cost tier")
     }
 }
 
