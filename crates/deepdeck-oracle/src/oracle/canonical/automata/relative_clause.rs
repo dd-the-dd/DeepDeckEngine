@@ -1543,6 +1543,29 @@ pub(in crate::oracle::canonical) fn recognize_relative_predicate(
             super::recognize_counter_qualifier(cursor)?,
         )));
     }
+    if super::possessed_numeric_comparison_starts(cursor) {
+        // `that has mana value 2 or less`: the shared numeric comparison.
+        return super::recognize_possessed_numeric_comparison(cursor);
+    }
+    if super::possession_qualifier_starts(cursor) {
+        // `that has an odd mana value`: the per-object `with` atom.
+        cursor.enter("selector.relative-clause.possession-qualifier");
+        return super::recognize_possession_qualifier(cursor);
+    }
+    if ["is", "are"].iter().any(|verb| word_at(cursor, 0, verb))
+        && (word_at(cursor, 1, "a") || word_at(cursor, 1, "an"))
+    {
+        // `that is a Cat or Beast card`: membership in the class an
+        // indefinite object query names, without any player relation.
+        cursor.enter("selector.relative-clause.class-membership");
+        cursor.advance_to(cursor.position() + 2)?;
+        let query = super::recognize_object_query(cursor)?;
+        cursor.require(
+            query.controller.is_none() && !query.exclude_source,
+            "a class of objects without a player relation",
+        )?;
+        return Ok(query.predicate);
+    }
     if word_at(cursor, 0, "has") || word_at(cursor, 0, "have") {
         cursor.enter("selector.relative-clause.possession");
         let verb = cursor.peek().unwrap_or_default().to_string();

@@ -3316,6 +3316,54 @@ fn eligible_companion_can_move_from_sideboard_to_hand_once_at_sorcery_timing() {
 }
 
 #[test]
+fn parsed_companion_condition_reads_every_scoped_starting_deck_card() {
+    // CR 702.139a-b: Lurrus's condition is composed from the shared card
+    // query (`permanent card`) and possession comparison (`mana value 2 or
+    // less`); nonpermanent cards are outside its scope.
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Lurrus of the Dream-Den".to_string(),
+        type_line: "Legendary Creature - Cat Nightmare".to_string(),
+        mana_cost: Some("{1}{W/B}{W/B}".to_string()),
+        oracle_text: Some(
+            "Companion \u{2014} Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)"
+                .to_string(),
+        ),
+        layout: None,
+        faces: Vec::new(),
+    });
+    let mut lurrus = test_definition("lurrus", "Legendary Creature - Cat Nightmare");
+    lurrus.rules = parsed
+        .abilities
+        .into_iter()
+        .filter_map(|ability| ability.rule)
+        .collect();
+    let ability = companion_ability(&lurrus).expect("parsed companion is supported");
+    let card = |id: &str, type_line: &str, cost: &str| {
+        let mut definition = test_definition(id, type_line);
+        definition.mana_cost = cost.to_string();
+        definition
+    };
+    let mut deck = vec![
+        card("bear", "Creature - Bear", "{1}{G}"),
+        card("forest", "Basic Land - Forest", ""),
+        card("big-instant", "Instant", "{4}{U}"),
+    ];
+    assert!(companion_deck_condition_met(
+        ability,
+        deck.len(),
+        GameMode::Legacy,
+        &deck
+    ));
+    deck.push(card("big-enchantment", "Enchantment", "{2}{W}"));
+    assert!(!companion_deck_condition_met(
+        ability,
+        deck.len(),
+        GameMode::Legacy,
+        &deck
+    ));
+}
+
+#[test]
 fn nonmana_flashback_cost_is_declared_and_paid_compositionally() {
     let mut engine = test_engine(2);
     let creature = test_instance(
