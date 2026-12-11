@@ -13,6 +13,11 @@
 //!                     subject `this spell`, unconditional)
 //! ```
 //!
+//! A fixed-set action names every payable object (`sacrifice all creatures
+//! you control`, `discard your hand`, `exile all cards from your
+//! graveyard`, CR 601.2h): the set is evaluated when the cost is paid, with
+//! no announced number (CR 601.2b), and the runtime records it for the
+//! spell's effects (`the total power of the sacrificed creatures`).
 //! A chosen-objects action names a literal count, the spell's announced X
 //! (`exile X cards from your graveyard`, CR 107.3a) or a number the caster
 //! announces while casting (`you may exile any number of black cards from
@@ -102,6 +107,13 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     /// `discard N CARDS at random` (CR 701.9b): the cards are selected at
     /// random from the caster's hand while the cost is paid.
     DiscardAtRandom { count: i64, filter: ObjectPredicate },
+    /// `ACTION all OBJECTS` / `discard your hand` (CR 601.2h): every
+    /// payable object when the cost is paid. Nothing is announced or
+    /// chosen (CR 601.2b); an empty set pays it.
+    FixedSet {
+        action: ChosenCostAction,
+        objects: ChosenCostCandidates,
+    },
 }
 
 /// The action a variable chosen-objects cost performs on each object.
@@ -195,6 +207,7 @@ impl AdditionalCostActionNode {
             Self::Waterbend { .. } => "waterbend",
             Self::VariableObjects { action, .. } => action.mode_name(),
             Self::DiscardAtRandom { .. } => "discard",
+            Self::FixedSet { action, .. } => action.mode_name(),
         }
     }
 }
@@ -492,6 +505,8 @@ enum ChosenSelection {
     Variable(VariableCostCount),
     /// A literal number of objects selected at random while paying.
     Random(i64),
+    /// `all OBJECTS`: every payable object when the cost is paid.
+    All,
 }
 
 /// The objects a chosen-object action names: chosen by the caster while
@@ -516,13 +531,11 @@ fn chosen_objects(
                     }
                 }
                 (CollectionSelectionMethod::Choice, super::CostQuantity::Chosen(bounds)) => {
-                    // `all` fixes the number at payment, not an announcement.
+                    // `all` fixes the set at payment, not an announcement
+                    // (CR 601.2h): a fixed set, never a chosen number.
                     cursor.enter("additional-cost.action.chosen-quantity");
                     if bounds.exhaustive {
-                        return Err(cursor.engine_gap(
-                            crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
-                            "a number of objects the caster announces while casting (`all` has no casting declaration)",
-                        ));
+                        return Ok((ChosenSelection::All, chosen.filter));
                     }
                     cursor.require(
                         bounds.minimum >= 0
@@ -559,6 +572,13 @@ fn chosen_objects(
                 "objects the caster chooses (a spell's additional cost does not act on the spell)",
             ))
         }
+        // `your hand` (CR 701.9a, 402.1): every card in the caster's hand
+        // when the cost is paid, the spell itself no longer one of them
+        // (CR 601.2a). Only a discard reads it here.
+        PaymentObjectsNode::Designated(super::DesignatedPaymentObjects::Hand) => Ok((
+            ChosenSelection::All,
+            PaymentObjectFilter::Cards(ObjectPredicate::ObjectKind(ObjectKind::Card)),
+        )),
         PaymentObjectsNode::Designated(_) => {
             cursor.enter("additional-cost.action.designated");
             Err(cursor.engine_gap(
@@ -598,6 +618,12 @@ pub(in crate::oracle::canonical) fn project_payment_action(
         PaymentActionNode::Sacrifice(objects) => {
             let (selection, filter) = chosen_objects(cursor, objects)?;
             let object = caster_permanents(cursor, filter)?;
+            if selection == ChosenSelection::All {
+                return Ok(fixed_set(
+                    ChosenCostAction::Sacrifice,
+                    ChosenCostCandidates::Permanents(object),
+                ));
+            }
             match chosen_count(cursor, selection, ChosenCostAction::Sacrifice)? {
                 Ok(count) => Ok(AdditionalCostActionNode::Sacrifice { count, object }),
                 Err(count) => Ok(variable_objects(
@@ -612,6 +638,15 @@ pub(in crate::oracle::canonical) fn project_payment_action(
             let filter = caster_cards(cursor, filter)?;
             if let ChosenSelection::Random(count) = selection {
                 return Ok(AdditionalCostActionNode::DiscardAtRandom { count, filter });
+            }
+            if selection == ChosenSelection::All {
+                return Ok(fixed_set(
+                    ChosenCostAction::Discard,
+                    ChosenCostCandidates::Cards {
+                        filter,
+                        zone: PaymentOriginZone::Hand,
+                    },
+                ));
             }
             match chosen_count(cursor, selection, ChosenCostAction::Discard)? {
                 Ok(count) => Ok(AdditionalCostActionNode::Discard { count, filter }),
@@ -631,6 +666,12 @@ pub(in crate::oracle::canonical) fn project_payment_action(
         } => {
             let (selection, filter) = chosen_objects(cursor, objects)?;
             let filter = caster_cards(cursor, filter)?;
+            if selection == ChosenSelection::All {
+                return Ok(fixed_set(
+                    ChosenCostAction::Exile,
+                    ChosenCostCandidates::Cards { filter, zone },
+                ));
+            }
             match chosen_count(cursor, selection, ChosenCostAction::Exile)? {
                 Ok(count) => Ok(AdditionalCostActionNode::ExileCards {
                     count,
@@ -654,6 +695,12 @@ pub(in crate::oracle::canonical) fn project_payment_action(
                 object.predicate,
                 ObjectPredicate::Status(super::ObjectStatus::Untapped),
             ]);
+            if selection == ChosenSelection::All {
+                return Ok(fixed_set(
+                    ChosenCostAction::Tap,
+                    ChosenCostCandidates::Permanents(object),
+                ));
+            }
             match chosen_count(cursor, selection, ChosenCostAction::Tap)? {
                 Ok(count) => Ok(AdditionalCostActionNode::Tap { count, object }),
                 Err(count) => Ok(variable_objects(
@@ -666,6 +713,12 @@ pub(in crate::oracle::canonical) fn project_payment_action(
         PaymentActionNode::ReturnToHand(objects) => {
             let (selection, filter) = chosen_objects(cursor, objects)?;
             let object = caster_permanents(cursor, filter)?;
+            if selection == ChosenSelection::All {
+                return Ok(fixed_set(
+                    ChosenCostAction::ReturnToHand,
+                    ChosenCostCandidates::Permanents(object),
+                ));
+            }
             match chosen_count(cursor, selection, ChosenCostAction::ReturnToHand)? {
                 Ok(count) => Ok(AdditionalCostActionNode::ReturnToHand { count, object }),
                 Err(count) => Ok(variable_objects(
@@ -681,6 +734,15 @@ pub(in crate::oracle::canonical) fn project_payment_action(
         } => {
             let (selection, filter) = chosen_objects(cursor, objects)?;
             let filter = caster_cards(cursor, filter)?;
+            if selection == ChosenSelection::All {
+                // A revealed set changes no zone and the casting payer
+                // records no reveal of a whole set yet.
+                cursor.enter("additional-cost.action.fixed-reveal");
+                return Err(cursor.engine_gap(
+                    crate::oracle::canonical::engine_gap::EngineGap::AdditionalCostAction,
+                    "a revealed set of cards the casting payer can reveal (a fixed revealed set has no casting payer)",
+                ));
+            }
             match chosen_count(cursor, selection, ChosenCostAction::Reveal)? {
                 Ok(count) => Ok(AdditionalCostActionNode::Reveal { count, filter }),
                 Err(count) => Ok(variable_objects(
@@ -736,6 +798,11 @@ fn chosen_count(
     match selection {
         ChosenSelection::Literal(count) => Ok(Ok(count)),
         ChosenSelection::Variable(count) => Ok(Err(count)),
+        // Every arm takes a fixed set before counting (`fixed_set`).
+        ChosenSelection::All => {
+            cursor.enter("additional-cost.action.fixed-set");
+            Err(cursor.fail("a counted number of objects (a fixed set has no count)"))
+        }
         ChosenSelection::Random(_) => {
             cursor.enter("additional-cost.action.random");
             Err(cursor.engine_gap(
@@ -747,6 +814,12 @@ fn chosen_count(
             ))
         }
     }
+}
+
+/// `ACTION all OBJECTS` / `discard your hand`: every payable object when
+/// the cost is paid (CR 601.2h), with no announcement (CR 601.2b).
+fn fixed_set(action: ChosenCostAction, objects: ChosenCostCandidates) -> AdditionalCostActionNode {
+    AdditionalCostActionNode::FixedSet { action, objects }
 }
 
 fn variable_objects(

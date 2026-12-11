@@ -192,33 +192,59 @@ impl GameEngine {
         })
     }
 
+    /// Whether a `hexproof from` the player has covers spells and abilities
+    /// from `source` (CR 702.11d): a resolved player keyword grant
+    /// (`you gain hexproof from blue until end of turn`) whose duration has
+    /// not ended, or a live-rule `temporaryHexproofFrom` that includes the
+    /// player. Hexproof only stops opponents: the caller checks the
+    /// targeting player. A player has no colors of its own.
     pub(in crate::engine) fn temporary_hexproof_from_card_for_player(
         &self,
         player_id: &str,
         source: &CardDefinition,
     ) -> bool {
-        self.state.rule_modifiers.iter().any(|modifier| {
-            value_kind(modifier) == Some("temporaryHexproofFrom")
-                && modifier["playerId"].as_str() == Some(player_id)
-                && modifier["includePlayer"].as_bool() == Some(true)
-                && modifier["expiresAfterTurn"]
-                    .as_u64()
-                    .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
-                && modifier["from"].as_array().is_some_and(|qualities| {
-                    qualities
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .any(|quality| card_matches_protection_quality(source, quality))
-                })
-        })
+        self.player_has_granted_hexproof_from(player_id, source)
+            || self.state.rule_modifiers.iter().any(|modifier| {
+                value_kind(modifier) == Some("temporaryHexproofFrom")
+                    && modifier["includePlayer"].as_bool() == Some(true)
+                    && modifier["playerId"].as_str() == Some(player_id)
+                    && modifier["expiresAfterTurn"]
+                        .as_u64()
+                        .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+                    && card_matches_any_protection_quality(
+                        source,
+                        ProtectionSourceDomain::Unspecified,
+                        &modifier["from"],
+                        BTreeSet::<String>::new,
+                    )
+            })
     }
 
+    /// Whether a `hexproof from` the permanent has covers spells and
+    /// abilities from `source` (CR 702.11d): printed or resolved onto its
+    /// rules (`keyword_programs::printed_hexproof_from`), granted by a static
+    /// ability (`granted_keyword_abilities`), or a live-rule
+    /// `temporaryHexproofFrom` naming it. The caller checks the targeting
+    /// player.
     pub(in crate::engine) fn temporary_hexproof_from_card_for_permanent(
         &self,
         permanent: &CardInstance,
         source: &CardDefinition,
     ) -> bool {
+        let protected_colors = || card_color_symbols(&permanent.definition);
         keyword_programs::printed_hexproof_from(permanent, source)
+            || self
+                .granted_keyword_abilities(permanent)
+                .iter()
+                .any(|ability| {
+                    keyword_programs::hexproof_from_supported(ability)
+                        && card_matches_any_protection_quality(
+                            source,
+                            ProtectionSourceDomain::Unspecified,
+                            &ability["from"],
+                            protected_colors,
+                        )
+                })
             || self.state.rule_modifiers.iter().any(|modifier| {
                 value_kind(modifier) == Some("temporaryHexproofFrom")
                     && modifier["permanentIds"].as_array().is_some_and(|ids| {
@@ -228,12 +254,12 @@ impl GameEngine {
                     && modifier["expiresAfterTurn"]
                         .as_u64()
                         .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
-                    && modifier["from"].as_array().is_some_and(|qualities| {
-                        qualities
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .any(|quality| card_matches_protection_quality(source, quality))
-                    })
+                    && card_matches_any_protection_quality(
+                        source,
+                        ProtectionSourceDomain::Unspecified,
+                        &modifier["from"],
+                        protected_colors,
+                    )
             })
     }
 

@@ -365,6 +365,29 @@ fn lower_action(
             "where": lower_card_object_predicate(filter),
             "selection": { "kind": "random" },
         })),
+        // CR 601.2h: every payable object when the cost is paid, with no
+        // declaration (`casting/costs.rs` evaluates, pays and records it).
+        AdditionalCostActionNode::FixedSet { action, objects } => {
+            let (zone, filter) = match objects {
+                ChosenCostCandidates::Permanents(object) => (
+                    "battlefield",
+                    lower_permanent_object_predicate(&object.predicate),
+                ),
+                ChosenCostCandidates::Cards { filter, zone } => (
+                    match zone {
+                        PaymentOriginZone::Hand => "hand",
+                        PaymentOriginZone::Graveyard => "graveyard",
+                    },
+                    lower_card_object_predicate(filter),
+                ),
+            };
+            costs.push(json!({
+                "kind": "fixedSetCost",
+                "action": action.engine_action(),
+                "zone": zone,
+                "where": filter,
+            }));
+        }
     }
 }
 

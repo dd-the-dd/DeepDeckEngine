@@ -373,11 +373,16 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         })
         .map(|card| card.instance_id.clone())
         .collect::<BTreeSet<_>>();
+    // Real id -> placeholder id of each face-down exiled card hidden from
+    // the viewer, so a link naming it can follow the placeholder.
+    let mut exile_placeholder_ids = BTreeMap::new();
     for player in &mut view.state.players {
         for (index, card) in player.exile.iter_mut().enumerate() {
             if hidden_exile_card_ids.contains(&card.instance_id) {
-                hidden_instance_ids.insert(card.instance_id.clone());
+                let real_id = card.instance_id.clone();
+                hidden_instance_ids.insert(real_id.clone());
                 hidden_card(card, "exile", index);
+                exile_placeholder_ids.insert(real_id, card.instance_id.clone());
                 card.flags.insert("faceDown".to_string(), true);
             }
         }
@@ -474,9 +479,35 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     {
         view.decision = None;
     }
-    view.state.rule_modifiers.retain(|modifier| {
-        modifier["kind"].as_str() != Some("observedCardsNote")
-            || modifier["viewerId"].as_str() == Some(viewer_player_id)
+    view.state.rule_modifiers.retain_mut(|modifier| {
+        match modifier["kind"].as_str() {
+            // Another player's private knowledge names the real id (which
+            // carries the card's identity) of a card this viewer cannot see.
+            Some("observedCardsNote") | Some("knownHiddenCard") => {
+                modifier["viewerId"].as_str() == Some(viewer_player_id)
+            }
+            // CR 607.2a link of a card exiled with a source (Hideaway, ...).
+            // The link stays public so the card can be drawn under its
+            // source, but a hidden card is named by its placeholder id and
+            // its last known definition is withheld (CR 406.3).
+            Some("exiledWithSource") => {
+                let Some(card_id) = modifier["cardInstanceId"].as_str() else {
+                    return true;
+                };
+                if !hidden_instance_ids.contains(card_id) {
+                    return true;
+                }
+                let Some(placeholder) = exile_placeholder_ids.get(card_id) else {
+                    return false;
+                };
+                modifier["cardInstanceId"] = json!(placeholder);
+                if let Some(record) = modifier.as_object_mut() {
+                    record.remove("lastKnownDefinition");
+                }
+                true
+            }
+            _ => true,
+        }
     });
     view
 }

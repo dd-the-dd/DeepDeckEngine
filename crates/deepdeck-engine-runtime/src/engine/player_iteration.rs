@@ -14,7 +14,8 @@ pub(super) fn player_iteration_supported(effect: &Value) -> Option<bool> {
             // `each other player` (CR 102.3: teammates included) is the
             // shared complement of the controller.
             && (player_population_supported(&effect["players"])
-                || recorded_players_supported(&effect["players"]))
+                || recorded_players_supported(&effect["players"])
+                || recorded_member_players_supported(&effect["players"]))
             && effect["effects"]
                 .as_array()
                 .is_some_and(|effects| !effects.is_empty() && effects.iter().all(effect_supported))
@@ -116,6 +117,23 @@ fn recorded_players_supported(players: &Value) -> bool {
     value_kind(players) == Some("recordedPlayers")
         && players["record"].as_str().is_some_and(|id| !id.is_empty())
         && players["performed"].is_boolean()
+        && player_population_supported(&players["players"])
+}
+
+/// `recordedMemberPlayers` (`each opponent who didn't discard a nonland
+/// card this way`, CR 608.2c): the members of a population whose value of
+/// a member record (`recordMemberValues` of an earlier player loop)
+/// compares with `value` by `operator`.
+fn recorded_member_players_supported(players: &Value) -> bool {
+    value_kind(players) == Some("recordedMemberPlayers")
+        && players["record"].as_str().is_some_and(|id| !id.is_empty())
+        && super::player_query::recorded_member_comparison(
+            players["operator"].as_str().unwrap_or_default(),
+            0,
+            0,
+        )
+        .is_some()
+        && integer_value(&players["value"]).is_some()
         && player_population_supported(&players["players"])
 }
 
@@ -236,6 +254,39 @@ impl GameEngine {
                 self.player_iteration_ids(&selector["players"], stack_object, bindings)?;
             members.retain(|member| recorded.contains(member) == performed);
             return Ok(members);
+        }
+        // `each opponent who didn't discard a nonland card this way` (CR
+        // 608.2c): the members of the base population, in turn order, whose
+        // value of the earlier loop's member record satisfies the
+        // comparison. A member the loop did not iterate holds 0; a missing
+        // record is no empty set.
+        if value_kind(selector) == Some("recordedMemberPlayers") {
+            let record = selector["record"]
+                .as_str()
+                .ok_or_else(|| EngineError::new("recorded member players require a record"))?;
+            let operator = selector["operator"].as_str().unwrap_or_default();
+            let value = integer_value(&selector["value"]).ok_or_else(|| {
+                EngineError::new("recorded member players require a compared value")
+            })?;
+            if !matches!(bindings.get(record), Some(RuntimeBinding::Objects(_))) {
+                return Err(EngineError::new(
+                    "recorded member players have no member record of the earlier player loop",
+                ));
+            }
+            let mut members =
+                self.player_iteration_ids(&selector["players"], stack_object, bindings)?;
+            let mut kept = Vec::with_capacity(members.len());
+            for member in members.drain(..) {
+                let recorded = member_record_value(bindings, record, &member);
+                if super::player_query::recorded_member_comparison(operator, recorded, value)
+                    .ok_or_else(|| {
+                        EngineError::new("recorded member players have an unknown comparison")
+                    })?
+                {
+                    kept.push(member);
+                }
+            }
+            return Ok(kept);
         }
         // A restricted population (`each player who ...`): its base
         // population in turn order, then its restriction.

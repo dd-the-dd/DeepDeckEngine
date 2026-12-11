@@ -216,6 +216,9 @@ pub(crate) fn validate_native_contextual_bindings(
         crate::oracle::canonical::relink_linked_exile_readers(abilities);
     }
     bind_additional_cost_paid_reads(abilities);
+    // CR 601.2h, 608.2h: a spell's effect restating the objects one of its
+    // additional costs paid with (`cost_paid_set_binding.rs`).
+    crate::oracle::cost_paid_set_binding::bind_cost_paid_set_reads(abilities);
     // CR 601.2b: an X a spell's casting declaration announces (an
     // additional cost's `exile X cards`) is the X of that whole spell face;
     // its other spell abilities read the same announcement.
@@ -1012,12 +1015,26 @@ fn bind_own_cost_object_reads(rule: &mut Value) -> bool {
         return false;
     }
     for (producer, fields) in read_cost_object_bindings(rule) {
-        if producing_cost_count(rule, producer) != 1 {
-            return false;
+        match producing_cost_count(rule, producer) {
+            1 => install_cost_object_bindings(rule, producer, &fields),
+            0 if bind_without_own_producing_cost(rule, producer, &fields) => {}
+            _ => return false,
         }
-        install_cost_object_bindings(rule, producer, &fields);
     }
     true
+}
+
+/// A rule none of whose own costs produce the read object: its one
+/// `discard this card` cost (the source card) or the one earlier step of
+/// its own program that moved the object (`contextual_binding_effect_step`,
+/// CR 608.2c, 608.2h). Returns whether every read was bound.
+fn bind_without_own_producing_cost(
+    rule: &mut Value,
+    producer: CostObjectProducer,
+    fields: &[(&'static str, &'static str)],
+) -> bool {
+    effect_step::bind_source_discard_reads(rule, producer, fields)
+        || effect_step::bind_effect_step_reads(rule, producer, fields)
 }
 
 /// `the power of the card you exiled` (CR 702.97a) reads the source card an
@@ -1084,10 +1101,11 @@ fn bind_keyword_expansion_cost_objects(rule: &mut Value) -> bool {
             return false;
         }
         for (producer, fields) in read_cost_object_bindings(part) {
-            if producing_cost_count(part, producer) != 1 {
-                return false;
+            match producing_cost_count(part, producer) {
+                1 => install_cost_object_bindings(part, producer, &fields),
+                0 if bind_without_own_producing_cost(part, producer, &fields) => {}
+                _ => return false,
             }
-            install_cost_object_bindings(part, producer, &fields);
         }
     }
     true
@@ -1127,6 +1145,24 @@ fn same_face_spell_producer(
         [(other, 1)] => Some(*other),
         _ => None,
     }
+}
+
+/// The unique other spell rule of the same face whose additional costs
+/// discard exactly one card the caster chose (`As an additional cost to
+/// cast this spell, discard a card`, CR 601.2b, 601.2h): `the discarded
+/// card` of the spell's resolution is that card, recorded when the cost is
+/// paid (`bindObjectAs`). A random discard selects its card only while it
+/// is paid and is not recorded for a spell; it is no producer here.
+fn same_face_chosen_discard_producer(
+    abilities: &[ParsedOracleAbility],
+    index: usize,
+) -> Option<usize> {
+    let other = same_face_spell_producer(abilities, index, CostObjectProducer::DiscardChosen)?;
+    abilities[other]
+        .rule
+        .as_ref()
+        .is_some_and(|rule| producing_cost_count(rule, CostObjectProducer::DiscardOne) == 1)
+        .then_some(other)
 }
 
 /// A rule reading `the sacrificed NOUN's power|toughness` or `the tapped
@@ -1207,9 +1243,22 @@ fn bind_cost_paid_objects(abilities: &mut [ParsedOracleAbility]) -> bool {
                 (own == 1).then_some(index)
             } else if spell && producer.spell_additional_cost() {
                 same_face_spell_producer(abilities, index, producer)
+            } else if spell && producer == CostObjectProducer::DiscardOne {
+                same_face_chosen_discard_producer(abilities, index)
             } else {
                 None
             };
+            // No cost produces the object: the rule's own `discard this
+            // card` cost or one earlier step of its own program did.
+            if target.is_none()
+                && own == 0
+                && abilities[index]
+                    .rule
+                    .as_mut()
+                    .is_some_and(|rule| bind_without_own_producing_cost(rule, producer, &fields))
+            {
+                continue;
+            }
             // `the mana value of the exiled card`, `the power of the exiled
             // card` in an ability with no exiling cost of its own (a
             // trigger, an activation, a static ability): the card a linked
@@ -1302,6 +1351,9 @@ fn rewrite_own_decision_read(target: &mut Value, decision: &str, value: &Value) 
         _ => {}
     }
 }
+
+#[path = "contextual_binding_effect_step.rs"]
+mod effect_step;
 
 #[cfg(test)]
 #[path = "equal_amount_card_tests.rs"]

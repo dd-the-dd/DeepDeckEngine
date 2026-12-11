@@ -121,18 +121,22 @@ fn aggregate_reference_supported(reference: &Value) -> bool {
 }
 
 /// One member of the aggregated set: a battlefield permanent read with its
-/// current characteristics, or a card (another zone, or a spell) read on
-/// its card.
+/// current characteristics, a card (another zone, or a spell) read on its
+/// card, or a member of a triggering batch that left the battlefield with
+/// the event, read with the last known numeric characteristics the event
+/// recorded (CR 603.10a, 608.2h).
 #[derive(Clone, Copy)]
 enum Member<'a> {
     Permanent(&'a CardInstance),
     Card(&'a CardInstance),
+    Recorded(&'a Value),
 }
 
 impl<'a> Member<'a> {
-    fn card(self) -> &'a CardInstance {
+    fn card(self) -> Option<&'a CardInstance> {
         match self {
-            Self::Permanent(card) | Self::Card(card) => card,
+            Self::Permanent(card) | Self::Card(card) => Some(card),
+            Self::Recorded(_) => None,
         }
     }
 }
@@ -175,11 +179,25 @@ impl GameEngine {
     /// The value of one member for `property` (CR 613: a permanent's
     /// current characteristics).
     fn aggregate_member_value(&self, member: Member<'_>, property: &str) -> Option<MemberValue> {
-        let card = member.card();
+        // A recorded member has only its numeric last known values; any
+        // other property of it is unknown, never read from the new object.
+        let card = match member {
+            Member::Recorded(values) => {
+                return match property {
+                    "power" | "toughness" | "manaValue" => Some(MemberValue::Number(
+                        values[property]
+                            .as_i64()
+                            .and_then(|value| i32::try_from(value).ok()),
+                    )),
+                    _ => None,
+                };
+            }
+            Member::Permanent(card) | Member::Card(card) => card,
+        };
         let definition = &card.definition;
         let permanent = match member {
             Member::Permanent(permanent) => Some(permanent),
-            Member::Card(_) => None,
+            Member::Card(_) | Member::Recorded(_) => None,
         };
         Some(match property {
             // A card without a printed value has no power (CR 208.2); it is
@@ -330,7 +348,11 @@ impl GameEngine {
                 .ok()
                 .map(|ids| {
                     ids.iter()
-                        .filter_map(|id| self.aggregate_member(id))
+                        .filter_map(|id| {
+                            self.event_member_recorded_last_known(stack_object, id)
+                                .map(Member::Recorded)
+                                .or_else(|| self.aggregate_member(id))
+                        })
                         .collect::<Vec<_>>()
                 })
         } else {
@@ -543,10 +565,10 @@ impl GameEngine {
                     for member in
                         self.source_aggregate_collection(set, controller_id, source, depth + 1)?
                     {
-                        if !members
-                            .iter()
-                            .any(|known| known.card().instance_id == member.card().instance_id)
-                        {
+                        if !members.iter().any(|known| {
+                            known.card().map(|card| &card.instance_id)
+                                == member.card().map(|card| &card.instance_id)
+                        }) {
                             members.push(member);
                         }
                     }

@@ -124,6 +124,9 @@ pub(in crate::oracle::canonical) fn lower_quantified_member_action(
             "kind":"revealHand", "player":player,
             "duration":{"kind":"untilEndOfCurrentTurn"},
         })],
+        // CR 702.11d, 702.18d: the member's own keyword grant.
+        QuantifiedPlayerAction::Status(status) => lower_player_status_action(status, player)
+            .map_err(|_| TargetlessLoweringError::UnsupportedEffect)?,
         // Both are procedures of the whole population, never one member's.
         QuantifiedPlayerAction::Sacrifice(_) | QuantifiedPlayerAction::Vote(_) => {
             return Err(TargetlessLoweringError::UnsupportedEffect);
