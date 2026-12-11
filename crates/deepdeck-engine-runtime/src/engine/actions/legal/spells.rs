@@ -59,6 +59,8 @@ impl GameEngine {
             .iter()
             .filter(|(card, _, _, _)| !is_land(&card.definition))
         {
+            let _card_timer =
+                super::LegalPriorityCardTimer::start(&card.definition.name, source_zone);
             if !self.spell_cast_legality_allows(&player.id, card, source_zone) {
                 continue;
             }

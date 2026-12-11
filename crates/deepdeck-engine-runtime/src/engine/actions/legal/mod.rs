@@ -6,7 +6,82 @@ mod permanent_activations;
 mod special_actions;
 mod spells;
 
+#[cfg(test)]
+#[path = "perf_tests.rs"]
+mod perf_tests;
+
 use super::super::*;
+
+/// Per-sub-step timing of one legal-priority computation, printed to stderr
+/// when `DEEPDECK_LEGAL_PRIORITY_PROFILE` is set.
+struct LegalPriorityProfile {
+    steps: Option<Vec<(&'static str, Duration)>>,
+}
+
+fn legal_priority_profile_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("DEEPDECK_LEGAL_PRIORITY_PROFILE").is_some())
+}
+
+/// Times one spell-cast candidate (card and zone) when profiling is enabled.
+struct LegalPriorityCardTimer<'a> {
+    started: Option<(Instant, &'a str, &'a str)>,
+}
+
+impl<'a> LegalPriorityCardTimer<'a> {
+    fn start(card: &'a str, zone: &'a str) -> Self {
+        Self {
+            started: legal_priority_profile_enabled().then(|| (Instant::now(), card, zone)),
+        }
+    }
+}
+
+impl Drop for LegalPriorityCardTimer<'_> {
+    fn drop(&mut self) {
+        if let Some((started, card, zone)) = self.started {
+            let elapsed = started.elapsed();
+            if elapsed.as_micros() >= 1000 {
+                eprintln!(
+                    "[legal-priority-profile] spellCast card={card:?} zone={zone} ms={:.1}",
+                    elapsed.as_secs_f64() * 1000.0
+                );
+            }
+        }
+    }
+}
+
+impl LegalPriorityProfile {
+    fn from_env() -> Self {
+        Self {
+            steps: legal_priority_profile_enabled().then(Vec::new),
+        }
+    }
+
+    fn time<T>(&mut self, name: &'static str, run: impl FnOnce() -> T) -> T {
+        let Some(steps) = self.steps.as_mut() else {
+            return run();
+        };
+        let started = Instant::now();
+        let value = run();
+        steps.push((name, started.elapsed()));
+        value
+    }
+
+    fn report(&self, elapsed: Duration, options: usize) {
+        if let Some(steps) = &self.steps {
+            let parts = steps
+                .iter()
+                .filter(|(_, duration)| duration.as_micros() >= 100)
+                .map(|(name, duration)| format!("{name}={:.1}", duration.as_secs_f64() * 1000.0))
+                .collect::<Vec<_>>();
+            eprintln!(
+                "[legal-priority-profile] totalMs={:.1} options={options} {}",
+                elapsed.as_secs_f64() * 1000.0,
+                parts.join(" ")
+            );
+        }
+    }
+}
 
 impl GameEngine {
     pub(in crate::engine) fn try_legal_priority_actions(
@@ -17,7 +92,10 @@ impl GameEngine {
             .players
             .get(player_index)
             .ok_or_else(|| EngineError::new("invalid legal-action player index"))?;
-        let session = mana_discovery_session::ManaDiscoverySession::new(self);
+        let mut profile = LegalPriorityProfile::from_env();
+        let session = profile.time("mana_discovery_session", || {
+            mana_discovery_session::ManaDiscoverySession::new(self)
+        });
         let started = Instant::now();
         let player = &self.state.players[player_index];
         let mut actions = Vec::new();
@@ -60,98 +138,156 @@ impl GameEngine {
             .chain(player.library.last().map(|card| (card, "library")))
             .chain(permission_named)
             .collect::<Vec<_>>();
-        for (card, zone) in candidates {
-            if !seen_sources.contains(&card.instance_id)
-                && self.casting_route(player, card, zone, false).is_some()
-            {
-                seen_sources.insert(card.instance_id.clone());
-                card_sources.push((card, zone));
+        profile.time("casting_source_routes", || {
+            for (card, zone) in candidates {
+                if !seen_sources.contains(&card.instance_id)
+                    && self.casting_route(player, card, zone, false).is_some()
+                {
+                    seen_sources.insert(card.instance_id.clone());
+                    card_sources.push((card, zone));
+                }
             }
-        }
+        });
         let active_main = player_index == self.state.active_player
             && matches!(
                 self.state.step,
                 GameStep::PrecombatMain | GameStep::PostcombatMain
             );
-        self.push_companion_actions(&session, player_index, player, active_main, &mut actions)?;
-        self.push_planar_die_actions(&session, player_index, player, &mut actions)?;
-        self.push_land_play_actions(
-            player,
-            active_main,
-            &card_sources,
-            &was_discarded_this_turn,
-            &has_mayhem,
-            &mut actions,
-        )?;
+        profile.time("push_companion_actions", || {
+            self.push_companion_actions(&session, player_index, player, active_main, &mut actions)
+        })?;
+        profile.time("push_planar_die_actions", || {
+            self.push_planar_die_actions(&session, player_index, player, &mut actions)
+        })?;
+        profile.time("push_land_play_actions", || {
+            self.push_land_play_actions(
+                player,
+                active_main,
+                &card_sources,
+                &was_discarded_this_turn,
+                &has_mayhem,
+                &mut actions,
+            )
+        })?;
 
-        self.push_spell_cast_actions(
-            &session,
-            player_index,
-            player,
-            active_main,
-            &card_sources,
-            &was_discarded_this_turn,
-            &has_mayhem,
-            &mut actions,
+        profile.time("push_spell_cast_actions", || {
+            self.push_spell_cast_actions(
+                &session,
+                player_index,
+                player,
+                active_main,
+                &card_sources,
+                &was_discarded_this_turn,
+                &has_mayhem,
+                &mut actions,
+            )
+        })?;
+        profile.time(
+            "alternative_casts_and_hand_keywords",
+            || -> Result<(), EngineError> {
+                if !self.spell_casting_prohibited(&player.id) {
+                    self.push_prototype_cast_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        &mut actions,
+                    )?;
+                    self.push_face_down_cast_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        &mut actions,
+                    )?;
+                    self.push_blitz_cast_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        &mut actions,
+                    )?;
+                    self.push_dash_cast_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        &mut actions,
+                    )?;
+                    self.push_warp_cast_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        &mut actions,
+                    )?;
+                }
+                for card in &player.hand {
+                    if self.player_activations_prohibited(&player.id) {
+                        continue;
+                    }
+                    self.push_foretell_actions(&session, player_index, player, card, &mut actions)?;
+                    self.push_suspend_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        card,
+                        &mut actions,
+                    )?;
+                    self.push_plot_actions(
+                        &session,
+                        player_index,
+                        player,
+                        active_main,
+                        card,
+                        &mut actions,
+                    )?;
+                    self.push_cycling_actions(&session, player_index, player, card, &mut actions)?;
+                    self.push_typed_cycling_actions(
+                        &session,
+                        player_index,
+                        player,
+                        card,
+                        &mut actions,
+                    )?;
+                }
+                Ok(())
+            },
         )?;
-        if !self.spell_casting_prohibited(&player.id) {
-            self.push_prototype_cast_actions(
+        profile.time("push_off_battlefield_activation_actions", || {
+            self.push_off_battlefield_activation_actions(
                 &session,
                 player_index,
                 player,
-                active_main,
                 &mut actions,
-            )?;
-            self.push_face_down_cast_actions(
-                &session,
-                player_index,
-                player,
-                active_main,
-                &mut actions,
-            )?;
-            self.push_blitz_cast_actions(
-                &session,
-                player_index,
-                player,
-                active_main,
-                &mut actions,
-            )?;
-            self.push_dash_cast_actions(&session, player_index, player, active_main, &mut actions)?;
-            self.push_warp_cast_actions(&session, player_index, player, active_main, &mut actions)?;
-        }
-        for card in &player.hand {
-            if self.player_activations_prohibited(&player.id) {
-                continue;
-            }
-            self.push_foretell_actions(&session, player_index, player, card, &mut actions)?;
-            self.push_suspend_actions(
-                &session,
-                player_index,
-                player,
-                active_main,
-                card,
-                &mut actions,
-            )?;
-            self.push_plot_actions(
-                &session,
-                player_index,
-                player,
-                active_main,
-                card,
-                &mut actions,
-            )?;
-            self.push_cycling_actions(&session, player_index, player, card, &mut actions)?;
-            self.push_typed_cycling_actions(&session, player_index, player, card, &mut actions)?;
-        }
-        self.push_off_battlefield_activation_actions(&session, player_index, player, &mut actions)?;
-        self.push_equip_actions(&session, player_index, player, active_main, &mut actions)?;
-        self.push_room_unlock_actions(&session, player_index, player, active_main, &mut actions)?;
-        self.push_splinter_twin_actions(player, &mut actions)?;
-        self.push_dragon_throne_actions(&session, player_index, player, &mut actions)?;
-        self.push_turn_face_up_actions(&session, player_index, player, &mut actions)?;
-        actions.extend(session.mana_activation_actions(player_index)?);
-        self.push_permanent_activation_actions(&session, player_index, player, &mut actions)?;
-        self.push_life_for_mana_actions(player, &mut actions)?;
+            )
+        })?;
+        profile.time("push_equip_actions", || {
+            self.push_equip_actions(&session, player_index, player, active_main, &mut actions)
+        })?;
+        profile.time("push_room_unlock_actions", || {
+            self.push_room_unlock_actions(&session, player_index, player, active_main, &mut actions)
+        })?;
+        profile.time("push_splinter_twin_actions", || {
+            self.push_splinter_twin_actions(player, &mut actions)
+        })?;
+        profile.time("push_dragon_throne_actions", || {
+            self.push_dragon_throne_actions(&session, player_index, player, &mut actions)
+        })?;
+        profile.time("push_turn_face_up_actions", || {
+            self.push_turn_face_up_actions(&session, player_index, player, &mut actions)
+        })?;
+        let mana_actions = profile.time("mana_activation_actions", || {
+            session.mana_activation_actions(player_index)
+        })?;
+        actions.extend(mana_actions);
+        profile.time("push_permanent_activation_actions", || {
+            self.push_permanent_activation_actions(&session, player_index, player, &mut actions)
+        })?;
+        profile.time("push_life_for_mana_actions", || {
+            self.push_life_for_mana_actions(player, &mut actions)
+        })?;
         actions.push(LegalAction {
             id: format!("pass:{}:{}", player.id, self.state.events.len()),
             kind: ActionKind::PassPriority,
@@ -165,27 +301,30 @@ impl GameEngine {
             attacker_id: None,
             blocker_id: None,
         });
-        if self.state.stack.iter().any(|object| {
-            stack_object_is_spell(object)
-                && (has_keyword(&object.card.definition, "splitSecond")
-                    || self
-                        .battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
-                            value_kind(modifier) == Some("grantKeywordToSpells")
-                                && modifier["keyword"].as_str() == Some("splitSecond")
-                                && self.event_player_reference_matches(
-                                    &modifier["player"],
-                                    source,
-                                    &object.controller,
-                                )
-                                && Self::static_card_filter_matches(
-                                    source,
-                                    &object.card.definition,
-                                    &modifier["where"],
-                                )
-                        }))
-        }) {
+        let split_second = profile.time("split_second_check", || {
+            self.state.stack.iter().any(|object| {
+                stack_object_is_spell(object)
+                    && (has_keyword(&object.card.definition, "splitSecond")
+                        || self
+                            .battlefield_static_modifiers()
+                            .iter()
+                            .any(|(source, modifier)| {
+                                value_kind(modifier) == Some("grantKeywordToSpells")
+                                    && modifier["keyword"].as_str() == Some("splitSecond")
+                                    && self.event_player_reference_matches(
+                                        &modifier["player"],
+                                        source,
+                                        &object.controller,
+                                    )
+                                    && Self::static_card_filter_matches(
+                                        source,
+                                        &object.card.definition,
+                                        &modifier["where"],
+                                    )
+                            }))
+            })
+        });
+        if split_second {
             actions.retain(|action| {
                 action.kind == ActionKind::PassPriority
                     || (action.kind == ActionKind::ActivateAbility
@@ -210,6 +349,7 @@ impl GameEngine {
                 .is_none_or(|source| !phased_out_sources.contains(source))
         });
         let elapsed = started.elapsed();
+        profile.report(elapsed, actions.len());
         if elapsed >= Duration::from_millis(500) {
             eprintln!(
                 "[engine-slow] legal-priority elapsedMs={} turn={} step={:?} player={} hand={} battlefield={} stack={} options={}",
