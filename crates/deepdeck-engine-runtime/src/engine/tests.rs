@@ -169,6 +169,9 @@ mod arcane_denial_runtime;
 #[path = "tests/effect_created_rules_runtime.rs"]
 mod effect_created_rules_runtime;
 
+#[path = "tests/card_action_bindings_delayed_lki_b29_runtime.rs"]
+mod card_action_bindings_delayed_lki_b29_runtime;
+
 #[path = "tests/created_delayed_triggers_b16_runtime.rs"]
 mod created_delayed_triggers_b16_runtime;
 
@@ -3310,6 +3313,54 @@ fn eligible_companion_can_move_from_sideboard_to_hand_once_at_sorcery_timing() {
             .and_then(Value::as_bool)
             == Some(true)
     }));
+}
+
+#[test]
+fn parsed_companion_condition_reads_every_scoped_starting_deck_card() {
+    // CR 702.139a-b: Lurrus's condition is composed from the shared card
+    // query (`permanent card`) and possession comparison (`mana value 2 or
+    // less`); nonpermanent cards are outside its scope.
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Lurrus of the Dream-Den".to_string(),
+        type_line: "Legendary Creature - Cat Nightmare".to_string(),
+        mana_cost: Some("{1}{W/B}{W/B}".to_string()),
+        oracle_text: Some(
+            "Companion \u{2014} Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)"
+                .to_string(),
+        ),
+        layout: None,
+        faces: Vec::new(),
+    });
+    let mut lurrus = test_definition("lurrus", "Legendary Creature - Cat Nightmare");
+    lurrus.rules = parsed
+        .abilities
+        .into_iter()
+        .filter_map(|ability| ability.rule)
+        .collect();
+    let ability = companion_ability(&lurrus).expect("parsed companion is supported");
+    let card = |id: &str, type_line: &str, cost: &str| {
+        let mut definition = test_definition(id, type_line);
+        definition.mana_cost = cost.to_string();
+        definition
+    };
+    let mut deck = vec![
+        card("bear", "Creature - Bear", "{1}{G}"),
+        card("forest", "Basic Land - Forest", ""),
+        card("big-instant", "Instant", "{4}{U}"),
+    ];
+    assert!(companion_deck_condition_met(
+        ability,
+        deck.len(),
+        GameMode::Legacy,
+        &deck
+    ));
+    deck.push(card("big-enchantment", "Enchantment", "{2}{W}"));
+    assert!(!companion_deck_condition_met(
+        ability,
+        deck.len(),
+        GameMode::Legacy,
+        &deck
+    ));
 }
 
 #[test]
@@ -21109,6 +21160,14 @@ mod casting_keyword_rows_b26_runtime;
 #[path = "tests/event_slots_and_matchers_b27_runtime.rs"]
 mod event_slots_and_matchers_b27_runtime;
 
+#[path = "tests/batch_set_superlative_b29_runtime.rs"]
+mod batch_set_superlative_b29_runtime;
+#[path = "tests/coordinated_player_object_quality_grants_b29_runtime.rs"]
+mod coordinated_player_object_quality_grants_b29_runtime;
+#[path = "tests/destination_choice_b29_runtime.rs"]
+mod destination_choice_b29_runtime;
+#[path = "tests/fixed_set_cost_b29_runtime.rs"]
+mod fixed_set_cost_b29_runtime;
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]
 mod legacy_residual_clusters_b28_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]

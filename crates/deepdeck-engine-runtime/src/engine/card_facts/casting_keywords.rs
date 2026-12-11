@@ -58,6 +58,16 @@ pub(in crate::engine) fn companion_deck_condition_met(
                     .into_iter()
                     .all(|symbol| seen.insert(symbol))
             }),
+        Some("everyStartingDeckCard") => {
+            let condition = &ability["deckCondition"];
+            cards
+                .iter()
+                .filter(|card| is_deck_library_card_for_mode(card, game_mode))
+                .filter(|card| {
+                    condition["where"].is_null() || matches_card_filter(*card, &condition["where"])
+                })
+                .all(|card| matches_card_filter(card, &condition["satisfies"]))
+        }
         _ => false,
     }
 }

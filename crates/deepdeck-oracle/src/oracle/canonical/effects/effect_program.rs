@@ -113,6 +113,8 @@ fn program_step_shuffles_a_library(step: &EffectProgramNode) -> LaterLibraryShuf
         | EffectProgramNode::Offer { .. }
         | EffectProgramNode::ChoiceProcedure(_)
         | EffectProgramNode::CreatedReplacement { .. }
+        // A chosen repetition may be performed no time at all.
+        | EffectProgramNode::ChosenRepetition { .. }
         | EffectProgramNode::Modal { .. } => LaterLibraryShuffles::default(),
     }
 }
@@ -140,7 +142,8 @@ pub(in crate::oracle::canonical) fn step_reads_observed_cards(step: &EffectProgr
             body,
             ..
         }
-        | EffectProgramNode::OncePerTurn { body } => return step_reads_observed_cards(body),
+        | EffectProgramNode::OncePerTurn { body }
+        | EffectProgramNode::ChosenRepetition { body } => return step_reads_observed_cards(body),
         EffectProgramNode::Outcome {
             producer: OutcomeProducer::Action(action),
             ..
@@ -283,6 +286,7 @@ fn lower_unlimited_program_step<E>(
         otherwise,
         scope: producer_scope,
         result,
+        result_each_object,
         guard,
     } = step
     {
@@ -402,6 +406,14 @@ fn lower_unlimited_program_step<E>(
             body,
             otherwise,
         )
+        .and_then(|mut lowered| {
+            if *result_each_object {
+                cursor.enter("lower.program.reflexive-result.each-object");
+                repeat_reflexive_per_object(&mut lowered.effects)
+                    .map_err(|expected| cursor.fail(expected))?;
+            }
+            Ok(lowered)
+        })
         .and_then(|lowered| install_reflexive_guard(cursor, guard.as_ref(), lowered))
         .map_err(program_failure);
     }
@@ -478,6 +490,19 @@ fn lower_unlimited_program_step<E>(
         }
         Ok(lowered)
     };
+    // `As many times as you choose, you may ACTION. ...` (CR 608.2d): the
+    // sequence is lowered once, its first action the repeated instruction;
+    // the later actions read what every performance observed.
+    if let EffectProgramNode::ChosenRepetition { body } = step {
+        scope.set_continuation_reads_cards(later_reads_cards);
+        scope.set_repeated_observations(true);
+        let lowered = lower(cursor, body.inner_sequence(), scope);
+        scope.set_repeated_observations(false);
+        scope.set_continuation_reads_cards(false);
+        let lowered =
+            wrap_lowered_effect_program(cursor, body, lowered?).map_err(&program_failure)?;
+        return lower_chosen_repetition(cursor, lowered).map_err(program_failure);
+    }
     // `PRODUCER. ACTOR separates those cards into two piles. ...`: the
     // producer reads the program's scope, and the procedure consumes the
     // cards it observed.
@@ -1052,7 +1077,8 @@ fn lower_reflexive_result(
     cursor.require(
         result.one_or_more
             || affects_one_object(&effects[position])
-            || moves_one_bound_library_top_card(&effects[..position], &effects[position]),
+            || moves_one_bound_library_top_card(&effects[..position], &effects[position])
+            || moves_one_chosen_card(&effects[..position], &effects[position]),
         "a single affected object for a singular reflexive event (`a`/`an`), or `one or more`",
     )?;
     let objects = action_result_objects(&mut effects[position], position)
@@ -1068,6 +1094,14 @@ fn lower_reflexive_result(
             "objects": objects,
             "where": lower_card_object_predicate(&result.predicate),
         })
+    } else if result.verb == ActionResultVerb::PutOntoBattlefield
+        && let Some(filter) = Some(lower_permanent_object_predicate(&result.predicate))
+            .filter(|filter| !filter.is_null())
+    {
+        // `When an Equipment enters this way`: the cards the move put onto
+        // the battlefield are the permanents they became (CR 110.2), read
+        // with the permanent noun (`reflexive_event.rs`).
+        json!({ "kind": "filterObjects", "objects": objects, "where": filter })
     } else {
         return Err(cursor.fail("a restated card noun the affected cards keep readable"));
     };
@@ -1160,6 +1194,86 @@ fn moves_one_bound_library_top_card(before: &[Value], member: &Value) -> bool {
             && effect["value"]["zone"]["player"].is_object()
             && effect["value"]["count"] == json!({ "kind": "integer", "value": 1 })
     })
+}
+
+/// True when `member` moves to the battlefield the cards one earlier choice
+/// of `before` decided, and that choice picks at most one card (`put a land
+/// card from your hand onto the battlefield`: a count of one, or the lesser
+/// of one and the candidates), or one conjured card: at most one permanent
+/// enters, so a singular reflexive event is unambiguous (CR 603.12).
+fn moves_one_chosen_card(before: &[Value], member: &Value) -> bool {
+    if member["kind"] != "moveCards" || member["cards"]["kind"] != "decisionResult" {
+        return false;
+    }
+    // `decisionResult` names its decision by `decisionId` (older lowerings
+    // by `id`).
+    let Some(id) = member["cards"]["decisionId"]
+        .as_str()
+        .or_else(|| member["cards"]["id"].as_str())
+    else {
+        return false;
+    };
+    let one = json!({ "kind": "integer", "value": 1 });
+    let at_most_one = |count: &Value| {
+        *count == one
+            || (count["kind"] == "minimum"
+                && count["operands"]
+                    .as_array()
+                    .is_some_and(|values| values.contains(&one)))
+    };
+    before.iter().rev().any(|effect| {
+        matches!(
+            effect["kind"].as_str(),
+            Some("chooseCards" | "conjureCards")
+        ) && effect["id"].as_str() == Some(id)
+            // An exact count, or a bounded choice (`minimum`/`maximum`)
+            // of at most one card.
+            && (at_most_one(&effect["count"]) || at_most_one(&effect["maximum"]))
+    })
+}
+
+/// `Whenever EVENT this way, BODY.` (CR 603.2c, 603.12): the one reflexive
+/// creation a reflexive result lowered (created when at least one restated
+/// object exists) is repeated once for each restated object instead. A
+/// lowering with no such creation, or several, fails explicitly.
+fn repeat_reflexive_per_object(effects: &mut [Value]) -> Result<(), &'static str> {
+    fn visit(effects: &mut [Value], rewritten: &mut usize) {
+        for effect in effects.iter_mut() {
+            let restated = (effect["kind"] == "conditional"
+                && effect["condition"]["kind"] == "compare"
+                && effect["condition"]["operator"] == ">="
+                && effect["condition"]["right"] == json!({ "kind": "integer", "value": 1 })
+                && effect["condition"]["left"]["kind"] == "countObjects"
+                && effect["else"].as_array().is_some_and(Vec::is_empty)
+                && matches!(
+                    effect["then"].as_array().map(Vec::as_slice),
+                    Some([reflexive]) if reflexive["kind"] == "createReflexiveTrigger"
+                ))
+            .then(|| effect["condition"]["left"].clone());
+            if let Some(count) = restated {
+                let reflexive = effect["then"][0].take();
+                *effect = json!({
+                    "kind": "repeatEffects",
+                    "count": count,
+                    "effects": [reflexive],
+                });
+                *rewritten += 1;
+                continue;
+            }
+            if effect["kind"] == "optionalEffects"
+                && let Some(inner) = effect["effects"].as_array_mut()
+            {
+                visit(inner, rewritten);
+            }
+        }
+    }
+    let mut rewritten = 0;
+    visit(effects, &mut rewritten);
+    if rewritten == 1 {
+        Ok(())
+    } else {
+        Err("one reflexive ability created for each object the instruction restates")
+    }
 }
 
 /// The two complementary outcome programs in `onPerformed`/`onDeclined`
@@ -1785,6 +1899,11 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
         program.decisions.extend(step.decisions);
         program.effects.extend(step.effects);
     }
+    // `As many times as you choose, you may exile ... If the total mana
+    // value of the cards exiled this way ...`: a later step restating what
+    // the repeated instruction did reads every performance (CR 608.2d).
+    cursor.enter("lower.program.chosen-repetition.results");
+    bind_repeated_results(&mut program.effects).map_err(|expected| cursor.fail(expected))?;
     // `You may VERB. If you do or ...`: an outcome whose producer is the
     // previous step's instruction (`optional_outcome.rs`).
     resolve_program_optional_outcomes(cursor, &mut program.effects)?;
@@ -1797,6 +1916,189 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
     super::bind_created_token_readers(&mut program.effects)
         .map_err(|expected| cursor.fail(expected))?;
     Ok(program)
+}
+
+/// `repeatWhileChosen` (CR 608.2d): the controller's optional instruction
+/// a chosen repetition's sequence lowered first becomes the loop's body;
+/// its player chooses before every performance, and the later actions run
+/// once after the loop. Every binding the body defines is accumulated over
+/// the performances, so a later action reads all of them. A first action
+/// that is not one plain optional instruction (a conditional, a declined
+/// program, a once-each-turn limit) fails explicitly.
+fn lower_chosen_repetition(
+    cursor: &mut OracleTokenCursor<'_>,
+    mut lowered: LoweredEffectSequence,
+) -> MachineResult<LoweredEffectSequence> {
+    cursor.enter("lower.program.chosen-repetition");
+    // An optional instruction whose result a later sentence reads first
+    // binds that result's declined default (`optionalCards`, no cards). The
+    // loop binds every accumulated result, empty after no performance, so
+    // the default is subsumed by the loop and dropped.
+    while lowered.effects.len() > 1
+        && lowered.effects[0]["kind"] == "bind"
+        && lowered.effects[1]["kind"] == "optionalEffects"
+        && lowered.effects[1]["effects"]
+            .as_array()
+            .is_some_and(|effects| {
+                super::card_action::defined_binding_names(effects)
+                    .contains_key(lowered.effects[0]["id"].as_str().unwrap_or_default())
+            })
+    {
+        lowered.effects.remove(0);
+    }
+    let Some(optional) = lowered.effects.first() else {
+        return Err(cursor.fail("one optional instruction the player chooses to repeat"));
+    };
+    cursor.require(
+        optional["kind"] == "optionalEffects"
+            && optional.get("onDeclined").is_none()
+            && optional.get("oncePerTurn").is_none()
+            && optional.get("revealSource").is_none()
+            && optional["effects"]
+                .as_array()
+                .is_some_and(|effects| !effects.is_empty()),
+        "one plain optional instruction the player chooses to repeat",
+    )?;
+    let effects = optional["effects"].as_array().cloned().unwrap_or_default();
+    let player = optional["player"].clone();
+    let accumulate = super::card_action::defined_binding_names(&effects)
+        .into_keys()
+        .collect::<Vec<_>>();
+    lowered.effects[0] = json!({
+        "kind": "repeatWhileChosen",
+        "player": player,
+        "effects": effects,
+        "accumulate": accumulate,
+    });
+    Ok(lowered)
+}
+
+/// Binds the pending restated results (`the cards exiled this way`) a step
+/// after a chosen repetition reads to the repeated instruction's one action
+/// recording that verb. The action binds its objects each performance and
+/// the loop accumulates them (`accumulate`), so the reader sees the union
+/// (CR 608.2c, 608.2d). Another action of the verb between the loop and the
+/// reader is the nearer producer and is left to the other binders; an
+/// origin slot, or no single recording action, fails explicitly.
+fn bind_repeated_results(effects: &mut [Value]) -> Result<(), &'static str> {
+    fn pending(value: &Value, found: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("kind").and_then(Value::as_str) == Some(ACTION_RESULT_OBJECTS) {
+                    if !found.contains(value) {
+                        found.push(value.clone());
+                    }
+                    return;
+                }
+                map.values().for_each(|child| pending(child, found));
+            }
+            Value::Array(items) => items.iter().for_each(|child| pending(child, found)),
+            _ => {}
+        }
+    }
+    fn rewrite(value: &mut Value, pending: &Value, bound: &Value) {
+        if value == pending {
+            *value = bound.clone();
+            return;
+        }
+        match value {
+            Value::Object(map) => map
+                .values_mut()
+                .for_each(|child| rewrite(child, pending, bound)),
+            Value::Array(items) => items
+                .iter_mut()
+                .for_each(|child| rewrite(child, pending, bound)),
+            _ => {}
+        }
+    }
+    for loop_index in 0..effects.len() {
+        if effects[loop_index]["kind"] != "repeatWhileChosen" {
+            continue;
+        }
+        for reader in loop_index + 1..effects.len() {
+            let mut found = Vec::new();
+            pending(&effects[reader], &mut found);
+            for result in found {
+                let verb = result["verb"]
+                    .as_str()
+                    .and_then(ActionResultVerb::from_ir_name)
+                    .ok_or("a known restated verb")?;
+                if effects[loop_index + 1..reader]
+                    .iter()
+                    .any(|between| records_restated_result(verb, between))
+                {
+                    continue;
+                }
+                if result.get("origin").is_some() || result.get("performer").is_some() {
+                    return Err(
+                        "a restated result of a chosen repetition without an origin or performer slot",
+                    );
+                }
+                let body = effects[loop_index]["effects"]
+                    .as_array_mut()
+                    .ok_or("a chosen repetition with a body")?;
+                let producers = body
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, member)| verb.records_result(member))
+                    .map(|(position, _)| position)
+                    .collect::<Vec<_>>();
+                let [position] = producers.as_slice() else {
+                    return Err(
+                        "one action of the repeated instruction recording the restated objects",
+                    );
+                };
+                let binding = match body[*position].get("bind").and_then(Value::as_str) {
+                    Some(existing) => existing.to_owned(),
+                    None => {
+                        let binding = format!("repeatedResult:{loop_index}.{position}");
+                        body[*position]["bind"] = json!(binding);
+                        binding
+                    }
+                };
+                let accumulate = effects[loop_index]["accumulate"]
+                    .as_array_mut()
+                    .ok_or("a chosen repetition that accumulates its results")?;
+                if !accumulate.iter().any(|name| name == binding.as_str()) {
+                    accumulate.push(json!(binding));
+                }
+                let filter = result.get("where").cloned().unwrap_or(Value::Null);
+                let bound = if result.get(ACTION_RESULT_AGGREGATE_FIELD).is_some() {
+                    return Err(
+                        "a restated count or total, not an aggregate, of a chosen repetition",
+                    );
+                } else if let Some(property) = result.get("total") {
+                    let mut total = json!({
+                        "kind": "sumBoundObjectProperty",
+                        "binding": binding,
+                        "property": property,
+                    });
+                    if !filter.is_null() {
+                        total["where"] = filter;
+                    }
+                    total
+                } else if result.get("lastKnown").and_then(Value::as_bool) == Some(true) {
+                    json!({
+                        "kind": "countBoundObjectsLastKnown",
+                        "binding": binding,
+                        "where": filter,
+                    })
+                } else {
+                    let objects = json!({ "kind": "boundObjects", "binding": binding });
+                    json!({
+                        "kind": "countObjects",
+                        "objects": if filter.is_null() {
+                            objects
+                        } else {
+                            json!({ "kind": "filterObjects", "objects": objects, "where": filter })
+                        },
+                    })
+                };
+                rewrite(&mut effects[reader], &result, &bound);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Contextual parents lower the same sequence with their declaration policy,
@@ -1839,6 +2141,10 @@ pub(in crate::oracle::canonical) fn wrap_lowered_effect_program(
         EffectProgramNode::OncePerTurn { .. } => {
             cursor.enter("lower.program.once-each-turn");
             Err(cursor.fail("a once-each-turn rider lowered around its program's steps"))
+        }
+        EffectProgramNode::ChosenRepetition { .. } => {
+            cursor.enter("lower.program.chosen-repetition");
+            Err(cursor.fail("a chosen repetition lowered as its own program step"))
         }
         // The modal body of a reflexive ability: its written sequence is
         // empty, and its modes are the shared modal lowering.

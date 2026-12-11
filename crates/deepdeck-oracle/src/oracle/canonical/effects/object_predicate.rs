@@ -862,6 +862,52 @@ pub(in crate::oracle::canonical) fn split_candidate_extremum(
     )))
 }
 
+/// Splits the implicit-population superlative of a resolution selection
+/// (`destroy the creature with the least power`, CR 608.2d): the
+/// population is the selection's own candidates, so the ranking is the
+/// choice's `extremum` over them and the tied candidates stay choosable.
+/// The battlefield population needs a query without a controller relation;
+/// the ability controller's population a query of the ability controller's
+/// permanents. `None` for any other query, which keeps its own lowering.
+pub(in crate::oracle::canonical) fn split_selection_extremum(
+    query: &ObjectQueryNode,
+) -> Option<(ObjectQueryNode, Value)> {
+    let ObjectPredicate::Intersection(members) = &query.predicate else {
+        return None;
+    };
+    let [
+        head,
+        ObjectPredicate::Qualifier(ObjectQualifier::Extremum {
+            property,
+            extreme,
+            among,
+            population,
+        }),
+    ] = members.as_slice()
+    else {
+        return None;
+    };
+    let population_is_candidates = match population {
+        ExtremumPopulation::Battlefield => query.controller.is_none(),
+        ExtremumPopulation::AbilityController => {
+            query.controller == Some(ObjectControllerScope::AbilityController)
+        }
+        ExtremumPopulation::CandidateController => false,
+    };
+    (**among == *head && population_is_candidates).then(|| {
+        (
+            ObjectQueryNode {
+                predicate: head.clone(),
+                ..query.clone()
+            },
+            json!({
+                "property": numeric_property_ir_name(*property),
+                "direction": extreme.ir_name(),
+            }),
+        )
+    })
+}
+
 /// Lifts the damage history relative to the ability source out of a
 /// zone-change subject filter (`a creature dealt damage by this creature
 /// this turn dies`): the zone-change matcher reads it on the departing
@@ -931,7 +977,10 @@ pub(in crate::oracle::canonical) fn lower_permanent_collection(
 
 /// Whether some branch of `predicate` explicitly names an object domain
 /// other than `domain` (`spell`, `card`).
-fn names_object_kind_other_than(predicate: &ObjectPredicate, domain: ObjectKind) -> bool {
+pub(in crate::oracle::canonical) fn names_object_kind_other_than(
+    predicate: &ObjectPredicate,
+    domain: ObjectKind,
+) -> bool {
     match predicate {
         ObjectPredicate::ObjectKind(kind) => *kind != domain,
         ObjectPredicate::Not(operand) => names_object_kind_other_than(operand, domain),

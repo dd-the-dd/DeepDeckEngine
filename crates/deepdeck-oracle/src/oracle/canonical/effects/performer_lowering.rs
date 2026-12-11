@@ -30,12 +30,17 @@ pub(in crate::oracle::canonical) fn lower_derived_performer(
     let PerformerNode::FilteredPopulation(query) = performer else {
         return None;
     };
-    let Some(PlayerRelativePredicate::Performance {
-        producer,
-        performed,
-    }) = &query.predicate
-    else {
-        return None;
+    let (producer, outcome) = match &query.predicate {
+        Some(PlayerRelativePredicate::Performance {
+            producer,
+            performed,
+        }) => (*producer, ObservedOutcome::Performed(*performed)),
+        // `each opponent who didn't discard a nonland card this way`: the
+        // member's own restated objects of the same producer.
+        Some(PlayerRelativePredicate::ActionResult(result)) => {
+            (result.producer, ObservedOutcome::RestatedResult(result))
+        }
+        _ => return None,
     };
     Some(lower_performance_population(
         cursor,
@@ -44,10 +49,19 @@ pub(in crate::oracle::canonical) fn lower_derived_performer(
             start,
             effect_index,
             query,
-            producer: *producer,
-            performed: *performed,
+            producer,
+            outcome,
         },
     ))
+}
+
+/// What the consumer observes of each member's performance of the producer:
+/// whether it performed the instruction, or how many restated objects its
+/// performance affected.
+#[derive(Clone, Copy)]
+enum ObservedOutcome<'a> {
+    Performed(bool),
+    RestatedResult(&'a MemberActionResult),
 }
 
 /// The action restricted by its members' performance, and the producer it
@@ -57,15 +71,42 @@ struct PerformanceConsumer<'a> {
     effect_index: usize,
     query: &'a PlayerPopulationQueryNode,
     producer: usize,
-    performed: bool,
+    outcome: ObservedOutcome<'a>,
+}
+
+/// The record a producer loop keeps of each member's restated result for
+/// the relative of the action at `consumer`.
+fn member_result_record_id(producer: usize, consumer: usize) -> String {
+    format!("memberResult{producer}:{consumer}")
+}
+
+/// The comparison a member's recorded count must satisfy: the threshold, or
+/// its complement for a negated relative (`who didn't discard a nonland
+/// card`: fewer than one).
+fn restated_count_comparison(result: &MemberActionResult) -> (&'static str, i64) {
+    let value = result.threshold.value;
+    let operator = match (result.threshold.operator, result.negated) {
+        (ThresholdOperator::AtLeast, false) => ">=",
+        (ThresholdOperator::AtLeast, true) => "<",
+        (ThresholdOperator::AtMost, false) => "<=",
+        (ThresholdOperator::AtMost, true) => ">",
+        (ThresholdOperator::Exactly, false) => "==",
+        (ThresholdOperator::Exactly, true) => "!=",
+    };
+    (operator, value)
 }
 
 /// `each player who does|doesn't|can't ACTION`: the producer's player loop
 /// (`performer{producer}`, lowered earlier in this program) records its
 /// performing members, and every member of the consumer's population whose
 /// recorded performance is `performed` performs the action in turn order
-/// (CR 101.4). A producer the program did not lower as one player loop is
-/// an explicit failure.
+/// (CR 101.4). `each player who discarded a card this way`: the producer's
+/// loop records, in each member's own scope, the count of the restated
+/// objects that member's performance affected (`recordMemberValues`), and
+/// the consumer iterates the members whose count satisfies the relative
+/// (`recordedMemberPlayers`). A producer the program did not lower as one
+/// player loop, or whose member body records no restated object, is an
+/// explicit failure.
 fn lower_performance_population(
     cursor: &mut OracleTokenCursor<'_>,
     effects: &mut Vec<Value>,
@@ -76,7 +117,7 @@ fn lower_performance_population(
         effect_index,
         query,
         producer,
-        performed,
+        outcome,
     } = consumer;
     cursor.enter("lower.performer.performance-population");
     cursor.require(
@@ -87,7 +128,10 @@ fn lower_performance_population(
         effects.len() > start,
         "an action that produces at least one primitive for its performer",
     )?;
-    let record = performance_record_id(producer);
+    let record = match outcome {
+        ObservedOutcome::Performed(_) => performance_record_id(producer),
+        ObservedOutcome::RestatedResult(_) => member_result_record_id(producer, effect_index),
+    };
     cursor.enter("lower.performer.performance-population.producer");
     // The producer is the action immediately before this one: its lowering
     // ends right before this action's primitives, with its player loop.
@@ -101,21 +145,63 @@ fn lower_performance_population(
             .and_then(|last| effects.get_mut(last))
             .filter(|effect| {
                 effect["kind"] == "forEachPlayer"
-                    && effect
-                        .get("record")
-                        .is_none_or(|written| written.as_str() == Some(record.as_str()))
+                    && match outcome {
+                        // The member record is kept per member binding.
+                        ObservedOutcome::RestatedResult(_) => effect["bind"].is_string(),
+                        ObservedOutcome::Performed(_) => effect
+                            .get("record")
+                            .is_none_or(|written| written.as_str() == Some(record.as_str())),
+                    }
             });
         let producer_loop = cursor.require_value(
             producer_loop,
             "the lowered player loop of the population action whose performance the relative observes",
         )?;
-        producer_loop["record"] = json!(record);
+        match outcome {
+            ObservedOutcome::Performed(_) => producer_loop["record"] = json!(record),
+            ObservedOutcome::RestatedResult(result) => {
+                cursor.enter("lower.performer.performance-population.restated-result");
+                let count = {
+                    let body = producer_loop["effects"]
+                        .as_array_mut()
+                        .ok_or_else(|| cursor.fail("the member body of the producer's loop"))?;
+                    super::member_restated_result_count(body, &result.reference)
+                        .map_err(|expected| cursor.fail(expected))?
+                };
+                let entry = json!({ "as": record, "value": count });
+                match producer_loop
+                    .get_mut("recordMemberValues")
+                    .and_then(Value::as_array_mut)
+                {
+                    Some(records) => records.push(entry),
+                    None => producer_loop["recordMemberValues"] = json!([entry]),
+                }
+            }
+        }
     }
     // CR 102.3: `each other player` is every player but the controller.
     let players = if query.excluding_controller {
         json!({"kind": "playersExcept", "player": controller()})
     } else {
         lower_player_set_reference(query.players)
+    };
+    let members = match outcome {
+        ObservedOutcome::Performed(performed) => json!({
+            "kind": "recordedPlayers",
+            "players": players,
+            "record": record,
+            "performed": performed,
+        }),
+        ObservedOutcome::RestatedResult(result) => {
+            let (operator, value) = restated_count_comparison(result);
+            json!({
+                "kind": "recordedMemberPlayers",
+                "players": players,
+                "record": record,
+                "operator": operator,
+                "value": value,
+            })
+        }
     };
     let bind = format!("performer{effect_index}");
     let member = json!({"kind": "boundValue", "id": bind});
@@ -130,12 +216,7 @@ fn lower_performance_population(
     let mut lowered = json!({
         "kind": "forEachPlayer",
         "bind": bind,
-        "players": {
-            "kind": "recordedPlayers",
-            "players": players,
-            "record": record,
-            "performed": performed,
-        },
+        "players": members,
         "effects": body,
     });
     if let Some(collect) = collect {

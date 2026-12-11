@@ -53,6 +53,13 @@ pub(in crate::oracle::canonical) struct CardMoveDestinationNode {
     /// the event that returns the exiled card to the zone it came from. The
     /// sequence reads the adjunct after the whole exile clause.
     pub until: Option<super::ZoneChangeUntilNode>,
+    /// `onto the battlefield or into your hand`, `into your hand or
+    /// graveyard`: the other destinations of one written destination
+    /// choice. The instruction's performer picks one of them, or this
+    /// destination, for each moved card while the effect resolves (CR
+    /// 608.2d). Empty for an ordinary single destination; only the
+    /// choice-aware reader of a put or return frame fills it.
+    pub alternatives: Vec<CardMoveDestinationNode>,
 }
 
 /// `from PLAYER's ZONE` after a bound card the move restates in that zone.
@@ -596,6 +603,7 @@ fn recognize_back_destination(
             attacking: None,
             origin: None,
             until: None,
+            alternatives: Vec::new(),
         }
     };
     cursor.enter("collection.destination.back.library-top");
@@ -651,6 +659,7 @@ fn recognize_elided_origin_library(
         attacking: None,
         origin: None,
         until: None,
+        alternatives: Vec::new(),
     })
 }
 
@@ -902,6 +911,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
             attacking,
             origin,
             until: None,
+            alternatives: Vec::new(),
         })
     })();
     match result {
@@ -913,6 +923,133 @@ pub(in crate::oracle::canonical) fn try_recognize_card_move_destination(
         }
         Err(f) => CollectionOperandAttempt::FailedCommitted(f),
     }
+}
+
+/// The destination of a put or return frame, with an optional destination
+/// choice (`put that card onto the battlefield or into your hand`, `put it
+/// into your hand or graveyard`). The first destination is the shared
+/// destination reader's; each `or` alternative is read by the same reader
+/// (a full `RELATION ... ZONE` phrase) or, with its relation and possessor
+/// elided, as a bare owned zone noun that inherits them (`into your hand or
+/// graveyard`). The instruction's performer chooses one destination for
+/// each moved card (CR 608.2d); the choice is the destination's own
+/// alternatives, never a second action.
+///
+/// `or` followed by anything else is not this reader's: `onto the
+/// battlefield or exile it` coordinates a second action, and `into your hand
+/// or library` names a library without a position. Neither is claimed, so
+/// the enclosing sequence reads (or refuses) the connector itself.
+pub(in crate::oracle::canonical) fn recognize_card_move_destination_choice(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardMoveDestinationNode> {
+    cursor.enter("card-action.move.destination");
+    let mut destination = match try_recognize_card_move_destination(cursor) {
+        CollectionOperandAttempt::Recognized(fragment) => fragment.node,
+        CollectionOperandAttempt::RejectedCandidate(failure)
+        | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        CollectionOperandAttempt::NotClaimed => {
+            return Err(cursor.fail("a typed card destination"));
+        }
+    };
+    while let Some(alternative) = try_recognize_destination_alternative(cursor, &destination)? {
+        destination.alternatives.push(alternative);
+    }
+    Ok(destination)
+}
+
+/// A relation word that opens a full destination phrase.
+fn destination_relation_word(raw: &str) -> bool {
+    ["into", "onto", "to", "on"]
+        .iter()
+        .any(|word| raw.eq_ignore_ascii_case(word))
+}
+
+/// `or ZONE` with the relation and the possessor of the first destination
+/// elided (`into your hand or graveyard`): only an owned hand or graveyard
+/// after a first hand or graveyard, and only when the zone noun ends the
+/// destination (a terminator or a connector follows). A library needs its
+/// written position and exile its own relation, so neither is elided.
+fn elided_zone_alternative_starts(
+    cursor: &OracleTokenCursor<'_>,
+    first: &CardMoveDestinationNode,
+) -> bool {
+    let owned_zone =
+        |raw: &str| raw.eq_ignore_ascii_case("hand") || raw.eq_ignore_ascii_case("graveyard");
+    matches!(first.zone, CardZoneName::Hand | CardZoneName::Graveyard)
+        && first.position.is_none()
+        && !first.origin_library
+        && cursor.peek_ahead(1).is_some_and(owned_zone)
+        && cursor.peek_ahead(2).is_none_or(|raw| {
+            matches!(raw, "." | "," | ";" | ")")
+                || raw.eq_ignore_ascii_case("and")
+                || raw.eq_ignore_ascii_case("then")
+        })
+}
+
+/// Whether two destinations of one choice name the same placement.
+fn same_destination(left: &CardMoveDestinationNode, right: &CardMoveDestinationNode) -> bool {
+    left.zone == right.zone && left.position == right.position && left.owner == right.owner
+}
+
+/// One `or` alternative of a destination choice, or `None` without
+/// consuming anything when `or` does not open a destination.
+fn try_recognize_destination_alternative(
+    cursor: &mut OracleTokenCursor<'_>,
+    first: &CardMoveDestinationNode,
+) -> MachineResult<Option<CardMoveDestinationNode>> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("or"))
+    {
+        return Ok(None);
+    }
+    let full = cursor.peek_ahead(1).is_some_and(destination_relation_word);
+    let elided = !full && elided_zone_alternative_starts(cursor, first);
+    if !full && !elided {
+        return Ok(None);
+    }
+    cursor.enter("collection.destination.alternative");
+    cursor.consume("or")?;
+    let alternative = if full {
+        match try_recognize_card_move_destination(cursor) {
+            CollectionOperandAttempt::Recognized(fragment) => fragment.node,
+            CollectionOperandAttempt::NotClaimed => {
+                return Err(cursor.fail("a card destination after `or`"));
+            }
+            CollectionOperandAttempt::RejectedCandidate(failure)
+            | CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+        }
+    } else {
+        cursor.enter("collection.destination.alternative.elided-zone");
+        let zone = recognize_card_zone_atom(cursor)?;
+        CardMoveDestinationNode {
+            zone,
+            owner: first.owner.clone(),
+            position: None,
+            order: None,
+            tapped: false,
+            entering_counters: None,
+            face_down: false,
+            transformed: false,
+            shuffle: false,
+            attached_to: None,
+            origin_library: false,
+            attacking: None,
+            origin: None,
+            until: None,
+            alternatives: Vec::new(),
+        }
+    };
+    cursor.enter("collection.destination.alternative.distinct");
+    cursor.require(
+        !same_destination(first, &alternative)
+            && first
+                .alternatives
+                .iter()
+                .all(|other| !same_destination(other, &alternative)),
+        "a destination after `or` different from every other destination of the choice",
+    )?;
+    Ok(Some(alternative))
 }
 
 /// A destination written before the moved object (`return to the

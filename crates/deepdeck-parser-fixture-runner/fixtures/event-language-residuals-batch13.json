@@ -1299,8 +1299,8 @@
           {
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
-            "state": "effect.start",
-            "found": "When"
+            "state": "reflexive-event.quantity",
+            "found": "it"
           }
         ]
       }

@@ -13,17 +13,19 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "ability-frame.keyword.expansion",
-            "found": "Companion"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "companion"
+              }
+            ]
+          },
           {
             "index": 1,
             "status": "canonical",

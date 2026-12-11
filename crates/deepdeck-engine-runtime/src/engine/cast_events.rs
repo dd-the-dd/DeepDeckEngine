@@ -384,15 +384,17 @@ impl GameEngine {
         }
     }
 
-    /// The per-turn ordinal of this spell among the spells that satisfy
-    /// `filter` (the spell itself is already logged): the caster's own
-    /// spells, or every player's when `caster` is `None`.
-    fn cast_turn_ordinal(&self, caster: Option<&str>, filter: &Value) -> usize {
+    /// The ordinal of this spell among the spells that satisfy `filter`
+    /// (the spell itself is already logged) this turn, or this game when
+    /// `whole_game` (`their first spell of the game`): the caster's own
+    /// spells, or every player's when `caster` is `None`. The game's cast
+    /// records are the same records the `spellCastOrdinal` atom reads.
+    fn cast_ordinal(&self, caster: Option<&str>, filter: &Value, whole_game: bool) -> usize {
         self.state
             .events
             .iter()
             .filter(|recorded| {
-                recorded.turn_number == self.state.turn_number
+                (whole_game || recorded.turn_number == self.state.turn_number)
                     && recorded.kind == "spellCast"
                     && caster.is_none_or(|caster| recorded.player_id.as_deref() == Some(caster))
                     && (filter.is_null() || spell_cast_event_matches_filter(recorded, filter))
@@ -434,11 +436,14 @@ impl GameEngine {
         let own_zone_matches = event["fromOwnZone"].as_bool() != Some(true)
             || record.owner == Some(source.controller.as_str());
         // `your second spell each turn` counts the caster's spells; `the
-        // fourth spell of a turn` (scope `turn`) every player's.
+        // fourth spell of a turn` (scope `turn`) every player's; `their
+        // first spell of the game` (period `game`) the caster's spells of
+        // the whole game.
+        let whole_game = event["spellCastOrdinalPeriod"].as_str() == Some("game");
         let ordinal_matches = integer_value(&event["spellCastOrdinal"]).is_none_or(|ordinal| {
             let caster = (event["spellCastOrdinalScope"].as_str() != Some("turn"))
                 .then_some(casting_player_id);
-            self.cast_turn_ordinal(caster, &event["where"]) == ordinal.max(0) as usize
+            self.cast_ordinal(caster, &event["where"], whole_game) == ordinal.max(0) as usize
         });
         // `another SPELL` (CR 109.2): the observer is not the cast card,
         // the newest stack object of this caster with this definition.

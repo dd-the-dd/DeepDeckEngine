@@ -119,26 +119,16 @@ pub(in crate::oracle::canonical) enum PlayerStatusAction {
 }
 
 /// A keyword the engine applies to a player (CR 702.11d hexproof, 702.18d
-/// shroud, 702.16k protection from everything).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// shroud, 702.16k protection from everything). `hexproof from QUALITIES`
+/// (CR 702.11d) carries the shared protection qualities a player and a
+/// permanent read alike (`you and permanents you control gain hexproof from
+/// blue and from black`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum PlayerGrantedKeyword {
     Hexproof,
     Shroud,
     ProtectionFromEverything,
-}
-
-impl PlayerGrantedKeyword {
-    /// The player keyword an object keyword grant names, when a player can
-    /// have it (`you and permanents you control gain hexproof`).
-    pub(in crate::oracle::canonical) fn of_granted_keyword(
-        keyword: super::GrantedKeyword,
-    ) -> Option<Self> {
-        match keyword {
-            super::GrantedKeyword::Hexproof => Some(Self::Hexproof),
-            super::GrantedKeyword::Shroud => Some(Self::Shroud),
-            _ => None,
-        }
-    }
+    HexproofFrom(Vec<super::ProtectionQuality>),
 }
 
 /// `gain(s) KEYWORDS DURATION` on the acting player.
@@ -212,7 +202,10 @@ pub(in crate::oracle::canonical) fn recognize_player_status_fragment(
     let mut keywords = Vec::new();
     loop {
         cursor.enter("player-action.keyword-grant.keyword");
-        let keyword = if word_at(cursor, 0, "hexproof") {
+        let keyword = if super::hexproof_from_starts(cursor) {
+            // CR 702.11d: the shared quality list of `hexproof from`.
+            PlayerGrantedKeyword::HexproofFrom(super::recognize_hexproof_from_qualities(cursor)?)
+        } else if word_at(cursor, 0, "hexproof") {
             cursor.consume("hexproof")?;
             PlayerGrantedKeyword::Hexproof
         } else if word_at(cursor, 0, "shroud") {
@@ -228,7 +221,7 @@ pub(in crate::oracle::canonical) fn recognize_player_status_fragment(
             PlayerGrantedKeyword::ProtectionFromEverything
         } else {
             return Err(cursor.fail(
-                "a keyword the engine grants to a player (hexproof, shroud, protection from everything)",
+                "a keyword the engine grants to a player (hexproof, hexproof from a quality, shroud, protection from everything)",
             ));
         };
         cursor.require(

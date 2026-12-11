@@ -1,0 +1,235 @@
+{
+ "schemaVersion": "deepdeck-parser-fixture/v1",
+ "id": "batch29/reflexive-events-and-chosen-repetition",
+ "cases": [
+  {
+   "id": "exact-dance-with-calamity-chosen-repetition",
+   "request": {
+    "cardName": "Dance with Calamity",
+    "typeLine": "Sorcery",
+    "manaCost": "{7}{R}",
+    "oracleText": "Shuffle your library. As many times as you choose, you may exile the top card of your library. If the total mana value of the cards exiled this way is 13 or less, you may cast any number of spells from among those cards without paying their mana costs.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/1/kind",
+        "equals": "repeatWhileChosen"
+       },
+       {
+        "pointer": "/effects/1/effects/1/kind",
+        "equals": "moveCards"
+       },
+       {
+        "pointer": "/effects/2/kind",
+        "equals": "conditional"
+       },
+       {
+        "pointer": "/effects/2/condition/left/kind",
+        "equals": "sumBoundObjectProperty"
+       },
+       {
+        "pointer": "/effects/2/condition/left/property",
+        "equals": "manaValue"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-chosen-repetition-program-start-mill",
+   "request": {
+    "cardName": "Repetition Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{U}",
+    "oracleText": "As many times as you choose, you may mill a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "repeatWhileChosen"
+       },
+       {
+        "pointer": "/effects/0/effects/0/kind",
+        "equals": "mill"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-chosen-repetition-mandatory-body",
+   "request": {
+    "cardName": "Repetition Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{R}",
+    "oracleText": "As many times as you choose, exile the top card of your library.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 0,
+      "code": "oracle_machine_failure",
+      "state": "program.chosen-repetition.permission"
+     }
+    ]
+   }
+  },
+  {
+   "id": "unused-combination-land-enters-this-way-after-put",
+   "request": {
+    "cardName": "Reflexive Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{G}",
+    "oracleText": "You may put a land card from your hand onto the battlefield. When a land enters this way, you gain 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "optionalEffects"
+       },
+       {
+        "pointer": "/effects/0/effects/2/kind",
+        "equals": "conditional"
+       },
+       {
+        "pointer": "/effects/0/effects/2/condition/left/objects/kind",
+        "equals": "filterObjects"
+       },
+       {
+        "pointer": "/effects/0/effects/2/then/0/kind",
+        "equals": "createReflexiveTrigger"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-creature-enters-this-way-after-put",
+   "request": {
+    "cardName": "Reflexive Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{2}{G}",
+    "oracleText": "You may put a creature card from your hand onto the battlefield. When a creature enters this way, draw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 0,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "optionalEffects"
+       },
+       {
+        "pointer": "/effects/0/effects/2/then/0/kind",
+        "equals": "createReflexiveTrigger"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-when-you-do-without-action",
+   "request": {
+    "cardName": "Reflexive Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{R}",
+    "oracleText": "When you do, draw a card.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 0,
+      "code": "oracle_machine_failure"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-draw-this-way-after-damage",
+   "request": {
+    "cardName": "Reflexive Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{R}",
+    "oracleText": "This spell deals 3 damage to any target. When you draw a card this way, you gain 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 0,
+      "code": "oracle_machine_failure"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-dies-this-way-is-no-restated-result",
+   "request": {
+    "cardName": "Reflexive Probe",
+    "typeLine": "Sorcery",
+    "manaCost": "{1}{B}",
+    "oracleText": "Destroy target creature. When a creature dies this way, you gain 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 0,
+      "code": "oracle_machine_failure"
+     }
+    ]
+   }
+  }
+ ]
+}

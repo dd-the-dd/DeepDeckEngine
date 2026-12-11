@@ -579,6 +579,7 @@ fn acting_player_hand() -> CardMoveDestinationNode {
         attacking: None,
         origin: None,
         until: None,
+        alternatives: Vec::new(),
     }
 }
 

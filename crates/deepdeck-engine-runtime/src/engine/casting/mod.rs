@@ -15,7 +15,8 @@ mod staged_targets;
 use super::*;
 
 pub(in crate::engine) use costs::{
-    SpellCastOrigin, spell_grant_origin_admits, spell_grant_origin_supported,
+    SpellCastOrigin, fixed_set_cost_supported, spell_grant_origin_admits,
+    spell_grant_origin_supported,
 };
 pub(in crate::engine) use graveyard_exile_payment::{
     DELVE_CARDS, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,

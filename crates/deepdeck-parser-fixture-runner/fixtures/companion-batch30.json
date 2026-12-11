@@ -1,0 +1,341 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch30/companion",
+  "cases": [
+    {
+      "id": "exact-lurrus-of-the-dream-den",
+      "request": {
+        "cardName": "Lurrus of the Dream-Den",
+        "typeLine": "Legendary Creature — Cat Nightmare",
+        "manaCost": "{1}{W/B}{W/B}",
+        "oracleText": "Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink\nOnce during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "companion"
+              },
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "everyStartingDeckCard"
+              },
+              {
+                "pointer": "/ability/timing/kind",
+                "equals": "sorceryTiming"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-yorion",
+      "request": {
+        "cardName": "Yorion, Sky Nomad",
+        "typeLine": "Legendary Creature — Bird Serpent",
+        "manaCost": "{3}{W/U}{W/U}",
+        "oracleText": "Companion — Your starting deck contains at least twenty cards more than the minimum deck size. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlying\nWhen Yorion enters, exile any number of other nonland permanents you own and control. Return those cards to the battlefield at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "minimumDeckSizeExtra"
+              },
+              {
+                "pointer": "/ability/deckCondition/count/value",
+                "equals": 20
+              },
+              {
+                "pointer": "/ability/acquisitionCost/manaCost",
+                "equals": "{3}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jegantha",
+      "request": {
+        "cardName": "Jegantha, the Wellspring",
+        "typeLine": "Legendary Creature — Elemental Elk",
+        "manaCost": "{4}{R/G}",
+        "oracleText": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.counter-qualifier.determiner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kaheera",
+      "request": {
+        "cardName": "Kaheera, the Orphanguard",
+        "typeLine": "Legendary Creature — Cat Beast",
+        "manaCost": "{1}{G/W}{G/W}",
+        "oracleText": "Companion — Each creature card in your starting deck is a Cat, Elemental, Nightmare, Dinosaur, or Beast card. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nVigilance\nEach other creature you control that's a Cat, Elemental, Nightmare, Dinosaur, or Beast gets +1/+1 and has vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "companion"
+              },
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "everyStartingDeckCard"
+              },
+              {
+                "pointer": "/ability/timing/kind",
+                "equals": "sorceryTiming"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-gyruda",
+      "request": {
+        "cardName": "Gyruda, Doom of Depths",
+        "typeLine": "Legendary Creature — Demon Kraken",
+        "manaCost": "{4}{U/B}{U/B}",
+        "oracleText": "Companion — Your starting deck contains only cards with even mana values. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Gyruda enters, each player mills four cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "companion"
+              },
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "everyStartingDeckCard"
+              },
+              {
+                "pointer": "/ability/timing/kind",
+                "equals": "sorceryTiming"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-keruga",
+      "request": {
+        "cardName": "Keruga, the Macrosage",
+        "typeLine": "Legendary Creature — Dinosaur Hippo",
+        "manaCost": "{3}{G/U}{G/U}",
+        "oracleText": "Companion — Your starting deck contains only cards with mana value 3 or greater and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Keruga enters, draw a card for each other permanent you control with mana value 3 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-umori",
+      "request": {
+        "cardName": "Umori, the Collector",
+        "typeLine": "Legendary Creature — Ooze",
+        "manaCost": "{2}{B/G}{B/G}",
+        "oracleText": "Companion — Each nonland card in your starting deck shares a card type. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAs Umori enters, choose a card type.\nSpells you cast of the chosen type cost {1} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.relative-clause.share.anchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zirda",
+      "request": {
+        "cardName": "Zirda, the Dawnwaker",
+        "typeLine": "Legendary Creature — Elemental Fox",
+        "manaCost": "{1}{R/W}{R/W}",
+        "oracleText": "Companion — Each permanent card in your starting deck has an activated ability. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAbilities you activate that aren't mana abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.\n{1}, {T}: Target creature can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.ability-class.non-mana-restriction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-obosh",
+      "request": {
+        "cardName": "Obosh, the Preypiercer",
+        "typeLine": "Legendary Creature — Hellion Horror",
+        "manaCost": "{3}{B/R}{B/R}",
+        "oracleText": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lutri",
+      "request": {
+        "cardName": "Lutri, the Spellchaser",
+        "typeLine": "Legendary Creature — Elemental Otter",
+        "manaCost": "{1}{U/R}{U/R}",
+        "oracleText": "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "counter-name.first-part"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-instant-scope-comparison-custom-cost",
+      "request": {
+        "cardName": "Test Instant Companion",
+        "typeLine": "Legendary Creature — Fox",
+        "manaCost": "{2}{U}",
+        "oracleText": "Companion — Each instant card in your starting deck has mana value 3 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {2} as a sorcery.)\nFlying",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/acquisitionCost/manaCost",
+                "equals": "{2}"
+              },
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "everyStartingDeckCard"
+              },
+              {
+                "pointer": "/ability/timing/kind",
+                "equals": "sorceryTiming"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-controller-relation-in-deck-query",
+      "request": {
+        "cardName": "Test Controlled Companion",
+        "typeLine": "Legendary Creature — Fox",
+        "manaCost": "{2}{U}",
+        "oracleText": "Companion — Each nonland card you control in your starting deck has an odd mana value. (If this card is your chosen companion, you may put it into your hand from outside the game for {2} as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.complete"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -391,6 +391,10 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
         // of the same owner. A connector followed by anything else is the
         // parent's (`... from your graveyard and you gain 1 life`).
         let mut additional_zones = Vec::new();
+        // One coordinated list uses one connector, and `and exile it` is a
+        // second instruction (`a nonland card from that player's graveyard
+        // or hand and exile it`), never a third zone.
+        let mut previous_connector: Option<String> = None;
         while trial.peek().is_some_and(|raw| {
             ["or", "and", "and/or"]
                 .iter()
@@ -399,10 +403,12 @@ pub(in crate::oracle::canonical) fn try_recognize_card_zone_collection(
             ["hand", "graveyard", "library", "exile"]
                 .iter()
                 .any(|word| raw.eq_ignore_ascii_case(word))
-        }) {
+        }) && !super::zone_list_ends_before_connector(&trial, previous_connector.as_deref())
+        {
             trial.enter("collection.zone.coordinated");
             let connector = trial.peek().unwrap_or("or").to_owned();
             trial.consume(&connector)?;
+            previous_connector = Some(connector);
             let other = recognize_card_zone_atom(&mut trial)?;
             if other != zone && !additional_zones.contains(&other) {
                 additional_zones.push(other);

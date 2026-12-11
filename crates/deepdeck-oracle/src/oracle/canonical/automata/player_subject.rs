@@ -253,8 +253,42 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
         declared_target_binding,
         antecedent,
         event_player,
-        false,
+        SubjectReading::default(),
     )
+}
+
+/// The same subject in a clause-performer slot, where a declared target
+/// player may carry a relative restriction (`target player who lost life
+/// this turn loses 1 life`, `target opponent who was dealt damage this turn
+/// discards a card`, CR 115.1): the slot keeps the restriction's typed
+/// predicate, and the sequence lowers it as the declaration's member
+/// restriction (`lower_target_slot_candidates`). A restriction the shared
+/// player-target restriction grammar does not type fails there.
+pub(in crate::oracle::canonical::automata) fn recognize_restricted_player_effect_subject(
+    cursor: &mut OracleTokenCursor<'_>,
+    declared_target_binding: PlayerBinding,
+    antecedent: Option<PlayerBinding>,
+    event_player: bool,
+) -> MachineResult<PlayerEffectSubject> {
+    recognize_player_reference_subject(
+        cursor,
+        declared_target_binding,
+        antecedent,
+        event_player,
+        SubjectReading {
+            keeps_object_antecedent: false,
+            player_restrictions: true,
+        },
+    )
+}
+
+/// How a parent reads its player subject: whether `that player` keeps the
+/// lexical object antecedent (an operand), and whether a declared target
+/// player may carry a relative restriction its parent lowers.
+#[derive(Clone, Copy, Debug, Default)]
+struct SubjectReading {
+    keeps_object_antecedent: bool,
+    player_restrictions: bool,
 }
 
 /// The same player reader inside an operand (`search that player's
@@ -265,7 +299,16 @@ pub(in crate::oracle::canonical::automata) fn recognize_player_effect_subject(
 pub(in crate::oracle::canonical::automata) fn recognize_operand_player_reference(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<PlayerEffectSubject> {
-    recognize_player_reference_subject(cursor, PlayerBinding(usize::MAX), None, false, true)
+    recognize_player_reference_subject(
+        cursor,
+        PlayerBinding(usize::MAX),
+        None,
+        false,
+        SubjectReading {
+            keeps_object_antecedent: true,
+            player_restrictions: false,
+        },
+    )
 }
 
 fn recognize_player_reference_subject(
@@ -273,8 +316,9 @@ fn recognize_player_reference_subject(
     declared_target_binding: PlayerBinding,
     antecedent: Option<PlayerBinding>,
     event_player: bool,
-    keeps_object_antecedent: bool,
+    reading: SubjectReading,
 ) -> MachineResult<PlayerEffectSubject> {
+    let keeps_object_antecedent = reading.keeps_object_antecedent;
     cursor.enter("player-subject.start");
     let Some(first) = cursor.peek_token().cloned() else {
         return Err(cursor.fail("`you`, a player target, or bound `that player`"));
@@ -289,7 +333,14 @@ fn recognize_player_reference_subject(
 
     if first.raw.eq_ignore_ascii_case("target") {
         cursor.enter("player-subject.target");
-        let target = recognize_target_list(cursor)?;
+        let target = if reading.player_restrictions {
+            super::super::super::recognize_target_list_with_player_restrictions(
+                cursor,
+                super::super::super::TargetCountSupport::Literal,
+            )?
+        } else {
+            recognize_target_list(cursor)?
+        };
         cursor.enter("player-subject.target.validation");
         cursor.require(
             matches!(
