@@ -193,6 +193,13 @@ fn hideaway_exiles_the_chosen_card_face_down_and_bottoms_the_rest() {
     // CR 406.3: the player who looked may look at it; nobody else may.
     assert!(engine.exiled_card_visible_to("player-0", hidden));
     assert!(!engine.exiled_card_visible_to("player-1", hidden));
+    // CR 607.2a: the card is linked to the permanent that exiled it, the
+    // record a view uses to show the card under its source.
+    assert!(engine.state.rule_modifiers.iter().any(|modifier| {
+        modifier["kind"].as_str() == Some("exiledWithSource")
+            && modifier["sourceCardInstanceId"].as_str() == Some("spinerock-knoll")
+            && modifier["cardInstanceId"].as_str() == Some("hidden-wurm")
+    }));
     // A face-up exiled card stays public.
     let mut face_up = hidden.clone();
     face_up.flags.remove("faceDown");
