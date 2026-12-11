@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/ability_loss_then_destroy/variable-threshold-sequence-is-executable-and-primitive",
+  "cardName": "Day of Black Sun",
+  "expectedExecutable": true,
+  "input": {
+    "id": "ability-loss-then-destroy-variable-threshold-sequence-is-executable-and-primitive",
+    "oracle": {
+      "cardName": "Day of Black Sun",
+      "typeLine": "Sorcery",
+      "manaCost": "{X}{B}{B}",
+      "oracleText": "Each creature with mana value X or less loses all abilities until end of turn. Destroy those creatures."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

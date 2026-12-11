@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "sacred-foundry-chooses-white-mana",
+  "seed": 76,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "sacred-foundry", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Sacred Foundry pilot",
+        "battlefield": [{
+          "id": "sacred-foundry",
+          "name": "Sacred Foundry",
+          "typeLine": "Land \u2014 Mountain Plains"
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "sacred-foundry",
+    "manaSymbols": ["W"]
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["W"] },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "sacred-foundry", "equals": true },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

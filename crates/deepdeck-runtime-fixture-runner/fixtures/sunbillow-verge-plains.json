@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "sunbillow-verge-adds-red-when-controller-has-plains",
+  "seed": 12303,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/sunbillow_verge.json", "case": "both-sunbillow-verge-mana-abilities-are-native-and-executable", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Sunbillow Verge pilot",
+        "battlefield": [
+          { "id": "sunbillow-verge", "name": "Sunbillow Verge", "typeLine": "Land" },
+          { "id": "qualifying-plains", "name": "Plains", "typeLine": "Basic Land — Plains" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "sunbillow-verge",
+    "manaSymbols": ["R"]
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["R"] },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "sunbillow-verge", "equals": true },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

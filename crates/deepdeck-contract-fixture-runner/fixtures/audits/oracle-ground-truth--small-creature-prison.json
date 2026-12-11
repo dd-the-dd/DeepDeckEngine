@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--small-creature-prison",
+  "cardName": "Small Creature Prison",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--small-creature-prison",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Small Creature Prison",
+      "typeLine": "Enchantment",
+      "manaCost": "{1}{W}",
+      "oracleText": "When this enchantment enters, exile target creature with mana value 3 or less an opponent controls until this enchantment leaves the battlefield. (That creature returns under its owner's control.)",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

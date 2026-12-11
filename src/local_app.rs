@@ -380,11 +380,7 @@ fn compile_session_deck(
         {
             continue;
         }
-        let type_line = value_string(selected, "typeLine");
-        let is_game_piece = card_flag(card, selected, "isGamePiece")
-            || type_line.starts_with("Token")
-            || type_line.starts_with("Emblem")
-            || type_line.starts_with("Dungeon");
+        let is_game_piece = crate::local_deck_flags::is_auxiliary(card, selected);
         let layout = value_string(selected, "layout");
         let faces = selected.get("faces").and_then(Value::as_array);
         let face_id = matches!(layout.as_str(), "flip" | "prepare" | "transform")
@@ -409,7 +405,7 @@ fn compile_session_deck(
             face_id,
             is_token: card_flag(card, selected, "isToken"),
             is_game_piece,
-            is_sideboard: card_flag(card, selected, "isSideboard"),
+            is_sideboard: crate::local_deck_flags::is_sideboard(card, selected),
             power: selected
                 .get("power")
                 .and_then(Value::as_str)
@@ -421,6 +417,30 @@ fn compile_session_deck(
             oracle: oracle_request(card),
         })?
         .card;
+        if matches!(layout.as_str(), "flip" | "transform") {
+            let catalog_faces = selected
+                .get("faces")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(compiled_faces) = definition
+                .rules
+                .iter_mut()
+                .find(|rule| rule["transformFaces"].is_array())
+                .and_then(|rule| rule["transformFaces"].as_array_mut())
+            {
+                for (compiled_face, catalog_face) in
+                    compiled_faces.iter_mut().zip(catalog_faces.iter())
+                {
+                    if let (Some(target), Some(loyalty)) = (
+                        compiled_face.as_object_mut(),
+                        catalog_face.get("loyalty").and_then(Value::as_str),
+                    ) {
+                        target.insert("loyalty".to_string(), Value::String(loyalty.to_string()));
+                    }
+                }
+            }
+        }
         let related_tokens = selected
             .get("relatedTokens")
             .and_then(Value::as_array)
@@ -516,10 +536,7 @@ fn validation_session_deck(session: &LocalSession) -> Result<CompiledLocalDeck, 
             continue;
         }
         let type_line = value_string(selected, "typeLine");
-        let is_game_piece = card_flag(card, selected, "isGamePiece")
-            || type_line.starts_with("Token")
-            || type_line.starts_with("Emblem")
-            || type_line.starts_with("Dungeon");
+        let is_game_piece = crate::local_deck_flags::is_auxiliary(card, selected);
         if is_game_piece {
             continue;
         }
@@ -545,7 +562,7 @@ fn validation_session_deck(session: &LocalSession) -> Result<CompiledLocalDeck, 
                 || matches!(section.as_str(), "commander" | "commanders"),
             is_token: card_flag(card, selected, "isToken"),
             is_game_piece,
-            is_sideboard: card_flag(card, selected, "isSideboard"),
+            is_sideboard: crate::local_deck_flags::is_sideboard(card, selected),
             mana_cost: value_string(selected, "manaCost"),
             power: None,
             toughness: None,
@@ -817,6 +834,15 @@ mod tests {
     use super::{LocalSession, compile_session_deck, merge_selected_card_with_fallback};
     use serde_json::json;
 
+    /// Without `data/cards-minimized.json` (CI), look printings up in the
+    /// checked-in fixture catalog.
+    fn use_fixture_catalog() {
+        crate::card_catalog::register_fixture_fallback_catalog(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("fixtures/card-catalog/named-tokens.json"),
+        );
+    }
+
     #[test]
     fn image_only_printings_inherit_missing_game_fields_without_losing_selected_art() {
         let card = json!({
@@ -848,6 +874,7 @@ mod tests {
 
     #[test]
     fn incomplete_saved_printing_compiles_with_the_catalog_game_definition() {
+        use_fixture_catalog();
         let session = LocalSession {
             id: "incomplete-printing-session".to_string(),
             name: "Incomplete printing".to_string(),
@@ -942,6 +969,7 @@ mod tests {
 
     #[test]
     fn deck_compilation_excludes_considering_cards_from_the_game() {
+        use_fixture_catalog();
         let session = LocalSession {
             id: "considering-session".to_string(),
             name: "Considering exclusion".to_string(),
@@ -958,5 +986,53 @@ mod tests {
 
         let deck = compile_session_deck(&session, 0).expect("session deck compiles");
         assert_eq!(deck.cards.len(), 1);
+    }
+
+    #[test]
+    fn transform_face_compilation_preserves_planeswalker_starting_loyalty() {
+        let session = LocalSession {
+            id: "tamiyo-session".to_string(),
+            name: "Tamiyo deck".to_string(),
+            creator: "dd-the-dd".to_string(),
+            is_meta_deck: false,
+            updated_at: "1".to_string(),
+            state: json!({
+                "cards": [{
+                    "name": "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar",
+                    "quantity": 1,
+                    "selectedOption": {
+                        "id": "tamiyo",
+                        "layout": "transform",
+                        "typeLine": "Legendary Creature - Moonfolk Wizard // Legendary Planeswalker - Tamiyo",
+                        "manaCost": "{U}",
+                        "oracleText": null,
+                        "faces": [{
+                            "id": "tamiyo-front",
+                            "name": "Tamiyo, Inquisitive Student",
+                            "typeLine": "Legendary Creature - Moonfolk Wizard",
+                            "manaCost": "{U}",
+                            "oracleText": "When you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner's control.",
+                            "power": "0",
+                            "toughness": "3"
+                        }, {
+                            "id": "tamiyo-back",
+                            "name": "Tamiyo, Seasoned Scholar",
+                            "typeLine": "Legendary Planeswalker - Tamiyo",
+                            "manaCost": "",
+                            "oracleText": "+2: Until your next turn, whenever a creature attacks you, it gets -1/-0 until end of turn.",
+                            "loyalty": "2"
+                        }]
+                    }
+                }]
+            }),
+        };
+
+        let deck = compile_session_deck(&session, 0).expect("Tamiyo deck compiles");
+        let faces = deck.cards[0]
+            .rules
+            .iter()
+            .find_map(|rule| rule["transformFaces"].as_array())
+            .expect("transform faces are retained");
+        assert_eq!(faces[1]["loyalty"], "2");
     }
 }

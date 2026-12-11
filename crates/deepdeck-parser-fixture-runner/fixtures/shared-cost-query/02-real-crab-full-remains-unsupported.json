@@ -1,0 +1,162 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared-cost-query/full-real-crab-partial",
+  "cardName": "Eddymurk Crab",
+  "oracleId": "3c345e24-1726-45ac-91ca-e348d1e7acfe",
+  "cases": [
+    {
+      "id": "real-full-raw-no-clause-removal",
+      "request": {
+        "cardName": "Eddymurk Crab",
+        "typeLine": "Creature — Elemental Crab",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "Flash\nThis spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nThis creature enters tapped if it's not your turn.\nWhen this creature enters, tap up to two target creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "ability": {
+                "kind": "flash"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "stackOrCast"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "kind": "cardsInZone",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Instant"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Sorcery"
+                          }
+                        ]
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "kind": "reduceOwnGenericCastingCost"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "rule": {
+              "condition": {
+                "kind": "notYourTurn"
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "tapPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTargets"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,513 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/fabled_passage_fsm",
+  "cases": [
+    {
+      "id": "fabled-passage-concepts-generalize-to-other-permanent-types",
+      "request": {
+        "cardName": "Test Search Relic",
+        "typeLine": "Artifact",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this artifact: Search your library for an artifact card, put it onto the battlefield tapped, then shuffle. Then if you control three or more artifacts, untap that artifact.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    },
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": true
+                  }
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 3
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "untapPermanents",
+                      "objects": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fabled-passage-followup-near-misses-fail-in-the-responsible-local-state",
+      "request": {
+        "cardName": "Test Search Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four and more lands, untap that land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "condition.controlled-permanent-count.comparator-connector",
+            "expected": "or",
+            "found": "and",
+            "tokenIndex": 30
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "condition.controlled-permanent-count.comparator-connector",
+            "expected": "or",
+            "found": "and",
+            "tokenIndex": 30
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fabled-passage-followup-near-misses-fail-in-the-responsible-local-state-2",
+      "request": {
+        "cardName": "Test Search Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands untap that land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "condition.envelope.separator",
+            "expected": ",",
+            "found": "untap",
+            "tokenIndex": 33
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "condition.envelope.separator",
+            "expected": ",",
+            "found": "untap",
+            "tokenIndex": 33
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fabled-passage-followup-near-misses-fail-in-the-responsible-local-state-3",
+      "request": {
+        "cardName": "Test Search Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "effect.untap-bound-collection.determiner",
+            "expected": "that",
+            "found": "a",
+            "tokenIndex": 35
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "effect.untap-bound-collection.determiner",
+            "expected": "that",
+            "found": "a",
+            "tokenIndex": 35
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fabled-passage-followup-near-misses-fail-in-the-responsible-local-state-4",
+      "request": {
+        "cardName": "Test Search Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "effect.untap-bound-collection.complete",
+            "expected": "a searched-card selector constrained to the referenced permanent type",
+            "found": ".",
+            "tokenIndex": 37
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "effect.untap-bound-collection.complete",
+            "expected": "a searched-card selector constrained to the referenced permanent type",
+            "found": ".",
+            "tokenIndex": 37
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fabled-passage-is-native-and-lowers-to-independent-primitives",
+      "request": {
+        "cardName": "Fabled Passage",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "typeLineContains",
+                          "value": "Basic"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": true
+                  }
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 4
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "untapPermanents",
+                      "objects": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

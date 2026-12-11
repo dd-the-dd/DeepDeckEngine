@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--to-the-crystal-tower",
+  "cardName": "To the Crystal Tower",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--to-the-crystal-tower",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "To the Crystal Tower",
+      "typeLine": "Sorcery",
+      "manaCost": "{X}",
+      "oracleText": "Choose two â€”\nâ€¢ Counter target spell.\nâ€¢ Return target permanent to its owner's hand.\nâ€¢ Tap all creatures your opponents control.\nâ€¢ Draw a card.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

@@ -1,0 +1,498 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "numeric-primary-reader-batch25",
+  "cases": [
+    {
+      "id": "souls-grace-exact-possessive-declared-target-power",
+      "request": {
+        "cardName": "Soul's Grace",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain life equal to target creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"powerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "souls-majesty-exact-of-genitive-declared-target-power",
+      "request": {
+        "cardName": "Soul's Majesty",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{G}",
+        "oracleText": "Draw cards equal to the power of target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"powerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wall-of-reverence-exact-optional-trigger-declared-target-power",
+      "request": {
+        "cardName": "Wall of Reverence",
+        "typeLine": "Creature — Spirit Wall",
+        "manaCost": "{3}{W}",
+        "oracleText": "Defender, flying\nAt the beginning of your end step, you may gain life equal to the power of target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"powerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-gain-life-toughness-of-target-creature-an-opponent-controls",
+      "request": {
+        "cardName": "Probe Toughness Reader",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain life equal to the toughness of target creature an opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"toughnessOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-combination-opponents-lose-mana-value-of-target-artifact",
+      "request": {
+        "cardName": "Probe Mana Value Drain",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent loses life equal to the mana value of target artifact you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaValueOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "operandTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "knollspine-dragon-exact-damage-dealt-to-target-opponent-this-turn",
+      "request": {
+        "cardName": "Knollspine Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Flying\nWhen this creature enters, you may discard your hand and draw cards equal to the damage dealt to target opponent this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"damageDealt\""
+              },
+              {
+                "pointer": "",
+                "contains": "possessorTargetPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "final-punishment-exact-damage-already-dealt-to-that-player",
+      "request": {
+        "cardName": "Final Punishment",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Target player loses life equal to the damage already dealt to that player this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"damageDealt\""
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-combat-damage-dealt-to-this-creature-this-turn",
+      "request": {
+        "cardName": "Probe Scarred Brute",
+        "typeLine": "Creature — Ogre",
+        "manaCost": "{3}{R}",
+        "oracleText": "{T}: You gain life equal to the combat damage dealt to this creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "countEventsThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"combat\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"self\""
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedObjectTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ancient-cellarspawn-exact-difference-of-a-strict-expression-comparison",
+      "request": {
+        "cardName": "Ancient Cellarspawn",
+        "typeLine": "Enchantment Creature — Horror",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Each spell you cast that's a Demon, Horror, or Nightmare costs {1} less to cast.\nWhenever you cast a spell, if the amount of mana spent to cast it was less than its mana value, target opponent loses life equal to the difference.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"subtract\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "whipkeeper-exact-its-own-damage-recipient-is-no-registry-antecedent",
+      "request": {
+        "cardName": "Whipkeeper",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "{T}: This creature deals damage to target creature equal to the damage already dealt to it this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.damage-received.pronoun",
+            "expectedContains": "other than its own clause's subject or the ability's source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fateful-handoff-exact-operand-target-is-no-later-that-permanent-antecedent",
+      "request": {
+        "cardName": "Fateful Handoff",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Draw cards equal to the mana value of target artifact or creature you control. An opponent gains control of that permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hedron-matrix-exact-static-affected-object-mana-value",
+      "request": {
+        "cardName": "Hedron Matrix",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "Equipped creature gets +X/+X, where X is its mana value.\nEquip {4}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "affectedObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-static-operand-target-has-no-owning-action",
+      "request": {
+        "cardName": "Probe Static Target Reader",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature gets +X/+0, where X is the power of target creature.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.declared-target.property",
+            "expectedContains": "outside one, `target` names no slot"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-operand-target-player-has-no-power",
+      "request": {
+        "cardName": "Probe Player Power",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Draw cards equal to the power of target player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.declared-target.slot",
+            "expectedContains": "an object target"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-result-without-a-roll-producer",
+      "request": {
+        "cardName": "Probe Result Reader",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Draw cards equal to the result.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.random-result.reader",
+            "expectedContains": "an earlier random action of this program"
+          }
+        ]
+      }
+    }
+  ]
+}

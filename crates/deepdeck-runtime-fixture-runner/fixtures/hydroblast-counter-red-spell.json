@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "hydroblast-counter-mode-counters-a-red-spell",
+  "seed": 63,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/hydroblast_fsm.json", "case": "hydroblast-exact-oracle-is-native-color-guarded-modal-ir", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Hydroblast pilot",
+        "manaPool": ["U"],
+        "hand": [{
+          "id": "hydroblast",
+          "name": "Hydroblast",
+          "typeLine": "Instant",
+          "manaCost": "{U}"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Red spell controller",
+        "manaPool": ["R"],
+        "hand": [{
+          "id": "red-spell",
+          "name": "Red Test Spell",
+          "typeLine": "Instant",
+          "manaCost": "{R}",
+          "rules": [{
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": []
+          }]
+        }]
+      }
+    ]
+  },
+  "actions": [
+    { "kind": "castSpell", "controllerId": "player-1", "sourceDefinitionId": "red-spell" },
+    { "kind": "castSpell", "controllerId": "player-0", "sourceDefinitionId": "hydroblast" },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "red-spell",
+      "equals": true
+    },
+    { "kind": "eventCount", "eventKind": "spellCountered", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

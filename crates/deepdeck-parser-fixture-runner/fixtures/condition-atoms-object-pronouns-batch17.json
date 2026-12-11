@@ -1,0 +1,615 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch17/condition-atoms-object-pronouns",
+  "cases": [
+    {
+      "id": "exact-ice-out-bargained-pronoun-names-the-spell",
+      "request": {
+        "cardName": "Ice Out",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {1} less to cast if it's bargained.\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceOwnGenericCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/condition",
+                "equals": {
+                  "choice": "bargain",
+                  "kind": "castChoiceMade",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hamlet-glutton-bargained-pronoun-names-the-spell",
+      "request": {
+        "cardName": "Hamlet Glutton",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{5}{G}{G}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nTrample\nWhen this creature enters, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceOwnGenericCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/condition",
+                "equals": {
+                  "choice": "bargain",
+                  "kind": "castChoiceMade",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-johanns-stopgap-bargained-pronoun-names-the-spell",
+      "request": {
+        "cardName": "Johann's Stopgap",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nReturn target nonland permanent to its owner's hand. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "reduceOwnGenericCastingCost"
+              },
+              {
+                "pointer": "/modifiers/0/condition",
+                "equals": {
+                  "choice": "bargain",
+                  "kind": "castChoiceMade",
+                  "spell": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sphinx-of-lost-truths-negated-kick-record-pronoun",
+      "request": {
+        "cardName": "Sphinx of Lost Truths",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nFlying\nWhen this creature enters, draw three cards. Then if it wasn't kicked, discard three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/1/condition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "designation": "kicked",
+                      "kind": "hasDesignation"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-wumpus-aberration-mana-spent-to-cast-it-names-the-spell",
+      "request": {
+        "cardName": "Wumpus Aberration",
+        "typeLine": "Creature — Eldrazi Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "Devoid (This card has no color.)\nWhen you cast this spell, if {C} wasn't spent to cast it, target opponent may put a creature card from their hand onto the battlefield.\nTrample",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition",
+                "equals": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "compare",
+                    "left": {
+                      "kind": "manaSpentToCast",
+                      "spell": {
+                        "kind": "self"
+                      },
+                      "symbol": "C"
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-gerrard-capashen-activation-restriction-names-the-source",
+      "request": {
+        "cardName": "Gerrard Capashen",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "At the beginning of your upkeep, you gain 1 life for each card in target opponent's hand.\n{3}{W}: Tap target creature. Activate only if Gerrard Capashen is attacking.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationCondition",
+                "equals": {
+                  "kind": "isAttacking",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-second-little-pig-activation-restriction-names-the-source",
+      "request": {
+        "cardName": "Second Little Pig",
+        "typeLine": "Creature — Boar",
+        "manaCost": "{1}{W/B}",
+        "oracleText": "{2}{W/B}{W/B}: Second Little Pig perpetually becomes a Boar Spirit with base power and toughness 4/4 and gains flying. Activate only if Second Little Pig isn't a Spirit.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/activationCondition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "kind": "subtypeContains",
+                      "value": "Spirit"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-whiplash-gendered-copula-names-the-source",
+      "request": {
+        "cardName": "Whiplash, Vengeful Engineer",
+        "typeLine": "Legendary Creature — Human Artificer Villain",
+        "manaCost": "{B}",
+        "oracleText": "Whiplash enters tapped.\nWhenever Whiplash attacks, if he's equipped, each opponent loses X life and you gain X life, where X is the number of Equipment attached to him.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "isEquipped"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-stature-gendered-possessive-names-the-source",
+      "request": {
+        "cardName": "Stature, Size Shifter",
+        "typeLine": "Legendary Creature — Human Hero",
+        "manaCost": "{U}",
+        "oracleText": "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/condition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "compare",
+                    "left": {
+                      "kind": "powerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    },
+                    "operator": "<=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-weatherlight-compleated-elided-counter-predicate",
+      "request": {
+        "cardName": "Weatherlight Compleated",
+        "typeLine": "Legendary Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "Flying\nAs long as Weatherlight Compleated has four or more phyresis counters on it, it's a Phyrexian creature in addition to its other types.\nWhenever a creature you control dies, put a phyresis counter on Weatherlight Compleated. Then draw a card if it has seven or more phyresis counters on it. If it doesn't, scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/condition",
+                "equals": {
+                  "kind": "objectMatchesFilter",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "where": {
+                    "kind": "not",
+                    "operand": {
+                      "counter": "phyresis",
+                      "kind": "hasCounter",
+                      "minimum": 7
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-petra-sphinx-elided-chosen-name-predicate",
+      "request": {
+        "cardName": "Petra Sphinx",
+        "typeLine": "Creature — Sphinx",
+        "manaCost": "{2}{W}{W}{W}",
+        "oracleText": "{T}: Target player chooses a card name, then reveals the top card of their library. If that card has the chosen name, that player puts it into their hand. If it doesn't, the player puts it into their graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/4/condition/where",
+                "equals": {
+                  "kind": "not",
+                  "operand": {
+                    "decisionId": "resolutionCardName",
+                    "kind": "chosenCardName"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-foretold-pronoun-on-the-permanent-it-became",
+      "request": {
+        "cardName": "Mistveil Seer",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Foretell {1}{U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)\nWhen this creature enters, if it was foretold, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-bargained-contracted-pronoun-in-a-static-of-the-source",
+      "request": {
+        "cardName": "Bargain Brute",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{4}{G}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis creature gets +2/+2 as long as it's bargained.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-mana-spent-to-cast-it-names-the-spell",
+      "request": {
+        "cardName": "Verdant Echo",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{2}{G}",
+        "oracleText": "When you cast this spell, if {G}{G} was spent to cast it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-activation-restriction-names-the-source-untapped",
+      "request": {
+        "cardName": "Watchful Sentry",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "{1}: Watchful Sentry gets +1/+0 until end of turn. Activate only if Watchful Sentry is untapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-gendered-possessive-toughness",
+      "request": {
+        "cardName": "Orrin, Quiet Blade",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{1}{U}",
+        "oracleText": "Orrin can't be blocked if his toughness is 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-elided-copula-restates-the-revealed-card-type",
+      "request": {
+        "cardName": "Tidecaller Scout",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Reveal the top card of your library. If it's a land card, put it onto the battlefield. If it isn't, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-combination-revealed-artifact-with-bounded-mana-value",
+      "request": {
+        "cardName": "Cache Diviner",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Reveal the top card of your library. If it's an artifact card with mana value 2 or less, put it onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bargained-pronoun-without-a-bargain-keyword",
+      "request": {
+        "cardName": "Ice Wall",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "This spell costs {1} less to cast if it's bargained.\nCounter target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "state": "composition.bargain-record.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-predicate-without-a-preceding-condition",
+      "request": {
+        "cardName": "Lone Signal",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Tap target creature. If it doesn't, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.ellipsis-antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-predicate-whose-condition-is-not-about-the-object",
+      "request": {
+        "cardName": "Crossed Signal",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Tap target creature. Then draw a card if you control an artifact. If it doesn't, scry 1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.ellipsis-antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

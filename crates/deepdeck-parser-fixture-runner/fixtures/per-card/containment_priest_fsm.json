@@ -1,0 +1,285 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/containment_priest_fsm",
+  "cases": [
+    {
+      "id": "a-different-replacement-anaphor-is-a-committed-failure",
+      "request": {
+        "cardName": "Entry Guard",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a nontoken creature would enter and it wasn't cast, exile that instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "uncast-entry-replacement",
+            "state": "replacement.zone.object",
+            "expected": "it",
+            "found": "that",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "uncast-entry-replacement",
+            "state": "replacement.zone.object",
+            "expected": "it",
+            "found": "that",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "If a nontoken creature would enter and it wasn't cast, exile that instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-positive-token-predicate-is-preserved-without-negation",
+      "request": {
+        "cardName": "Entry Guard",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a token creature would enter and it wasn't cast, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "destination": "exile",
+                  "kind": "prohibitUncastBattlefieldEntry",
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "isToken"
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "If a token creature would enter and it wasn't cast, exile it instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "containment-priest-is-fully-native-with-primitive-replacement-ir",
+      "request": {
+        "cardName": "Containment Priest",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Flash\nIf a nontoken creature would enter and it wasn't cast, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/orcish-bowmasters.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "destination": "exile",
+                  "kind": "prohibitUncastBattlefieldEntry",
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "isToken"
+                        }
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Flash",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "If a nontoken creature would enter and it wasn't cast, exile it instead.",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-battlefield-destination-and-permanent-type-are-generic",
+      "request": {
+        "cardName": "Entry Guard",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "If a nontoken artifact would enter the battlefield and it wasn't cast, exile it instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "destination": "exile",
+                  "kind": "prohibitUncastBattlefieldEntry",
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "isToken"
+                        }
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "If a nontoken artifact would enter the battlefield and it wasn't cast, exile it instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

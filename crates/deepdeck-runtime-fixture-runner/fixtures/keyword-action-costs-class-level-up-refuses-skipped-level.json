@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/class-level-up-refuses-a-skipped-level",
+  "seed": 1907,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{1}"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "setClassLevel",
+        "object": {
+          "kind": "self"
+        },
+        "value": 3
+      }
+    ],
+    "activationCondition": {
+      "kind": "and",
+      "operands": [
+        {
+          "kind": "sorceryTiming"
+        },
+        {
+          "kind": "classLevelIs",
+          "object": {
+            "kind": "self"
+          },
+          "value": 2
+        }
+      ]
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "battlefield": [
+          {
+            "id": "source",
+            "name": "source",
+            "typeLine": "Enchantment — Class",
+            "manaCost": "{R}{G}"
+          }
+        ],
+        "manaPool": [
+          "C"
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [],
+  "assertions": [
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "source",
+      "abilityRuleIndex": 0,
+      "equals": false
+    }
+  ]
+}

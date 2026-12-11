@@ -1,0 +1,168 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "per-member-targets-are-one-set-after-the-player-frame-batch13",
+  "seed": 130303,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "candidates": {
+            "controller": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            },
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          },
+          "id": "targetPermanent",
+          "kind": "chooseTargets",
+          "maximum": {
+            "kind": "countOpponents",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          },
+          "minimum": 0,
+          "selectionConstraint": {
+            "kind": "distinctPermanentControllers"
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "bind": "iteratedTarget0",
+        "effects": [
+          {
+            "kind": "tapPermanent",
+            "permanent": {
+              "id": "iteratedTarget0",
+              "kind": "boundValue"
+            }
+          }
+        ],
+        "kind": "forEachObject",
+        "objects": {
+          "id": "targetPermanent",
+          "kind": "chosenTargets"
+        }
+      },
+      {
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "counter": "stun",
+        "kind": "putCounters",
+        "permanent": {
+          "id": "targetPermanent",
+          "kind": "chosenTargets"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Frame caster",
+        "manaPool": [
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "per-member-stun",
+            "name": "Per Member Stun",
+            "typeLine": "Instant",
+            "manaCost": "{U}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "own-creature",
+            "name": "Own Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "1",
+            "toughness": "1"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "opposing-creature",
+            "name": "Opposing Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "per-member-stun",
+      "declarationDecisions": {
+        "targetPermanent": [
+          {
+            "permanent": {
+              "instanceId": "player-1:opposing-creature:0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-1",
+      "definitionId": "opposing-creature",
+      "equals": true
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-1",
+      "definitionId": "opposing-creature",
+      "counter": "stun",
+      "equals": 1
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "own-creature",
+      "equals": false
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

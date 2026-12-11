@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--badgermole-cub",
+  "cardName": "Badgermole Cub",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--badgermole-cub",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Badgermole Cub",
+      "typeLine": "Creature",
+      "manaCost": "{3}",
+      "oracleText": "Whenever you tap a creature for mana, add an additional {G}.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

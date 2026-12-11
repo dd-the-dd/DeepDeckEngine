@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "arid-mesa-tap-cost-is-unavailable-while-tapped",
+  "seed": 143,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/arid-mesa.json", "case": "exact-arid-mesa", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Arid Mesa pilot",
+        "life": 20,
+        "battlefield": [
+          { "id": "arid-mesa", "name": "Arid Mesa", "typeLine": "Land", "tapped": true }
+        ],
+        "library": [
+          { "id": "eligible-mountain", "name": "Eligible Mountain", "typeLine": "Basic Land - Mountain" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "arid-mesa",
+      "abilityRuleIndex": 0,
+      "equals": false
+    },
+    { "kind": "lifeTotal", "playerId": "player-0", "equals": 20 },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "arid-mesa", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "arid-mesa", "equals": false },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "arid-mesa", "equals": true },
+    { "kind": "eventCount", "eventKind": "librarySearched", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

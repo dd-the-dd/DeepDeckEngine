@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-actions-batch20/class-becomes-level-two-draws-two",
+  "seed": 2004,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{2}{U}"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "setClassLevel",
+        "object": {
+          "kind": "self"
+        },
+        "value": 2
+      }
+    ],
+    "activationCondition": {
+      "kind": "and",
+      "operands": [
+        {
+          "kind": "sorceryTiming"
+        },
+        {
+          "kind": "classLevelIs",
+          "object": {
+            "kind": "self"
+          },
+          "value": 1
+        }
+      ]
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Wizard",
+        "battlefield": [
+          {
+            "id": "wizard-class",
+            "name": "Wizard Class",
+            "typeLine": "Enchantment — Class",
+            "manaCost": "{U}",
+            "rules": [
+              {
+                "kind": "activatedAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "costs": [
+                  {
+                    "kind": "payMana",
+                    "manaCost": "{2}{U}"
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "setClassLevel",
+                    "object": {
+                      "kind": "self"
+                    },
+                    "value": 2
+                  }
+                ],
+                "activationCondition": {
+                  "kind": "and",
+                  "operands": [
+                    {
+                      "kind": "sorceryTiming"
+                    },
+                    {
+                      "kind": "classLevelIs",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "classLeveled",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "level": 2
+                },
+                "effects": [
+                  {
+                    "kind": "drawCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "count": {
+                      "kind": "integer",
+                      "value": 2
+                    }
+                  }
+                ],
+                "minimumClassLevel": 2
+              }
+            ]
+          }
+        ],
+        "library": [
+          {
+            "id": "draw-1",
+            "name": "Draw 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "draw-2",
+            "name": "Draw 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "draw-3",
+            "name": "Draw 3",
+            "typeLine": "Instant"
+          }
+        ],
+        "manaPool": [
+          "U",
+          "C",
+          "C"
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "wizard-class",
+      "abilityRuleIndex": 0
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "wizard-class",
+      "counter": "classLevel",
+      "equals": 2
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "classLeveled",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

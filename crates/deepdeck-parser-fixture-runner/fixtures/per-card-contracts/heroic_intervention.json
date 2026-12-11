@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/heroic_intervention",
+  "cases": [
+    {
+      "id": "controlled-temporary-keyword-grants-are-primitive-and-executable",
+      "request": {
+        "cardName": "Heroic Intervention",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Permanents you control gain hexproof and indestructible until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "hexproof",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": null
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "indestructible",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": null
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

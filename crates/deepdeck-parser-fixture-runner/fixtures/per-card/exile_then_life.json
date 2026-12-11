@@ -1,0 +1,597 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/exile_then_life",
+  "cases": [
+    {
+      "id": "committed-near-misses-report-the-responsible-local-automaton-state",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller gains life equal to that player's power."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "exile-anaphora-sequence",
+            "state": "numeric.expression.object-reference.nominal",
+            "expected": "possessiveTypeWord",
+            "found": "player's",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "exile-anaphora-sequence",
+            "state": "numeric.expression.object-reference.nominal",
+            "expected": "possessiveTypeWord",
+            "found": "player's",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "committed-near-misses-report-the-responsible-local-automaton-state-2",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target widget. Its controller gains life equal to its power."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "exile-anaphora-sequence",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "widget",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "exile-anaphora-sequence",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "widget",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-then-controller-life-snapshots-values-before-the-zone-change",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller gains life equal to its power."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "exiledPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "id": "exiledPermanentPower",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "maximum",
+                    "operands": [
+                      {
+                        "kind": "powerOf",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "id": "exiledPermanentPower",
+                    "kind": "boundValue"
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "id": "exiledPermanentController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exile-then-controller-life-snapshots-values-before-the-zone-change-2",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile up to one target artifact creature. Its controller gains life equal to its power."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "exiledPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "id": "exiledPermanentPower",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "maximum",
+                    "operands": [
+                      {
+                        "kind": "powerOf",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "id": "exiledPermanentPower",
+                    "kind": "boundValue"
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "id": "exiledPermanentController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "optional-search-uses-the-distinct-native-zone-change-sequence",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "candidates": {
+                        "kind": "cards",
+                        "where": {
+                          "kind": "and",
+                          "operands": [
+                            {
+                              "kind": "typeLineContains",
+                              "value": "Basic"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          ]
+                        },
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "id": "targetController",
+                            "kind": "boundValue"
+                          }
+                        }
+                      },
+                      "id": "searchedCards",
+                      "kind": "chooseCards",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        },
+                        "tapped": true
+                      }
+                    },
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "recordLibrarySearch",
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "id": "targetController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-or-toughness-followups-compose-without-approximating-controller-and-power",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its owner gains life equal to its power."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "powerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-or-toughness-followups-compose-without-approximating-controller-and-power-2",
+      "request": {
+        "cardName": "Test Exile",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller gains life equal to its toughness."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "toughnessOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

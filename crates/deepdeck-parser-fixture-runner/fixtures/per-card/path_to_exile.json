@@ -1,0 +1,373 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/path_to_exile",
+  "cases": [
+    {
+      "id": "owner-search-near-miss-is-not-approximated-as-a-controller-search",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its owner may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "reference.player.controller-of-object",
+            "expected": "controller",
+            "found": "owner",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "reference.player.controller-of-object",
+            "expected": "controller",
+            "found": "owner",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "path-to-exile-compiles-to-an-exact-primitive-sequence",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "candidates": {
+                        "kind": "cards",
+                        "where": {
+                          "kind": "and",
+                          "operands": [
+                            {
+                              "kind": "typeLineContains",
+                              "value": "Basic"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          ]
+                        },
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "id": "targetController",
+                            "kind": "boundValue"
+                          }
+                        }
+                      },
+                      "id": "searchedCards",
+                      "kind": "chooseCards",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        },
+                        "tapped": true
+                      }
+                    },
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "recordLibrarySearch",
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "id": "targetController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "zone-change-search-pattern-supports-destroy-optional-targets-and-other-filters",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Destroy up to one target artifact. Its controller may search their library for an Equipment card, put it onto the battlefield, then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "effects": [
+                    {
+                      "candidates": {
+                        "kind": "cards",
+                        "where": {
+                          "kind": "subtypeContains",
+                          "value": "Equipment"
+                        },
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "id": "targetController",
+                            "kind": "boundValue"
+                          }
+                        }
+                      },
+                      "id": "searchedCards",
+                      "kind": "chooseCards",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        },
+                        "tapped": false
+                      }
+                    },
+                    {
+                      "kind": "shuffleZone",
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "id": "targetController",
+                          "kind": "boundValue"
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "searchedCards",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "recordLibrarySearch",
+                      "player": {
+                        "id": "targetController",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "optionalEffects",
+                  "player": {
+                    "id": "targetController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "zone-change-search-pattern-supports-destroy-optional-targets-and-other-filters-2",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Destroy up to one target artifact. That player may search their library for an Equipment card, put it onto the battlefield, then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-player-search-without-a-player-or-object-antecedent",
+      "request": {
+        "cardName": "Test Zone Change Search",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "You gain 3 life. That player may search their library for a basic land card, put it onto the battlefield, then shuffle."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

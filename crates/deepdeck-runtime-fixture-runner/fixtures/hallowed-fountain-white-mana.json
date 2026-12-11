@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "hallowed-fountain-chooses-white-mana",
+  "seed": 95,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/hallowed_fountain_fsm.json", "case": "hallowed-fountain-is-fully-native-and-lowers-to-primitive-rules", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Hallowed Fountain pilot",
+        "battlefield": [{
+          "id": "hallowed-fountain",
+          "name": "Hallowed Fountain",
+          "typeLine": "Land — Plains Island"
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "hallowed-fountain",
+    "manaSymbols": ["W"]
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["W"] },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "hallowed-fountain", "equals": true },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

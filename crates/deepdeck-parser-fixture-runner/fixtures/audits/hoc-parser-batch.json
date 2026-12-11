@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "audits/hoc-parser-batch",
+  "cases": [
+    {
+      "id": "bilbo-fellow-conspirator",
+      "request": {
+        "cardName": "Bilbo, Fellow Conspirator",
+        "typeLine": "Legendary Creature - Halfling Rogue",
+        "manaCost": "{1}{B}{R}",
+        "oracleText": "If you would create a Food token, instead create a Food token and a Treasure token.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.replacement.event",
+            "found": "create"
+          }
+        ]
+      }
+    }
+  ]
+}

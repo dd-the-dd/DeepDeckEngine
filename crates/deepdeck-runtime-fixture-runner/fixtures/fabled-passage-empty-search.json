@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "fabled-passage-empty-search-does-not-untap-an-unbound-object",
+  "seed": 134,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/fabled_passage_fsm.json", "case": "fabled-passage-is-native-and-lowers-to-independent-primitives", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Passage pilot",
+        "battlefield": [
+          { "id": "fabled-passage", "name": "Fabled Passage", "typeLine": "Land" },
+          { "id": "land-a", "name": "Land A", "typeLine": "Land" },
+          { "id": "land-b", "name": "Land B", "typeLine": "Land" },
+          { "id": "land-c", "name": "Land C", "typeLine": "Land" },
+          { "id": "land-d", "name": "Land D", "typeLine": "Land" }
+        ],
+        "library": [
+          { "id": "nonbasic-forest", "name": "Nonbasic Forest", "typeLine": "Land - Forest" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [
+    { "kind": "activateAbility", "controllerId": "player-0", "sourceDefinitionId": "fabled-passage", "abilityRuleIndex": 0 },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "zoneCount", "playerId": "player-0", "zone": "battlefield", "equals": 4 },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "library", "definitionId": "nonbasic-forest", "equals": true },
+    { "kind": "eventCount", "eventKind": "permanentUntapped", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "librarySearched", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

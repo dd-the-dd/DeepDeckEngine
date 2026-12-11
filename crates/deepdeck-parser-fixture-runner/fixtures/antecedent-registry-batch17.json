@@ -1,0 +1,354 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-registry-batch17",
+  "cases": [
+    {
+      "id": "riddle-of-lightning-exact-any-target-union-after-choose",
+      "request": {
+        "cardName": "Riddle of Lightning",
+        "typeLine": "Instant",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Choose any target. Scry 3, then reveal the top card of your library. Riddle of Lightning deals damage equal to that card's mana value to that permanent or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "blast-of-genius-exact-any-target-union-after-choose",
+      "request": {
+        "cardName": "Blast of Genius",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}{R}",
+        "oracleText": "Choose any target. Draw three cards, then discard a card. Blast of Genius deals damage equal to the discarded card's mana value to that permanent or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-any-target-union-restates-damaged-any-target",
+      "request": {
+        "cardName": "Probe Ember",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "This spell deals 1 damage to any target. Scry 1. This spell deals 2 damage to that permanent or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-player-or-permanent-order",
+      "request": {
+        "cardName": "Probe Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose any target. Draw a card. This spell deals 2 damage to that player or permanent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-any-target-union-without-player-admitting-target",
+      "request": {
+        "cardName": "Probe Misfire",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose target creature. Draw a card. This spell deals 2 damage to that permanent or player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lightmine-field-exact-attack-batch-each-of-those",
+      "request": {
+        "cardName": "Lightmine Field",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Whenever one or more creatures attack, this enchantment deals damage to each of those creatures equal to the number of attacking creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanentIds"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sabotage-strategist-exact-attackers-attacked-player-those",
+      "request": {
+        "cardName": "Sabotage Strategist",
+        "typeLine": "Creature — Vedalken Ranger",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Flying, vigilance\nWhenever one or more creatures attack you, those creatures get -1/-0 until end of turn.\nExhaust — {5}{U}{U}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "champions-from-beyond-exact-attack-declaration-those",
+      "request": {
+        "cardName": "Champions from Beyond",
+        "typeLine": "Enchantment",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "When this enchantment enters, create X 1/1 colorless Hero creature tokens.\nLight Party — Whenever you attack with four or more creatures, scry 2, then draw a card.\nFull Party — Whenever you attack with eight or more creatures, those creatures get +4/+4 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "gideon-the-oathsworn-exact-attack-declaration-each-of-those",
+      "request": {
+        "cardName": "Gideon, the Oathsworn",
+        "typeLine": "Legendary Planeswalker — Gideon",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Whenever you attack with two or more non-Gideon creatures, put a +1/+1 counter on each of those creatures.\n+2: Until end of turn, Gideon becomes a 5/5 white Soldier creature that's still a planeswalker. Prevent all damage that would be dealt to him this turn. (He can't attack if he was cast this turn.)\n−9: Exile Gideon and each creature your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-attack-batch-counter-on-each-of-them",
+      "request": {
+        "cardName": "Probe Drummer",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever one or more creatures you control attack, put a +1/+1 counter on each of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanentIds"
+              },
+              {
+                "pointer": "",
+                "contains": "putCounters"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attack-batch-they-get",
+      "request": {
+        "cardName": "Probe Herald",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever you attack with two or more creatures, they get +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanentIds"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-per-object-attack-has-no-object-set",
+      "request": {
+        "cardName": "Probe Rider",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever a creature you control attacks, those creatures get +1/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-those-creatures-without-plural-producer",
+      "request": {
+        "cardName": "Probe Gust",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target creature gets +1/+1 until end of turn. Those creatures gain flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-two-declared-antecedents-ambiguous",
+      "request": {
+        "cardName": "Probe Duel",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Choose target creature you control and target creature an opponent controls. Draw a card. Put a +1/+1 counter on that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-untap-plural-targets-those-lands-become",
+      "request": {
+        "cardName": "Probe Awakening",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Untap up to two target lands. Those lands become 3/3 creatures until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

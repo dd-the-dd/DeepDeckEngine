@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "an-offer-still-gives-treasures-when-countering-is-prevented",
+  "seed": 61,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/an_offer_you_cant_refuse_fsm.json", "case": "offer-is-a-native-sequence-of-three-independent-primitives", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Offer pilot",
+        "manaPool": ["U"],
+        "hand": [{
+          "id": "an-offer-you-cant-refuse",
+          "name": "An Offer You Can't Refuse",
+          "typeLine": "Instant",
+          "manaCost": "{U}"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "manaPool": ["R"],
+        "hand": [{
+          "id": "uncounterable-instant",
+          "name": "Uncounterable Instant",
+          "typeLine": "Instant",
+          "manaCost": "{R}",
+          "rules": [
+            {
+              "kind": "staticAbility",
+              "source": { "kind": "self" },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": { "kind": "self" },
+                "zone": { "kind": "stack" }
+              },
+              "modifiers": [{
+                "kind": "cantBeCountered",
+                "object": { "kind": "self" }
+              }]
+            },
+            {
+              "kind": "spellAbility",
+              "source": { "kind": "self" },
+              "effects": []
+            }
+          ]
+        }]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-1",
+      "sourceDefinitionId": "uncounterable-instant"
+    },
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "an-offer-you-cant-refuse"
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "stackDepth", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "spellCountered", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "counterPrevented", "equals": 1 },
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "battlefield", "equals": 2 },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "uncounterable-instant",
+      "equals": false
+    }
+  ]
+}

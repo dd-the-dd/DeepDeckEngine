@@ -346,15 +346,20 @@ fn playable_card_compilation_preserves_both_split_spells() {
         .expect("split face marker");
     assert_eq!(marker["splitFaces"][0]["name"], "Expansion");
     assert_eq!(marker["splitFaces"][0]["manaCost"], "{U/R}{U/R}");
+    // Each half keeps its own shared primitives, not a card-named operation.
     assert_eq!(
-        marker["splitFaces"][0]["rules"][0]["effects"][0]["operation"],
-        "expansion"
+        marker["splitFaces"][0]["rules"][0]["effects"][0]["kind"],
+        "copyStackItem"
     );
     assert_eq!(marker["splitFaces"][1]["name"], "Explosion");
     assert_eq!(marker["splitFaces"][1]["manaCost"], "{X}{U}{U}{R}{R}");
     assert_eq!(
-        marker["splitFaces"][1]["rules"][0]["effects"][0]["operation"],
-        "explosion"
+        marker["splitFaces"][1]["rules"][0]["effects"][0]["kind"],
+        "dealDamage"
+    );
+    assert_eq!(
+        marker["splitFaces"][1]["rules"][0]["effects"][1]["kind"],
+        "drawCards"
     );
 }
 
@@ -433,7 +438,7 @@ fn playable_card_compilation_keeps_canonical_rules_from_partial_talon_parse() {
             layout: None,
             mana_cost: None,
             oracle_text: Some(
-                "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put Talon Gates of Madara from your hand onto the battlefield."
+                "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Heist target opponent's library."
                     .to_string(),
             ),
             type_line: "Land - Gate".to_string(),
@@ -445,17 +450,20 @@ fn playable_card_compilation_keeps_canonical_rules_from_partial_talon_parse() {
 
     assert_eq!(compilation.parser_status, "unsupported");
     assert_eq!(compilation.engine_status, "incomplete");
-    assert_eq!(compilation.canonical_ability_count, 2);
-    assert_eq!(compilation.unsupported_ability_count, 2);
-    assert_eq!(compilation.card.rules.len(), 2);
+    // The enters trigger now phases its target out (CR 702.26b); only the
+    // `{4}` ability without a grammar (a heist in place of the printed seek,
+    // which now compiles) remains unsupported;
+    // the printed put-from-hand activation is now read by the source-move frame.
+    assert_eq!(compilation.canonical_ability_count, 3);
+    assert_eq!(compilation.unsupported_ability_count, 1);
+    assert_eq!(compilation.card.rules.len(), 3);
+    assert_eq!(compilation.card.rules[0]["kind"], "triggeredAbility");
     assert!(
-        compilation
-            .card
-            .rules
+        compilation.card.rules[1..]
             .iter()
             .all(|rule| rule["kind"] == "manaAbility")
     );
-    assert_eq!(compilation.card.rules[1]["costs"][0]["manaCost"], "{1}");
+    assert_eq!(compilation.card.rules[2]["costs"][0]["manaCost"], "{1}");
 }
 
 #[test]
@@ -529,4 +537,262 @@ fn named_tokens_compile_their_catalog_oracle_text_instead_of_using_name_override
                 .any(|cost| cost["kind"] == "sacrificePermanent")
     }));
     assert_eq!(blood.rules[0]["effects"][0]["kind"], "drawCards");
+}
+
+fn brazen_borrower_request() -> OracleCardParseRequest {
+    OracleCardParseRequest {
+        card_name: "Brazen Borrower // Petty Theft".to_string(),
+        faces: vec![
+            OracleCardFace {
+                id: "brazen-borrower".to_string(),
+                mana_cost: Some("{1}{U}{U}".to_string()),
+                name: "Brazen Borrower".to_string(),
+                oracle_text: "Flash\nFlying\nThis creature can block only creatures with flying."
+                    .to_string(),
+                power: Some("3".to_string()),
+                toughness: Some("1".to_string()),
+                loyalty: None,
+                type_line: "Creature \u{2014} Faerie Rogue".to_string(),
+            },
+            OracleCardFace {
+                id: "petty-theft".to_string(),
+                mana_cost: Some("{1}{U}".to_string()),
+                name: "Petty Theft".to_string(),
+                oracle_text:
+                    "Return target nonland permanent an opponent controls to its owner's hand."
+                        .to_string(),
+                power: None,
+                toughness: None,
+                loyalty: None,
+                type_line: "Instant \u{2014} Adventure".to_string(),
+            },
+        ],
+        layout: Some("adventure".to_string()),
+        mana_cost: Some("{1}{U}{U} // {1}{U}".to_string()),
+        oracle_text: None,
+        type_line: "Creature \u{2014} Faerie Rogue // Instant \u{2014} Adventure".to_string(),
+    }
+}
+
+/// Feature: The playable adapter links an Adventure (CR 716) to the adventurer
+/// card instead of merging it into the creature cast, and the runtime
+/// fixture plays exactly these compiled rules.
+#[test]
+fn playable_card_compilation_links_the_adventure_spell() {
+    let compilation = compile_playable_card(PlayableCardInput {
+        face_id: Some("brazen-borrower".to_string()),
+        id: "brazen-borrower".to_string(),
+        is_game_piece: false,
+        is_sideboard: false,
+        is_token: false,
+        oracle: brazen_borrower_request(),
+        power: Some("3".to_string()),
+        toughness: Some("1".to_string()),
+    })
+    .expect("Brazen Borrower has a playable creature face");
+
+    assert_eq!(compilation.parser_status, "canonical");
+    assert_eq!(compilation.engine_status, "executable");
+    assert_eq!(compilation.unexecutable_rule_count, 0);
+    assert!(
+        compilation
+            .card
+            .rules
+            .iter()
+            .all(|rule| rule["kind"] != "spellAbility")
+    );
+    let adventure = compilation
+        .card
+        .rules
+        .iter()
+        .find(|rule| rule["kind"] == "adventureSpell")
+        .expect("linked Adventure");
+    assert_eq!(adventure["spell"]["name"], "Petty Theft");
+    assert_eq!(adventure["spell"]["manaCost"], "{1}{U}");
+    assert_eq!(adventure["spell"]["rules"][0]["kind"], "spellAbility");
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "crates/deepdeck-runtime-fixture-runner/fixtures/adventure/brazen-borrower-end-to-end.json",
+    );
+    let fixture: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(fixture).expect("the end-to-end fixture"))
+            .expect("the end-to-end fixture is JSON");
+    let card = fixture["initialState"]["players"][0]["hand"]
+        .as_array()
+        .expect("the pilot has a hand")
+        .iter()
+        .find(|card| card["id"] == "brazen-borrower")
+        .expect("the fixture holds Brazen Borrower in hand");
+    assert_eq!(card["rules"], serde_json::json!(compilation.card.rules));
+}
+
+/// Feature: A linked spell part (an Adventure, CR 716.2) is cast through its
+/// card; it is never compiled as a playable card of its own.
+#[test]
+fn playable_card_compilation_refuses_a_linked_spell_part_as_the_face() {
+    let error = compile_playable_card(PlayableCardInput {
+        face_id: Some("petty-theft".to_string()),
+        id: "petty-theft".to_string(),
+        is_game_piece: false,
+        is_sideboard: false,
+        is_token: false,
+        oracle: brazen_borrower_request(),
+        power: None,
+        toughness: None,
+    })
+    .expect_err("an Adventure is not a playable face");
+    assert!(error.contains("linked spell part"), "{error}");
+}
+
+fn adventure_face(
+    id: &str,
+    name: &str,
+    type_line: &str,
+    cost: &str,
+    text: &str,
+    power: Option<&str>,
+    toughness: Option<&str>,
+) -> OracleCardFace {
+    OracleCardFace {
+        id: id.to_string(),
+        name: name.to_string(),
+        type_line: type_line.to_string(),
+        mana_cost: Some(cost.to_string()),
+        oracle_text: text.to_string(),
+        power: power.map(str::to_string),
+        toughness: toughness.map(str::to_string),
+        loyalty: None,
+    }
+}
+
+/// Feature: Real adventurer cards (a creature, a sorcery Adventure on a
+/// giant, and a Town land) compile with a linked Adventure, and their runtime
+/// fixtures play exactly these compiled rules.
+#[test]
+fn real_adventurer_cards_match_their_runtime_fixtures() {
+    let cards = [
+        (
+            "murderous-rider",
+            "Murderous Rider // Swift End",
+            "{1}{B}{B} // {1}{B}{B}",
+            adventure_face(
+                "murderous-rider",
+                "Murderous Rider",
+                "Creature \u{2014} Zombie Knight",
+                "{1}{B}{B}",
+                "Lifelink\nWhen this creature dies, put it on the bottom of its owner's library.",
+                Some("2"),
+                Some("3"),
+            ),
+            adventure_face(
+                "swift-end",
+                "Swift End",
+                "Instant \u{2014} Adventure",
+                "{1}{B}{B}",
+                "Destroy target creature or planeswalker. You lose 2 life. (Then exile this card. You may cast the creature later from exile.)",
+                None,
+                None,
+            ),
+        ),
+        (
+            "stormkeld-vanguard",
+            "Stormkeld Vanguard // Bear Down",
+            "{4}{G}{G} // {1}{G}",
+            adventure_face(
+                "stormkeld-vanguard",
+                "Stormkeld Vanguard",
+                "Creature \u{2014} Giant Warrior",
+                "{4}{G}{G}",
+                "This creature can't be blocked by creatures with power 2 or less.",
+                Some("6"),
+                Some("7"),
+            ),
+            adventure_face(
+                "bear-down",
+                "Bear Down",
+                "Sorcery \u{2014} Adventure",
+                "{1}{G}",
+                "Destroy target artifact or enchantment. (Then exile this card. You may cast the creature later from exile.)",
+                None,
+                None,
+            ),
+        ),
+        (
+            "midgar-city-of-mako",
+            "Midgar, City of Mako // Reactor Raid",
+            "{2}{B}",
+            adventure_face(
+                "midgar-city-of-mako",
+                "Midgar, City of Mako",
+                "Land \u{2014} Town",
+                "",
+                "This land enters tapped.\n{T}: Add {B}.",
+                None,
+                None,
+            ),
+            adventure_face(
+                "reactor-raid",
+                "Reactor Raid",
+                "Sorcery \u{2014} Adventure",
+                "{2}{B}",
+                "You may sacrifice an artifact or creature. If you do, draw two cards. (Then exile this card. You may play the land later from exile.)",
+                None,
+                None,
+            ),
+        ),
+    ];
+    for (id, name, cost, primary, spell) in cards {
+        let type_line = format!("{} // {}", primary.type_line, spell.type_line);
+        let (power, toughness) = (primary.power.clone(), primary.toughness.clone());
+        let compilation = compile_playable_card(PlayableCardInput {
+            face_id: Some(id.to_string()),
+            id: id.to_string(),
+            is_game_piece: false,
+            is_sideboard: false,
+            is_token: false,
+            oracle: OracleCardParseRequest {
+                card_name: name.to_string(),
+                faces: vec![primary, spell],
+                layout: Some("adventure".to_string()),
+                mana_cost: Some(cost.to_string()),
+                oracle_text: None,
+                type_line,
+            },
+            power,
+            toughness,
+        })
+        .expect("the adventurer has a playable primary face");
+        assert_eq!(compilation.parser_status, "canonical", "{id}");
+        assert_eq!(compilation.engine_status, "executable", "{id}");
+        assert!(
+            compilation
+                .card
+                .rules
+                .iter()
+                .any(|rule| rule["kind"] == "adventureSpell"),
+            "{id}"
+        );
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "crates/deepdeck-runtime-fixture-runner/fixtures/adventure/{}-end-to-end.json",
+            if id == "midgar-city-of-mako" {
+                "midgar"
+            } else {
+                id
+            }
+        ));
+        let fixture: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(fixture).expect("the fixture"))
+                .expect("the fixture is JSON");
+        let card = fixture["initialState"]["players"][0]["hand"]
+            .as_array()
+            .expect("the pilot has a hand")
+            .iter()
+            .find(|card| card["id"] == id)
+            .expect("the fixture holds the card in hand");
+        assert_eq!(
+            card["rules"],
+            serde_json::json!(compilation.card.rules),
+            "{id}"
+        );
+    }
 }

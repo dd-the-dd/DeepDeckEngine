@@ -1,0 +1,297 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "b16-followups-batch17",
+  "cases": [
+    {
+      "id": "sibling-effect-draw-for-every-two-reuses-the-shared-multiplier",
+      "request": {
+        "cardName": "For Every Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Draw a card for every two creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "down"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-effect-gain-life-for-each-union-reuses-the-shared-multiplier",
+      "request": {
+        "cardName": "For Each Union Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You gain 1 life for each creature you control and each creature card in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "add",
+                    "left": {
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "right": {
+                      "kind": "countCards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-counter-for-each-other-creature-and-each-creature-card",
+      "request": {
+        "cardName": "Union Counter Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}",
+        "oracleText": "Whenever this creature attacks, put a +1/+1 counter on it for each other creature you control and each creature card in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "putCounters"
+              },
+              {
+                "pointer": "/effects/0/count/kind",
+                "equals": "add"
+              },
+              {
+                "pointer": "/effects/0/count/left/excludeSource",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/0/count/right/kind",
+                "equals": "countCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "boundary-and-each-after-an-action-count-opens-the-next-action",
+      "request": {
+        "cardName": "Union Boundary Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You gain 1 life for each creature you control and each opponent loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "gainLife"
+              },
+              {
+                "pointer": "/effects/0/amount/kind",
+                "equals": "countPermanents"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "loseLife"
+              },
+              {
+                "pointer": "/effects/1/player/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-for-every-group-of-one-is-refused",
+      "request": {
+        "cardName": "For Every One Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Draw a card for every one creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a literal group size greater than one"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-until-exile-of-a-hand-returns-to-that-hand",
+      "request": {
+        "cardName": "Hand Until Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "When this enchantment enters, exile target nonland permanent an opponent controls and all cards from that player's hand until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/cards/zone/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/1/until/kind",
+                "equals": "sourceLeavesBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-until-exile-from-a-library-is-refused",
+      "request": {
+        "cardName": "Library Until Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "When this enchantment enters, exile the top card of target player's library until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.move.until",
+            "expectedContains": "did not come from a library"
+          }
+        ]
+      }
+    }
+  ]
+}

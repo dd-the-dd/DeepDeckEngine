@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "pongify-creates-token-even-when-indestructible-prevents-destruction",
+  "seed": 14103,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/mill-deck-parser.json", "case": "pongify", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Pongify pilot",
+        "manaPool": ["U"],
+        "hand": [{
+          "id": "pongify",
+          "name": "Pongify",
+          "typeLine": "Instant",
+          "manaCost": "{U}"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Indestructible creature controller",
+        "battlefield": [{
+          "id": "indestructible-creature",
+          "name": "Indestructible Creature",
+          "typeLine": "Creature — Golem",
+          "manaCost": "{3}",
+          "power": "3",
+          "toughness": "3",
+          "rules": [{
+            "kind": "keywordAbility",
+            "source": { "kind": "self" },
+            "ability": { "kind": "indestructible" }
+          }]
+        }]
+      }
+    ]
+  },
+  "actions": [
+    { "kind": "castSpell", "controllerId": "player-0", "sourceDefinitionId": "pongify" },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "battlefield", "definitionId": "indestructible-creature", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "graveyard", "definitionId": "indestructible-creature", "equals": false },
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "battlefield", "equals": 2 },
+    { "kind": "permanentController", "playerId": "player-1", "definitionId": "token:ape token", "equals": "player-1" },
+    { "kind": "permanentTypeLineContains", "playerId": "player-1", "definitionId": "token:ape token", "value": "Ape", "equals": true },
+    { "kind": "eventCount", "eventKind": "permanentDied", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

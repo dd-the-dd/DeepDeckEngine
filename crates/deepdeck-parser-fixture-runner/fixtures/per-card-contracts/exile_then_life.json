@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/exile_then_life",
+  "cases": [
+    {
+      "id": "swords-snapshot-sequence-is-executable-without-a-composite-effect",
+      "request": {
+        "cardName": "Swords to Plowshares",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. Its controller gains life equal to its power."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "exiledPermanentController",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "id": "exiledPermanentPower",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "maximum",
+                    "operands": [
+                      {
+                        "kind": "powerOf",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "amount": {
+                    "id": "exiledPermanentPower",
+                    "kind": "boundValue"
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "id": "exiledPermanentController",
+                    "kind": "boundValue"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

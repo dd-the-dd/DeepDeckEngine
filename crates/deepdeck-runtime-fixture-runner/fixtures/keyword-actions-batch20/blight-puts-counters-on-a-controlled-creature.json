@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-actions-batch20/blight-puts-counters-on-a-controlled-creature",
+  "seed": 2003,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "declaredAttacker",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "effects": [
+      {
+        "kind": "blightPlayer",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "count": 1
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "step": "declareAttackers",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Blighter",
+        "battlefield": [
+          {
+            "id": "shadow-urchin",
+            "name": "Shadow Urchin",
+            "typeLine": "Creature — Ouphe",
+            "manaCost": "{2}{B/R}",
+            "power": "3",
+            "toughness": "4"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "opposing-creature",
+            "name": "Opposing Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "player-0",
+        "sourceDefinitionId": "shadow-urchin"
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "shadow-urchin",
+      "counter": "-1/-1",
+      "equals": 1
+    },
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-1",
+      "definitionId": "opposing-creature",
+      "counter": "-1/-1",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 1
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ]
+}

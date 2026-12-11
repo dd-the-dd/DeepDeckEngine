@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/starting_town/early-turn-entry-replacement-is-executable",
+  "cardName": "Test Early Land",
+  "expectedExecutable": true,
+  "input": {
+    "id": "starting-town-early-turn-entry-replacement-is-executable",
+    "oracle": {
+      "cardName": "Test Early Land",
+      "typeLine": "Land",
+      "manaCost": null,
+      "oracleText": "This land enters tapped unless it's your first, second, or third turn of the game."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

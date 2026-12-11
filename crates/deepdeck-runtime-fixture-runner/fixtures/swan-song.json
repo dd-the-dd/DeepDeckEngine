@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "swan-song-counters-and-creates-bird-for-target-controller",
+  "seed": 142,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/swan_song.json", "case": "swan-song-native-primitives-satisfy-the-engine-contract", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-1",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Swan Song pilot",
+        "manaPool": ["U"],
+        "hand": [{
+          "id": "swan-song",
+          "name": "Swan Song",
+          "typeLine": "Instant",
+          "manaCost": "{U}"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Target controller",
+        "manaPool": ["R"],
+        "hand": [{
+          "id": "target-instant",
+          "name": "Target Instant",
+          "typeLine": "Instant",
+          "manaCost": "{R}",
+          "rules": [{
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": []
+          }]
+        }]
+      }
+    ]
+  },
+  "actions": [
+    { "kind": "castSpell", "controllerId": "player-1", "sourceDefinitionId": "target-instant" },
+    { "kind": "castSpell", "controllerId": "player-0", "sourceDefinitionId": "swan-song" },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "graveyard", "definitionId": "target-instant", "equals": true },
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "battlefield", "equals": 1 },
+    { "kind": "permanentTypeLineContains", "playerId": "player-1", "definitionId": "token:bird token", "value": "Bird", "equals": true },
+    { "kind": "permanentHasKeyword", "playerId": "player-1", "definitionId": "token:bird token", "keyword": "flying", "equals": true },
+    { "kind": "permanentPowerToughness", "playerId": "player-1", "definitionId": "token:bird token", "power": 2, "toughness": 2 },
+    { "kind": "permanentColorSymbol", "playerId": "player-1", "definitionId": "token:bird token", "symbol": "U", "equals": true },
+    { "kind": "eventCount", "eventKind": "spellCountered", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

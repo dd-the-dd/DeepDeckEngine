@@ -774,6 +774,7 @@ struct SearchContext<'a> {
 
 impl SearchContext<'_> {
     fn replay(&mut self, branch: &[ScriptedChoice]) -> Result<ReplayResult, EngineError> {
+        crate::install_card_compiler();
         self.replay_runs = self.replay_runs.saturating_add(1);
         let mut script = Vec::with_capacity(self.prefix.len() + branch.len());
         script.extend_from_slice(self.prefix);
@@ -1044,6 +1045,7 @@ pub fn benchmark_punching_bag_tree(
     learner_deck: PlayerDeck,
     config: PunchingBagBenchmarkConfig,
 ) -> Result<PunchingBagBenchmarkReport, EngineError> {
+    crate::install_card_compiler();
     if config.maximum_random_games == 0 {
         return Err(EngineError::new("maximum_random_games must be positive"));
     }
@@ -1316,6 +1318,7 @@ fn replay_segment(
     random_seed: u64,
     position: Option<&PunchingBagPosition>,
 ) -> Result<ReplayedSegment, EngineError> {
+    crate::install_card_compiler();
     let mut engine = GameEngine::new(setup.clone(), seed)?;
     engine.configure_punching_bag(PUNCHING_BAG_PLAYER_ID)?;
     if let Some(position) = position {

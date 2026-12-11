@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "soulstone-sanctuary/all-native-rules-are-executable",
+  "cardName": "Soulstone Sanctuary",
+  "oracleId": "3c0f99b8-0222-4fac-932a-eb5d77826564",
+  "expectedExecutable": true,
+  "rules": [
+    {
+      "costs": [
+        {
+          "kind": "tap",
+          "object": {
+            "kind": "self"
+          }
+        }
+      ],
+      "effects": [
+        {
+          "kind": "addMana",
+          "mana": "{C}",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        }
+      ],
+      "kind": "manaAbility",
+      "source": {
+        "kind": "self"
+      }
+    },
+    {
+      "costs": [
+        {
+          "kind": "payMana",
+          "manaCost": "{4}"
+        }
+      ],
+      "declaration": {
+        "decisions": [],
+        "kind": "castingDeclaration"
+      },
+      "effects": [
+        {
+          "cardType": "Creature",
+          "duration": {
+            "kind": "permanent"
+          },
+          "kind": "addCardType",
+          "object": {
+            "kind": "self"
+          },
+          "retainExistingTypes": true
+        },
+        {
+          "duration": {
+            "kind": "permanent"
+          },
+          "kind": "modifySubtypeSet",
+          "mode": "all",
+          "object": {
+            "kind": "self"
+          },
+          "subtypeClass": "creature"
+        },
+        {
+          "duration": {
+            "kind": "permanent"
+          },
+          "keyword": "vigilance",
+          "kind": "grantKeyword",
+          "object": {
+            "kind": "self"
+          }
+        },
+        {
+          "duration": {
+            "kind": "permanent"
+          },
+          "kind": "setBasePowerToughness",
+          "object": {
+            "kind": "self"
+          },
+          "power": {
+            "kind": "integer",
+            "value": 3
+          },
+          "toughness": {
+            "kind": "integer",
+            "value": 3
+          }
+        }
+      ],
+      "kind": "activatedAbility",
+      "source": {
+        "kind": "self"
+      }
+    }
+  ]
+}

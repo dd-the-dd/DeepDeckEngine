@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/collect-evidence-exiles-cards-with-total-mana-value",
+  "seed": 1901,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "tap",
+        "object": {
+          "kind": "self"
+        }
+      },
+      {
+        "kind": "exileCardsWithTotalManaValue",
+        "minimum": 3,
+        "namedAction": "collectEvidence"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 2
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "battlefield": [
+          {
+            "id": "source",
+            "name": "source",
+            "typeLine": "Creature — Merfolk Detective",
+            "manaCost": "{2}{U}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "evidence-three",
+            "name": "evidence-three",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{B}{B}",
+            "rules": []
+          },
+          {
+            "id": "evidence-land",
+            "name": "evidence-land",
+            "typeLine": "Land",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "source",
+      "abilityRuleIndex": 0
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "evidence-land",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "exile",
+      "definitionId": "evidence-three",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "evidenceCollected",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 22
+    }
+  ]
+}

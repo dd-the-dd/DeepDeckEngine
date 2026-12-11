@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/disruptor_flute/chosen-name-choice-tax-and-activation-prohibition-are-executable-primitives",
+  "cardName": "Disruptor Flute",
+  "expectedExecutable": true,
+  "input": {
+    "id": "disruptor-flute-chosen-name-choice-tax-and-activation-prohibition-are-executable-primitives",
+    "oracle": {
+      "cardName": "Disruptor Flute",
+      "typeLine": "Artifact",
+      "manaCost": "{2}",
+      "oracleText": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

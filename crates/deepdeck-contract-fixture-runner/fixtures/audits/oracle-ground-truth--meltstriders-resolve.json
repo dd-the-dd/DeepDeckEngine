@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--meltstriders-resolve",
+  "cardName": "Meltstrider's Resolve",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--meltstriders-resolve",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Meltstrider's Resolve",
+      "typeLine": "Enchantment - Aura",
+      "manaCost": null,
+      "oracleText": "Enchanted creature gets +0/+2 and can't be blocked by more than one creature.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

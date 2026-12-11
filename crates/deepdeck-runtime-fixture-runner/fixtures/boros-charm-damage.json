@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "boros-charm-damage-mode-deals-four-to-player",
+  "seed": 10301,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/boros_charm_fsm.json", "case": "boros-charm-native-modal-primitives-are-executable", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Boros Charm caster",
+        "hand": [{ "id": "boros-charm", "name": "Boros Charm", "typeLine": "Instant", "manaCost": "{R}{W}" }]
+      },
+      { "id": "player-1", "name": "Damage recipient", "life": 20 }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "boros-charm",
+    "decisions": { "chosenModes": ["mode1"] },
+    "targets": { "mode1:targetDamageable": { "player": { "playerId": "player-1" } } }
+  },
+  "assertions": [
+    { "kind": "lifeTotal", "playerId": "player-1", "equals": 16 },
+    { "kind": "eventCount", "eventKind": "damageDealt", "playerId": "player-1", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

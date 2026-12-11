@@ -1,0 +1,15 @@
+[package]
+name = "deepdeck-engine-state"
+version = "0.1.0"
+edition = "2024"
+# This crate has no integration tests; its unit tests live in dedicated files.
+autotests = false
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lib]
+name = "deepdeck_engine_state"
+path = "src/lib.rs"

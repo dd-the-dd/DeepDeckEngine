@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--kicked-counter-creature",
+  "cardName": "Kicked Counter Creature",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--kicked-counter-creature",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Kicked Counter Creature",
+      "typeLine": "Creature - Ape Warrior",
+      "manaCost": "{3}{G}",
+      "oracleText": "If Kicked Counter Creature was kicked, it enters with five +1/+1 counters on it.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

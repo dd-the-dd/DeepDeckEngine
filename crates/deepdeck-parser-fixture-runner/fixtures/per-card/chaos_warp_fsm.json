@@ -1,0 +1,412 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/chaos_warp_fsm",
+  "cases": [
+    {
+      "id": "chaos-warp-is-native-and-preserves-owner-bound-primitive-ir",
+      "request": {
+        "cardName": "Chaos Warp",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetOwner",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "putPermanentOnOwnerLibrary",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "position": "top"
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    }
+                  }
+                },
+                {
+                  "bind": "revealedTopCard",
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "revealedTopCard",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "cards": {
+                    "kind": "filterObjects",
+                    "objects": {
+                      "binding": "revealedTopCard",
+                      "kind": "boundObjects"
+                    },
+                    "where": {
+                      "kind": "isPermanentCard"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    },
+                    "tapped": false
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "committed-owner-sequence-reads-controller-wording-in-the-performers-person",
+      "request": {
+        "cardName": "Test Controller Reveal",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "The controller of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "putPermanentOnOwnerLibrary",
+                  "performer": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "position": "bottom"
+                },
+                {
+                  "kind": "shuffleZone",
+                  "performer": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "topCards",
+                  "kind": "bind",
+                  "performer": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "value": {
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "libraryTopCards",
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "topCards",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards",
+                  "performer": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "objectMatchesFilter",
+                    "object": {
+                      "binding": "topCards",
+                      "kind": "singleBoundObject"
+                    },
+                    "where": {
+                      "kind": "isPermanentCard"
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "bind": "movedOntoBattlefield",
+                      "cards": {
+                        "binding": "topCards",
+                        "kind": "boundObjects"
+                      },
+                      "kind": "moveCards",
+                      "performer": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        }
+                      },
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "tapped": false
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "target-and-revealed-card-predicates-are-independent-native-children",
+      "request": {
+        "cardName": "Test Owner Reveal",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "The owner of target artifact shuffles it into their library, then reveals the top card of their library. If it's a creature card, they put that card onto the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "id": "targetOwner",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "ownerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "kind": "putPermanentOnOwnerLibrary",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "position": "top"
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    }
+                  }
+                },
+                {
+                  "bind": "revealedTopCard",
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "binding": "revealedTopCard",
+                    "kind": "boundObjects"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "cards": {
+                    "kind": "filterObjects",
+                    "objects": {
+                      "binding": "revealedTopCard",
+                      "kind": "boundObjects"
+                    },
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "id": "targetOwner",
+                      "kind": "boundValue"
+                    },
+                    "tapped": false
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

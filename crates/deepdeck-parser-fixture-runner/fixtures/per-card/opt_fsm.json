@@ -1,0 +1,556 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/opt_fsm",
+  "cases": [
+    {
+      "id": "opt-is-fully-native-and-keeps-draw-separate-from-atomic-scry",
+      "request": {
+        "cardName": "Opt",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "scryLookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "binding": "scryLookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "scryBottomCards",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    }
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "scryBottomOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "scryBottomCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                },
+                {
+                  "id": "scryTopOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "scryBottomCards",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "abilityId": "scry",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "reminder-with-a-graveyard-destination-fails-at-the-committed-scry-state",
+      "request": {
+        "cardName": "False Opt",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Scry 1. (Look at the top card of your library. You may put that card in your graveyard.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "scry-action",
+            "state": "effect.scry.reminder.destination",
+            "expected": "on",
+            "found": "in",
+            "tokenIndex": 18
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "scry-action",
+            "state": "effect.scry.reminder.destination",
+            "expected": "on",
+            "found": "in",
+            "tokenIndex": 18
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "scry-zero-executes-the-empty-partition-without-emitting-a-scry-signal",
+      "request": {
+        "cardName": "Still Opt",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Scry 0.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "scryLookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "binding": "scryLookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "scryBottomCards",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    }
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "scryBottomOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "scryBottomCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                },
+                {
+                  "id": "scryTopOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "scryBottomCards",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-quantity-reuses-the-same-scry-primitive-graph",
+      "request": {
+        "cardName": "Deeper Opt",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Scry 2.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "scryLookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "binding": "scryLookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "scryBottomCards",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "countObjects",
+                    "objects": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    }
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "id": "scryBottomOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "scryBottomCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryBottomOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                },
+                {
+                  "id": "scryTopOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "scryLookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "scryBottomCards",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "scryTopOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "abilityId": "scry",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

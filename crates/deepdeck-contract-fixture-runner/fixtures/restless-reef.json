@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "restless-reef/all-native-rules-are-executable",
+  "cardName": "Restless Reef",
+  "oracleId": "df20f85b-5f81-4ee4-8487-55d90109ac36",
+  "expectedExecutable": true,
+  "rules": [
+    {
+      "event": {
+        "kind": "wouldEnterBattlefield",
+        "object": {
+          "kind": "self"
+        }
+      },
+      "kind": "replacementEffect",
+      "replacement": [
+        {
+          "kind": "setEnteringState",
+          "object": {
+            "kind": "self"
+          },
+          "tapped": true
+        }
+      ],
+      "source": {
+        "kind": "self"
+      }
+    },
+    {
+      "costs": [
+        {
+          "kind": "tap",
+          "object": {
+            "kind": "self"
+          }
+        }
+      ],
+      "effects": [
+        {
+          "kind": "addMana",
+          "mana": {
+            "kind": "chooseOne",
+            "options": [
+              "{U}",
+              "{B}"
+            ]
+          },
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        }
+      ],
+      "kind": "manaAbility",
+      "source": {
+        "kind": "self"
+      }
+    },
+    {
+      "costs": [
+        {
+          "kind": "payMana",
+          "manaCost": "{2}{U}{B}"
+        }
+      ],
+      "declaration": {
+        "decisions": [],
+        "kind": "castingDeclaration"
+      },
+      "effects": [
+        {
+          "cardType": "Creature",
+          "duration": {
+            "kind": "untilEndOfCurrentTurn"
+          },
+          "kind": "addCardType",
+          "object": {
+            "kind": "self"
+          },
+          "retainExistingTypes": true
+        },
+        {
+          "duration": {
+            "kind": "untilEndOfCurrentTurn"
+          },
+          "kind": "modifySubtypeSet",
+          "mode": "add",
+          "object": {
+            "kind": "self"
+          },
+          "subtypeClass": "creature",
+          "subtypes": [
+            "Shark"
+          ]
+        },
+        {
+          "colors": [
+            "U",
+            "B"
+          ],
+          "duration": {
+            "kind": "untilEndOfCurrentTurn"
+          },
+          "kind": "setColors",
+          "object": {
+            "kind": "self"
+          }
+        },
+        {
+          "duration": {
+            "kind": "untilEndOfCurrentTurn"
+          },
+          "keyword": "deathtouch",
+          "kind": "grantKeyword",
+          "object": {
+            "kind": "self"
+          }
+        },
+        {
+          "duration": {
+            "kind": "untilEndOfCurrentTurn"
+          },
+          "kind": "setBasePowerToughness",
+          "object": {
+            "kind": "self"
+          },
+          "power": {
+            "kind": "integer",
+            "value": 4
+          },
+          "toughness": {
+            "kind": "integer",
+            "value": 4
+          }
+        }
+      ],
+      "kind": "activatedAbility",
+      "source": {
+        "kind": "self"
+      }
+    },
+    {
+      "declaration": {
+        "decisions": [
+          {
+            "candidates": {
+              "kind": "players"
+            },
+            "id": "targetPlayer",
+            "kind": "chooseTargets",
+            "maximum": 1,
+            "minimum": 1
+          }
+        ],
+        "kind": "castingDeclaration"
+      },
+      "effects": [
+        {
+          "count": {
+            "kind": "integer",
+            "value": 4
+          },
+          "kind": "mill",
+          "player": {
+            "id": "targetPlayer",
+            "kind": "chosenTarget"
+          }
+        }
+      ],
+      "event": {
+        "kind": "declaredAttacker",
+        "object": {
+          "kind": "self"
+        }
+      },
+      "kind": "triggeredAbility",
+      "source": {
+        "kind": "self"
+      }
+    }
+  ]
+}

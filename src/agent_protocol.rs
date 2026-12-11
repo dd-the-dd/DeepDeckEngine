@@ -15,7 +15,15 @@ use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
 use tungstenite::{Message, WebSocket, accept_hdr};
 
+/// Socket read timeout while an agent is idle between games.
+const AGENT_SOCKET_IDLE_POLL: Duration = Duration::from_millis(100);
+/// Socket read timeout while requests and replies are flowing.
+const AGENT_SOCKET_ACTIVE_POLL: Duration = Duration::from_millis(1);
+/// How long after the last message the connection keeps polling quickly.
+const AGENT_SOCKET_ACTIVE_WINDOW: Duration = Duration::from_secs(2);
+
 pub const AGENT_PROTOCOL_VERSION: &str = "mtg-agent/v1";
+pub const AGENT_MANIFEST_VERSION: &str = "agent-manifest/v1";
 pub const OBSERVATION_SCHEMA_VERSION: &str = "player-observation/v1";
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -57,6 +65,20 @@ pub enum GameSharing {
     PublicReplay,
     ResearchDataset,
     TrainingDataset,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentType {
+    DeepLearning,
+    ReinforcementLearning,
+    AlphaStar,
+    RulesEngine,
+    Search,
+    Hybrid,
+    HumanUi,
+    #[default]
+    Other,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -139,6 +161,8 @@ pub struct AgentManifest {
     pub version: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub agent_type: AgentType,
     pub authors: Vec<AgentAuthor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<AgentRepository>,
@@ -151,7 +175,7 @@ pub struct AgentManifest {
 
 impl AgentManifest {
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema_version != "agent-manifest/v1" {
+        if self.schema_version != AGENT_MANIFEST_VERSION {
             return Err("unsupported agent manifest schema".to_string());
         }
         if self.agent_id.trim().is_empty()
@@ -357,6 +381,133 @@ pub struct WebSocketAgent {
     previous_observation: Option<Value>,
     starting_analysis_sent: bool,
     sequence: u64,
+    decision_clock: Option<DecisionClock>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionClockConfig {
+    pub initial_time_ms: u64,
+    #[serde(default)]
+    pub increment_ms: u64,
+    #[serde(default)]
+    pub delay_ms: u64,
+    #[serde(default)]
+    pub max_decision_ms: Option<u64>,
+    #[serde(default)]
+    pub reserve_ms: u64,
+}
+
+impl DecisionClockConfig {
+    pub fn validate(self) -> Result<(), EngineError> {
+        if self.initial_time_ms == 0 {
+            return Err(EngineError::new(
+                "decision clock initialTimeMs must be positive",
+            ));
+        }
+        if self.max_decision_ms == Some(0) {
+            return Err(EngineError::new(
+                "decision clock maxDecisionMs must be positive when provided",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct DecisionClockBudget {
+    allowed_ms: u64,
+    remaining_ms: u64,
+    increment_ms: u64,
+    delay_ms: u64,
+    reserve_ms: u64,
+    soft_budget_ms: u64,
+}
+
+impl DecisionClockBudget {
+    fn payload(self, now_ms: u128) -> Value {
+        json!({
+            "remainingMs": self.remaining_ms,
+            "incrementMs": self.increment_ms,
+            "incrementPolicy": "per-turn",
+            "delayMs": self.delay_ms,
+            "reserveMs": self.reserve_ms,
+            "softDeadlineUnixMs": now_ms + u128::from(self.soft_budget_ms),
+            "hardDeadlineUnixMs": now_ms + u128::from(self.allowed_ms),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct DecisionClock {
+    config: DecisionClockConfig,
+    remaining_time_ms: u64,
+    last_increment_turn: Option<u32>,
+}
+
+impl DecisionClock {
+    fn new(config: DecisionClockConfig) -> Result<Self, EngineError> {
+        config.validate()?;
+        Ok(Self {
+            config,
+            remaining_time_ms: config.initial_time_ms,
+            last_increment_turn: None,
+        })
+    }
+
+    fn budget(
+        &mut self,
+        player_id: &str,
+        turn_number: u32,
+        category_timeout: Duration,
+    ) -> Result<DecisionClockBudget, EngineError> {
+        if self.last_increment_turn != Some(turn_number) {
+            if self.last_increment_turn.is_some() {
+                self.remaining_time_ms = self
+                    .remaining_time_ms
+                    .saturating_add(self.config.increment_ms);
+            }
+            self.last_increment_turn = Some(turn_number);
+        }
+        if self.remaining_time_ms == 0 {
+            return Err(agent_clock_expired(player_id));
+        }
+
+        let category_ms = category_timeout.as_millis().min(u128::from(u64::MAX)) as u64;
+        let hard_cap_ms = self
+            .config
+            .max_decision_ms
+            .unwrap_or(category_ms)
+            .min(category_ms);
+        let allowed_ms = hard_cap_ms
+            .min(self.remaining_time_ms.saturating_add(self.config.delay_ms))
+            .max(1);
+        Ok(DecisionClockBudget {
+            allowed_ms,
+            remaining_ms: self.remaining_time_ms,
+            increment_ms: self.config.increment_ms,
+            delay_ms: self.config.delay_ms,
+            reserve_ms: self.config.reserve_ms,
+            soft_budget_ms: self
+                .remaining_time_ms
+                .saturating_sub(self.config.reserve_ms)
+                .min(allowed_ms),
+        })
+    }
+
+    fn charge(&mut self, player_id: &str, elapsed: Duration) -> Result<(), EngineError> {
+        let elapsed_ms = elapsed.as_millis().min(u128::from(u64::MAX)) as u64;
+        let charged_ms = elapsed_ms.saturating_sub(self.config.delay_ms);
+        self.remaining_time_ms = self.remaining_time_ms.saturating_sub(charged_ms);
+        if self.remaining_time_ms == 0 {
+            return Err(agent_clock_expired(player_id));
+        }
+        Ok(())
+    }
+}
+
+fn agent_clock_expired(player_id: &str) -> EngineError {
+    EngineError::new(format!("agent clock expired for player {player_id}"))
 }
 
 impl WebSocketAgent {
@@ -366,9 +517,11 @@ impl WebSocketAgent {
         player_id: impl Into<String>,
         known_deck: Vec<CardDefinition>,
         history: Option<HistoryStream>,
+        decision_clock: Option<DecisionClockConfig>,
     ) -> Result<Self, EngineError> {
         let controller_id = controller_id.into();
         registered_connection(&controller_id)?;
+        let decision_clock = decision_clock.map(DecisionClock::new).transpose()?;
         Ok(Self {
             controller_id,
             context_id: context_id.into(),
@@ -378,6 +531,7 @@ impl WebSocketAgent {
             previous_observation: None,
             starting_analysis_sent: false,
             sequence: 0,
+            decision_clock,
         })
     }
 
@@ -460,8 +614,19 @@ impl WebSocketAgent {
         }
         let (connection, observation) = self.prepare(state)?;
         let update = self.observation_update(&connection, &observation);
-        let timeout = connection.timeout_category.decision_timeout();
-        connection.request(
+        let category_timeout = connection.timeout_category.decision_timeout();
+        let clock_budget = self
+            .decision_clock
+            .as_mut()
+            .map(|clock| clock.budget(&self.player_id, state.turn_number, category_timeout))
+            .transpose()?;
+        let timeout = clock_budget
+            .map(|budget| Duration::from_millis(budget.allowed_ms))
+            .unwrap_or(category_timeout);
+        let request_time_ms = now_millis();
+        let clock_payload = clock_budget.map(|budget| budget.payload(request_time_ms));
+        let started = Instant::now();
+        let result = connection.request(
             json!({
                 "type": "decisionRequested",
                 "schemaVersion": AGENT_PROTOCOL_VERSION,
@@ -469,13 +634,18 @@ impl WebSocketAgent {
                 "requestId": request.id,
                 "contextId": self.context_id,
                 "playerId": request.player_id,
-                "deadlineUnixMs": now_millis() + timeout.as_millis(),
+                "deadlineUnixMs": request_time_ms + timeout.as_millis(),
+                "clock": clock_payload,
                 "observationUpdate": update,
                 "decision": agent_request,
             }),
             &request.id,
             timeout,
-        )
+        );
+        if let Some(clock) = self.decision_clock.as_mut() {
+            clock.charge(&self.player_id, started.elapsed())?;
+        }
+        result
     }
 }
 
@@ -620,9 +790,10 @@ fn handle_agent_websocket_with_key(
         outgoing,
         pending: Mutex::new(HashMap::new()),
     });
+    let mut read_timeout = AGENT_SOCKET_IDLE_POLL;
     socket
         .get_mut()
-        .set_read_timeout(Some(Duration::from_millis(100)))
+        .set_read_timeout(Some(read_timeout))
         .map_err(|error| error.to_string())?;
     registry()
         .lock()
@@ -643,15 +814,34 @@ fn handle_agent_websocket_with_key(
         }),
     )?;
 
+    // The engine queues decision requests on `incoming` while this thread is
+    // blocked reading the socket, so a request is only written once `read`
+    // returns. Poll quickly while the agent is exchanging messages so the next
+    // decision is not delayed by a full idle timeout, and back off once idle.
+    let mut last_activity = Instant::now();
     loop {
         while let Ok(outgoing) = incoming.try_recv() {
             if let Err(error) = write_json(&mut socket, &outgoing) {
                 unregister_connection(&agent_id, &connection);
                 return Err(error);
             }
+            last_activity = Instant::now();
+        }
+        let desired_timeout = if last_activity.elapsed() < AGENT_SOCKET_ACTIVE_WINDOW {
+            AGENT_SOCKET_ACTIVE_POLL
+        } else {
+            AGENT_SOCKET_IDLE_POLL
+        };
+        if desired_timeout != read_timeout {
+            if let Err(error) = socket.get_mut().set_read_timeout(Some(desired_timeout)) {
+                unregister_connection(&agent_id, &connection);
+                return Err(error.to_string());
+            }
+            read_timeout = desired_timeout;
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
+                last_activity = Instant::now();
                 if let Ok(reply) = serde_json::from_str::<AgentReply>(&text) {
                     connection.deliver(reply);
                 }
@@ -692,11 +882,12 @@ mod tests {
 
     fn manifest() -> AgentManifest {
         AgentManifest {
-            schema_version: "agent-manifest/v1".to_string(),
+            schema_version: AGENT_MANIFEST_VERSION.to_string(),
             agent_id: "org.example.agent".to_string(),
             name: "Example".to_string(),
             version: "1.0.0".to_string(),
             description: String::new(),
+            agent_type: AgentType::Other,
             authors: vec![AgentAuthor {
                 name: "Author".to_string(),
                 orcid: None,
@@ -798,6 +989,124 @@ mod tests {
     }
 
     #[test]
+    fn decision_clock_config_uses_backward_compatible_defaults() {
+        let config: DecisionClockConfig = serde_json::from_value(json!({
+            "initialTimeMs": 12_000
+        }))
+        .expect("minimal decision clock config parses");
+
+        assert_eq!(
+            config,
+            DecisionClockConfig {
+                initial_time_ms: 12_000,
+                increment_ms: 0,
+                delay_ms: 0,
+                max_decision_ms: None,
+                reserve_ms: 0,
+            }
+        );
+        assert!(config.validate().is_ok());
+        assert!(
+            DecisionClockConfig {
+                initial_time_ms: 0,
+                ..config
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            DecisionClockConfig {
+                max_decision_ms: Some(0),
+                ..config
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn decision_clock_applies_delay_increment_reserve_and_decision_cap() {
+        let mut clock = DecisionClock::new(DecisionClockConfig {
+            initial_time_ms: 1_000,
+            increment_ms: 100,
+            delay_ms: 50,
+            max_decision_ms: Some(500),
+            reserve_ms: 200,
+        })
+        .expect("valid decision clock");
+
+        let first = clock
+            .budget("player-a", 1, Duration::from_millis(700))
+            .expect("first decision receives a budget");
+        assert_eq!(first.allowed_ms, 500);
+        assert_eq!(first.remaining_ms, 1_000);
+        assert_eq!(first.soft_budget_ms, 500);
+        assert_eq!(
+            first.payload(10_000),
+            json!({
+                "remainingMs": 1_000,
+                "incrementMs": 100,
+                "incrementPolicy": "per-turn",
+                "delayMs": 50,
+                "reserveMs": 200,
+                "softDeadlineUnixMs": 10_500,
+                "hardDeadlineUnixMs": 10_500,
+            })
+        );
+
+        clock
+            .charge("player-a", Duration::from_millis(450))
+            .expect("delay leaves 400 charged milliseconds");
+        assert_eq!(clock.remaining_time_ms, 600);
+        assert_eq!(
+            clock
+                .budget("player-a", 1, Duration::from_millis(700))
+                .expect("same turn does not increment")
+                .remaining_ms,
+            600
+        );
+        assert_eq!(
+            clock
+                .budget("player-a", 2, Duration::from_millis(700))
+                .expect("new turn increments once")
+                .remaining_ms,
+            700
+        );
+        assert_eq!(
+            clock
+                .budget("player-a", 2, Duration::from_millis(700))
+                .expect("repeated decisions on the turn do not increment")
+                .remaining_ms,
+            700
+        );
+    }
+
+    #[test]
+    fn decision_clock_expiry_is_terminal() {
+        let mut clock = DecisionClock::new(DecisionClockConfig {
+            initial_time_ms: 100,
+            increment_ms: 0,
+            delay_ms: 10,
+            max_decision_ms: None,
+            reserve_ms: 0,
+        })
+        .expect("valid decision clock");
+
+        let error = clock
+            .charge("player-a", Duration::from_millis(110))
+            .expect_err("all available time is charged after the delay");
+        assert_eq!(error.to_string(), "agent clock expired for player player-a");
+        assert_eq!(clock.remaining_time_ms, 0);
+        assert_eq!(
+            clock
+                .budget("player-a", 1, Duration::from_secs(5))
+                .expect_err("expired clocks cannot request another decision")
+                .to_string(),
+            "agent clock expired for player player-a"
+        );
+    }
+
+    #[test]
     fn merge_patch_replaces_arrays_and_tracks_object_fields() {
         let before = json!({"life": 20, "hand": [1], "nested": {"a": 1, "gone": true}});
         let after = json!({"life": 18, "hand": [1, 2], "nested": {"a": 1, "new": "x"}});
@@ -849,6 +1158,87 @@ mod tests {
         assert_eq!(accepted["startingAnalysisTimeoutMs"], 25_000);
         assert!(is_registered_agent_controller("agent:org.example.agent"));
         socket.close(None).expect("close websocket");
+        server.join().expect("server thread");
+    }
+
+    #[test]
+    fn websocket_round_trips_do_not_wait_for_the_idle_read_timeout() {
+        const ROUND_TRIPS: u32 = 20;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test websocket listener");
+        let address = listener.local_addr().expect("listener address");
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("agent connection");
+            handle_agent_websocket(stream).expect("agent websocket protocol");
+        });
+        let mut agent_manifest = manifest();
+        agent_manifest.agent_id = "org.example.latency".to_string();
+        let (mut socket, _) =
+            tungstenite::connect(format!("ws://{address}/ai/agents/ws")).expect("websocket client");
+        socket
+            .send(Message::Text(
+                json!({
+                    "type": "registerAgent",
+                    "protocolVersion": AGENT_PROTOCOL_VERSION,
+                    "manifest": agent_manifest,
+                    "observationStream": "delta-event-stream",
+                    "timeoutCategory": "standard",
+                    "gameSharing": "private"
+                })
+                .to_string()
+                .into(),
+            ))
+            .expect("registration request");
+        socket.read().expect("registration response");
+        let client = std::thread::spawn(move || {
+            for _ in 0..ROUND_TRIPS {
+                let request: Value = serde_json::from_str(
+                    &socket
+                        .read()
+                        .expect("decision request")
+                        .into_text()
+                        .expect("text request"),
+                )
+                .expect("request json");
+                socket
+                    .send(Message::Text(
+                        json!({"type": "decision", "requestId": request["requestId"]})
+                            .to_string()
+                            .into(),
+                    ))
+                    .expect("decision reply");
+            }
+            socket.close(None).expect("close websocket");
+            while socket.read().is_ok() {}
+        });
+        let connection =
+            registered_connection("agent:org.example.latency").expect("registered connection");
+        // The first exchange can land while the connection is still idle.
+        connection
+            .request(
+                json!({"requestId": "warmup"}),
+                "warmup",
+                Duration::from_secs(5),
+            )
+            .expect("warmup reply");
+        let started = Instant::now();
+        for index in 1..ROUND_TRIPS {
+            let request_id = format!("decision-{index}");
+            let reply = connection
+                .request(
+                    json!({"requestId": request_id}),
+                    &request_id,
+                    Duration::from_secs(5),
+                )
+                .expect("agent reply");
+            assert_eq!(reply.request_id, request_id);
+        }
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < AGENT_SOCKET_IDLE_POLL * (ROUND_TRIPS - 1) / 2,
+            "{} round trips took {elapsed:?}",
+            ROUND_TRIPS - 1
+        );
+        client.join().expect("client thread");
         server.join().expect("server thread");
     }
 

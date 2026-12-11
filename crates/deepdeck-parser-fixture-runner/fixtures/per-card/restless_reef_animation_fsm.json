@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/restless_reef_animation_fsm",
+  "cases": [
+    {
+      "id": "other-cost-stats-colors-and-keyword-lists-reuse-the-same-children",
+      "request": {
+        "cardName": "Test Animated Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{3}{G}: Until end of turn, this land becomes a 2/3 green Shark creature with trample and vigilance. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{3}{G}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cardType": "Creature",
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "addCardType",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "modifySubtypeSet",
+                  "mode": "add",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "subtypeClass": "creature",
+                  "subtypes": [
+                    "Shark"
+                  ]
+                },
+                {
+                  "colors": [
+                    "G"
+                  ],
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "setColors",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "trample",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "setBasePowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 3
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "restless-reef-animation-is-native-and-lowers-to-independent-primitives",
+      "request": {
+        "cardName": "Test Animated Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{2}{U}{B}: Until end of turn, this land becomes a 4/4 blue and black Shark creature with deathtouch. It's still a land.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/restless-reef-animation.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "retention-type-must-be-distinct-from-the-new-animation-types",
+      "request": {
+        "cardName": "Test Animated Land",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{2}{U}{B}: Until end of turn, this land becomes a 4/4 blue and black Shark creature with deathtouch. It's still a creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.become-types.still.type",
+            "expected": "a retained type distinct from the newly assigned card types",
+            "found": "creature",
+            "tokenIndex": 25
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.become-types.still.type",
+            "expected": "a retained type distinct from the newly assigned card types",
+            "found": "creature",
+            "tokenIndex": 25
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

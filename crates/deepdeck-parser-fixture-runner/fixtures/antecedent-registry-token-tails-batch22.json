@@ -1,0 +1,375 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-registry-token-tails-batch22",
+  "cases": [
+    {
+      "id": "tribble-cluster-exact-where-x-after-quoted-comma",
+      "request": {
+        "cardName": "Tribble Cluster",
+        "typeLine": "Creature — Tribble",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of combat on your turn, put a +1/+1 counter on this creature.\nWhen this creature dies, create X 1/1 white Tribble creature tokens with \"This token can't block,\" where X is this creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "createTokens"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tend-the-pests-sibling-where-x-after-quoted-trigger",
+      "request": {
+        "cardName": "Tend the Pests",
+        "typeLine": "Instant",
+        "manaCost": "{B}{G}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nCreate X 1/1 black and green Pest creature tokens with \"When this token dies, you gain 1 life,\" where X is the sacrificed creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "createTokens"
+              },
+              {
+                "pointer": "/effects/1/quantity",
+                "equals": {
+                  "id": "whereX",
+                  "kind": "boundValue"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-where-x-after-quote-without-comma",
+      "request": {
+        "cardName": "Quoted Separator Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Create X 1/1 white Soldier creature tokens with \"This token can't block\" where X is the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "brimaz-exact-token-blocking-that-creature",
+      "request": {
+        "cardName": "Brimaz, King of Oreskos",
+        "typeLine": "Legendary Creature — Cat Soldier",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Vigilance\nWhenever Brimaz attacks, create a 1/1 white Cat Soldier creature token with vigilance that's attacking.\nWhenever Brimaz blocks a creature, create a 1/1 white Cat Soldier creature token with vigilance that's blocking that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blockingAttacker"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flash-foliage-sibling-token-blocking-target-attacker",
+      "request": {
+        "cardName": "Flash Foliage",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Create a 1/1 green Saproling creature token that's blocking target creature attacking you.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blockingAttacker"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-blocking-a-collection",
+      "request": {
+        "cardName": "Blocking Collection Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Create a 1/1 green Saproling creature token that's blocking each attacking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "token.blocking.attacker"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-token-blocking-target-attacking-creature",
+      "request": {
+        "cardName": "Blocking Requirement Probe",
+        "typeLine": "Instant",
+        "manaCost": "{3}{W}",
+        "oracleText": "Create a 2/2 white Knight creature token that's blocking target attacking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "blockingAttacker"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotted-ones-exact-token-attacks-each-combat",
+      "request": {
+        "cardName": "Rotted Ones, Lay Siege",
+        "typeLine": "Scheme",
+        "manaCost": "",
+        "oracleText": "When you set this scheme in motion, for each opponent, create a 2/2 black Zombie creature token that attacks that player each combat if able.",
+        "layout": "scheme",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "combatRequirement"
+              },
+              {
+                "pointer": "",
+                "contains": "whileOnBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "city-of-the-daleks-sibling-described-token-attacks-this-turn",
+      "request": {
+        "cardName": "Dalek Attack Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "For each opponent, create a 3/3 black Dalek artifact creature token with menace that attacks that opponent this turn if able. Those tokens gain haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "combatRequirement"
+              },
+              {
+                "pointer": "",
+                "contains": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-attack-requirement-unknown-window",
+      "request": {
+        "cardName": "Attack Window Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "For each opponent, create a 2/2 black Zombie creature token that attacks that player each turn if able.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "token.attack-requirement.window"
+          }
+        ]
+      }
+    },
+    {
+      "id": "croaking-counterpart-exact-copy-replacing-creature-types",
+      "request": {
+        "cardName": "Croaking Counterpart",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setCreatureSubtypes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scarab-god-sibling-copy-replacing-creature-types",
+      "request": {
+        "cardName": "Copy Retype Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}{B}",
+        "oracleText": "Exile target creature card from a graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setCreatureSubtypes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-replacing-card-type-without-in-addition",
+      "request": {
+        "cardName": "Copy Card Type Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "Create a token that's a copy of target creature, except it's a 1/1 green Frog artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "token.copy.except.replacing-types"
+          }
+        ]
+      }
+    },
+    {
+      "id": "given-copy-name-with-of-particle",
+      "request": {
+        "cardName": "Given Name Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Create a token that's a copy of target artifact you control, except its name is Mark of the Rani.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "Mark of the Rani"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

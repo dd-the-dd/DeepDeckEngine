@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/unmask",
+  "cases": [
+    {
+      "id": "unmask-compiles-to-alternative-cost-and-shared-hand-operations",
+      "request": {
+        "cardName": "Unmask",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "You may exile a black card from your hand rather than pay this spell's mana cost.\nTarget player reveals their hand. You choose a nonland card from it. That player discards that card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "exileCard",
+                    "where": {
+                      "kind": "colorContains",
+                      "value": "Black"
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "revealHand",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "not",
+                      "operand": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  },
+                  "id": "discardedCard",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "discardedCard",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "discardCards",
+                  "player": {
+                    "id": "targetPlayer",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-batch23",
+  "cases": [
+    {
+      "id": "pyrotechnic-performer-exact-source-or-another-turned-face-up",
+      "request": {
+        "cardName": "Pyrotechnic Performer",
+        "typeLine": "Creature — Lizard Assassin",
+        "manaCost": "{1}{R}",
+        "oracleText": "Disguise {R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhenever this creature or another creature you control is turned face up, that creature deals damage equal to its power to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "experiment-twelve-exact-counters-on-turned-face-up-creature",
+      "request": {
+        "cardName": "Experiment Twelve",
+        "typeLine": "Creature — Elf Lizard Warrior",
+        "manaCost": "{3}{G}",
+        "oracleText": "Trample\nWhenever this creature or another creature you control is turned face up, put +1/+1 counters on that creature equal to its power.\nDisguise {4}{G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pine-walker-exact-untap-turned-face-up-creature",
+      "request": {
+        "cardName": "Pine Walker",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Morph {4}{G} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\nWhenever this creature or another creature you control is turned face up, untap that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-source-or-another-turned-face-up-gains-keyword",
+      "request": {
+        "cardName": "Probe Unveiler",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever this creature or another creature you control is turned face up, that creature gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-life-equal-to-turned-face-up-creature-power",
+      "request": {
+        "cardName": "Probe Revealer",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever this creature or another creature you control is turned face up, you gain life equal to that creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-member-with-another-verb-binds-no-creature",
+      "request": {
+        "cardName": "Probe Unveiler",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever this creature becomes tapped or another creature you control is turned face up, untap that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-after-player-only-action",
+      "request": {
+        "cardName": "Probe Edict",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player draws two cards. That creature gets +2/+2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-those-over-singular-token-producer",
+      "request": {
+        "cardName": "Probe Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Create a 1/1 white Soldier creature token. Those tokens gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

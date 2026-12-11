@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-relations-populations-batch22",
+  "cases": [
+    {
+      "id": "exact-fire-and-brimstone-restricted-damage-target",
+      "request": {
+        "cardName": "Fire and Brimstone",
+        "typeLine": "Instant",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Fire and Brimstone deals 4 damage to target player who attacked this turn and 4 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"memberRestriction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"event\":\"attackerDeclared\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-syphon-soul-each-other-player",
+      "request": {
+        "cardName": "Syphon Soul",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Syphon Soul deals 2 damage to each other player. You gain life equal to the damage dealt this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/effects/0/recipient",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "",
+                "contains": "\"bindDealtAs\""
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-who-attacked-this-turn",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 3 damage to each opponent who attacked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/recipient",
+                "equals": {
+                  "kind": "filterPlayers",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "where": {
+                    "kind": "compare",
+                    "operator": ">=",
+                    "left": {
+                      "kind": "countEventsThisTurn",
+                      "event": "attackerDeclared",
+                      "player": {
+                        "kind": "quantifiedPlayer"
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attacked-with-a-creature-restates-the-attack",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 3 damage to each player who attacked with a creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/recipient",
+                "equals": {
+                  "kind": "filterPlayers",
+                  "players": {
+                    "kind": "eachPlayer"
+                  },
+                  "where": {
+                    "kind": "compare",
+                    "operator": ">=",
+                    "left": {
+                      "kind": "countEventsThisTurn",
+                      "event": "attackerDeclared",
+                      "player": {
+                        "kind": "quantifiedPlayer"
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-each-other-player-who-controls-an-artifact",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to each other player who controls an artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/recipient/kind",
+                "equals": "filterPlayers"
+              },
+              {
+                "pointer": "/effects/0/recipient/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/recipient/where",
+                "contains": "Artifact"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-target-opponent-who-was-dealt-combat-damage",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to target opponent who was dealt combat damage this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"memberRestriction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"event\":\"damageDealt\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attacked-you-defender-restriction",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to target player who attacked you this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "player-set.relative.who.attacked.defender"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-each-other-player-second-exclusion",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to each other player other than target opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "player-set.relative.exclusion"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-performance-without-producer",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to each opponent who didn't.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-set.relative.who.performance.producer",
+            "found": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-attack-history-other-window",
+      "request": {
+        "cardName": "Population Spark",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "This spell deals 2 damage to each opponent who attacked last turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "traceContainsState": "player-set.relative.who.history-window"
+          }
+        ]
+      }
+    }
+  ]
+}

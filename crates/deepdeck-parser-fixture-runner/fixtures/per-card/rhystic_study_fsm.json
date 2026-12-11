@@ -1,0 +1,423 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/rhystic_study_fsm",
+  "cases": [
+    {
+      "id": "any-player-event-reuses-the-same-event-binding-and-tax-effect",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever a player casts a spell, you may draw a card unless that player pays {3}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{3}"
+                  },
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "effects": [
+                        {
+                          "count": {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          "kind": "drawCards",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      ],
+                      "kind": "optionalEffects",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "anyPlayer": true,
+                "kind": "spellCast",
+                "where": null
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "draw-count-and-tax-cost-are-owned-by-shared-children",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, you may draw two cards unless that player pays {2}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "effects": [
+                        {
+                          "count": {
+                            "kind": "integer",
+                            "value": 2
+                          },
+                          "kind": "drawCards",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      ],
+                      "kind": "optionalEffects",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "spellCast",
+                "opponentOfSourceController": true,
+                "where": null
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "opponent-spell-taxed-optional-draw-is-native-and-primitive",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{1}"
+                  },
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "effects": [
+                        {
+                          "count": {
+                            "kind": "integer",
+                            "value": 1
+                          },
+                          "kind": "drawCards",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      ],
+                      "kind": "optionalEffects",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "spellCast",
+                "opponentOfSourceController": true,
+                "where": null
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "trailing-sentence-is-a-second-instruction",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "status": "canonical"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"tryPayCost\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"optionalEffects\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated-unless-and-unbound-player-anaphor-are-committed-failures",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, you may draw a card unless that player pays.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unless",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "player-spell-tax-draw",
+            "state": "cost.mana.start",
+            "expected": "one or more mana symbols",
+            "found": ".",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unless",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "player-spell-tax-draw",
+            "state": "cost.mana.start",
+            "expected": "one or more mana symbols",
+            "found": ".",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated-unless-and-unbound-player-anaphor-are-committed-failures-2",
+      "request": {
+        "cardName": "Rhystic Study",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, you may draw a card unless player pays {1}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unless",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "player-spell-tax-draw",
+            "state": "reference.triggering-player.determiner",
+            "expected": "that",
+            "found": "player",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "unless",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "player-spell-tax-draw",
+            "state": "reference.triggering-player.determiner",
+            "expected": "that",
+            "found": "player",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,702 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-object-subjects-batch18",
+  "cases": [
+    {
+      "id": "exact-thoughtlace",
+      "request": {
+        "cardName": "Thoughtlace",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target spell or permanent becomes blue. (Mana symbols on that permanent remain unchanged.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "U"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deathlace",
+      "request": {
+        "cardName": "Deathlace",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Target spell or permanent becomes black. (Mana symbols on that permanent remain unchanged.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "B"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-chaoslace",
+      "request": {
+        "cardName": "Chaoslace",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target spell or permanent becomes red. (Its mana symbols remain unchanged.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "R"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-purelace",
+      "request": {
+        "cardName": "Purelace",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target spell or permanent becomes white. (Mana symbols on that permanent remain unchanged.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "W"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lifelace",
+      "request": {
+        "cardName": "Lifelace",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target spell or permanent becomes green. (Mana symbols on that permanent remain unchanged.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "G"
+              },
+              {
+                "pointer": "/effects/0/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-moonlace",
+      "request": {
+        "cardName": "Moonlace",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target spell or permanent becomes colorless.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blind-seer",
+      "request": {
+        "cardName": "Blind Seer",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "{1}{U}: Target spell or permanent becomes the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-eight-and-a-half-tails",
+      "request": {
+        "cardName": "Eight-and-a-Half-Tails",
+        "typeLine": "Legendary Creature — Fox Cleric",
+        "manaCost": "{W}{W}",
+        "oracleText": "{1}{W}: Target permanent you control gains protection from white until end of turn.\n{1}: Target spell or permanent becomes white until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-target-spell-becomes-two-colors",
+      "request": {
+        "cardName": "Spell Recolor Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target spell becomes blue and black until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/1",
+                "equals": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-spell-becomes-a-creature",
+      "request": {
+        "cardName": "Spell Animate Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target spell becomes a 2/2 creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-spell-gains-flying",
+      "request": {
+        "cardName": "Spell Keyword Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target spell gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vexing-shusher",
+      "request": {
+        "cardName": "Vexing Shusher",
+        "typeLine": "Creature — Goblin Shaman",
+        "manaCost": "{R/G}{R/G}",
+        "oracleText": "This spell can't be countered.\n{R/G}: Target spell can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventStackObjectCountering"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "whileOnStack"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-target-spell-cant-be-countered-this-turn",
+      "request": {
+        "cardName": "Turn Shield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target spell can't be countered this turn. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "preventStackObjectCountering"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-recolor-and-uncounterable",
+      "request": {
+        "cardName": "Recolor Shield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Target spell or permanent becomes black and can't be countered this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "setColors"
+              },
+              {
+                "pointer": "/effects/0/colors/0",
+                "equals": "B"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "preventStackObjectCountering"
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/1/object/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counter-prohibition-open-window",
+      "request": {
+        "cardName": "Long Shield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target spell can't be countered until your next turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-permanent-cant-be-countered",
+      "request": {
+        "cardName": "Permanent Shield Probe",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target creature can't be countered this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-reveka-wizard-savant",
+      "request": {
+        "cardName": "Reveka, Wizard Savant",
+        "typeLine": "Legendary Creature — Dwarf Wizard",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "{T}: Reveka deals 2 damage to any target and doesn't untap during your next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-homarid-warrior",
+      "request": {
+        "cardName": "Homarid Warrior",
+        "typeLine": "Creature — Homarid Warrior",
+        "manaCost": "{4}{U}",
+        "oracleText": "{U}: This creature gains shroud until end of turn and doesn't untap during your next untap step. Tap it. (A creature with shroud can't be the target of spells or abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-pump-then-untap-restriction",
+      "request": {
+        "cardName": "Pump Lock Probe",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "{2}: This creature gets +2/+0 until end of turn and doesn't untap during your next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-chained-untap-restriction-end-step",
+      "request": {
+        "cardName": "Wrong Step Probe",
+        "typeLine": "Creature — Dwarf Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "{T}: This creature deals 1 damage to any target and doesn't untap during your next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mogg-bombers",
+      "request": {
+        "cardName": "Mogg Bombers",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{3}{R}",
+        "oracleText": "When another creature enters, sacrifice this creature and it deals 3 damage to target player or planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-time-elemental",
+      "request": {
+        "cardName": "Time Elemental",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature attacks or blocks, at end of combat, sacrifice it and it deals 5 damage to you.\n{2}{U}{U}, {T}: Return target permanent that isn't enchanted to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-elder-spawn",
+      "request": {
+        "cardName": "Elder Spawn",
+        "typeLine": "Creature — Spawn",
+        "manaCost": "{4}{U}{U}{U}",
+        "oracleText": "At the beginning of your upkeep, unless you sacrifice an Island, sacrifice this creature and it deals 6 damage to you.\nThis creature can't be blocked by red creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-sacrifice-source-then-each-opponent",
+      "request": {
+        "cardName": "Fuse Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "{R}: Sacrifice this creature and it deals 2 damage to each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "sacrificePermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "dealDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-chosen-creature-then-it-deals",
+      "request": {
+        "cardName": "Chosen Fuse Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "{R}: Sacrifice a creature and it deals 2 damage to you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-knight-of-the-mists",
+      "request": {
+        "cardName": "Knight of the Mists",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flanking (Whenever a creature without flanking blocks this creature, the blocking creature gets -1/-1 until end of turn.)\nWhen this creature enters, you may pay {U}. If you don't, destroy target Knight and it can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-destroy-artifact-and-it-cant-be-regenerated",
+      "request": {
+        "cardName": "Rider Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target artifact and it can't be regenerated. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-exile-and-it-cant-be-regenerated",
+      "request": {
+        "cardName": "Exile Rider Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exile target creature and it can't be regenerated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.zone-change.terminator"
+          }
+        ]
+      }
+    }
+  ]
+}

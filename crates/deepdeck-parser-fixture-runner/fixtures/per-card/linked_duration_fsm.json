@@ -1,0 +1,772 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/linked_duration_fsm",
+  "cases": [
+    {
+      "id": "delayed-targets-and-unscoped-trailing-timing-fail-explicitly",
+      "request": {
+        "cardName": "Test Late Removal",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Draw a card. Destroy target creature at the beginning of the next end step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "captureReferences": [
+                    {
+                      "binding": "delayedCapture1_0",
+                      "reference": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "kind": "destroyPermanent",
+                      "permanent": {
+                        "id": "delayedCapture1_0",
+                        "kind": "boundValue"
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "delayed-targets-and-unscoped-trailing-timing-fail-explicitly-2",
+      "request": {
+        "cardName": "Test Late Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Draw a card. Destroy two target creatures at the beginning of the next end step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "lower.delayed.object-references",
+            "expected": "delayed actions reading only results bound earlier, single objects and players the trigger captures, or its own event",
+            "tokenIndex": 17
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "lower.delayed.object-references",
+            "expected": "delayed actions reading only results bound earlier, single objects and players the trigger captures, or its own event",
+            "tokenIndex": 17
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "delayed-targets-and-unscoped-trailing-timing-fail-explicitly-3",
+      "request": {
+        "cardName": "Test Late Removal",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Draw a card. Exile target creature at the beginning of the next end step and draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.delayed.trailing-scope",
+            "expected": "one delayed timing ending its sentence",
+            "found": "and",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.delayed.trailing-scope",
+            "expected": "one delayed timing ending its sentence",
+            "found": "and",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "flickerwisp-returns-the-exiled-card-from-a-delayed-end-step-trigger",
+      "request": {
+        "cardName": "Flickerwisp",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{W}",
+        "oracleText": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "excludeSource": true,
+                      "kind": "permanents",
+                      "where": null
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "exiledObject",
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "exiledObject"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "bind": "movedOntoBattlefield",
+                      "cards": {
+                        "binding": "exiledObject",
+                        "kind": "boundObjects"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "kind": "ownerOf",
+                          "object": {
+                            "kind": "candidate"
+                          }
+                        },
+                        "tapped": false
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "preposed-controller-upkeep-and-unbound-sweep-reuse-the-same-frame",
+      "request": {
+        "cardName": "Test Slow Return",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Exile target creature. At the beginning of your next upkeep, return that card to the battlefield under its owner's control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "exiledObject",
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "exiledObject"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "bind": "movedOntoBattlefield",
+                      "cards": {
+                        "binding": "exiledObject",
+                        "kind": "boundObjects"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "battlefield",
+                        "player": {
+                          "kind": "ownerOf",
+                          "object": {
+                            "kind": "candidate"
+                          }
+                        },
+                        "tapped": false
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep",
+                  "turnOf": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "preposed-controller-upkeep-and-unbound-sweep-reuse-the-same-frame-2",
+      "request": {
+        "cardName": "Bearer of the Heavens",
+        "typeLine": "Creature — Giant",
+        "manaCost": "{W}",
+        "oracleText": "When this creature dies, destroy all permanents at the beginning of the next end step.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "kind": "destroyPermanent",
+                      "permanent": {
+                        "kind": "eachPermanent",
+                        "where": null
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "permanentDied",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "seam-rip-exiles-its-composed-target-until-the-source-leaves",
+      "request": {
+        "cardName": "Seam Rip",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "When this enchantment enters, exile target nonland permanent an opponent controls with mana value 2 or less until this enchantment leaves the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            }
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "manaValueOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": "<=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 2
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "until": {
+                    "kind": "sourceLeavesBattlefield"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "until-other-event-or-non-exile-action-is-explicitly-unsupported",
+      "request": {
+        "cardName": "Test Broken Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "When this enchantment enters, exile target creature until this enchantment leaves your graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "zone-change.until.zone",
+            "expected": "the",
+            "found": "your",
+            "tokenIndex": 12
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "zone-change.until.zone",
+            "expected": "the",
+            "found": "your",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "zone-change.until.zone",
+            "expected": "the",
+            "found": "your",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "zone-change.until.zone",
+            "expected": "the",
+            "found": "your",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "until-other-event-or-non-exile-action-is-explicitly-unsupported-2",
+      "request": {
+        "cardName": "Test Broken Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}",
+        "oracleText": "When this enchantment enters, destroy target creature until this enchantment leaves the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "until",
+            "tokenIndex": 8
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "until",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "until",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "until",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "until-source-leaves-reuses-cardinality-controller-and-reminder-children",
+      "request": {
+        "cardName": "Test Containment Device",
+        "typeLine": "Artifact",
+        "manaCost": "{W}",
+        "oracleText": "When this artifact enters, exile up to one target creature you control with mana value 4 or greater until this artifact leaves the battlefield. (That creature returns under its owner's control.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "kind": "manaValueOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "operator": ">=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 4
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "until": {
+                    "kind": "sourceLeavesBattlefield"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

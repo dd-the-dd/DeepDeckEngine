@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/kicked_damage_replacement/burst-lightning-is-executable-without-a-card-specific-operation",
+  "cardName": "Burst Lightning",
+  "expectedExecutable": true,
+  "input": {
+    "id": "kicked-damage-replacement-burst-lightning-is-executable-without-a-card-specific-operation",
+    "oracle": {
+      "cardName": "Burst Lightning",
+      "typeLine": "Instant",
+      "manaCost": "{R}",
+      "oracleText": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

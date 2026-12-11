@@ -1,0 +1,682 @@
+//! The priority window, loop shortcuts and state fingerprints.
+
+use super::super::*;
+
+impl GameEngine {
+    pub(in crate::engine) fn run_priority_window(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        let mut shortcut_provider = LoopShortcutDecisionProvider::new(provider);
+        self.run_priority_window_with_shortcuts(&mut shortcut_provider)
+    }
+
+    fn run_priority_window_with_shortcuts(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        self.check_quantity_failure()?;
+        let started = Instant::now();
+        let mut priority_player = self.first_live_player_from(self.state.active_player);
+        let mut consecutive_passes = 0;
+        let mut nonpass_action_taken = false;
+        let mut action_occurrences = BTreeMap::<String, usize>::new();
+        let mut repeated_states = BTreeMap::<u64, usize>::new();
+        let mut actions_chosen_by_state = BTreeMap::<(u64, String), BTreeSet<String>>::new();
+        let mut loop_resource_history =
+            BTreeMap::<(String, String), Vec<LoopResourceSnapshot>>::new();
+        let mut loop_iteration_allowances = BTreeMap::<(String, String), usize>::new();
+        let mut automatic_resolution_states = BTreeSet::<u64>::new();
+        for action_number in 0..MAX_PRIORITY_ACTIONS {
+            self.check_quantity_failure()?;
+            if provider.is_cancelled() {
+                return Err(EngineError::new("game session cancelled"));
+            }
+            if action_number > 0
+                && action_number % 64 == 0
+                && started.elapsed() >= Duration::from_secs(2)
+            {
+                eprintln!(
+                    "[engine-loop] priority elapsedMs={} turn={} step={:?} action={} player={} passes={} stack={} events={}",
+                    started.elapsed().as_millis(),
+                    self.state.turn_number,
+                    self.state.step,
+                    action_number,
+                    self.state.players[priority_player].id,
+                    consecutive_passes,
+                    self.state.stack.len(),
+                    self.state.events.len(),
+                );
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
+            // CR 723.1: an `end the turn` effect resolved; no player receives
+            // priority until the turn runner reaches the cleanup step.
+            if self.force_end_turn {
+                self.state.priority_player = None;
+                return Ok(());
+            }
+            self.resolve_commander_zone_choices(provider)?;
+            self.commit_pending_triggered_targets(provider)?;
+            self.state.priority_player = Some(priority_player);
+            let options = self.try_legal_priority_actions(priority_player)?;
+            let player_id = self.state.players[priority_player].id.clone();
+            let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
+            let has_non_mana_action = options.iter().any(|action| {
+                action.kind != ActionKind::PassPriority
+                    && !action
+                        .decisions
+                        .get("manaAbility")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+            });
+            let has_mana_action = options.iter().any(|action| {
+                action
+                    .decisions
+                    .get("manaAbility")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            });
+            let should_prompt = has_non_mana_action
+                || (requires_explicit_pass && (has_mana_action || nonpass_action_taken));
+            let action = if !should_prompt {
+                options
+                    .iter()
+                    .find(|action| action.kind == ActionKind::PassPriority)
+                    .cloned()
+                    .ok_or_else(|| EngineError::new("priority window has no pass action"))?
+            } else {
+                let request = EngineDecisionRequest {
+                    id: format!(
+                        "priority:{}:{}:{action_number}",
+                        self.state.turn_number, priority_player
+                    ),
+                    kind: DecisionKind::Priority,
+                    player_id: player_id.clone(),
+                    source_card: None,
+                    source_card_instance_id: None,
+                    choice: None,
+                    options,
+                };
+                if request.options.len() > 1 {
+                    self.branching_decision_sequence
+                        .set(self.branching_decision_sequence.get().saturating_add(1));
+                }
+                self.check_quantity_failure()?;
+                let option_index = provider.choose(&self.state, &request)?;
+                let selected = request.options.get(option_index).cloned().ok_or_else(|| {
+                    EngineError::new(format!(
+                        "decision provider selected invalid option {option_index} for {}",
+                        request.id
+                    ))
+                })?;
+                let fingerprint = self.priority_state_fingerprint();
+                let loop_key = (fingerprint, player_id.clone());
+                let seen = actions_chosen_by_state
+                    .get(&loop_key)
+                    .cloned()
+                    .unwrap_or_default();
+                let repetition_key = (player_id.clone(), selected.id.clone());
+                let resource_snapshot = self.loop_resource_snapshot();
+                let prior_action_occurrence = loop_resource_history.get(&repetition_key);
+                let state_is_equal_or_greater = prior_action_occurrence.is_some_and(|history| {
+                    history
+                        .iter()
+                        .any(|earlier| resource_snapshot.dominates(earlier))
+                });
+                let bounded_progress_loop = !state_is_equal_or_greater
+                    && prior_action_occurrence.is_some()
+                    && self.priority_action_has_renewable_cost(&selected);
+                loop_resource_history
+                    .entry(repetition_key.clone())
+                    .or_default()
+                    .push(resource_snapshot);
+                // CR 732 applies when the sequence can return to a functionally
+                // equivalent state, or to one that retains every previously
+                // available resource. We also allow a bounded shortcut when the
+                // repeated action itself has a renewable cost: its useful effects
+                // may still change life totals, hands, or libraries. Every chosen
+                // iteration is executed normally, so those finite effects can end
+                // the sequence without being incorrectly treated as unbounded.
+                let repeated_action = seen.contains(&selected.id)
+                    || state_is_equal_or_greater
+                    || bounded_progress_loop;
+                let loop_kind = if bounded_progress_loop {
+                    "boundedProgressLoop"
+                } else {
+                    "optionalStateLoop"
+                };
+                let repetition_allowed = if !repeated_action {
+                    true
+                } else if let Some(remaining) = loop_iteration_allowances.get_mut(&repetition_key) {
+                    if *remaining == 0 {
+                        false
+                    } else {
+                        *remaining -= 1;
+                        true
+                    }
+                } else {
+                    let repeat_count = self.choose_number(
+                        provider,
+                        format!(
+                            "loop-iterations:{}:{}:{action_number}",
+                            self.state.turn_number, priority_player
+                        ),
+                        player_id.clone(),
+                        "loopIterations".to_string(),
+                        0,
+                        MAX_OPTIONAL_LOOP_ITERATIONS,
+                        if bounded_progress_loop {
+                            "Choose how many additional times to repeat this action".to_string()
+                        } else {
+                            "Choose how many additional times to repeat this non-depleting action"
+                                .to_string()
+                        },
+                        selected.card_instance_id.clone(),
+                    )?;
+                    loop_iteration_allowances.insert(
+                        repetition_key.clone(),
+                        usize::try_from(repeat_count.saturating_sub(1)).unwrap_or(0),
+                    );
+                    self.record_event(
+                        "loopIterationCountChosen",
+                        Some(player_id.clone()),
+                        selected.card_instance_id.clone(),
+                        json!({
+                            "actionId": selected.id,
+                            "iterations": repeat_count,
+                            "loopKind": loop_kind,
+                            "stateNonDepleting": !bounded_progress_loop,
+                            "iterationsAreExecuted": true,
+                        }),
+                    );
+                    if repeat_count > 0 {
+                        provider.begin_loop_shortcut(
+                            &player_id,
+                            &selected.id,
+                            usize::try_from(repeat_count).unwrap_or(0),
+                        );
+                    }
+                    repeat_count > 0
+                };
+                if repetition_allowed {
+                    provider.begin_loop_iteration(&player_id, &selected.id);
+                }
+                let selected = if !repetition_allowed {
+                    let mut alternatives = request
+                        .options
+                        .iter()
+                        .filter(|candidate| {
+                            candidate.kind != ActionKind::PassPriority
+                                && candidate.id != selected.id
+                                && !seen.contains(&candidate.id)
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    alternatives.shuffle(&mut self.rng);
+                    let replacement = alternatives.into_iter().next().or_else(|| {
+                        request
+                            .options
+                            .iter()
+                            .find(|candidate| candidate.kind == ActionKind::PassPriority)
+                            .cloned()
+                    });
+                    if let Some(replacement) = replacement {
+                        self.record_event(
+                            "decisionLoopAvoided",
+                            Some(player_id.clone()),
+                            selected.card_instance_id.clone(),
+                            json!({
+                                "decisionKind": "priority",
+                                "repeatedActionId": selected.id,
+                                "replacementActionId": replacement.id,
+                                "loopKind": loop_kind,
+                            }),
+                        );
+                        replacement
+                    } else {
+                        selected
+                    }
+                } else {
+                    selected
+                };
+                actions_chosen_by_state
+                    .entry(loop_key)
+                    .or_default()
+                    .insert(selected.id.clone());
+                selected
+            };
+
+            if action.kind == ActionKind::PassPriority {
+                consecutive_passes += 1;
+                self.record_event("priorityPassed", Some(action.player_id), None, json!({}));
+                if consecutive_passes == self.live_player_count() {
+                    if self.state.stack.is_empty() {
+                        self.state.priority_player = None;
+                        return Ok(());
+                    }
+                    let branching_before = self.branching_decision_sequence.get();
+                    automatic_resolution_states.insert(self.loop_state_fingerprint());
+                    self.resolve_top_stack(provider)?;
+                    if self.branching_decision_sequence.get() != branching_before {
+                        automatic_resolution_states.clear();
+                    } else if !automatic_resolution_states.insert(self.loop_state_fingerprint()) {
+                        self.end_game_as_draw(GameEndReason::MandatoryLoop);
+                        return Ok(());
+                    }
+                    consecutive_passes = 0;
+                    priority_player = self.first_live_player_from(self.state.active_player);
+                } else {
+                    priority_player = self.next_live_player_index(priority_player);
+                }
+                continue;
+            }
+
+            self.apply_checked_priority_action(&action, provider)?;
+            automatic_resolution_states.clear();
+            let action_count = action_occurrences.entry(action.id.clone()).or_default();
+            *action_count += 1;
+            if *action_count >= 2 {
+                let fingerprint = self.priority_state_fingerprint();
+                let occurrences = repeated_states.entry(fingerprint).or_default();
+                *occurrences += 1;
+                if *occurrences >= MAX_REPEATED_PRIORITY_STATES {
+                    self.record_event(
+                        "priorityLoopTerminated",
+                        Some(action.player_id.clone()),
+                        action.card_instance_id.clone(),
+                        json!({
+                            "actionId": action.id,
+                            "reason": "repeatedState",
+                        }),
+                    );
+                    consecutive_passes = 1;
+                    priority_player = self.next_live_player_index(priority_player);
+                    continue;
+                }
+            }
+            consecutive_passes = 0;
+            nonpass_action_taken = true;
+            priority_player = self.first_live_player_from(priority_player);
+        }
+        self.force_end_turn = true;
+        self.state.priority_player = None;
+        self.record_event(
+            "decisionLoopTurnEndRequested",
+            self.state
+                .players
+                .get(priority_player)
+                .map(|player| player.id.clone()),
+            None,
+            json!({
+                "elapsedMs": started.elapsed().as_millis(),
+                "reason": "priorityActionSafetyLimit",
+            }),
+        );
+        Ok(())
+    }
+
+    pub(in crate::engine) fn priority_state_fingerprint(&self) -> u64 {
+        self.state_fingerprint(true)
+    }
+
+    fn loop_state_fingerprint(&self) -> u64 {
+        self.state_fingerprint(false)
+    }
+
+    fn priority_action_has_renewable_cost(&self, action: &LegalAction) -> bool {
+        if action.kind != ActionKind::CastSpell
+            || action
+                .decisions
+                .get("castSourceZone")
+                .and_then(Value::as_str)
+                != Some("hand")
+            || !action.payment_sources.is_empty()
+            || action
+                .decisions
+                .get("manaPayment")
+                .and_then(Value::as_array)
+                .is_some_and(|payments| !payments.is_empty())
+            || action
+                .decisions
+                .get("manaPoolPayment")
+                .and_then(Value::as_array)
+                .is_some_and(|payments| !payments.is_empty())
+            || action
+                .decisions
+                .get("castingLifePayment")
+                .and_then(Value::as_i64)
+                .is_some_and(|amount| amount > 0)
+            || action
+                .decisions
+                .get("useAlternativePlayerCounterCost")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            || action.decisions.contains_key("staticCastingSacrifice")
+            || action.decisions.contains_key("staticCastingCounterRemoval")
+            || action
+                .decisions
+                .get(DELVE_CARDS)
+                .and_then(Value::as_array)
+                .is_some_and(|cards| !cards.is_empty())
+            || declared_payment_count(&action.decisions, DELVE_CARDS).is_some_and(|count| count > 0)
+            || action
+                .decisions
+                .get("historicExileCost")
+                .and_then(Value::as_array)
+                .is_some_and(|cards| !cards.is_empty())
+        {
+            return false;
+        }
+
+        let Some(card) = action
+            .card_instance_id
+            .as_deref()
+            .and_then(|instance_id| self.card_outside_battlefield(instance_id))
+            .map(|card| &card.definition)
+        else {
+            return false;
+        };
+
+        self.casting_sacrifice_cost_targets(card, &action.player_id, &action.decisions)
+            .is_empty()
+            && self
+                .casting_discard_cost_targets(card, &action.player_id, &action.decisions)
+                .is_empty()
+            && self
+                .casting_put_counter_costs(card, &action.player_id, &action.decisions)
+                .is_empty()
+            && Self::escalate_cost_target_ids(card, &action.decisions).is_empty()
+            && self.splice_cost_target_ids(action).is_empty()
+    }
+
+    fn loop_resource_snapshot(&self) -> LoopResourceSnapshot {
+        fn add_resource(resources: &mut BTreeMap<String, i64>, key: String, amount: i64) {
+            *resources.entry(key).or_default() += amount;
+        }
+
+        fn card_group_key(zone: &str, card: &CardInstance) -> String {
+            // Equivalent objects are grouped by characteristics and status. A
+            // per-object incarnation marker is identity, not a resource, so
+            // it must not make otherwise identical loop states distinct.
+            let flags = card
+                .flags
+                .iter()
+                .filter(|(flag, _)| !flag.starts_with(zone_change_triggers::TRACKED_ZONE_PREFIX))
+                .collect::<BTreeMap<_, _>>();
+            format!(
+                "{zone}|{}|{}|{}|{}|{}|{}",
+                card.definition.id,
+                card.definition.name,
+                card.definition.type_line,
+                card.owner,
+                card.controller,
+                serde_json::to_string(&flags).unwrap_or_default(),
+            )
+        }
+
+        let mut context = DefaultHasher::new();
+        self.state.turn_number.hash(&mut context);
+        self.state.active_player.hash(&mut context);
+        format!("{:?}", self.state.status).hash(&mut context);
+        format!("{:?}", self.state.step).hash(&mut context);
+        serde_json::to_string(&self.state.combat)
+            .unwrap_or_default()
+            .hash(&mut context);
+        serde_json::to_string(&self.state.permissions)
+            .unwrap_or_default()
+            .hash(&mut context);
+        serde_json::to_string(&self.state.rule_modifiers)
+            .unwrap_or_default()
+            .hash(&mut context);
+        serde_json::to_string(&self.state.outcome)
+            .unwrap_or_default()
+            .hash(&mut context);
+
+        let mut resources = BTreeMap::new();
+        for player in &self.state.players {
+            player.id.hash(&mut context);
+            player.has_lost.hash(&mut context);
+            player.max_hand_size.hash(&mut context);
+            player
+                .library
+                .iter()
+                .map(|card| card.definition.id.as_str())
+                .collect::<Vec<_>>()
+                .hash(&mut context);
+
+            resources.insert(format!("player|{}|life", player.id), i64::from(player.life));
+            resources.insert(
+                format!("player|{}|landPlays", player.id),
+                i64::from(player.land_plays_remaining),
+            );
+            for (counter, count) in &player.counters {
+                resources.insert(
+                    format!("player|{}|counter|{counter}", player.id),
+                    i64::from(*count),
+                );
+            }
+            for mana in &player.mana_pool {
+                add_resource(
+                    &mut resources,
+                    format!(
+                        "player|{}|mana|{}|{}",
+                        player.id,
+                        mana.symbol,
+                        mana.spend_restriction
+                            .as_ref()
+                            .map(Value::to_string)
+                            .unwrap_or_default(),
+                    ),
+                    1,
+                );
+            }
+            for damage in &player.commander_damage {
+                resources.insert(
+                    format!(
+                        "player|{}|commanderDamage|{}|{}",
+                        player.id, damage.commander_id, damage.owner_id
+                    ),
+                    -i64::from(damage.amount),
+                );
+            }
+            for (zone_name, zone) in [
+                ("library", &player.library),
+                ("hand", &player.hand),
+                ("graveyard", &player.graveyard),
+                ("exile", &player.exile),
+                ("sideboard", &player.sideboard),
+                ("command", &player.command_zone),
+            ] {
+                for card in zone {
+                    add_resource(
+                        &mut resources,
+                        card_group_key(&format!("player|{}|{zone_name}", player.id), card),
+                        1,
+                    );
+                }
+            }
+            for card in &player.battlefield {
+                let base = format!(
+                    "{}|tapped:{}|sick:{}|attached:{}|protected:{}",
+                    card_group_key(&format!("player|{}|battlefield", player.id), card),
+                    card.tapped,
+                    card.summoning_sick,
+                    card.attached_to.is_some(),
+                    card.battle_protector.is_some(),
+                );
+                add_resource(&mut resources, format!("{base}|count"), 1);
+                add_resource(
+                    &mut resources,
+                    format!("{base}|damageCapacity"),
+                    -i64::from(card.damage_marked),
+                );
+                add_resource(
+                    &mut resources,
+                    format!("{base}|powerModifier"),
+                    i64::from(card.power_modifier),
+                );
+                add_resource(
+                    &mut resources,
+                    format!("{base}|toughnessModifier"),
+                    i64::from(card.toughness_modifier),
+                );
+                for (counter, count) in &card.counters {
+                    add_resource(
+                        &mut resources,
+                        format!("{base}|counter|{counter}"),
+                        i64::from(*count),
+                    );
+                }
+            }
+        }
+        for commander in &self.state.commanders {
+            commander.card_instance_id.hash(&mut context);
+            commander.owner_id.hash(&mut context);
+            resources.insert(
+                format!("commander|{}|castCapacity", commander.card_instance_id),
+                -i64::from(commander.casts_from_command_zone),
+            );
+        }
+        for object in &self.state.stack {
+            add_resource(
+                &mut resources,
+                format!(
+                    "stack|{}|{}|{}|{}|{}",
+                    object.controller,
+                    object.card.definition.id,
+                    object.ability_kind.as_deref().unwrap_or_default(),
+                    object
+                        .ability_rule
+                        .as_ref()
+                        .map(Value::to_string)
+                        .unwrap_or_default(),
+                    serde_json::to_string(&object.decisions).unwrap_or_default(),
+                ),
+                1,
+            );
+        }
+
+        LoopResourceSnapshot {
+            context_fingerprint: context.finish(),
+            resources,
+        }
+    }
+
+    fn state_fingerprint(&self, include_stack_ids: bool) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.state.turn_number.hash(&mut hasher);
+        self.state.active_player.hash(&mut hasher);
+        format!("{:?}", self.state.status).hash(&mut hasher);
+        format!("{:?}", self.state.step).hash(&mut hasher);
+        for player in &self.state.players {
+            player.id.hash(&mut hasher);
+            player.life.hash(&mut hasher);
+            player.has_lost.hash(&mut hasher);
+            player.land_plays_remaining.hash(&mut hasher);
+            player.max_hand_size.hash(&mut hasher);
+            for zone in [
+                &player.library,
+                &player.hand,
+                &player.graveyard,
+                &player.exile,
+                &player.sideboard,
+                &player.command_zone,
+            ] {
+                zone.len().hash(&mut hasher);
+                for card in zone {
+                    card.instance_id.hash(&mut hasher);
+                    card.flags.iter().for_each(|entry| entry.hash(&mut hasher));
+                }
+            }
+            for card in &player.battlefield {
+                card.instance_id.hash(&mut hasher);
+                card.controller.hash(&mut hasher);
+                card.tapped.hash(&mut hasher);
+                card.summoning_sick.hash(&mut hasher);
+                card.damage_marked.hash(&mut hasher);
+                card.power_modifier.hash(&mut hasher);
+                card.toughness_modifier.hash(&mut hasher);
+                card.counters
+                    .iter()
+                    .for_each(|entry| entry.hash(&mut hasher));
+                card.flags.iter().for_each(|entry| entry.hash(&mut hasher));
+                card.battle_protector.hash(&mut hasher);
+                card.attached_to.hash(&mut hasher);
+                card.definition.name.hash(&mut hasher);
+                card.definition.type_line.hash(&mut hasher);
+                card.definition.power.hash(&mut hasher);
+                card.definition.toughness.hash(&mut hasher);
+            }
+            for damage in &player.commander_damage {
+                damage.commander_id.hash(&mut hasher);
+                damage.owner_id.hash(&mut hasher);
+                damage.controller_id.hash(&mut hasher);
+                damage.amount.hash(&mut hasher);
+            }
+            for mana in &player.mana_pool {
+                mana.symbol.hash(&mut hasher);
+                mana.spend_restriction
+                    .as_ref()
+                    .map(Value::to_string)
+                    .hash(&mut hasher);
+            }
+            player
+                .counters
+                .iter()
+                .for_each(|entry| entry.hash(&mut hasher));
+        }
+        for commander in &self.state.commanders {
+            commander.card_instance_id.hash(&mut hasher);
+            commander.owner_id.hash(&mut hasher);
+            commander.casts_from_command_zone.hash(&mut hasher);
+        }
+        for object in &self.state.stack {
+            if include_stack_ids {
+                object.id.hash(&mut hasher);
+            }
+            object.controller.hash(&mut hasher);
+            object.card.instance_id.hash(&mut hasher);
+            object.cant_be_countered.hash(&mut hasher);
+            object.exile_on_leave_stack.hash(&mut hasher);
+            object.ability_kind.hash(&mut hasher);
+            object
+                .ability_rule
+                .as_ref()
+                .map(Value::to_string)
+                .hash(&mut hasher);
+            object
+                .decisions
+                .iter()
+                .for_each(|(key, value)| (key, value.to_string()).hash(&mut hasher));
+            format!("{:?}", object.targets).hash(&mut hasher);
+        }
+        format!("{:?}", self.state.combat).hash(&mut hasher);
+        serde_json::to_string(&self.state.permissions)
+            .unwrap_or_default()
+            .hash(&mut hasher);
+        serde_json::to_string(&self.state.rule_modifiers)
+            .unwrap_or_default()
+            .hash(&mut hasher);
+        serde_json::to_string(&self.state.outcome)
+            .unwrap_or_default()
+            .hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn end_game_as_draw(&mut self, reason: GameEndReason) {
+        if self.state.outcome.is_some() {
+            return;
+        }
+        self.record_event("gameDraw", None, None, json!({ "reason": reason }));
+        self.state.status = GameStatus::Completed;
+        self.state.priority_player = None;
+        self.state.outcome = Some(GameOutcome {
+            winner: None,
+            losers: Vec::new(),
+            reason,
+            turn_number: self.state.turn_number,
+        });
+    }
+}

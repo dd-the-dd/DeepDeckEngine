@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "coordinated-heads-share-opponent-control",
+  "seed": 15201,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": { "kind": "self" },
+    "costs": [{ "kind": "tap", "object": { "kind": "self" } }],
+    "declaration": { "kind": "castingDeclaration", "decisions": [] },
+    "effects": [
+      {
+        "kind": "exilePermanent",
+        "permanent": {
+          "kind": "eachPermanent",
+          "player": {
+            "kind": "opponentsOf",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } }
+          },
+          "where": {
+            "kind": "or",
+            "operands": [
+              { "kind": "cardTypeContains", "value": "Artifact" },
+              { "kind": "cardTypeContains", "value": "Enchantment" }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Exiler",
+        "life": 20,
+        "battlefield": [
+          { "id": "exiling-source", "name": "Exiling Source", "typeLine": "Artifact" },
+          { "id": "own-enchantment", "name": "Own Enchantment", "typeLine": "Enchantment" }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "life": 20,
+        "battlefield": [
+          { "id": "opponent-artifact", "name": "Opponent Artifact", "typeLine": "Artifact" },
+          { "id": "opponent-enchantment", "name": "Opponent Enchantment", "typeLine": "Enchantment" },
+          { "id": "opponent-creature", "name": "Opponent Creature", "typeLine": "Creature — Bear", "power": "2", "toughness": "2" }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "exiling-source",
+      "abilityRuleIndex": 0
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "exiling-source", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "own-enchantment", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "exile", "definitionId": "opponent-artifact", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "exile", "definitionId": "opponent-enchantment", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "battlefield", "definitionId": "opponent-creature", "equals": true },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

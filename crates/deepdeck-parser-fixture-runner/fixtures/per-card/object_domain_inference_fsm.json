@@ -1,0 +1,1634 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/object_domain_inference_fsm",
+  "cases": [
+    {
+      "id": "a-noun-with-a-control-relation-names-permanents-and-a-bare-one-does-not",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{G}",
+        "oracleText": "Tokens you control have haste.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "isToken"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-noun-with-a-control-relation-names-permanents-and-a-bare-one-does-not-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{G}",
+        "oracleText": "Commanders you control have hexproof.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "hexproof",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "isCommander"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-noun-with-a-control-relation-names-permanents-and-a-bare-one-does-not-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "If you control three or more tokens, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "isToken"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 3
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-noun-with-a-control-relation-names-permanents-and-a-bare-one-does-not-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{G}",
+        "oracleText": "Commanders have hexproof.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-collection-keyword",
+            "state": "static.collection-keyword.predicate",
+            "expected": "a collection explicitly anchored in the battlefield-permanent domain",
+            "found": "hexproof",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-collection-keyword",
+            "state": "static.collection-keyword.predicate",
+            "expected": "a collection explicitly anchored in the battlefield-permanent domain",
+            "found": "hexproof",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-previously-unused-count-combination-needs-no-new-production",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{G}",
+        "oracleText": "{T}: This creature deals 1 damage to any target for each Equipment you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "anyTarget"
+                    },
+                    "id": "targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "countPermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Equipment"
+                    }
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetDamageable",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-previously-unused-count-combination-needs-no-new-production-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{2}{G}",
+        "oracleText": "{T}: You gain 1 life for each other Elf you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "excludeSource": true,
+                    "kind": "countPermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elf"
+                    }
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-subtype-head-without-card-or-spell-names-permanents-in-every-parent",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Goblin Warrior",
+        "manaCost": "{2}{G}",
+        "oracleText": "Goblins you control have haste.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Goblin"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-subtype-head-without-card-or-spell-names-permanents-in-every-parent-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Elf Warrior",
+        "manaCost": "{2}{G}",
+        "oracleText": "Other Elves you control get +1/+1.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "modifyPowerToughness",
+                  "objects": {
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "excludeSource": true,
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elf"
+                    }
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 1
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-subtype-head-without-card-or-spell-names-permanents-in-every-parent-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "{2}{G}",
+        "oracleText": "{2}, Sacrifice a creature: Put a +1/+1 counter on each Vampire you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}"
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "id": "activationCostPermanent1",
+                    "kind": "chosenObject"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "activationCostPermanent1",
+                    "kind": "chooseObjects",
+                    "quantity": {
+                      "kind": "exactly",
+                      "value": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Vampire"
+                    }
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-subtype-head-without-card-or-spell-names-permanents-in-every-parent-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Destroy target Wall.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Wall"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "coordinators-the-query-returns-are-refused-or-read-by-their-parent",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target creature and player gets +2/+2 until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "target-list.complete",
+            "expected": "a complete target list before the subject's verb",
+            "found": "and",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "target-list.complete",
+            "expected": "a complete target list before the subject's verb",
+            "found": "and",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "coordinators-the-query-returns-are-refused-or-read-by-their-parent-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target creature or player gets +2/+2 until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `get` is not read for a declared target object",
+            "found": "gets",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `get` is not read for a declared target object",
+            "found": "gets",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "coordinators-the-query-returns-are-refused-or-read-by-their-parent-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "If you control an artifact, creatures or planeswalkers you control get +1/+1 until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "excludeSource": false,
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "kind": "modifyPowerToughness",
+                      "object": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "or",
+                          "operands": [
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Planeswalker"
+                            }
+                          ]
+                        }
+                      },
+                      "power": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "toughness": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "damage-to-a-bare-subtype-collection-keeps-its-damageable-type-check",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Probe deals 2 damage to each Goblin.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.collection.validation",
+            "expected": "a damageable permanent collection",
+            "found": ".",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "plain-damage-effect",
+            "state": "effect.damage.collection.validation",
+            "expected": "a damageable permanent collection",
+            "found": ".",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "damage-to-a-bare-subtype-collection-keeps-its-damageable-type-check-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Probe deals 2 damage to each Goblin creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "subtypeContains",
+                          "value": "Goblin"
+                        },
+                        {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      ]
+                    }
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-card-and-spell-nouns-keep-their-own-domain",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Search your library for an Elf card, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elf"
+                    },
+                    "zone": {
+                      "kind": "library",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "revealCards"
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "shuffleZone",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-card-and-spell-nouns-keep-their-own-domain-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{2}{G}",
+        "oracleText": "Instant and sorcery spells you control have deathtouch.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "deathtouch",
+                  "kind": "grantKeywordToSpells",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Instant"
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Sorcery"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-card-and-spell-nouns-keep-their-own-domain-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature deals damage to a player, you may put a Goblin permanent card from your hand onto the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "candidates": {
+                    "kind": "cards",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "subtypeContains",
+                          "value": "Goblin"
+                        },
+                        {
+                          "kind": "isPermanentCard"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "id": "optionalCardDeployment",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "optionalCardDeployment",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "battlefield",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "tapped": false
+                  }
+                }
+              ],
+              "event": {
+                "kind": "damageDealtBySource",
+                "recipient": {
+                  "kind": "player",
+                  "player": {
+                    "kind": "eachPlayer"
+                  }
+                },
+                "source": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-card-and-spell-nouns-keep-their-own-domain-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "If a Goblin source would deal damage to you, prevent that damage.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "event": {
+                    "damage": "any",
+                    "recipients": [
+                      {
+                        "kind": "player",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ],
+                    "source": {
+                      "kind": "objects",
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Goblin"
+                      }
+                    }
+                  },
+                  "kind": "replaceDamage",
+                  "replacement": {
+                    "amount": {
+                      "kind": "eventQuantity"
+                    },
+                    "kind": "prevent"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-is-lowered-by-the-shared-aggregate-as-its-set-exclusion",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this creature enters, you gain life equal to the greatest toughness among other creatures you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "amount": {
+                    "function": "greatest",
+                    "kind": "aggregateObjects",
+                    "objects": {
+                      "excludeSource": true,
+                      "kind": "eachPermanent",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "property": "toughness"
+                  },
+                  "kind": "gainLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-names-the-source-only-when-the-source-is-the-affected-object",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{2}{G}",
+        "oracleText": "This creature gets +1/+1 for each other Elf you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "modifyPowerToughness",
+                  "objects": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "excludeSource": true,
+                    "kind": "countPermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elf"
+                    }
+                  },
+                  "toughness": {
+                    "excludeSource": true,
+                    "kind": "countPermanents",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elf"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-names-the-source-only-when-the-source-is-the-affected-object-2",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature attacks, it gets +1/+0 until end of turn for each other attacking Goblin.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "modifyPowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "allPlayers": true,
+                    "excludeSource": true,
+                    "kind": "countPermanents",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "isAttacking"
+                        },
+                        {
+                          "kind": "subtypeContains",
+                          "value": "Goblin"
+                        }
+                      ]
+                    }
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 0
+                  }
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-names-the-source-only-when-the-source-is-the-affected-object-3",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Creature — Nephilim",
+        "manaCost": "{2}{G}",
+        "oracleText": "Nephilim you control get +1/+1 for each other Nephilim you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-names-the-source-only-when-the-source-is-the-affected-object-4",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{2}{G}",
+        "oracleText": "Each legendary creature you control gets +1/+1 for each other legendary creature you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-names-the-source-only-when-the-source-is-the-affected-object-5",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{G}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+1 for each other creature you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "enchant",
+                "where": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/power",
+                "contains": "\"excludeAffectedObject\":true"
+              },
+              {
+                "pointer": "/modifiers/0/power",
+                "notContains": "\"excludeSource\""
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

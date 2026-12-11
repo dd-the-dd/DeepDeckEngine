@@ -1,0 +1,354 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "object-query-state-adjectives-player-heads-batch18",
+  "cases": [
+    {
+      "id": "exact-vengeful-ancestor-goaded-attacker",
+      "request": {
+        "cardName": "Vengeful Ancestor",
+        "typeLine": "Creature — Spirit Dragon",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Flying\nWhenever this creature enters or attacks, goad target creature. (Until your next turn, that creature attacks each combat if able and attacks a player other than you if able.)\nWhenever a goaded creature attacks, it deals 1 damage to its controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isGoaded\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mutagen-connoisseur-transformed-count",
+      "request": {
+        "cardName": "Mutagen Connoisseur",
+        "typeLine": "Creature — Vedalken Mutant",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "Flying, vigilance\nThis creature gets +1/+0 for each transformed permanent you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isTransformed\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-oculus-whelp-transformed-condition",
+      "request": {
+        "cardName": "Oculus Whelp",
+        "typeLine": "Creature — Phyrexian Dragon",
+        "manaCost": "{3}{U}",
+        "oracleText": "Flying\nAs long as you control a transformed permanent, this creature has \"When this creature dies, draw a card.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isTransformed\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-goaded-creature",
+      "request": {
+        "cardName": "Probe Goad Breaker",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target goaded creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isGoaded\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-double-faced-creature",
+      "request": {
+        "cardName": "Probe Face Breaker",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target double-faced creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isDoubleFaced\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-opponent-who-controls-transformed-permanent",
+      "request": {
+        "cardName": "Probe Moon Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent who controls a transformed permanent loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"filterPlayers\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"isTransformed\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-who-cast-a-spell-this-turn",
+      "request": {
+        "cardName": "Probe Cast Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent who cast a spell this turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"filterPlayers\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"event\":\"spellCast\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"quantifiedPlayer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-who-didnt-cast-a-creature-spell",
+      "request": {
+        "cardName": "Probe Idle Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent who didn't cast a creature spell this turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"filterPlayers\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"event\":\"spellCast\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<=\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-state-adjective",
+      "request": {
+        "cardName": "Probe Cursed Watch",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a cursed creature attacks, it deals 1 damage to its controller.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "cursed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-face-adjective",
+      "request": {
+        "cardName": "Probe Flipped Count",
+        "typeLine": "Creature — Mutant",
+        "manaCost": "{2}",
+        "oracleText": "This creature gets +1/+0 for each flipped permanent you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "found": "flipped"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-suspended-is-not-a-permanent-status",
+      "request": {
+        "cardName": "Probe Suspended Breaker",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target suspended creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-history-of-another-turn",
+      "request": {
+        "cardName": "Probe Last Turn Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent who cast a spell last turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.player.cast.duration",
+            "found": "last"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unread-player-history-verb",
+      "request": {
+        "cardName": "Probe Draw Tax",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent who drew a card this turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-set.relative.who.verb",
+            "found": "drew"
+          }
+        ]
+      }
+    }
+  ]
+}

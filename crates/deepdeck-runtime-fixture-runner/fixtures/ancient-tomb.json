@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "ancient-tomb-adds-two-colorless-and-damages-controller",
+  "seed": 46,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/ancient_tomb_fsm.json", "case": "ancient-tomb-composes-fixed-mana-with-targetless-controller-damage", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Ancient Tomb pilot",
+        "life": 20,
+        "battlefield": [{
+          "id": "ancient-tomb",
+          "name": "Ancient Tomb",
+          "typeLine": "Land"
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "ancient-tomb"
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["C", "C"] },
+    { "kind": "lifeTotal", "playerId": "player-0", "equals": 18 },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "ancient-tomb",
+      "equals": true
+    },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "damageDealt", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

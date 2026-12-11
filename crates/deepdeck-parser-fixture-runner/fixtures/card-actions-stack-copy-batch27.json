@@ -1,0 +1,465 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/card-actions-stack-copy-batch27",
+  "cases": [
+    {
+      "id": "exact-athreos-return-that-card-death-or-exile",
+      "request": {
+        "cardName": "Athreos, Shroud-Veiled",
+        "typeLine": "Legendary Enchantment Creature — God",
+        "manaCost": "{4}{W}{B}",
+        "oracleText": "Indestructible\nAs long as your devotion to white and black is less than seven, Athreos isn't a creature.\nAt the beginning of your end step, put a coin counter on another target creature.\nWhenever a creature with a coin counter on it dies or is put into exile, return that card to the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kayas-ghostform-return-that-card",
+      "request": {
+        "cardName": "Kaya's Ghostform",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{B}",
+        "oracleText": "Enchant creature or planeswalker you control\nWhen enchanted permanent dies or is put into exile, return that card to the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringCard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-leaves-or-exile-union-that-card-to-hand",
+      "request": {
+        "cardName": "Union Card Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a nontoken creature you control dies or is put into exile, return that card to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "triggeringCard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-union-has-no-card",
+      "request": {
+        "cardName": "Token Card Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature token you control dies or is put into exile, return that card to the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-precursor-golem-copy-per-other-golem",
+      "request": {
+        "cardName": "Precursor Golem",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{5}",
+        "oracleText": "When this creature enters, create two 3/3 colorless Golem artifact creature tokens.\nWhenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "Golem"
+              },
+              {
+                "pointer": "",
+                "notContains": "mayChooseNewTargets\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zada-copy-per-other-creature-you-control",
+      "request": {
+        "cardName": "Zada, Hedron Grinder",
+        "typeLine": "Legendary Creature — Goblin Ally",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever you cast an instant or sorcery spell that targets only Zada, copy that spell for each other creature you control that the spell could target. Each copy targets a different one of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "controller"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ink-treader-copy-the-spell-per-other-creature",
+      "request": {
+        "cardName": "Ink-Treader Nephilim",
+        "typeLine": "Creature — Nephilim",
+        "manaCost": "{R}{G}{W}{U}",
+        "oracleText": "Whenever a player casts an instant or sorcery spell, if that spell targets only this creature, copy the spell for each other creature that spell could target. Each copy targets a different one of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-copy-that-spell-per-other-opponent-artifact",
+      "request": {
+        "cardName": "Per Target Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast an instant spell that targets only this creature, copy that spell for each other artifact creature your opponents control that spell could target. Each copy targets a different one of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-per-target-copy-without-distribution",
+      "request": {
+        "cardName": "Undistributed Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast an instant or sorcery spell that targets only this creature, copy that spell for each other creature you control that the spell could target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mirrorwing-performer-copies-per-other-creature-they-control",
+      "request": {
+        "cardName": "Mirrorwing Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Flying\nWhenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachOtherTarget"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-distribution-names-other-noun",
+      "request": {
+        "cardName": "Wrong Noun Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "Whenever you cast an instant or sorcery spell that targets only this creature, copy that spell for each other creature you control that the spell could target. Each copy targets a different one of those artifacts.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tzaangor-shaman-next-instant-or-sorcery-copy",
+      "request": {
+        "cardName": "Tzaangor Shaman",
+        "typeLine": "Creature — Mutant Shaman",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "Flying\nSorcerous Elixir — Whenever this creature deals combat damage to a player, copy the next instant or sorcery spell you cast this turn when you cast it. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "installDelayedSpellCastTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "mayChooseNewTargets"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-flamehold-grappler-next-spell-copy",
+      "request": {
+        "cardName": "Flamehold Grappler",
+        "typeLine": "Creature — Human Monk",
+        "manaCost": "{U}{R}{W}",
+        "oracleText": "First strike\nWhen this creature enters, copy the next spell you cast this turn when you cast it. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "installDelayedSpellCastTrigger"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-next-creature-spell-copy-at-upkeep",
+      "request": {
+        "cardName": "Next Copy Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of your upkeep, copy the next creature spell you cast this turn when you cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "copyStackItem"
+              },
+              {
+                "pointer": "",
+                "contains": "installDelayedSpellCastTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "Creature"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sea-gate-stormcaller-twice-instead",
+      "request": {
+        "cardName": "Sea Gate Stormcaller",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-next-spell-copy-opponent-cast",
+      "request": {
+        "cardName": "Opponent Next Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "At the beginning of your upkeep, copy the next instant spell an opponent casts this turn when they cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

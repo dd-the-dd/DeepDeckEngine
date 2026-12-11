@@ -1,0 +1,32 @@
+//! Casting and activation: permissions, declarations, costs and payment.
+
+mod ability_declarations;
+mod activated_costs;
+mod activation;
+mod card_declarations;
+mod costs;
+mod declarations;
+mod graveyard_exile_payment;
+mod keyword_costs;
+mod payment;
+mod permissions;
+mod staged_targets;
+
+use super::*;
+
+pub(in crate::engine) use costs::{
+    SpellCastOrigin, fixed_set_cost_supported, spell_grant_origin_admits,
+    spell_grant_origin_supported,
+};
+pub(in crate::engine) use graveyard_exile_payment::{
+    DELVE_CARDS, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
+    payment_deferred_key,
+};
+pub(in crate::engine) use staged_targets::{STAGED_TARGETS, TargetStaging};
+
+#[derive(Clone, Debug)]
+pub(in crate::engine) struct CastingDeclaration {
+    pub(in crate::engine) decisions: BTreeMap<String, Value>,
+    pub(in crate::engine) targets: BTreeMap<String, TargetRef>,
+    pub(in crate::engine) target_order: Vec<String>,
+}

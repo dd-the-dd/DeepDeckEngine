@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "clause-coordination-batch24/elided-recipient-damages-target-player-and-their-creatures",
+  "seed": 24101,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-coordination-subject-cells-batch24.json",
+    "case": "sibling-elided-recipient-each-creature-of-target-player",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "life": 20,
+        "manaPool": [
+          "R",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "ember-probe",
+            "name": "Ember Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{R}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "own-bear",
+            "name": "Own Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "life": 20,
+        "battlefield": [
+          {
+            "id": "their-bear",
+            "name": "Their Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "their-wall",
+            "name": "Their Wall",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "0",
+            "toughness": "4"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "ember-probe",
+      "declarationDecisions": {
+        "targetPlayer": [
+          {
+            "player": {
+              "playerId": "player-1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 18
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 20
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "their-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "their-wall",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "own-bear",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "damageDealt",
+      "equals": 3
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

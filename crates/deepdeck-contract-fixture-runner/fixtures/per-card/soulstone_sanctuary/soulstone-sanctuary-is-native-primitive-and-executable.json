@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/soulstone_sanctuary/soulstone-sanctuary-is-native-primitive-and-executable",
+  "cardName": "Soulstone Sanctuary",
+  "expectedExecutable": true,
+  "input": {
+    "id": "soulstone-sanctuary-soulstone-sanctuary-is-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "Soulstone Sanctuary",
+      "typeLine": "Land",
+      "manaCost": null,
+      "oracleText": "{T}: Add {C}.\n{4}: This land becomes a 3/3 creature with vigilance and all creature types. It's still a land.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

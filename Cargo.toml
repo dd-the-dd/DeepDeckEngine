@@ -1,7 +1,25 @@
 [package]
 name = "mtg-engine"
-version = "0.1.2"
+version = "0.1.6"
 edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harnesses below.
+autotests = false
+
+[workspace]
+members = [
+    ".",
+    "crates/deepdeck-card-domain",
+    "crates/deepdeck-card-catalog",
+    "crates/deepdeck-oracle",
+    "crates/deepdeck-engine-state",
+    "crates/deepdeck-engine-runtime",
+    "crates/deepdeck-card-compiler",
+    "crates/deepdeck-runtime-fixture-runner",
+    "crates/deepdeck-contract-fixture-runner",
+    "crates/deepdeck-parser-fixture-runner",
+    "crates/deepdeck-oracle-engine-contracts",
+]
+resolver = "3"
 
 [dependencies]
 dotenvy = "0.15"
@@ -12,6 +30,10 @@ serde_json = "1"
 ureq = { version = "2", features = ["json"] }
 tungstenite = "0.27"
 rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
+deepdeck-card-catalog = { path = "crates/deepdeck-card-catalog" }
+deepdeck-card-compiler = { path = "crates/deepdeck-card-compiler" }
+deepdeck-oracle = { path = "crates/deepdeck-oracle" }
+deepdeck-engine-runtime = { path = "crates/deepdeck-engine-runtime" }
 
 [lib]
 name = "mtg_engine"
@@ -31,3 +53,15 @@ incremental = true
 [profile.test]
 debug = 0
 incremental = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "playable_model"
+path = "tests/playable_model.rs"
+
+[[test]]
+name = "slow"
+path = "tests/slow.rs"

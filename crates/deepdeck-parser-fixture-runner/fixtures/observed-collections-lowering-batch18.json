@@ -1,0 +1,447 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "observed-collections-lowering-batch18",
+  "cases": [
+    {
+      "id": "gyruda-exact-population-mill-restated-by-milled-cards",
+      "request": {
+        "cardName": "Gyruda, Doom of Depths",
+        "typeLine": "Legendary Creature — Demon Kraken",
+        "manaCost": "{4}{U/B}{U/B}",
+        "oracleText": "Companion — Your starting deck contains only cards with even mana values. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Gyruda enters, each player mills four cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "companion"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "forEachPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "milledCards"
+              },
+              {
+                "pointer": "",
+                "contains": "collect"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-population-reveal-restated-by-revealed-cards",
+      "request": {
+        "cardName": "Probe Lantern",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Each opponent reveals their hand. You may put a land card from among the revealed cards onto the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "collection.reference.complete",
+            "found": "onto"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-population-mill-restated-as-exiled",
+      "request": {
+        "cardName": "Probe Misread",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Each player mills four cards. Put a creature card from among the exiled cards onto the battlefield under your control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "elvish-elegy-exact-milled-cards-after-intervening-action",
+      "request": {
+        "cardName": "Elvish Elegy",
+        "typeLine": "Kindred Sorcery — Elf",
+        "manaCost": "{B/G}",
+        "oracleText": "Mill three cards, then each creature card in your graveyard perpetually gets +1/+1. You may put an Elf or land card from among the milled cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "milledCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-mill-then-if-you-do-from-among-the-milled-cards",
+      "request": {
+        "cardName": "Probe Sifter",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Mill three cards, then draw a card. You may discard a card. If you do, put a creature card from among the milled cards into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "milledCards"
+              },
+              {
+                "pointer": "/effects/2/cost/kind",
+                "equals": "discardCard"
+              },
+              {
+                "pointer": "/effects/2/effects/0/from/binding",
+                "equals": "milledCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manabond-exact-demanded-hand-reveal-read-from-it",
+      "request": {
+        "cardName": "Manabond",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your end step, you may reveal your hand and put all land cards from it onto the battlefield. If you do, discard your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "revealedHand"
+              },
+              {
+                "pointer": "",
+                "contains": "revealCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-demanded-hand-reveal-read-by-cards-revealed-this-way",
+      "request": {
+        "cardName": "Probe Showing",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Reveal your hand. Put all land cards revealed this way onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "revealedHand"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-hand-reveal-read-as-milled-cards",
+      "request": {
+        "cardName": "Probe Mismatch",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Reveal your hand. Put all land cards from among the milled cards onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rishadan-brigand-exact-population-sacrifice-unless-paid",
+      "request": {
+        "cardName": "Rishadan Brigand",
+        "typeLine": "Creature — Human Pirate",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nWhen this creature enters, each opponent sacrifices a permanent of their choice unless they pay {3}.\nThis creature can block only creatures with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tryPayCost"
+              },
+              {
+                "pointer": "",
+                "contains": "costWasPaid"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rishadan-footpad-exact-population-sacrifice-unless-paid",
+      "request": {
+        "cardName": "Rishadan Footpad",
+        "typeLine": "Creature — Human Pirate",
+        "manaCost": "{3}{U}",
+        "oracleText": "When this creature enters, each opponent sacrifices a permanent of their choice unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tryPayCost"
+              },
+              {
+                "pointer": "",
+                "contains": "sacrifice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-population-mill-unless-paid",
+      "request": {
+        "cardName": "Probe Toll",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, each opponent mills two cards unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "tryPayCost"
+              },
+              {
+                "pointer": "",
+                "contains": "mill"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "purphoros-exact-delayed-sacrifice-of-earlier-step-move",
+      "request": {
+        "cardName": "Purphoros, Bronze-Blooded",
+        "typeLine": "Legendary Enchantment Creature — God",
+        "manaCost": "{4}{R}",
+        "oracleText": "Indestructible\nAs long as your devotion to red is less than five, Purphoros isn't a creature.\nOther creatures you control have haste.\n{2}{R}: You may put a red creature card or an artifact creature card from your hand onto the battlefield. Sacrifice it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "movedOntoBattlefield"
+              },
+              {
+                "pointer": "",
+                "contains": "captureBindings"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-delayed-exile-of-earlier-optional-step-move",
+      "request": {
+        "cardName": "Probe Forge",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{1}{R}: You may put a red creature card or an artifact creature card from your hand onto the battlefield. Exile it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "",
+                "contains": "captureBindings"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rockalanche-exact-earthbend-where-x",
+      "request": {
+        "cardName": "Rockalanche",
+        "typeLine": "Sorcery — Lesson",
+        "manaCost": "{2}{G}",
+        "oracleText": "Earthbend X, where X is the number of Forests you control. (Target land you control becomes a 0/0 creature with haste that's still a land. Put X +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)\nFlashback {5}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "earthbend"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-earthbend-x-without-definition",
+      "request": {
+        "cardName": "Probe Quake",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Earthbend X.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
+          }
+        ]
+      }
+    }
+  ]
+}

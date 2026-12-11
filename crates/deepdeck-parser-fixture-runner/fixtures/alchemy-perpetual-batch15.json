@@ -1,0 +1,563 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "alchemy-perpetual-batch15",
+  "cases": [
+    {
+      "id": "ethereal-grasp-exact-declared-permanent-perpetually-gains-quoted-abilities",
+      "request": {
+        "cardName": "Ethereal Grasp",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Tap target creature. That creature perpetually gains \"This creature doesn't untap during your untap step\" and \"{8}: Untap this creature.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"grantAbility\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"tapPermanent\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "kobold-warcaller-exact-chosen-hand-card-perpetually-gains-keyword",
+      "request": {
+        "cardName": "Kobold Warcaller",
+        "typeLine": "Creature — Kobold",
+        "manaCost": "{R}",
+        "oracleText": "{T}: Choose a creature card in your hand. It perpetually gains haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"haste\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "leonin-sanctifier-exact-entry-choice-perpetually-gains-lifelink",
+      "request": {
+        "cardName": "Leonin Sanctifier",
+        "typeLine": "Creature — Cat Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Lifelink\nWhen Leonin Sanctifier enters the battlefield, choose a creature card in your hand. It perpetually gains lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"lifelink\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "scion-of-shiv-exact-source-perpetually-gets-stats",
+      "request": {
+        "cardName": "Scion of Shiv",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Flying\n{2}{R}: Scion of Shiv perpetually gets +1/+0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "guildpact-greenwalker-exact-chosen-card-incorporates-and-gets",
+      "request": {
+        "cardName": "Guildpact Greenwalker",
+        "typeLine": "Creature — Plant Rhino",
+        "manaCost": "{2}{G}",
+        "oracleText": "When Guildpact Greenwalker enters, you may choose a creature card in your hand. If you do, that card perpetually incorporates {1}{G} and gets +4/+4.\nMulticolored creatures you control have ward {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"incorporateManaCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{1}{G}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "feed-the-bog-exact-bare-plural-graveyard-cards-perpetually-get",
+      "request": {
+        "cardName": "Feed the Bog",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Replicate {1}{B}\nCreature cards in your graveyard perpetually get +1/+1. Then return target creature card with mana value 3 or less from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsInZone\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "kithkin-brinefarer-exact-hand-population-ability-reads-other-ability-stays-open",
+      "request": {
+        "cardName": "Kithkin Brinefarer",
+        "typeLine": "Creature — Kithkin Warrior Bard",
+        "manaCost": "{1}{G}{W}",
+        "oracleText": "Whenever a Kithkin card is put into your hand from your library, conjure a duplicate of that card into your hand.\nWhenever you attack, Kithkin creature cards in your hand perpetually get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsInZone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pearl-collector-exact-another-target-perpetually-gains-trigger-limit-stays-open",
+      "request": {
+        "cardName": "Pearl Collector",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{2}{B}",
+        "oracleText": "Deathtouch, Lifelink\nAt the beginning of your second main phase, if you gained 4 or more life this turn, conjure a card named Mox Pearl into your hand. This ability triggers only once.\n{2}{W}: Another target creature perpetually gains lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"lifelink\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sarkhan-wanderer-to-shiv-exact-granted-cost-statics-stay-explicit",
+      "request": {
+        "cardName": "Sarkhan, Wanderer to Shiv",
+        "typeLine": "Legendary Planeswalker — Sarkhan",
+        "manaCost": "{3}{R}",
+        "oracleText": "+1: Dragon cards in your hand perpetually gain \"This spell costs {1} less to cast,\" and \"You may pay {X} rather than pay this spell's mana cost, where X is its mana value.\"\n+1: Conjure a card named Shivan Dragon into your hand.\n−2: Sarkhan, Wanderer to Shiv deals 3 damage to target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nantuko-slicer-exact-unknown-granted-keyword-fails-committed",
+      "request": {
+        "cardName": "Nantuko Slicer",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Kicker {B}\nWhen this creature enters, return target card from your graveyard to your hand. If this spell was kicked, conjure a duplicate of target card in an opponent's graveyard into your hand. It perpetually gains prismatic.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "forgefire-automaton-exact-possessed-base-power-lifetime-stays-explicit",
+      "request": {
+        "cardName": "Forgefire Automaton",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{7}",
+        "oracleText": "Prototype {2}{B} — 3/2\nAt the beginning of your upkeep, return target creature card with power less than this creature's power from your graveyard to the battlefield. Its base power perpetually becomes equal to this creature's power.",
+        "layout": "prototype",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-target-graveyard-card-perpetually-gains-flying",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature card in your graveyard perpetually gains flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-chosen-hand-card-perpetually-gets-and-gains",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose a creature card in your hand. It perpetually gets +2/+0 and gains trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"trample\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-sought-card-perpetually-gets-stats",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Seek a creature card. It perpetually gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"modifyPowerToughness\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-zone-population-with-subtype-perpetually-gains",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Elf creature cards in your library perpetually gain deathtouch.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"perpetual\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"grantKeyword\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"deathtouch\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"cardsInZone\""
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-player-subject-perpetually-refuses",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target player perpetually gains 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-perpetual-card-change-with-turn-window-refuses",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose a creature card in your hand. It perpetually gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-perpetual-card-damage-verb-refuses",
+      "request": {
+        "cardName": "Perpetual Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Choose a creature card in your hand. It perpetually deals 2 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

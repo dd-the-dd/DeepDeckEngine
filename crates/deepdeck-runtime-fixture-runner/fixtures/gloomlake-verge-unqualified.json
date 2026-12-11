@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "gloomlake-verge-is-unavailable-without-island-or-swamp",
+  "seed": 50,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/oracle-ground-truth.json", "case": "gloomlake-verge", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Unqualified Gloomlake Verge pilot",
+        "battlefield": [
+          {
+            "id": "gloomlake-verge",
+            "name": "Gloomlake Verge",
+            "typeLine": "Land"
+          },
+          {
+            "id": "forest-only",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest"
+          },
+          {
+            "id": "misleading-island-name",
+            "name": "Island",
+            "typeLine": "Artifact"
+          }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "manaAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "gloomlake-verge",
+      "manaSymbols": ["B"],
+      "equals": false
+    },
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": [] },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "gloomlake-verge",
+      "equals": false
+    },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

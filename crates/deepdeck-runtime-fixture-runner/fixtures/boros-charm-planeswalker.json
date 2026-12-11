@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "boros-charm-damage-mode-removes-four-loyalty-from-planeswalker",
+  "seed": 10304,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/boros_charm_fsm.json", "case": "boros-charm-native-modal-primitives-are-executable", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Boros Charm caster",
+        "hand": [{ "id": "boros-charm", "name": "Boros Charm", "typeLine": "Instant", "manaCost": "{R}{W}" }]
+      },
+      {
+        "id": "player-1",
+        "name": "Planeswalker controller",
+        "life": 20,
+        "battlefield": [{
+          "id": "target-planeswalker",
+          "name": "Target Planeswalker",
+          "typeLine": "Legendary Planeswalker — Test",
+          "counters": { "loyalty": 7 }
+        }]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "boros-charm",
+    "decisions": { "chosenModes": ["mode1"] },
+    "targets": { "mode1:targetDamageable": { "permanent": { "instanceId": "player-1:target-planeswalker:0" } } }
+  },
+  "assertions": [
+    { "kind": "permanentCounter", "playerId": "player-1", "definitionId": "target-planeswalker", "counter": "loyalty", "equals": 3 },
+    { "kind": "lifeTotal", "playerId": "player-1", "equals": 20 },
+    { "kind": "eventCount", "eventKind": "damageDealt", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

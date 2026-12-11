@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/plan_counter_reflexive/filtered-group-tap-event-is-not-locked-to-creatures",
+  "cardName": "Test Plan",
+  "expectedExecutable": true,
+  "input": {
+    "id": "plan-counter-reflexive-filtered-group-tap-event-is-not-locked-to-creatures",
+    "oracle": {
+      "cardName": "Test Plan",
+      "typeLine": "Enchantment — Plan",
+      "manaCost": "{2}{U}",
+      "oracleText": "Whenever one or more artifacts you control become tapped, draw two cards, then discard a card and put a charge counter on this enchantment."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

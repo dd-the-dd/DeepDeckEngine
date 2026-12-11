@@ -1,0 +1,290 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch20-review-fixes",
+  "cases": [
+    {
+      "id": "exact-reign-of-terror-every-alternative-binds-the-read-result",
+      "request": {
+        "cardName": "Reign of Terror",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Destroy all green creatures or all white creatures. They can't be regenerated. You lose 2 life for each creature that died this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/options/0/effects/0/bind",
+                "equals": "actionResult:1"
+              },
+              {
+                "pointer": "/effects/0/options/1/effects/0/bind",
+                "equals": "actionResult:1"
+              },
+              {
+                "pointer": "/effects/1/amount/right/binding",
+                "equals": "actionResult:1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-an-alternative-without-the-read-producer-is-refused",
+      "request": {
+        "cardName": "Probe Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Destroy all green creatures or exile target creature. You lose 2 life for each creature destroyed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.alternatives.shared-result"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fanatic-of-the-harrowing-you-is-not-each-players-union",
+      "request": {
+        "cardName": "Fanatic of the Harrowing",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature enters, each player discards a card. If you discarded a card this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.action-result.condition"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-you-discarded-restates-the-controllers-own-discard",
+      "request": {
+        "cardName": "Probe Fanatic",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature enters, discard a card. If you discarded a creature card this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "conditional"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rohgahh-them-is-not-only-the-named-collection",
+      "request": {
+        "cardName": "Rohgahh of Kher Keep",
+        "typeLine": "Legendary Creature — Kobold",
+        "manaCost": "{2}{B}{B}{R}{R}",
+        "oracleText": "At the beginning of your upkeep, you may pay {R}{R}{R}. If you don't, tap Rohgahh and all creatures named Kobolds of Kher Keep, then an opponent gains control of them.\nCreatures you control named Kobolds of Kher Keep get +2/+2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.affected-collection.other-subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-them-names-the-whole-tapped-collection",
+      "request": {
+        "cardName": "Probe Warlord",
+        "typeLine": "Creature — Kobold",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, tap all creatures named Kobolds of Kher Keep, then an opponent gains control of them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/id",
+                "equals": "affectedCollection0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-barreling-attack-captures-the-relation-anchor",
+      "request": {
+        "cardName": "Barreling Attack",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Target creature gains trample until end of turn. When that creature becomes blocked this turn, it gets +1/+1 until end of turn for each creature blocking it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/effects/0/power/where/operands/1/object",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "delayedCapture1_0"
+                }
+              },
+              {
+                "pointer": "/effects/1/followedObject",
+                "equals": "delayedCapture1_0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-union-member-with-its-own-subject-is-not-the-followed-object",
+      "request": {
+        "cardName": "Probe Watcher",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, tap target creature. When that creature becomes untapped or this creature attacks, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "delayed-trigger.followed-object.union-subject"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-an-elided-union-member-shares-the-followed-object",
+      "request": {
+        "cardName": "Probe Watcher",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, tap target creature. When that creature becomes untapped or attacks, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-half-your-life-is-the-shared-numeric-amount",
+      "request": {
+        "cardName": "Probe Pact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Pay half your life, rounded up: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/costs/0/amount/kind",
+                "equals": "divide"
+              },
+              {
+                "pointer": "/costs/0/amount/round",
+                "equals": "up"
+              },
+              {
+                "pointer": "/costs/0/amount/left/kind",
+                "equals": "lifeTotal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-half-your-life-has-no-additional-cost-route",
+      "request": {
+        "cardName": "Probe Toll",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "As an additional cost to cast this spell, pay half your life, rounded up.\nDraw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "additional-cost.action.pay-life"
+          }
+        ]
+      }
+    }
+  ]
+}

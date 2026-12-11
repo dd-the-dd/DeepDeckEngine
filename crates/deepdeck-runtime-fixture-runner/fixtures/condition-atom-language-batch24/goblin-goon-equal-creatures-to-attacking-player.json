@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "condition-atom-language-batch24/attacking-player-equal-count-cant-block",
+  "seed": 2403,
+  "rule": {
+    "kind": "staticAbility",
+    "source": {
+      "kind": "self"
+    },
+    "activeWhile": {
+      "kind": "inZone",
+      "object": {
+        "kind": "self"
+      },
+      "zone": {
+        "kind": "battlefield"
+      }
+    },
+    "modifiers": [
+      {
+        "kind": "grantKeyword",
+        "objects": {
+          "kind": "self"
+        },
+        "keyword": "cantBlock"
+      }
+    ],
+    "condition": {
+      "kind": "not",
+      "operand": {
+        "kind": "compare",
+        "operator": ">",
+        "left": {
+          "kind": "countPermanents",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          },
+          "excludeSource": false
+        },
+        "right": {
+          "kind": "countPermanents",
+          "player": {
+            "kind": "activePlayer"
+          },
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          },
+          "excludeSource": false
+        }
+      }
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-1",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Blocker",
+        "battlefield": [
+          {
+            "id": "goon",
+            "name": "Goblin Goon",
+            "typeLine": "Creature — Goblin Mutant",
+            "manaCost": "{3}{R}",
+            "power": "6",
+            "toughness": "6",
+            "rules": [
+              {
+                "kind": "staticAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "activeWhile": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "battlefield"
+                  }
+                },
+                "modifiers": [
+                  {
+                    "kind": "grantKeyword",
+                    "objects": {
+                      "kind": "self"
+                    },
+                    "keyword": "cantBlock"
+                  }
+                ],
+                "condition": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "compare",
+                    "operator": ">",
+                    "left": {
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "excludeSource": false
+                    },
+                    "right": {
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "activePlayer"
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "excludeSource": false
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "p0-bear-0",
+            "name": "Bear",
+            "typeLine": "Creature - Bear",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "p0-bear-1",
+            "name": "Bear",
+            "typeLine": "Creature - Bear",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Attacker",
+        "battlefield": [
+          {
+            "id": "attacker",
+            "name": "Opponent Ground",
+            "typeLine": "Creature - Bear",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "p1-bear-0",
+            "name": "Bear",
+            "typeLine": "Creature - Bear",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "p1-bear-1",
+            "name": "Bear",
+            "typeLine": "Creature - Bear",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "canBlock",
+      "blockerPlayerId": "player-0",
+      "blockerDefinitionId": "goon",
+      "attackerPlayerId": "player-1",
+      "attackerDefinitionId": "attacker",
+      "equals": false
+    },
+    {
+      "kind": "permanentHasKeyword",
+      "playerId": "player-0",
+      "definitionId": "goon",
+      "keyword": "cantBlock",
+      "equals": true
+    }
+  ]
+}

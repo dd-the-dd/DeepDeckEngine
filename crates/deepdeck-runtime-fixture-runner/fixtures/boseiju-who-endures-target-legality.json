@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "boseiju-who-endures-targets-only-opposing-artifact-enchantment-or-nonbasic-land",
+  "seed": 94,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/boseiju_who_endures_fsm.json", "case": "boseiju-promoted-vocabulary-has-no-unknown-tokens", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Boseiju controller",
+        "manaPool": ["C", "G"],
+        "hand": [{ "id": "boseiju-who-endures", "name": "Boseiju, Who Endures", "typeLine": "Legendary Land" }],
+        "battlefield": [{ "id": "own-artifact", "name": "Own Artifact", "typeLine": "Artifact" }]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          { "id": "opponent-artifact", "name": "Opponent Artifact", "typeLine": "Artifact" },
+          { "id": "opponent-enchantment", "name": "Opponent Enchantment", "typeLine": "Enchantment" },
+          { "id": "opponent-nonbasic-land", "name": "Opponent Nonbasic Land", "typeLine": "Land" },
+          { "id": "opponent-basic-land", "name": "Opponent Basic Land", "typeLine": "Basic Land - Forest" },
+          { "id": "opponent-creature", "name": "Opponent Creature", "typeLine": "Creature", "power": "2", "toughness": "2" }
+        ]
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-artifact" } },
+      "equals": true
+    },
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-enchantment" } },
+      "equals": true
+    },
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-nonbasic-land" } },
+      "equals": true
+    },
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "own-artifact" } },
+      "equals": false
+    },
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-basic-land" } },
+      "equals": false
+    },
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-creature" } },
+      "equals": false
+    }
+  ]
+}

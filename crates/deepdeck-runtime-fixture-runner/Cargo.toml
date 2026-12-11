@@ -1,0 +1,24 @@
+[package]
+name = "deepdeck-runtime-fixture-runner"
+version = "0.1.0"
+edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harness(es) below.
+autotests = false
+publish = false
+
+[dependencies]
+deepdeck-engine-runtime = { path = "../deepdeck-engine-runtime" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lib]
+name = "deepdeck_runtime_fixture_runner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "deepdeck-runtime-fixture-runner"
+path = "src/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

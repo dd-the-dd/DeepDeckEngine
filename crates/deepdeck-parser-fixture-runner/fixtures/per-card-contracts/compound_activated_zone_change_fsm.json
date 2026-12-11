@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/compound_activated_zone_change_fsm",
+  "cases": [
+    {
+      "id": "compound-tap-sacrifice-activation-is-primitive-and-executable",
+      "request": {
+        "cardName": "Test Utility Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Sacrifice this land: Destroy target nonbasic land."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "not",
+                            "operand": {
+                              "kind": "typeLineContains",
+                              "value": "Basic"
+                            }
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "{T}, Sacrifice this land: Destroy target nonbasic land.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

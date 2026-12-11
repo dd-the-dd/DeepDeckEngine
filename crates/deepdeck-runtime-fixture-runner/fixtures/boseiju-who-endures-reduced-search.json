@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "boseiju-who-endures-reduces-to-green-and-searches",
+  "seed": 94,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/boseiju_who_endures_fsm.json", "case": "boseiju-promoted-vocabulary-has-no-unknown-tokens", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Boseiju controller",
+        "manaPool": ["G"],
+        "hand": [{ "id": "boseiju-who-endures", "name": "Boseiju, Who Endures", "typeLine": "Legendary Land" }],
+        "battlefield": [{
+          "id": "legendary-creature",
+          "name": "Legendary Creature",
+          "typeLine": "Legendary Creature - Human",
+          "power": "2",
+          "toughness": "2"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Affected opponent",
+        "library": [
+          { "id": "forest-typed-land", "name": "Forest-Typed Land", "typeLine": "Land - Forest" },
+          { "id": "ineligible-land", "name": "Ineligible Land", "typeLine": "Land" }
+        ],
+        "battlefield": [{ "id": "opponent-artifact", "name": "Opponent Artifact", "typeLine": "Artifact" }]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-artifact" } }
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "decisions": [
+    { "kind": "chooseOption", "index": 1 },
+    { "kind": "selectCards", "count": 1, "take": "forward" }
+  ],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "hand", "definitionId": "boseiju-who-endures", "equals": false },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "boseiju-who-endures", "equals": true },
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": [] },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "graveyard", "definitionId": "opponent-artifact", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "battlefield", "definitionId": "forest-typed-land", "equals": true },
+    { "kind": "permanentTapped", "playerId": "player-1", "definitionId": "forest-typed-land", "equals": false },
+    { "kind": "eventCount", "eventKind": "librarySearched", "playerId": "player-1", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "playerId": "player-1", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 2 }
+  ]
+}

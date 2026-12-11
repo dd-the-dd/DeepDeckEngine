@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/zone_change_search_fsm/destroy-then-optional-search-is-primitive-and-executable-2",
+  "cardName": "Zone Change Search Test",
+  "expectedExecutable": true,
+  "input": {
+    "id": "zone-change-search-fsm-destroy-then-optional-search-is-primitive-and-executable-2",
+    "oracle": {
+      "cardName": "Zone Change Search Test",
+      "typeLine": "Instant",
+      "manaCost": "{1}{B}",
+      "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

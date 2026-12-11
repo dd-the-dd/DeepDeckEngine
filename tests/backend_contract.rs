@@ -83,23 +83,6 @@ fn oracle_backend_returns_canonical_rules_and_audit_stages() {
 }
 
 #[test]
-fn oracle_backend_recognizes_a_spell_self_exile_instruction() {
-    let result = parse_oracle_card(OracleCardParseRequest {
-        card_name: "Spirit Water Revival".to_string(),
-        faces: Vec::new(),
-        layout: None,
-        mana_cost: Some("{1}{U}".to_string()),
-        oracle_text: Some("Exile Spirit Water Revival.".to_string()),
-        type_line: "Sorcery".to_string(),
-    });
-    let value = serde_json::to_value(result).expect("oracle result serializes");
-
-    assert_eq!(value["status"], "canonical");
-    assert_eq!(value["abilities"][0]["rule"]["kind"], "rulesMarker");
-    assert_eq!(value["abilities"][0]["rule"]["exileAfterResolution"], true,);
-}
-
-#[test]
 fn oracle_backend_builds_variable_combat_bonus_from_existing_primitives() {
     let result = parse_oracle_card(OracleCardParseRequest {
         card_name: "Frantic Confrontation".to_string(),
@@ -475,124 +458,6 @@ fn backend_routes_oracle_parse_json() {
     assert_eq!(preflight.status, 200);
 }
 
-/// Feature: Yenna is represented by reusable copy, condition, untap, and scry primitives.
-#[test]
-fn backend_parses_yenna_without_card_specific_copy_flags() {
-    let response = route_json(
-        "POST",
-        "/oracle/parse",
-        &json!({
-            "cardName": "Yenna, Redtooth Regent",
-            "typeLine": "Legendary Creature — Elf Druid",
-            "manaCost": "{2}{G}{W}",
-            "oracleText": "{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, Redtooth Regent, then scry 2. Activate only as a sorcery."
-        })
-        .to_string(),
-    );
-    let body: Value = serde_json::from_str(&response.body).expect("response body parses");
-
-    assert_eq!(response.status, 200);
-    assert_eq!(body["status"], "canonical");
-    let effects = body["abilities"][0]["rule"]["effects"]
-        .as_array()
-        .expect("Yenna has canonical effects");
-    assert_eq!(effects[0]["kind"], "createModifiedTokenCopy");
-    assert!(effects[0].get("attachIfAura").is_none());
-    assert!(effects[0].get("untapSourceAndScryIfAura").is_none());
-    assert_eq!(effects[1]["kind"], "conditionalEffect");
-    assert_eq!(effects[1]["condition"]["kind"], "objectMatchesFilter");
-    assert_eq!(effects[1]["then"][0]["kind"], "untapPermanent");
-    assert_eq!(effects[1]["then"][1]["kind"], "scry");
-}
-
-/// Feature: Taigam composes stack-copy and suspend primitives in Oracle order.
-#[test]
-fn backend_parses_taigam_as_copy_then_suspend_original_spell() {
-    let response = route_json(
-        "POST",
-        "/oracle/parse",
-        &json!({
-            "cardName": "Taigam, Master Opportunist",
-            "typeLine": "Legendary Creature — Human Monk",
-            "manaCost": "{1}{U}",
-            "oracleText": "Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)"
-        })
-        .to_string(),
-    );
-    let body: Value = serde_json::from_str(&response.body).expect("response body parses");
-
-    assert_eq!(response.status, 200);
-    assert_eq!(body["status"], "canonical");
-    let rule = &body["abilities"][0]["rule"];
-    assert_eq!(rule["event"]["spellCastOrdinal"], 2);
-    assert_eq!(rule["effects"][0]["kind"], "copyStackItem");
-    assert_eq!(
-        rule["effects"][0]["object"]["kind"],
-        "triggeringStackObject"
-    );
-    assert_eq!(rule["effects"][1]["kind"], "suspendStackItem");
-    assert_eq!(rule["effects"][1]["timeCounters"]["value"], 4);
-}
-
-/// Feature: Interactive play retrieves compact canonical rules without parser audit stages.
-#[test]
-fn backend_routes_compact_oracle_rules_json() {
-    let response = route_json(
-        "POST",
-        "/oracle/rules",
-        &json!({
-            "cardName": "Consult the Star Charts",
-            "typeLine": "Instant",
-            "manaCost": "{1}{U}",
-            "oracleText": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nLook at the top X cards of your library, where X is the number of lands you control. Put one of those cards into your hand. If this spell was kicked, put two of those cards into your hand instead. Put the rest on the bottom of your library in a random order."
-        })
-        .to_string(),
-    );
-    let body: Value = serde_json::from_str(&response.body).expect("response body parses");
-
-    assert_eq!(response.status, 200);
-    assert_eq!(body["schemaVersion"], "oracle-rules/v1");
-    assert_eq!(body["parserVersion"], "oracle-parser/v1");
-    assert_eq!(body["canonicalSchemaVersion"], "canonical-rule-ir/v1");
-    assert_eq!(
-        body["engineVersion"],
-        concat!("mtg-engine/", env!("CARGO_PKG_VERSION"))
-    );
-    assert_eq!(body["status"], "canonical");
-    assert_eq!(body["engineStatus"], "executable");
-    assert_eq!(body["executableRuleCount"], 2);
-    assert_eq!(body["unexecutableRuleCount"], 0);
-    assert_eq!(body["ruleCoverage"][0]["index"], 0);
-    assert_eq!(body["ruleCoverage"][0]["kind"], "keywordAbility");
-    assert_eq!(body["ruleCoverage"][0]["executable"], true);
-    assert!(
-        body["functionCoverage"]
-            .as_array()
-            .expect("canonical function coverage")
-            .iter()
-            .any(|function| {
-                function["kind"] == "chooseCards"
-                    && function["path"] == "$.effects[2]"
-                    && function["coveredByExecutableRule"] == true
-            })
-    );
-    assert_eq!(body["uncoveredCanonicalFunctionCount"], 0);
-    assert_eq!(body["candidateRules"].as_array().map(Vec::len), Some(2));
-    assert_eq!(body["rules"][0]["kind"], "keywordAbility");
-    assert_eq!(body["rules"][0]["ability"]["kind"], "kicker");
-    assert_eq!(body["rules"][1]["kind"], "spellAbility");
-    assert_eq!(body["rules"][1]["effects"][2]["kind"], "chooseCards");
-    assert!(body.get("stages").is_none());
-    assert_eq!(body["abilities"].as_array().map(Vec::len), Some(2));
-    assert!(
-        body["abilities"]
-            .as_array()
-            .expect("compact ability coverage")
-            .iter()
-            .all(|ability| ability["status"] == "canonical")
-    );
-}
-
 #[test]
 fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
     let response = route_json(
@@ -602,7 +467,7 @@ fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
             "cardName": "Talon Gates of Madara",
             "typeLine": "Land - Gate",
             "manaCost": null,
-            "oracleText": "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put Talon Gates of Madara from your hand onto the battlefield."
+            "oracleText": "When Talon Gates of Madara enters the battlefield, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Heist target opponent's library."
         })
         .to_string(),
     );
@@ -612,8 +477,14 @@ fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
     assert_eq!(response.status, 200);
     assert_eq!(body["status"], "unsupported");
     assert_eq!(body["engineStatus"], "incomplete");
-    assert_eq!(rules.len(), 2);
-    assert!(rules.iter().all(|rule| rule["kind"] == "manaAbility"));
+    // The enters trigger phases its target out (CR 702.26b); the two mana
+    // abilities execute; a `{4}` ability without a grammar (a heist; the
+    // printed `Seek a creature card.` now compiles) stays unsupported. (The printed `{4}` put-from-hand activation is now
+    // read by the shared source-move frame.)
+    assert_eq!(rules.len(), 3);
+    assert_eq!(rules[0]["kind"], "triggeredAbility");
+    assert_eq!(rules[0]["effects"][1]["kind"], "phaseOutPermanent");
+    assert!(rules[1..].iter().all(|rule| rule["kind"] == "manaAbility"));
     assert!(
         body["ruleCoverage"]
             .as_array()

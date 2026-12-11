@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "real-impulse-order-error-restores-resolution-and-clean-retry",
+  "seed": 17,
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/composable-card-selection/real-cards.json", "case": "impulse-complete-real-source", "ability": 0},
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "hand": [
+          {
+            "id": "3ec50625-5e14-4fd0-9a96-86f195342695",
+            "name": "Impulse",
+            "typeLine": "Instant",
+            "manaCost": "{1}{U}",
+            "power": null,
+            "toughness": null
+          }
+        ],
+        "library": [
+          {
+            "id": "impulse-0",
+            "name": "Impulse 0",
+            "typeLine": "Artifact"
+          },
+          {
+            "id": "impulse-1",
+            "name": "Impulse 1",
+            "typeLine": "Artifact"
+          },
+          {
+            "id": "impulse-2",
+            "name": "Impulse 2",
+            "typeLine": "Artifact"
+          },
+          {
+            "id": "impulse-3",
+            "name": "Impulse 3",
+            "typeLine": "Artifact"
+          }
+        ],
+        "manaPool": [
+          "C",
+          "U"
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "library": [
+          {
+            "id": "unrelated-opponent-card",
+            "name": "Unrelated Opponent Card",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "p0",
+      "sourceDefinitionId": "3ec50625-5e14-4fd0-9a96-86f195342695"
+    },
+    {
+      "kind": "probeFailure",
+      "action": {
+        "kind": "resolveTopStack"
+      },
+      "expectedErrorContains": "selection-order-provider-sentinel",
+      "providerError": {
+        "atDecision": 2,
+        "message": "selection-order-provider-sentinel",
+        "method": "chooseCardInstanceIds",
+        "playerId": "p0"
+      },
+      "retry": true
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "orderCards",
+      "order": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "definitionId": "3ec50625-5e14-4fd0-9a96-86f195342695",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "library",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p1",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsLookedAt",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsRevealed",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 4
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--ao-the-dawn-sky",
+  "cardName": "Ao, the Dawn Sky",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--ao-the-dawn-sky",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Ao, the Dawn Sky",
+      "typeLine": "Legendary Creature â€” Dragon Spirit",
+      "manaCost": "{3}{W}{W}",
+      "oracleText": "Flying, vigilance\nWhen Ao dies, choose one â€”\nâ€¢ Look at the top seven cards of your library. Put any number of nonland permanent cards with total mana value 4 or less from among them onto the battlefield. Put the rest on the bottom of your library in a random order.\nâ€¢ Put two +1/+1 counters on each permanent you control that's a creature or Vehicle.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

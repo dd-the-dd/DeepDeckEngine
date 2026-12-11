@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "phelia-returns-opponent-owned-permanent-without-counter",
+  "seed": 13802,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/phelia-exuberant-shepherd.json", "case": "exact-phelia-exuberant-shepherd", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "postcombatMain",
+    "players": [
+      {
+        "id": "player-0", "name": "Phelia controller",
+        "battlefield": [{
+          "id": "phelia", "name": "Phelia, Exuberant Shepherd",
+          "typeLine": "Legendary Creature - Dog", "manaCost": "{1}{W}", "power": "2", "toughness": "2"
+        }]
+      },
+      {
+        "id": "player-1", "name": "Opponent",
+        "library": [{
+          "id": "opponent-draw", "name": "Opponent Draw",
+          "typeLine": "Sorcery", "manaCost": "{1}"
+        }],
+        "battlefield": [{
+          "id": "opponent-target", "name": "Opponent Target",
+          "typeLine": "Enchantment", "manaCost": "{2}"
+        }]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "phelia",
+    "targets": {
+      "targetPermanent": { "permanent": { "instanceId": "player-1:opponent-target:1" } }
+    }
+  },
+  "actions": [{ "kind": "runPostcombatMain", "maximumTurnNumber": 2 }],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "battlefield", "definitionId": "opponent-target", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "opponent-target", "equals": false },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "exile", "definitionId": "opponent-target", "equals": false },
+    { "kind": "permanentController", "playerId": "player-1", "definitionId": "opponent-target", "equals": "player-1" },
+    { "kind": "permanentCounter", "playerId": "player-0", "definitionId": "phelia", "counter": "+1/+1", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "delayedTriggerInstalled", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "countersPlaced", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

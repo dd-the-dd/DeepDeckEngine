@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/opponent_library_search_trigger/counter-and-draw-sibling-uses-the-same-executable-primitive-shape",
+  "cardName": "Test Archive",
+  "expectedExecutable": true,
+  "input": {
+    "id": "opponent-library-search-trigger-counter-and-draw-sibling-uses-the-same-executable-primitive-shape",
+    "oracle": {
+      "cardName": "Test Archive",
+      "typeLine": "Artifact",
+      "manaCost": "{2}{U}",
+      "oracleText": "Whenever an opponent searches their library, put two -1/-1 counters on this artifact. Then draw two cards."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

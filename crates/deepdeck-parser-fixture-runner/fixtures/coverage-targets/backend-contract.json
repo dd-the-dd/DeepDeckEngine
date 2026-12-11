@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coverage-targets/backend-contract",
+  "cases": [
+    {
+      "id": "backend-contract--backend-parses-taigam-as-copy-then-suspend-original-spell",
+      "request": {
+        "cardName": "Taigam, Master Opportunist",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{1}{U}",
+        "oracleText": "Flurry — Whenever you cast your second spell each turn, copy it, then exile the spell you cast with four time counters on it. If it doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, they may play it without paying its mana cost. If it's a creature, it has haste.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "found": "spell"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backend-contract--backend-parses-yenna-without-card-specific-copy-flags",
+      "request": {
+        "cardName": "Yenna, Redtooth Regent",
+        "typeLine": "Legendary Creature — Elf Noble",
+        "manaCost": "{2}{G}{W}",
+        "oracleText": "{2}, {T}: Choose target enchantment you control that doesn't have the same name as another permanent you control. Create a token that's a copy of it, except it isn't legendary. If the token is an Aura, untap Yenna, then scry 2. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "selector.predicate.start",
+            "found": "another"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backend-contract--backend-routes-compact-oracle-rules-json",
+      "request": {
+        "cardName": "Consult the Star Charts",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nLook at the top X cards of your library, where X is the number of lands you control. Put one of those cards into your hand. If this spell was kicked, put two of those cards into your hand instead. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-top-cards-partition",
+            "state": "numeric.atom.complete",
+            "found": "cards"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backend-contract--oracle-backend-recognizes-a-spell-self-exile-instruction",
+      "request": {
+        "cardName": "Spirit Water Revival",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "As an additional cost to cast this spell, you may waterbend {6}. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)\nDraw two cards. If this spell's additional cost was paid, instead shuffle your graveyard into your library, draw seven cards, and you have no maximum hand size for the rest of the game.\nExile Spirit Water Revival.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.additional-cost-paid.source"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,419 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-registry-residuals-batch24",
+  "cases": [
+    {
+      "id": "fabled-hero-exact-heroic-it-is-the-targeted-source",
+      "request": {
+        "cardName": "Fabled Hero",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}{W}",
+        "oracleText": "Double strike\nHeroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"self\""
+              },
+              {
+                "pointer": "",
+                "notContains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-heroic-it-gains-keyword-no-code-combination",
+      "request": {
+        "cardName": "Probe Heroic Flyer",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{W}",
+        "oracleText": "Heroic — Whenever you cast a spell that targets this creature, it gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-heroic-this-permanent-two-counters",
+      "request": {
+        "cardName": "Probe Heroic Relic",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a spell that targets this permanent, put two +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"self\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-targeting-a-player-leaves-it-without-object-antecedent",
+      "request": {
+        "cardName": "Probe Player Heroic",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever an opponent casts a spell that targets you, put a +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mirkwood-meditator-exact-possessed-source-base-stats",
+      "request": {
+        "cardName": "Mirkwood Meditator",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{2}{U}",
+        "oracleText": "Landfall — Whenever a land you control enters, you may have this creature's base power and toughness become 4/2 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "eldrazi-mimic-exact-possessed-base-stats-equal-to-bound-power-and-toughness",
+      "request": {
+        "cardName": "Eldrazi Mimic",
+        "typeLine": "Creature — Eldrazi",
+        "manaCost": "{2}",
+        "oracleText": "Whenever another colorless creature you control enters, you may have this creature's base power and toughness become equal to that creature's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "toughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shape-stealer-exact-finite-possessed-base-stats-combat-counterpart",
+      "request": {
+        "cardName": "Shape Stealer",
+        "typeLine": "Creature — Shapeshifter Spirit",
+        "manaCost": "{U}{U}",
+        "oracleText": "Whenever this creature blocks or becomes blocked by a creature, this creature's base power and toughness become equal to that creature's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pupu-ufo-exact-possessed-base-power-alone-preposed-duration",
+      "request": {
+        "cardName": "PuPu UFO",
+        "typeLine": "Artifact Creature — Construct Alien",
+        "manaCost": "{2}",
+        "oracleText": "Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setPower"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "belligerent-yearling-exact-causative-base-power-alone",
+      "request": {
+        "cardName": "Belligerent Yearling",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{1}{R}",
+        "oracleText": "Trample\nWhenever another Dinosaur you control enters, you may have this creature's base power become equal to that creature's power until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setPower"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "galion-exact-its-base-stats-equal-to-source-name-power-and-toughness",
+      "request": {
+        "cardName": "Galion, Elvenking's Butler",
+        "typeLine": "Legendary Creature — Elf Advisor",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Whenever Galion attacks, choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-possessor-base-power-literal-no-code-combination",
+      "request": {
+        "cardName": "Probe Shrinking Ray",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target creature's base power becomes 0 until end of turn. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setPower"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-indefinite-base-power-alone-is-refused-by-lowering",
+      "request": {
+        "cardName": "Riptide Mangler",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{U}",
+        "oracleText": "{1}{U}: This creature's base power becomes equal to target creature's power. (This effect lasts indefinitely.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.become-types.object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-base-toughness-alone-is-not-a-possessed-base-stats-claim",
+      "request": {
+        "cardName": "Probe Wall Swell",
+        "typeLine": "Creature — Wall",
+        "manaCost": "{1}{W}",
+        "oracleText": "{1}: This creature's base toughness becomes 5 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.possessive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-base-power-with-plural-verb-is-refused",
+      "request": {
+        "cardName": "Probe Bad Agreement",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{1}{G}",
+        "oracleText": "{2}: This creature's base power become 4 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source.possessive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lumbering-worldwagon-exact-subtype-possessive-cda-source",
+      "request": {
+        "cardName": "Lumbering Worldwagon",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}{G}",
+        "oracleText": "This Vehicle's power is equal to the number of lands you control.\nWhenever this Vehicle enters or attacks, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nCrew 4",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cda-subtype-possessive-of-another-object-is-refused",
+      "request": {
+        "cardName": "Probe Other Vehicle",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{2}",
+        "oracleText": "That Vehicle's power is equal to the number of lands you control.\nCrew 1",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.static.subject"
+          }
+        ]
+      }
+    }
+  ]
+}

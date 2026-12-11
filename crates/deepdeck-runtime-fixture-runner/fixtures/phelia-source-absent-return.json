@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "phelia-return-survives-absent-source-without-counter",
+  "seed": 13803,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/phelia-exuberant-shepherd.json", "case": "exact-phelia-exuberant-shepherd", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "postcombatMain",
+    "players": [
+      {
+        "id": "player-0", "name": "Phelia owner",
+        "battlefield": [{
+          "id": "orphan-target", "name": "Orphan Target",
+          "typeLine": "Artifact Creature - Construct", "manaCost": "{2}", "power": "1", "toughness": "1"
+        }],
+        "graveyard": [{
+          "id": "phelia", "name": "Phelia, Exuberant Shepherd",
+          "typeLine": "Legendary Creature - Dog", "manaCost": "{1}{W}", "power": "2", "toughness": "2"
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "phelia",
+    "targets": {
+      "targetPermanent": { "permanent": { "instanceId": "player-0:orphan-target:0" } }
+    }
+  },
+  "actions": [{ "kind": "runPostcombatMain", "maximumTurnNumber": 2 }],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "phelia", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "phelia", "equals": false },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "orphan-target", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "exile", "definitionId": "orphan-target", "equals": false },
+    { "kind": "eventCount", "eventKind": "delayedTriggerInstalled", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "countersPlaced", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

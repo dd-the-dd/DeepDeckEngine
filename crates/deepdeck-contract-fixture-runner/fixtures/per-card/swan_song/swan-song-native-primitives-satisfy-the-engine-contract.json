@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/swan_song/swan-song-native-primitives-satisfy-the-engine-contract",
+  "cardName": "Swan Song",
+  "expectedExecutable": true,
+  "input": {
+    "id": "swan-song-swan-song-native-primitives-satisfy-the-engine-contract",
+    "oracle": {
+      "cardName": "Swan Song",
+      "typeLine": "Instant",
+      "manaCost": "{U}",
+      "oracleText": "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

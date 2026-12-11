@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "growth-spiral-no-land-is-a-valid-empty-choice",
+  "seed": 13303,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/growth-spiral.json", "case": "exact-growth-spiral", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Growth pilot",
+        "hand": [
+          { "id": "growth-spiral", "name": "Growth Spiral", "typeLine": "Instant", "manaCost": "{G}{U}" }
+        ],
+        "library": [
+          { "id": "drawn-insight", "name": "Drawn Insight", "typeLine": "Instant" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "execution": { "controllerId": "player-0", "sourceDefinitionId": "growth-spiral" },
+  "actions": [{ "kind": "resolveTopStack" }],
+  "assertions": [
+    { "kind": "zoneCount", "playerId": "player-0", "zone": "battlefield", "equals": 0 },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "hand", "definitionId": "drawn-insight", "equals": true },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/faerie_macabre",
+  "cases": [
+    {
+      "id": "discard-self-to-exile-up-to-two-graveyard-cards-is-native-and-executable",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Flying\nDiscard this card: Exile up to two target cards from graveyards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationZone": "hand",
+              "costs": [
+                {
+                  "card": {
+                    "kind": "self"
+                  },
+                  "kind": "discardCard"
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": null,
+                      "zone": {
+                        "kind": "anyGraveyard"
+                      }
+                    },
+                    "id": "targetGraveyardCard",
+                    "kind": "chooseTargets",
+                    "maximum": 2,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cards": {
+                    "id": "targetGraveyardCard",
+                    "kind": "chosenTargets"
+                  },
+                  "kind": "exileTargetCards"
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

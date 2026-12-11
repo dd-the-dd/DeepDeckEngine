@@ -1,0 +1,526 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch23/review-followups",
+  "cases": [
+    {
+      "id": "sibling-for-each-other-player-after-cast-excludes-the-caster",
+      "request": {
+        "cardName": "Iteration Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever a player casts a spell, for each other player, create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-for-each-other-player-target-per-player-excludes-the-caster",
+      "request": {
+        "cardName": "Iteration Target Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever an opponent casts a spell, for each other player, put a +1/+1 counter on up to one target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/controller",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-for-each-other-player-without-event-player-excludes-controller",
+      "request": {
+        "cardName": "Iteration Upkeep Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "At the beginning of your upkeep, for each other player, create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-any-other-player-offer-after-cast-excludes-the-caster",
+      "request": {
+        "cardName": "Offer Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever a player casts a spell, any other player may pay {1}. If a player does, counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/players",
+                "equals": {
+                  "kind": "playersExcept",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-worship-life-floor-reads-the-possessive-player",
+      "request": {
+        "cardName": "Worship",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "damageLifeTotalFloor",
+                  "floor": 1,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countPermanents\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponents-life-floor",
+      "request": {
+        "cardName": "Opponent Floor Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Damage that would reduce each opponent's life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "damageLifeTotalFloor",
+                  "floor": 1,
+                  "player": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-players-life-floor",
+      "request": {
+        "cardName": "Player Floor Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Damage that would reduce each player's life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0",
+                "equals": {
+                  "kind": "damageLifeTotalFloor",
+                  "floor": 1,
+                  "player": {
+                    "kind": "eachPlayer"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-players-life-floor-has-no-static-target",
+      "request": {
+        "cardName": "Target Floor Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Damage that would reduce target player's life total to less than 1 reduces it to 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "static.damage-subject.life-floor.player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unless-payer-single-target-player",
+      "request": {
+        "cardName": "Toll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Target player loses 2 life unless they pay {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"tryPayCost\",\"player\":{\"id\":\"targetPlayer\",\"kind\":\"chosenTarget\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unless-payer-any-target-is-no-player-slot",
+      "request": {
+        "cardName": "Any Target Toll Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "This spell deals 2 damage to any target unless that player pays {2}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.payer.bound-player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damage-scaling-commits-after-damage-that",
+      "request": {
+        "cardName": "Damage Scaling Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}",
+        "oracleText": "Double all damage that sources you control would deal this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.damage-scaling.terminator",
+            "found": "this"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-reflexive-pronoun-after-created-token-names-no-source",
+      "request": {
+        "cardName": "Reflexive Token Probe",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, create a Food token. When you do, tap it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-reflexive-pronoun-after-payment-names-the-equipment",
+      "request": {
+        "cardName": "Reflexive Equipment Probe",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "When this Equipment enters, you may pay {1}. When you do, attach it to target creature you control.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"attachment\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createReflexiveTrigger\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-reflexive-explicit-source-after-created-token",
+      "request": {
+        "cardName": "Reflexive Source Probe",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, create a Food token. When you do, this creature deals 2 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"source\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"createReflexiveTrigger\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-card-with-madness-qualifier",
+      "request": {
+        "cardName": "Madness Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Return target card with madness from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/candidates/where",
+                "equals": {
+                  "kind": "hasKeyword",
+                  "value": "madness"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-conditional-shuffle-restates-an-unsearched-zone",
+      "request": {
+        "cardName": "Synthetic Graveyard Gate",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Search your library for a creature card and put it into your hand. If you search your graveyard this way, shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-outcome.performed.record"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ethereal-haze-prevents-creature-sourced-damage",
+      "request": {
+        "cardName": "Ethereal Haze",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Prevent all damage that would be dealt by creatures this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "all"
+                  },
+                  "combatOnly": false,
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "preventDamage",
+                  "source": {
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "batch27/champion-returns-championed-card-on-leave",
+  "seed": 27011,
+  "rule": {
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "enterBattlefield",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "keywordProvenance": {
+      "keyword": "champion",
+      "parameters": {
+        "object": "Elf"
+      }
+    },
+    "effects": [
+      {
+        "kind": "tryPayCost",
+        "id": "unlessPayment0",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "cost": {
+          "kind": "exileControlledPermanent",
+          "where": {
+            "kind": "subtypeContains",
+            "value": "Elf"
+          },
+          "excludeSource": true,
+          "linkToSource": true
+        }
+      },
+      {
+        "kind": "conditional",
+        "condition": {
+          "kind": "costWasPaid",
+          "decisionId": "unlessPayment0",
+          "required": true,
+          "value": false
+        },
+        "then": [
+          {
+            "kind": "sacrificePermanent",
+            "permanent": {
+              "kind": "self"
+            }
+          }
+        ],
+        "else": []
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Champion controller",
+        "hand": [
+          {
+            "id": "champion-elf",
+            "name": "Champion Elf",
+            "typeLine": "Creature — Elf",
+            "manaCost": "",
+            "power": "3",
+            "toughness": "3",
+            "rules": [
+              {
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "enterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "keywordProvenance": {
+                  "keyword": "champion",
+                  "parameters": {
+                    "object": "Elf"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "tryPayCost",
+                    "id": "unlessPayment0",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "cost": {
+                      "kind": "exileControlledPermanent",
+                      "where": {
+                        "kind": "subtypeContains",
+                        "value": "Elf"
+                      },
+                      "excludeSource": true,
+                      "linkToSource": true
+                    }
+                  },
+                  {
+                    "kind": "conditional",
+                    "condition": {
+                      "kind": "costWasPaid",
+                      "decisionId": "unlessPayment0",
+                      "required": true,
+                      "value": false
+                    },
+                    "then": [
+                      {
+                        "kind": "sacrificePermanent",
+                        "permanent": {
+                          "kind": "self"
+                        }
+                      }
+                    ],
+                    "else": []
+                  }
+                ]
+              },
+              {
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "permanentLeftBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "keywordProvenance": {
+                  "keyword": "champion",
+                  "parameters": {
+                    "object": "Elf"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "moveCards",
+                    "bind": "movedOntoBattlefield",
+                    "cards": {
+                      "kind": "cardsExiledWithSource",
+                      "link": "pair"
+                    },
+                    "to": {
+                      "kind": "battlefield",
+                      "player": {
+                        "kind": "ownerOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "tapped": false
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "other-elf",
+            "name": "Other Elf",
+            "typeLine": "Creature — Elf",
+            "power": "1",
+            "toughness": "1",
+            "rules": []
+          },
+          {
+            "id": "other-goblin",
+            "name": "Other Goblin",
+            "typeLine": "Creature — Goblin",
+            "power": "1",
+            "toughness": "1",
+            "rules": []
+          },
+          {
+            "id": "remover",
+            "name": "Remover",
+            "typeLine": "Enchantment",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "champion-elf"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "player-0",
+        "sourceDefinitionId": "remover"
+      },
+      "rule": {
+        "kind": "spellAbility",
+        "source": {
+          "kind": "self"
+        },
+        "effects": [
+          {
+            "kind": "destroyPermanent",
+            "permanent": {
+              "kind": "eachPermanent",
+              "where": {
+                "kind": "nameEquals",
+                "value": "Champion Elf"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "other-elf",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "other-goblin",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "champion-elf",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "triggeredAbilityPutOnStack",
+      "equals": 2
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

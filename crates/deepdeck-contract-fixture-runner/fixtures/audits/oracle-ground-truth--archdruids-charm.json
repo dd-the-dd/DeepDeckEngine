@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--archdruids-charm",
+  "cardName": "Archdruid's Charm",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--archdruids-charm",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Archdruid's Charm",
+      "typeLine": "Sorcery",
+      "manaCost": "{X}",
+      "oracleText": "Choose one â€”\nâ€¢ Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\nâ€¢ Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.\nâ€¢ Exile target artifact or enchantment.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

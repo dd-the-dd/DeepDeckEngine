@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/city_of_traitors/city-of-traitors-rules-are-native-primitive-and-executable",
+  "cardName": "City of Traitors",
+  "expectedExecutable": true,
+  "input": {
+    "id": "city-of-traitors-city-of-traitors-rules-are-native-primitive-and-executable",
+    "oracle": {
+      "cardName": "City of Traitors",
+      "typeLine": "Land",
+      "manaCost": null,
+      "oracleText": "When you play another land, sacrifice this land.\n{T}: Add {C}{C}.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "selector-qualifiers-relations/phyrexian-obliterator-source-controller-sacrifices",
+  "seed": 1914,
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/selector-qualifiers-relations-batch14.json", "case": "exact-phyrexian-obliterator-source-controller", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-1",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Obliterator controller",
+        "battlefield": [
+          {"id": "obliterator", "name": "Phyrexian Obliterator", "typeLine": "Creature — Phyrexian Horror", "manaCost": "{B}{B}{B}{B}", "rules": [], "power": "5", "toughness": "5"},
+          {"id": "own-land", "name": "own-land", "typeLine": "Land", "manaCost": "", "rules": []}
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Damage source controller",
+        "battlefield": [
+          {"id": "attacker", "name": "attacker", "typeLine": "Creature", "manaCost": "{0}", "rules": [], "power": "2", "toughness": "2"},
+          {"id": "first-land", "name": "first-land", "typeLine": "Land", "manaCost": "", "rules": []},
+          {"id": "second-land", "name": "second-land", "typeLine": "Land", "manaCost": "", "rules": []}
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "obliterator",
+    "executeInPlace": true,
+    "decisions": {"damageAmount": 2, "damageSourceControllerId": "player-1"}
+  },
+  "decisions": [{"kind": "selectCards", "count": 2, "take": "forward"}],
+  "assertions": [
+    {"kind": "zoneCount", "playerId": "player-0", "zone": "battlefield", "equals": 2},
+    {"kind": "zoneCount", "playerId": "player-1", "zone": "battlefield", "equals": 1},
+    {"kind": "zoneCount", "playerId": "player-1", "zone": "graveyard", "equals": 2},
+    {"kind": "eventCount", "eventKind": "permanentSacrificed", "equals": 2}
+  ]
+}

@@ -1,0 +1,913 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/kicked_damage_replacement",
+  "cases": [
+    {
+      "id": "a-non-damageable-object-selector-is-rejected-before-lowering",
+      "request": {
+        "cardName": "Test Strike",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Strike deals 2 damage to target artifact. If this spell was kicked, it deals 4 damage instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "effect.damage.selector.validation",
+            "expected": "a player, any target, or a damageable permanent selector",
+            "found": ".",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "effect.damage.selector.validation",
+            "expected": "a player, any target, or a damageable permanent selector",
+            "found": ".",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Strike deals 2 damage to target artifact. If this spell was kicked, it deals 4 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "burst-lightning-compiles-to-one-target-and-two-primitive-damage-branches",
+      "request": {
+        "cardName": "Burst Lightning",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{4}"
+                },
+                "kind": "kicker",
+                "repeatable": false
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "anyTarget"
+                    },
+                    "id": "targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {4} (You may pay an additional {4} as you cast this spell.)",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Burst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "explicit-creature-target-anaphora-reuses-the-original-decision",
+      "request": {
+        "cardName": "Test Strike",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Strike deals 2 damage to target creature. If this spell was kicked, it deals 4 damage to that creature instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Strike deals 2 damage to target creature. If this spell was kicked, it deals 4 damage to that creature instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "incompatible-target-anaphora-fails-at-the-target-reference-state",
+      "request": {
+        "cardName": "Test Strike",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Strike deals 2 damage to target creature. If this spell was kicked, it deals 4 damage to that player instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "reference.target-anaphor.noun",
+            "expected": "a noun compatible with the antecedent target",
+            "found": "player",
+            "tokenIndex": 21
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "reference.target-anaphor.noun",
+            "expected": "a noun compatible with the antecedent target",
+            "found": "player",
+            "tokenIndex": 21
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Strike deals 2 damage to target creature. If this spell was kicked, it deals 4 damage to that player instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-kicker-reminder-fails-after-the-native-claim",
+      "request": {
+        "cardName": "Test Spell",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {3} (You can pay an additional {3} as you cast this spell.)"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-kicker",
+            "state": "keyword.kicker.reminder.permission",
+            "expected": "may",
+            "found": "can",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-kicker",
+            "state": "keyword.kicker.reminder.permission",
+            "expected": "may",
+            "found": "can",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {3} (You can pay an additional {3} as you cast this spell.)",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mana-kicker-without-reminder-is-still-a-complete-native-keyword",
+      "request": {
+        "cardName": "Test Spell",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {2}{B}"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{2}{B}"
+                },
+                "kind": "kicker",
+                "repeatable": false
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {2}{B}",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mismatched-source-anaphora-is-not-accepted",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to any target. If this spell was kicked, you deal 4 damage instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `deal` is not read for the controller (`you`)",
+            "found": "deal",
+            "tokenIndex": 16
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "clause.verb.unsupported",
+            "expected": "a verb this subject reads: lemma `deal` is not read for the controller (`you`)",
+            "found": "deal",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 2 damage to any target. If this spell was kicked, you deal 4 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mismatched-source-anaphora-is-not-accepted-2",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Other Spark deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Spark",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Other Spark",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Other Spark deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-symbol-mana-kicker-and-matching-reminder-share-the-cost-automaton",
+      "request": {
+        "cardName": "Test Spell",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {1}{R} (You may pay an additional {1}{R} as you cast this spell.)"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{1}{R}"
+                },
+                "kind": "kicker",
+                "repeatable": false
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {1}{R} (You may pay an additional {1}{R} as you cast this spell.)",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-target-and-matching-anaphora-use-the-same-shared-target-slot",
+      "request": {
+        "cardName": "Test Bolt",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Bolt deals 1 damage to target player. If this spell was kicked, it deals 5 damage to that player instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "players"
+                    },
+                    "id": "targetPlayer",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 5
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPlayer",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Bolt deals 1 damage to target player. If this spell was kicked, it deals 5 damage to that player instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "reminder-cost-must-equal-the-printed-kicker-cost",
+      "request": {
+        "cardName": "Test Spell",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Kicker {1}{R} (You may pay an additional {2}{R} as you cast this spell.)"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-kicker",
+            "state": "keyword.kicker.reminder.cost-match",
+            "expected": "a reminder cost equal to the printed Kicker cost",
+            "found": "as",
+            "tokenIndex": 11
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-kicker",
+            "state": "keyword.kicker.reminder.cost-match",
+            "expected": "a reminder cost equal to the printed Kicker cost",
+            "found": "as",
+            "tokenIndex": 11
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Kicker {1}{R} (You may pay an additional {2}{R} as you cast this spell.)",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-amounts-and-creature-target-use-the-same-generic-slots",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 3 damage to target artifact creature. If this spell was kicked, it deals 7 damage instead."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "wasKicked",
+                    "spell": {
+                      "kind": "self"
+                    }
+                  },
+                  "else": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 3
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 7
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 3 damage to target artifact creature. If this spell was kicked, it deals 7 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-kicked-condition-is-reported-instead-of-approximated",
+      "request": {
+        "cardName": "Test Spark",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Test Spark deals 2 damage to any target. If this spell was cast, it deals 4 damage instead."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "condition.source.cast-origin",
+            "expected": "`was kicked`, or `was cast from` a zone (an unqualified cast record of a spell is not read)",
+            "found": ",",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-effect-sequence",
+            "state": "condition.source.cast-origin",
+            "expected": "`was kicked`, or `was cast from` a zone (an unqualified cast record of a spell is not read)",
+            "found": ",",
+            "tokenIndex": 14
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Spark deals 2 damage to any target. If this spell was cast, it deals 4 damage instead.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

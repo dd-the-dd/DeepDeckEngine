@@ -1,0 +1,301 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/object-query-atoms-and-sets-batch24",
+  "cases": [
+    {
+      "id": "exact-kozileks-unsealing-mana-value-series",
+      "request": {
+        "cardName": "Kozilek's Unsealing",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Devoid (This card has no color.)\nWhenever you cast a creature spell with mana value 4, 5, or 6, create two 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\nWhenever you cast a creature spell with mana value 7 or greater, draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaValueOf"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"or\""
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-power-series-on-a-cast-spell",
+      "request": {
+        "cardName": "Synthetic Power Unsealing",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever you cast a creature spell with power 1, 2 or 3, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "spellCast"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-toughness-series-and-or-on-a-target",
+      "request": {
+        "cardName": "Synthetic Toughness Snare",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature with toughness 1, 2, and/or 3.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "toughnessOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mana-value-series-with-a-dangling-comma",
+      "request": {
+        "cardName": "Synthetic Dangling Unsealing",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever you cast a creature spell with mana value 4, 5, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-static-population-with-a-multiword-keyword-series",
+      "request": {
+        "cardName": "Synthetic Banner of Skills",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "Creatures you control with flying, first strike, or vigilance get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "flying"
+              },
+              {
+                "pointer": "",
+                "contains": "firstStrike"
+              },
+              {
+                "pointer": "",
+                "contains": "vigilance"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-conjunctive-keyword-series-is-not-claimed",
+      "request": {
+        "cardName": "Synthetic Conjunctive Snare",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature with flying, first strike, and lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-leyline-of-resonance-single-target",
+      "request": {
+        "cardName": "Leyline of Resonance",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/targets/single",
+                "equals": true
+              },
+              {
+                "pointer": "/event/targets/only",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-single-target-artifact",
+      "request": {
+        "cardName": "Synthetic Single Watch",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever an opponent casts a spell that targets only a single artifact you control, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/targets/single",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-only-target-keeps-its-shape-without-single",
+      "request": {
+        "cardName": "Reflective Golem",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{3}",
+        "oracleText": "Whenever you cast an instant or sorcery spell that targets only this creature, you may pay {2}. If you do, copy that spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/targets/single",
+                "absent": true
+              },
+              {
+                "pointer": "/event/targets/only",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-single-target-requires-only",
+      "request": {
+        "cardName": "Synthetic Loose Watch",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever you cast a spell that targets a single creature you control, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "found": "single"
+          }
+        ]
+      }
+    }
+  ]
+}

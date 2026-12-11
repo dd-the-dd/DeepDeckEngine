@@ -1,0 +1,520 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/barrowgoyf_fsm",
+  "cases": [
+    {
+      "id": "characteristic-numeric-anaphor-must-resolve-to-the-prior-count",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Test Goyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to another number plus 1."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "characteristic-defining-power-toughness",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "another",
+            "tokenIndex": 22
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "characteristic-defining-power-toughness",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "another",
+            "tokenIndex": 22
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Goyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to another number plus 1.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "damage-bound-recovery-rejects-an-unresolved-collection-anaphor",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among the exiled cards into your hand."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": "that",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among the exiled cards into your hand.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "distinct-card-type-characteristic-reuses-zone-and-arithmetic-children",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Test Goyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 2."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "characteristicDefining": true,
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "setBasePowerToughness",
+                  "layer": "7a",
+                  "objects": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "countDistinctCardTypes",
+                    "zone": {
+                      "kind": "graveyard",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "kind": "add",
+                    "left": {
+                      "kind": "countDistinctCardTypes",
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Goyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 2.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-barrowgoyf-fixture-is-fully-native-primitive-and-executable",
+      "request": {
+        "cardName": "Barrowgoyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/barrowgoyf.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/barrowgoyf.json",
+              "pointer": "/abilities/1/expectedRule"
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/barrowgoyf.json",
+              "pointer": "/abilities/2/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Deathtouch, lifelink",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Barrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "text": "Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "optional-damage-bound-mill-recovery-reuses-selector-and-bound-set-children",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever Test Goyf deals combat damage to a player, you may mill that many cards. If you do, you may put an artifact creature card from among those cards into your hand."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "action": {
+                    "bind": "milledCards",
+                    "count": {
+                      "decisionId": "damageAmount",
+                      "kind": "decisionResult"
+                    },
+                    "kind": "mill",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "optionalAction",
+                  "onPerformed": [
+                    {
+                      "from": {
+                        "binding": "milledCards",
+                        "kind": "boundObjects"
+                      },
+                      "id": "milledCardForHand",
+                      "kind": "chooseCards",
+                      "maximum": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "cards": {
+                        "decisionId": "milledCardForHand",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "moveCards",
+                      "to": {
+                        "kind": "hand",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "combatDamageToPlayer",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever Test Goyf deals combat damage to a player, you may mill that many cards. If you do, you may put an artifact creature card from among those cards into your hand.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-families-reject-trailing-unconsumed-oracle-tokens",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Test Goyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1. Ignore this sentence."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "characteristic-defining-power-toughness",
+            "state": "characteristic.power-toughness.complete",
+            "expected": "end of input",
+            "found": "Ignore",
+            "tokenIndex": 27
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "characteristic-defining-power-toughness",
+            "state": "characteristic.power-toughness.complete",
+            "expected": "end of input",
+            "found": "Ignore",
+            "tokenIndex": 27
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Test Goyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1. Ignore this sentence.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-families-reject-trailing-unconsumed-oracle-tokens-2",
+      "request": {
+        "cardName": "Test Goyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand. Ignore this sentence."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.optional-card-deployment.source-possessive",
+            "expected": "your",
+            "found": "among",
+            "tokenIndex": 28
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "combat-damage-optional-bound-mill",
+            "state": "trigger.combat-damage-mill.complete",
+            "expected": "end of input",
+            "found": "Ignore",
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "effect.optional-card-deployment.source-possessive",
+            "expected": "your",
+            "found": "among",
+            "tokenIndex": 28
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "combat-damage-optional-bound-mill",
+            "state": "trigger.combat-damage-mill.complete",
+            "expected": "end of input",
+            "found": "Ignore",
+            "tokenIndex": 34
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand. Ignore this sentence.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

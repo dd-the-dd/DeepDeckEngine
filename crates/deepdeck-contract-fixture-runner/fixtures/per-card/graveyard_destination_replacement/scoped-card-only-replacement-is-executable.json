@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/graveyard_destination_replacement/scoped-card-only-replacement-is-executable",
+  "cardName": "Test Graveyard Seal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "graveyard-destination-replacement-scoped-card-only-replacement-is-executable",
+    "oracle": {
+      "cardName": "Test Graveyard Seal",
+      "typeLine": "Enchantment",
+      "manaCost": "{1}{W}",
+      "oracleText": "If a card would be put into an opponent's graveyard from anywhere, exile it instead."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

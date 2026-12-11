@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "that-many-after-mill-counts-the-moved-cards-batch13",
+  "seed": 130302,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "players"
+          },
+          "id": "targetPlayer",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        }
+      ]
+    },
+    "effects": [
+      {
+        "bind": "actionResult:0",
+        "count": {
+          "kind": "integer",
+          "value": 3
+        },
+        "kind": "mill",
+        "player": {
+          "id": "targetPlayer",
+          "kind": "chosenTarget"
+        }
+      },
+      {
+        "count": {
+          "kind": "countObjects",
+          "objects": {
+            "binding": "actionResult:0",
+            "kind": "boundObjects"
+          }
+        },
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Mill caster",
+        "hand": [
+          {
+            "id": "that-many-mill",
+            "name": "That Many Mill",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{U}"
+          }
+        ],
+        "library": [
+          {
+            "id": "player-0-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-0-library-4",
+            "name": "Library Card 4",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Short library",
+        "library": [
+          {
+            "id": "player-1-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "player-1-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "that-many-mill",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "equals": 2
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 3
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "player-0",
+      "equals": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

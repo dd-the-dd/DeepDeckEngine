@@ -1,0 +1,391 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "clause-subject-verb-cells-batch19",
+  "cases": [
+    {
+      "id": "exact-ashnods-cylix",
+      "request": {
+        "cardName": "Ashnod's Cylix",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{3}, {T}: Target player looks at the top three cards of their library, puts one of them back on top of their library, then exiles the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-opponent-looks-then-draws",
+      "request": {
+        "cardName": "Look Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Target opponent looks at the top two cards of their library, then draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-opponent-looks-at-your-library",
+      "request": {
+        "cardName": "Glare Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Target opponent looks at the top three cards of your library, then puts them back in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-veteran-ice-climber",
+      "request": {
+        "cardName": "Veteran Ice Climber",
+        "typeLine": "Creature — Human Scout",
+        "manaCost": "{1}{U}",
+        "oracleText": "Vigilance\nThis creature can't be blocked.\nWhenever this creature attacks, up to one target player mills cards equal to this creature's power. (They put that many cards from the top of their library into their graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-up-to-one-target-player-draws",
+      "request": {
+        "cardName": "Optional Draw Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Up to one target player draws two cards and loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-up-to-two-target-players-singular-verb",
+      "request": {
+        "cardName": "Optional Mill Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Up to two target players mills two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-time-stretch",
+      "request": {
+        "cardName": "Time Stretch",
+        "typeLine": "Sorcery",
+        "manaCost": "{8}{U}{U}",
+        "oracleText": "Target player takes two extra turns after this one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantExtraTurn"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantExtraTurn"
+              },
+              {
+                "pointer": "/effects/1/player/kind",
+                "equals": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-controller-takes-two-extra-turns",
+      "request": {
+        "cardName": "Stretch Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{U}",
+        "oracleText": "Take two extra turns after this one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantExtraTurn"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantExtraTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-extra-turns-without-count",
+      "request": {
+        "cardName": "Countless Turn Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{U}",
+        "oracleText": "Take extra turns after this one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-extra-turn-count-agreement",
+      "request": {
+        "cardName": "Turn Agreement Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{6}{U}",
+        "oracleText": "Take two extra turn after this one.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-flatman",
+      "request": {
+        "cardName": "Flatman",
+        "typeLine": "Legendary Creature — Mutant Hero",
+        "manaCost": "{3}{G}",
+        "oracleText": "Origami-Fu — {2}{G}: Switch Flatman's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-targ-nar-demon-fang-gnoll",
+      "request": {
+        "cardName": "Targ Nar, Demon-Fang Gnoll",
+        "typeLine": "Legendary Creature — Gnoll",
+        "manaCost": "{R}{G}",
+        "oracleText": "Pack tactics — Whenever Targ Nar attacks, if you attacked with creatures with total power 6 or greater this combat, attacking creatures get +1/+0 until end of turn.\n{2}{R}{G}: Double Targ Nar's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-tifa-lockhart",
+      "request": {
+        "cardName": "Tifa Lockhart",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{1}{G}",
+        "oracleText": "Trample\nLandfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-unused-trigger-switches-own-name",
+      "request": {
+        "cardName": "Origami Probe",
+        "typeLine": "Creature — Mutant",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever Origami Probe attacks, switch Origami Probe's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-other-card-name-genitive",
+      "request": {
+        "cardName": "Origami Probe",
+        "typeLine": "Creature — Mutant",
+        "manaCost": "{2}{G}",
+        "oracleText": "{1}: Switch Grizzly Bears's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-own-name-genitive",
+      "request": {
+        "cardName": "Spell Name Probe",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Switch Spell Name Probe's power and toughness until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-its-controller-investigates",
+      "request": {
+        "cardName": "Investigate Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target creature. Its controller investigates.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-unresolved-that-player",
+      "request": {
+        "cardName": "Anaphor Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "That player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-player-lemma",
+      "request": {
+        "cardName": "Lemma Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "Target player glorbs a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-three-target-players-exchange-life-totals",
+      "request": {
+        "cardName": "Exchange Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Three target players exchange life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

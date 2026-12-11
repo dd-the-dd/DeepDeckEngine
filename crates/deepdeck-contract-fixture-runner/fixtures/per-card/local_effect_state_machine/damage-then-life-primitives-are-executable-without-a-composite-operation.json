@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/local_effect_state_machine/damage-then-life-primitives-are-executable-without-a-composite-operation",
+  "cardName": "Lightning Helix",
+  "expectedExecutable": true,
+  "input": {
+    "id": "local-effect-state-machine-damage-then-life-primitives-are-executable-without-a-composite-operation",
+    "oracle": {
+      "cardName": "Lightning Helix",
+      "typeLine": "Instant",
+      "manaCost": "{R}{W}",
+      "oracleText": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

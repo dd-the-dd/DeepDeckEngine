@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-batch26",
+  "cases": [
+    {
+      "id": "exact-take-remove-all-counters-draw-that-many",
+      "request": {
+        "cardName": "Take",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Remove all +1/+1 counters from target creature you control. Draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bindCountAs": "actionResult:0",
+                  "count": {
+                    "counter": "+1/+1",
+                    "kind": "counterCountOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "counter": "+1/+1",
+                  "kind": "removeCounters",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "id": "actionResult:0",
+                    "kind": "boundValue"
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "removeCounters"
+              },
+              {
+                "pointer": "/effects/0/bindCountAs",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/count",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "actionResult:0"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-remove-all-charge-counters-gain-that-much-life",
+      "request": {
+        "cardName": "Synthetic Discharge",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Remove all charge counters from target artifact you control. You gain that much life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "removeCounters"
+              },
+              {
+                "pointer": "/effects/0/bindCountAs",
+                "equals": "actionResult:0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-remove-all-counters-put-that-many-on-another-target",
+      "request": {
+        "cardName": "Synthetic Transfer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Remove all +1/+1 counters from target creature you control. Put that many +1/+1 counters on another target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-that-many-before-the-counter-removal",
+      "request": {
+        "cardName": "Synthetic Backwards",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw that many cards. Remove all +1/+1 counters from target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.event-anaphor.resolve"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-destroy-up-to-one-target-its-controller-gains-life",
+      "request": {
+        "cardName": "Synthetic Reaper",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, destroy up to one other target creature. Its controller gains 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-exile-up-to-one-target-that-creatures-controller-draws",
+      "request": {
+        "cardName": "Synthetic Banisher",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, exile up to one target creature. That creature's controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-damage-up-to-one-target-then-that-creature-cant-block",
+      "request": {
+        "cardName": "Synthetic Pinger",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, it deals 2 damage to up to one target creature. That creature can't block this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-return-up-to-one-target-if-it-was-a-token",
+      "request": {
+        "cardName": "Synthetic Recall",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, return up to one other target nonland permanent you control to its owner's hand. If it was a token, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-exile-up-to-two-targets-singular-its-controller",
+      "request": {
+        "cardName": "Synthetic Overreach",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, exile up to two target creatures. Its controller gains 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-subject.object-relation.antecedent"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exact-shed-weakness-optional-sentence-reads-the-declared-target",
+      "request": {
+        "cardName": "Shed Weakness",
+        "typeLine": "Instant",
+        "manaCost": "{G}",
+        "oracleText": "Target creature gets +2/+2 until end of turn. You may remove a -1/-1 counter from it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-optional-sentence-puts-a-stun-counter-on-the-declared-target",
+      "request": {
+        "cardName": "Synthetic Freeze",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature. You may put a stun counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-optional-sentence-animates-the-declared-land",
+      "request": {
+        "cardName": "Synthetic Awakening",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Untap target land you control. You may have it become a 3/3 Elemental creature with haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-optional-sentence-pronoun-with-two-declared-targets",
+      "request": {
+        "cardName": "Synthetic Ambiguity",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Tap target creature and target artifact. You may put a stun counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head"
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-optional-sentence-pronoun-without-antecedent",
+      "request": {
+        "cardName": "Synthetic Dangling",
+        "typeLine": "Sorcery",
+        "manaCost": "{U}",
+        "oracleText": "You may put a stun counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head"
+          }
+        ],
+        "abilityCount": 1
+      }
+    }
+  ]
+}

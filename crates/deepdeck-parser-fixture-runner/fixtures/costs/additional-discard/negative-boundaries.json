@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "additional-discard/synthetic-negative-boundaries",
+  "cases": [
+    {
+      "id": "sibling-random-discard-payment-is-a-random-selection",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "As an additional cost to cast this spell, discard a card at random.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/additionalCosts/0/selection/kind",
+                "equals": "random"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-discard-x-cost-declares-the-announced-x",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "As an additional cost to cast this spell, discard X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/declaration/additionalCosts/0/action",
+                "equals": "discard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-discard-of-x-cards-has-no-count-producer",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "As an additional cost to cast this spell, discard X cards at random.\nDraw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-noun-number-not-truncated",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "As an additional cost to cast this spell, discard two card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "selector.search-card.predicate",
+            "expectedContains": "a supported card supertype, card type, or subtype",
+            "found": "card"
+          }
+        ]
+      }
+    },
+    {
+      "id": "adapter-capacity-not-truncated",
+      "request": {
+        "cardName": "Synthetic Additional Discard Boundary",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "As an additional cost to cast this spell, discard 65 cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "bounded casting declaration"
+          }
+        ]
+      }
+    }
+  ]
+}

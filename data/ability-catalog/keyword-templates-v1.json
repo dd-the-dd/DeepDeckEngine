@@ -1,0 +1,878 @@
+{
+  "schemaVersion": "deepdeck-keyword-templates/v1",
+  "catalogVersion": "2026.11.13-c24",
+  "rulesEffectiveDate": "2026-11-06",
+  "templates": [
+    {
+      "canonicalId": "battle-cry",
+      "templateVersion": 1,
+      "lexeme": "battle cry",
+      "parameter": "none",
+      "rulesClause": "battle-cry.cr-702-91a",
+      "rulesSection": "702.91a",
+      "abilities": [
+        "Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn."
+      ],
+      "reminders": [
+        "Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "bushido",
+      "templateVersion": 1,
+      "lexeme": "bushido",
+      "parameter": "count",
+      "rulesClause": "bushido.cr-702-45a",
+      "rulesSection": "702.45a",
+      "abilities": [
+        "Whenever this creature blocks or becomes blocked, it gets +$N/+$N until end of turn."
+      ],
+      "reminders": [
+        "Whenever this creature blocks or becomes blocked, it gets +$N/+$N until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "soulshift",
+      "templateVersion": 1,
+      "lexeme": "soulshift",
+      "parameter": "count",
+      "rulesClause": "soulshift.cr-702-46a",
+      "rulesSection": "702.46a",
+      "abilities": [
+        "When this permanent is put into a graveyard from the battlefield, you may return target Spirit card with mana value $N or less from your graveyard to your hand."
+      ],
+      "reminders": [
+        "When this creature dies, you may return target Spirit card with mana value $N or less from your graveyard to your hand."
+      ]
+    },
+    {
+      "canonicalId": "living-weapon",
+      "templateVersion": 1,
+      "lexeme": "living weapon",
+      "parameter": "none",
+      "rulesClause": "living-weapon.cr-702-92a",
+      "rulesSection": "702.92a",
+      "faceSubtype": "Equipment",
+      "abilities": [
+        "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this Equipment to it."
+      ],
+      "reminders": [
+        "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it."
+      ]
+    },
+    {
+      "canonicalId": "afterlife",
+      "templateVersion": 1,
+      "lexeme": "afterlife",
+      "parameter": "count",
+      "rulesClause": "afterlife.cr-702-135a",
+      "rulesSection": "702.135a",
+      "abilities": [
+        "When this permanent is put into a graveyard from the battlefield, create $N{a 1/1 white and black Spirit creature token|$Nw 1/1 white and black Spirit creature tokens} with flying."
+      ],
+      "reminders": [
+        "When this creature dies, create $N{a 1/1 white and black Spirit creature token|$Nw 1/1 white and black Spirit creature tokens} with flying.",
+        "When this permanent is put into a graveyard from the battlefield, create $N{a 1/1 white and black Spirit creature token|$Nw 1/1 white and black Spirit creature tokens} with flying."
+      ]
+    },
+    {
+      "canonicalId": "fabricate",
+      "templateVersion": 1,
+      "lexeme": "fabricate",
+      "parameter": "count",
+      "rulesClause": "fabricate.cr-702-123a",
+      "rulesSection": "702.123a",
+      "abilities": [
+        "When this permanent enters, you may put $N{a +1/+1 counter|$Nw +1/+1 counters} on it. If you don't, create $N{a 1/1 colorless Servo artifact creature token|$Nw 1/1 colorless Servo artifact creature tokens}."
+      ],
+      "reminders": [
+        "When this creature enters, put $N{a +1/+1 counter|$Nw +1/+1 counters} on it or create $N{a 1/1 colorless Servo artifact creature token|$Nw 1/1 colorless Servo artifact creature tokens}."
+      ]
+    },
+    {
+      "canonicalId": "for-mirrodin",
+      "templateVersion": 1,
+      "lexeme": "For Mirrodin!",
+      "parameter": "none",
+      "rulesClause": "for-mirrodin.cr-702-163a",
+      "rulesSection": "702.163a",
+      "faceSubtype": "Equipment",
+      "abilities": [
+        "When this Equipment enters, create a 2/2 red Rebel creature token, then attach this Equipment to it."
+      ],
+      "reminders": [
+        "When this Equipment enters, create a 2/2 red Rebel creature token, then attach this to it."
+      ]
+    },
+    {
+      "canonicalId": "job-select",
+      "templateVersion": 1,
+      "lexeme": "job select",
+      "parameter": "none",
+      "rulesClause": "job-select.cr-702-182a",
+      "rulesSection": "702.182a",
+      "faceSubtype": "Equipment",
+      "abilities": [
+        "When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this Equipment to it."
+      ],
+      "reminders": [
+        "When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it."
+      ]
+    },
+    {
+      "canonicalId": "outlast",
+      "templateVersion": 1,
+      "lexeme": "outlast",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "outlast.cr-702-107a",
+      "rulesSection": "702.107a",
+      "abilities": [
+        "$cost, {T}: Put a +1/+1 counter on this creature. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, {T}: Put a +1/+1 counter on this creature. Outlast only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "reinforce",
+      "templateVersion": 1,
+      "lexeme": "reinforce",
+      "parameter": "countThenManaCost",
+      "rulesClause": "reinforce.cr-702-77a",
+      "rulesSection": "702.77a",
+      "abilities": [
+        "$cost, Discard this card: Put $N{a +1/+1 counter|$Nw +1/+1 counters} on target creature."
+      ],
+      "reminders": [
+        "$cost, Discard this card: Put $N{a +1/+1 counter|$Nw +1/+1 counters} on target creature."
+      ]
+    },
+    {
+      "canonicalId": "frenzy",
+      "templateVersion": 1,
+      "lexeme": "frenzy",
+      "parameter": "count",
+      "rulesClause": "frenzy.cr-702-68a",
+      "rulesSection": "702.68a",
+      "abilities": [
+        "Whenever this creature attacks and isn't blocked, it gets +$N/+0 until end of turn."
+      ],
+      "reminders": [
+        "Whenever this creature attacks and isn't blocked, it gets +$N/+0 until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "modular",
+      "templateVersion": 1,
+      "lexeme": "modular",
+      "parameter": "count",
+      "rulesClause": "modular.cr-702-43a",
+      "rulesSection": "702.43a",
+      "abilities": [
+        "This permanent enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it.",
+        "When this permanent is put into a graveyard from the battlefield, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on this permanent."
+      ],
+      "reminders": [
+        "This creature enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it. When it dies, you may put its +1/+1 counters on target artifact creature."
+      ]
+    },
+    {
+      "canonicalId": "exploit",
+      "templateVersion": 1,
+      "lexeme": "exploit",
+      "parameter": "none",
+      "rulesClause": "exploit.cr-702-110a",
+      "rulesSection": "702.110a",
+      "namedAction": {
+        "lemma": "exploit",
+        "performedBy": "sacrifice"
+      },
+      "abilities": [
+        "When this creature enters, you may sacrifice a creature."
+      ],
+      "reminders": [
+        "When this creature enters, you may sacrifice a creature."
+      ]
+    },
+    {
+      "canonicalId": "fading",
+      "templateVersion": 1,
+      "lexeme": "fading",
+      "parameter": "count",
+      "rulesClause": "fading.cr-702-32a",
+      "rulesSection": "702.32a",
+      "abilities": [
+        "This permanent enters with $N{a fade counter|$Nw fade counters} on it.",
+        "At the beginning of your upkeep, remove a fade counter from this permanent. If you can't, sacrifice the permanent."
+      ],
+      "reminders": [
+        "This creature enters with $N{a fade counter|$Nw fade counters} on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.",
+        "This enchantment enters with $N{a fade counter|$Nw fade counters} on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it."
+      ]
+    },
+    {
+      "canonicalId": "vanishing",
+      "templateVersion": 1,
+      "lexeme": "vanishing",
+      "parameter": "count",
+      "rulesClause": "vanishing.cr-702-63a",
+      "rulesSection": "702.63a",
+      "abilities": [
+        "This permanent enters with $N{a time counter|$Nw time counters} on it.",
+        "At the beginning of your upkeep, if this permanent has a time counter on it, remove a time counter from it.",
+        "When the last time counter is removed from this permanent, sacrifice it."
+      ],
+      "reminders": [
+        "This creature enters with $N{a time counter|$Nw time counters} on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.",
+        "This enchantment enters with $N{a time counter|$Nw time counters} on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it."
+      ]
+    },
+    {
+      "canonicalId": "renown",
+      "templateVersion": 1,
+      "lexeme": "renown",
+      "parameter": "count",
+      "rulesClause": "renown.cr-702-112a",
+      "rulesSection": "702.112a",
+      "abilities": [
+        "When this creature deals combat damage to a player, if it isn't renowned, put $N{a +1/+1 counter|$Nw +1/+1 counters} on it and it becomes renowned."
+      ],
+      "reminders": [
+        "When this creature deals combat damage to a player, if it isn't renowned, put $N{a +1/+1 counter|$Nw +1/+1 counters} on it and it becomes renowned."
+      ]
+    },
+    {
+      "canonicalId": "bloodthirst",
+      "templateVersion": 1,
+      "lexeme": "bloodthirst",
+      "parameter": "count",
+      "rulesClause": "bloodthirst.cr-702-54a",
+      "rulesSection": "702.54a",
+      "abilities": [
+        "If an opponent was dealt damage this turn, this permanent enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it."
+      ],
+      "reminders": [
+        "If an opponent was dealt damage this turn, this creature enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it."
+      ]
+    },
+    {
+      "canonicalId": "evolve",
+      "templateVersion": 1,
+      "lexeme": "evolve",
+      "parameter": "none",
+      "rulesClause": "evolve.cr-702-100a",
+      "rulesSection": "702.100a",
+      "abilities": [
+        "Whenever a creature you control enters, if that creature's power is greater than this creature's power and/or that creature's toughness is greater than this creature's toughness, put a +1/+1 counter on this creature."
+      ],
+      "reminders": [
+        "Whenever a creature you control enters, if that creature has greater power or toughness than this creature, put a +1/+1 counter on this creature."
+      ]
+    },
+    {
+      "canonicalId": "mentor",
+      "templateVersion": 1,
+      "lexeme": "mentor",
+      "parameter": "none",
+      "rulesClause": "mentor.cr-702-134a",
+      "rulesSection": "702.134a",
+      "abilities": [
+        "Whenever this creature attacks, put a +1/+1 counter on target attacking creature with power less than this creature's power."
+      ],
+      "reminders": [
+        "Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power."
+      ]
+    },
+    {
+      "canonicalId": "extort",
+      "templateVersion": 1,
+      "lexeme": "extort",
+      "parameter": "none",
+      "rulesClause": "extort.cr-702-101a",
+      "rulesSection": "702.101a",
+      "abilities": [
+        "Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain life equal to the total life lost this way."
+      ],
+      "reminders": [
+        "Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life."
+      ]
+    },
+    {
+      "canonicalId": "training",
+      "templateVersion": 1,
+      "lexeme": "training",
+      "parameter": "none",
+      "rulesClause": "training.cr-702-149a",
+      "rulesSection": "702.149a",
+      "abilities": [
+        "Whenever this creature and at least one other creature with power greater than this creature's power attack, put a +1/+1 counter on this creature."
+      ],
+      "reminders": [
+        "Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature."
+      ]
+    },
+    {
+      "canonicalId": "dethrone",
+      "templateVersion": 1,
+      "lexeme": "dethrone",
+      "parameter": "none",
+      "rulesClause": "dethrone.cr-702-105a",
+      "rulesSection": "702.105a",
+      "abilities": [
+        "Whenever this creature attacks the player with the most life or tied for most life, put a +1/+1 counter on this creature."
+      ],
+      "reminders": [
+        "Whenever this creature attacks the player with the most life or tied for most life, put a +1/+1 counter on it."
+      ]
+    },
+    {
+      "canonicalId": "unleash",
+      "templateVersion": 1,
+      "lexeme": "unleash",
+      "parameter": "none",
+      "rulesClause": "unleash.cr-702-98a",
+      "rulesSection": "702.98a",
+      "abilities": [
+        "You may have this permanent enter with an additional +1/+1 counter on it.",
+        "This permanent can't block as long as it has a +1/+1 counter on it."
+      ],
+      "reminders": [
+        "You may have this creature enter with a +1/+1 counter on it. It can't block as long as it has a +1/+1 counter on it."
+      ]
+    },
+    {
+      "canonicalId": "graft",
+      "templateVersion": 1,
+      "lexeme": "graft",
+      "parameter": "count",
+      "rulesClause": "graft.cr-702-58a",
+      "rulesSection": "702.58a",
+      "abilities": [
+        "This permanent enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it.",
+        "Whenever another creature enters, if this permanent has a +1/+1 counter on it, you may move a +1/+1 counter from this permanent onto that creature."
+      ],
+      "reminders": [
+        "This creature enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it. Whenever another creature enters, you may move a +1/+1 counter from this creature onto it.",
+        "This land enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it. Whenever a creature enters, you may move a +1/+1 counter from this land onto it."
+      ]
+    },
+    {
+      "canonicalId": "rampage",
+      "templateVersion": 1,
+      "lexeme": "rampage",
+      "parameter": "count",
+      "rulesClause": "rampage.cr-702-23a",
+      "rulesSection": "702.23a",
+      "abilities": [
+        "Whenever this creature becomes blocked, it gets +$N/+$N until end of turn for each creature blocking it beyond the first."
+      ],
+      "reminders": [
+        "Whenever this creature becomes blocked, it gets +$N/+$N until end of turn for each creature blocking it beyond the first."
+      ]
+    },
+    {
+      "canonicalId": "provoke",
+      "templateVersion": 1,
+      "lexeme": "provoke",
+      "parameter": "none",
+      "rulesClause": "provoke.cr-702-39a",
+      "rulesSection": "702.39a",
+      "abilities": [
+        "Whenever this creature attacks, you may choose to have target creature defending player controls block this creature this combat if able. If you do, untap that creature."
+      ],
+      "reminders": [
+        "Whenever this creature attacks, you may have target creature defending player controls untap and block it if able."
+      ]
+    },
+    {
+      "canonicalId": "ingest",
+      "templateVersion": 1,
+      "lexeme": "ingest",
+      "parameter": "none",
+      "rulesClause": "ingest.cr-702-115a",
+      "rulesSection": "702.115a",
+      "abilities": [
+        "Whenever this creature deals combat damage to a player, that player exiles the top card of their library."
+      ],
+      "reminders": [
+        "Whenever this creature deals combat damage to a player, that player exiles the top card of their library."
+      ]
+    },
+    {
+      "canonicalId": "melee",
+      "templateVersion": 1,
+      "lexeme": "melee",
+      "parameter": "none",
+      "rulesClause": "melee.cr-702-121a",
+      "rulesSection": "702.121a",
+      "abilities": [
+        "Whenever this creature attacks, it gets +1/+1 until end of turn for each opponent you attacked with a creature this combat."
+      ],
+      "reminders": [
+        "Whenever this creature attacks, it gets +1/+1 until end of turn for each opponent you attacked this combat."
+      ]
+    },
+    {
+      "canonicalId": "increment",
+      "templateVersion": 1,
+      "lexeme": "increment",
+      "parameter": "none",
+      "rulesClause": "increment.cr-702-191a",
+      "rulesSection": "702.191a",
+      "abilities": [
+        "Whenever you cast a spell, if this permanent is a creature and the amount of mana spent to cast that spell is greater than this creature's power or this creature's toughness, put a +1/+1 counter on this creature."
+      ],
+      "reminders": [
+        "Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature."
+      ]
+    },
+    {
+      "canonicalId": "decayed",
+      "templateVersion": 1,
+      "lexeme": "decayed",
+      "parameter": "none",
+      "rulesClause": "decayed.cr-702-147a",
+      "rulesSection": "702.147a",
+      "abilities": [
+        "This creature can't block.",
+        "When this creature attacks, sacrifice it at end of combat."
+      ],
+      "reminders": [
+        "This creature can't block. When it attacks, sacrifice it at end of combat."
+      ]
+    },
+    {
+      "canonicalId": "unearth",
+      "templateVersion": 1,
+      "lexeme": "unearth",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "unearth.cr-702-84a",
+      "rulesSection": "702.84a",
+      "abilities": [
+        "$cost: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step. If it would leave the battlefield, exile it instead of putting it anywhere else. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "scavenge",
+      "templateVersion": 1,
+      "lexeme": "scavenge",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "scavenge.cr-702-97a",
+      "rulesSection": "702.97a",
+      "abilities": [
+        "$cost, Exile this card from your graveyard: Put a number of +1/+1 counters equal to the power of the card you exiled on target creature. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, Exile this card from your graveyard: Put a number of +1/+1 counters equal to this card's power on target creature. Scavenge only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "embalm",
+      "templateVersion": 1,
+      "lexeme": "embalm",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "embalm.cr-702-128a",
+      "rulesSection": "702.128a",
+      "abilities": [
+        "$cost, Exile this card from your graveyard: Create a token that's a copy of this card, except it's white, it has no mana cost, and it's a Zombie in addition to its other types. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, Exile this card from your graveyard: Create a token that's a copy of it, except it's a white Zombie $subtypes with no mana cost. Embalm only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "eternalize",
+      "templateVersion": 1,
+      "lexeme": "eternalize",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "eternalize.cr-702-129a",
+      "rulesSection": "702.129a",
+      "abilities": [
+        "$cost, Exile this card from your graveyard: Create a token that's a copy of this card, except it's black, it's 4/4, it has no mana cost, and it's a Zombie in addition to its other types. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie $subtypes with no mana cost. Eternalize only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "transmute",
+      "templateVersion": 1,
+      "lexeme": "transmute",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "transmute.cr-702-53a",
+      "rulesSection": "702.53a",
+      "abilities": [
+        "$cost, Discard this card: Search your library for a card with the same mana value as the discarded card, reveal that card, and put it into your hand. Then shuffle your library. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, Discard this card: Search your library for a card with the same mana value as this card, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "encore",
+      "templateVersion": 1,
+      "lexeme": "encore",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "encore.cr-702-141a",
+      "rulesSection": "702.141a",
+      "abilities": [
+        "$cost, Exile this card from your graveyard: For each opponent, create a token that's a copy of this card that attacks that opponent this turn if able. The tokens gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "firebending",
+      "templateVersion": 1,
+      "lexeme": "firebending",
+      "parameter": "count",
+      "rulesClause": "firebending.cr-702-189a",
+      "rulesSection": "702.189a",
+      "abilities": [
+        "Whenever this creature attacks, add $Nrepeat[{R}]. Until end of combat, you don't lose this mana as steps and phases end."
+      ],
+      "reminders": [
+        "Whenever this creature attacks, add $Nrepeat[{R}]. This mana lasts until end of combat."
+      ]
+    },
+    {
+      "canonicalId": "devour",
+      "templateVersion": 1,
+      "lexeme": "devour",
+      "parameter": "count",
+      "rulesClause": "devour.cr-702-82a",
+      "rulesSection": "702.82a",
+      "abilities": [
+        "As this object enters, you may sacrifice any number of creatures. This permanent enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it for each creature sacrificed this way."
+      ],
+      "reminders": [
+        "As this creature enters, you may sacrifice any number of creatures. It enters with $Ntimes[that many] +1/+1 counters on it.",
+        "As this creature enters, you may sacrifice any number of creatures. This creature enters with $Ntimes[that many] +1/+1 counters on it."
+      ]
+    },
+    {
+      "canonicalId": "amplify",
+      "templateVersion": 1,
+      "lexeme": "amplify",
+      "parameter": "count",
+      "rulesClause": "amplify.cr-702-38a",
+      "rulesSection": "702.38a",
+      "abilities": [
+        "As this object enters, reveal any number of cards from your hand that share a creature type with it. This permanent enters with $N{a +1/+1 counter|$Nw +1/+1 counters} on it for each card revealed this way. You can't reveal this card or any other cards that are entering the battlefield at the same time as this card."
+      ],
+      "reminders": [
+        "As this creature enters, put $N{a +1/+1 counter|$Nw +1/+1 counters} on it for each $subtypeAlternatives card you reveal in your hand."
+      ]
+    },
+    {
+      "canonicalId": "enlist",
+      "templateVersion": 1,
+      "lexeme": "enlist",
+      "parameter": "none",
+      "rulesClause": "enlist.cr-702-154a",
+      "rulesSection": "702.154a",
+      "abilities": [
+        "As this creature attacks, you may tap up to one untapped creature you control that you didn't choose to attack with and that either has haste or has been under your control continuously since this turn began. When you do, this creature gets +X/+0 until end of turn, where X is the tapped creature's power."
+      ],
+      "reminders": [
+        "As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "backup",
+      "templateVersion": 1,
+      "lexeme": "backup",
+      "parameter": "count",
+      "rulesClause": "backup.cr-702-165a",
+      "rulesSection": "702.165a",
+      "abilities": [
+        "When this creature enters, put $N{a +1/+1 counter|$Nw +1/+1 counters} on target creature. If that's another creature, it also gains the non-backup abilities of this creature printed below this one until end of turn."
+      ],
+      "reminders": [
+        "When this creature enters, put $N{a +1/+1 counter|$Nw +1/+1 counters} on target creature. If that's another creature, it gains the following ability until end of turn.",
+        "When this creature enters, put $N{a +1/+1 counter|$Nw +1/+1 counters} on target creature. If that's another creature, it gains the following abilities until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "ravenous",
+      "templateVersion": 1,
+      "lexeme": "ravenous",
+      "parameter": "none",
+      "rulesClause": "ravenous.cr-702-156a",
+      "rulesSection": "702.156a",
+      "abilities": [
+        "This permanent enters with X +1/+1 counters on it.",
+        "When this permanent enters, if X is 5 or more, draw a card."
+      ],
+      "reminders": [
+        "This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters."
+      ]
+    },
+    {
+      "canonicalId": "squad",
+      "templateVersion": 1,
+      "lexeme": "squad",
+      "parameter": "manaCost",
+      "rulesClause": "squad.cr-702-157a",
+      "rulesSection": "702.157a",
+      "abilities": [
+        "As an additional cost to cast this spell, you may pay $cost any number of times.",
+        "When this creature enters, if its squad cost was paid, create a token that's a copy of it for each time its squad cost was paid."
+      ],
+      "reminders": [
+        "As an additional cost to cast this spell, you may pay $cost any number of times. When this creature enters, create that many tokens that are copies of it.",
+        "As an additional cost to cast this spell, you may pay $cost any number of times. When this enchantment enters, create that many tokens that are copies of it."
+      ]
+    },
+    {
+      "canonicalId": "saddle",
+      "templateVersion": 1,
+      "lexeme": "saddle",
+      "parameter": "count",
+      "rulesClause": "saddle.cr-702-171a",
+      "rulesSection": "702.171a",
+      "abilities": [
+        "Tap any number of other untapped creatures you control with total power $N or greater: This permanent becomes saddled until end of turn. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "Tap any number of other creatures you control with total power $N or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "bargain",
+      "templateVersion": 1,
+      "lexeme": "bargain",
+      "parameter": "none",
+      "rulesClause": "bargain.cr-702-166a",
+      "rulesSection": "702.166a",
+      "abilities": [
+        "As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token."
+      ],
+      "reminders": [
+        "You may sacrifice an artifact, enchantment, or token as you cast this spell."
+      ]
+    },
+    {
+      "canonicalId": "crew",
+      "templateVersion": 1,
+      "lexeme": "crew",
+      "parameter": "count",
+      "rulesClause": "crew.cr-702-122a",
+      "rulesSection": "702.122a",
+      "abilities": [
+        "Tap any number of other untapped creatures you control with total power $N or greater: This permanent becomes an artifact creature until end of turn."
+      ],
+      "reminders": [
+        "Tap any number of creatures you control with total power $N or more: This Vehicle becomes an artifact creature until end of turn.",
+        "Tap any number of creatures you control with total power $N or greater: This Vehicle becomes an artifact creature until end of turn.",
+        "Tap any number of untapped creatures you control with total power $N or greater: This Vehicle becomes an artifact creature until end of turn.",
+        "Tap any number of other untapped creatures you control with total power $N or greater: This Vehicle becomes an artifact creature until end of turn."
+      ]
+    },
+    {
+      "canonicalId": "level-up",
+      "templateVersion": 1,
+      "lexeme": "level up",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "level-up.cr-702-87a",
+      "rulesSection": "702.87a",
+      "abilities": [
+        "$cost: Put a level counter on this permanent. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "$cost: Put a level counter on this. Level up only as a sorcery."
+      ]
+    },
+    {
+      "canonicalId": "reconfigure",
+      "templateVersion": 1,
+      "lexeme": "reconfigure",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "reconfigure.cr-702-151a",
+      "rulesSection": "702.151a",
+      "abilities": [
+        "$cost: Attach this permanent to another target creature you control. Activate only as a sorcery.",
+        "$cost: Unattach this permanent. Activate only if this permanent is attached to a creature and only as a sorcery."
+      ],
+      "reminders": [
+        "$cost: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature."
+      ]
+    },
+    {
+      "canonicalId": "ascend",
+      "templateVersion": 1,
+      "lexeme": "ascend",
+      "parameter": "none",
+      "rulesClause": "ascend.cr-702-131b",
+      "rulesSection": "702.131b",
+      "intrinsic": "ascend",
+      "abilities": [],
+      "reminders": [
+        "If you control ten or more permanents, you get the city's blessing for the rest of the game."
+      ]
+    },
+    {
+      "canonicalId": "storied",
+      "templateVersion": 1,
+      "lexeme": "storied",
+      "parameter": "none",
+      "rulesClause": "storied.cr-702-195a",
+      "rulesSection": "702.195a",
+      "intrinsic": "storied",
+      "faceKind": "permanent",
+      "abilities": [],
+      "reminders": [
+        "If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game."
+      ]
+    },
+    {
+      "canonicalId": "start-your-engines",
+      "templateVersion": 1,
+      "lexeme": "start your engines!",
+      "parameter": "none",
+      "rulesClause": "start-your-engines.cr-702-179a",
+      "rulesSection": "702.179a",
+      "intrinsic": "startYourEngines",
+      "faceKind": "permanent",
+      "abilities": [],
+      "reminders": [
+        "If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4."
+      ]
+    },
+    {
+      "canonicalId": "read-ahead",
+      "templateVersion": 1,
+      "lexeme": "read ahead",
+      "parameter": "none",
+      "rulesClause": "read-ahead.cr-702-155b",
+      "rulesSection": "702.155b",
+      "faceSubtype": "Saga",
+      "intrinsic": "readAhead",
+      "abilities": [],
+      "reminders": [
+        "Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.",
+        "Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after IV."
+      ]
+    },
+    {
+      "canonicalId": "ninjutsu",
+      "templateVersion": 1,
+      "lexeme": "ninjutsu",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "ninjutsu.cr-702-49a",
+      "rulesSection": "702.49a",
+      "intrinsic": "ninjutsu",
+      "activationCosts": "$cost, Reveal this card from your hand, Return an unblocked attacking creature you control to its owner's hand",
+      "abilities": [],
+      "reminders": [
+        "$cost, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking."
+      ]
+    },
+    {
+      "canonicalId": "station",
+      "templateVersion": 1,
+      "lexeme": "station",
+      "parameter": "none",
+      "rulesClause": "station.cr-702-184a",
+      "rulesSection": "702.184a",
+      "faceKind": "permanent",
+      "thresholdBand": "stationCreature",
+      "abilities": [
+        "Tap another untapped creature you control: Put a number of charge counters on this permanent equal to the tapped creature's power. Activate only as a sorcery."
+      ],
+      "reminders": [
+        "Tap another creature you control: Put charge counters equal to its power on this $subtypes. Station only as a sorcery.",
+        "Tap another creature you control: Put charge counters equal to its power on this $subtypes. Station only as a sorcery. It's an artifact creature at $threshold+."
+      ]
+    },
+    {
+      "canonicalId": "recover",
+      "templateVersion": 1,
+      "lexeme": "recover",
+      "parameter": "manaCost",
+      "rulesClause": "recover.cr-702-59a",
+      "rulesSection": "702.59a",
+      "abilities": [
+        "When a creature is put into your graveyard from the battlefield, you may pay $cost. If you do, return this card from your graveyard to your hand. Otherwise, exile this card."
+      ],
+      "reminders": [
+        "When a creature is put into your graveyard from the battlefield, you may pay $cost. If you do, return this card from your graveyard to your hand. Otherwise, exile this card."
+      ]
+    },
+    {
+      "canonicalId": "phasing",
+      "templateVersion": 1,
+      "lexeme": "phasing",
+      "parameter": "none",
+      "rulesClause": "phasing.cr-702-26a",
+      "rulesSection": "702.26a",
+      "faceKind": "permanent",
+      "intrinsic": "phasing",
+      "abilities": [],
+      "reminders": [
+        "This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist."
+      ]
+    },
+    {
+      "canonicalId": "compleated",
+      "templateVersion": 1,
+      "lexeme": "compleated",
+      "parameter": "none",
+      "rulesClause": "compleated.cr-702-150a",
+      "rulesSection": "702.150a",
+      "faceKind": "planeswalker",
+      "intrinsic": "compleated",
+      "abilities": [],
+      "reminders": [
+        "$phyrexian can be paid with $phyrexianAlternatives 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.",
+        "$phyrexian can be paid with $phyrexianAlternatives 2 life. For each $phyrexian paid with life, this planeswalker enters with two fewer loyalty counters."
+      ]
+    },
+    {
+      "canonicalId": "undaunted",
+      "templateVersion": 1,
+      "lexeme": "undaunted",
+      "parameter": "none",
+      "rulesClause": "undaunted.cr-702-125a",
+      "rulesSection": "702.125a",
+      "abilities": [
+        "This spell costs {1} less to cast for each opponent you have."
+      ],
+      "reminders": [
+        "This spell costs {1} less to cast for each opponent."
+      ]
+    },
+    {
+      "canonicalId": "hideaway",
+      "templateVersion": 1,
+      "lexeme": "hideaway",
+      "parameter": "count",
+      "rulesClause": "hideaway.cr-702-75a",
+      "rulesSection": "702.75a",
+      "faceKind": "permanent",
+      "abilities": [
+        "When this permanent enters, look at $N{the top card|the top $Nw cards} of your library. Exile one of them face down and put the rest on the bottom of your library in a random order."
+      ],
+      "reminders": [
+        "When this land enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this enchantment enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this artifact enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
+        "When this creature enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order."
+      ]
+    }
+  ]
+}

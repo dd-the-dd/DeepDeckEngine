@@ -1,0 +1,686 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/fatal_push_fsm",
+  "cases": [
+    {
+      "id": "action-type-amount-and-comparison-direction-are-reusable",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Exile target artifact if it has mana value 4 or greater.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "objectMatchesFilter",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    },
+                    "where": {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 4
+                      }
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "exilePermanent",
+                      "permanent": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "amendment-label-action-noun-and-threshold-direction-are-reusable",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Renewal — Exile that permanent if it has mana value 7 or greater instead if a permanent left the battlefield under your control this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "event": "permanentLeftBattlefield",
+                      "kind": "countEventsThisTurn",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": null
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 7
+                          }
+                        }
+                      },
+                      "else": [],
+                      "kind": "conditionalEffect",
+                      "then": [
+                        {
+                          "kind": "exilePermanent",
+                          "permanent": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-opponent-control-relation-composes-with-the-amendment-history",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under an opponent's control this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "objectMatchesFilter",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    },
+                    "where": {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 2
+                      }
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "destroyPermanent",
+                      "permanent": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "event": "permanentLeftBattlefield",
+                      "kind": "countEventsThisTurn",
+                      "player": {
+                        "kind": "opponentsOf",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "where": null
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 4
+                          }
+                        }
+                      },
+                      "else": [],
+                      "kind": "conditionalEffect",
+                      "then": [
+                        {
+                          "kind": "destroyPermanent",
+                          "permanent": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fatal-push-base-effect-is-native-and-checks-the-target-at-resolution",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "objectMatchesFilter",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    },
+                    "where": {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 2
+                      }
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "destroyPermanent",
+                      "permanent": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "event": "permanentLeftBattlefield",
+                      "kind": "countEventsThisTurn",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": null
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 4
+                          }
+                        }
+                      },
+                      "else": [],
+                      "kind": "conditionalEffect",
+                      "then": [
+                        {
+                          "kind": "destroyPermanent",
+                          "permanent": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unresolved-anaphor-is-not-silently-accepted",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if that has mana value 2 or less.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-targeted-zone-change",
+            "state": "condition.bound-object-numeric.anaphor",
+            "expected": "the bound-object anaphor `it`",
+            "found": "has",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-targeted-zone-change",
+            "state": "condition.bound-object-numeric.anaphor",
+            "expected": "the bound-object anaphor `it`",
+            "found": "has",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-comparison-word-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has mana value 2 or lower.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-targeted-zone-change",
+            "state": "condition.bound-object-numeric.direction",
+            "expected": "`less` or `greater`",
+            "found": "lower",
+            "tokenIndex": 10
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-targeted-zone-change",
+            "state": "condition.bound-object-numeric.direction",
+            "expected": "`less` or `greater`",
+            "found": "lower",
+            "tokenIndex": 10
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-threshold-declares-the-x-binding-it-lowers",
+      "request": {
+        "cardName": "Conditional Removal",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Destroy target creature if it has mana value X or less.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "objectMatchesFilter",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    },
+                    "where": {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "manaValueOf",
+                        "object": {
+                          "kind": "candidate"
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      }
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditionalEffect",
+                  "then": [
+                    {
+                      "kind": "destroyPermanent",
+                      "permanent": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

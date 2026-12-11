@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "retired-specialized-explicit-failures",
+  "cardName": "Synthetic retired-instruction probes",
+  "cases": [
+    {
+      "id": "global-graveyard",
+      "request": {
+        "cardName": "Retired Native Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Exile all graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/cards/zone/players/kind",
+                "equals": "eachPlayer"
+              },
+              {
+                "pointer": "/effects/0/to/kind",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-name-search",
+      "request": {
+        "cardName": "Retired Native Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}",
+        "oracleText": "Choose target card in a graveyard other than a basic land card. Search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "",
+                "notContains": "searchedCards/public"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/1/to/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "shuffleZone"
+              },
+              {
+                "pointer": "/effects/3/performer/kind",
+                "equals": "ownerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "activated-linked-card",
+      "request": {
+        "cardName": "Retired Native Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{T}: Exile target card from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "equals": [
+                  {
+                    "kind": "exileTargetCards",
+                    "cards": {
+                      "kind": "chosenTargets",
+                      "id": "targetCard"
+                    }
+                  }
+                ]
+              },
+              {
+                "pointer": "/declaration/decisions/0/candidates/zone/kind",
+                "equals": "anyGraveyard"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

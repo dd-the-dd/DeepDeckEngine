@@ -1,0 +1,506 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/flow_state_fsm",
+  "cases": [
+    {
+      "id": "counts-and-card-type-conjunctions-are-generic-siblings",
+      "request": {
+        "cardName": "Test Conditional Partition",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top four cards of your library. Put two of them into your hand and the rest on the bottom of your library in a random order. If there is a creature card and a land card in your graveyard, instead put three of them into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "condition": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "countCards",
+                            "where": {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            },
+                            "zone": {
+                              "kind": "graveyard",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "countCards",
+                            "where": {
+                              "kind": "cardTypeContains",
+                              "value": "Land"
+                            },
+                            "zone": {
+                              "kind": "graveyard",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "ifFalse": {
+                      "kind": "minimum",
+                      "operands": [
+                        {
+                          "kind": "integer",
+                          "value": 2
+                        },
+                        {
+                          "kind": "countObjects",
+                          "objects": {
+                            "binding": "lookedCards",
+                            "kind": "boundObjects"
+                          }
+                        }
+                      ]
+                    },
+                    "ifTrue": {
+                      "kind": "minimum",
+                      "operands": [
+                        {
+                          "kind": "integer",
+                          "value": 3
+                        },
+                        {
+                          "kind": "countObjects",
+                          "objects": {
+                            "binding": "lookedCards",
+                            "kind": "boundObjects"
+                          }
+                        }
+                      ]
+                    },
+                    "kind": "conditionalValue"
+                  },
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "flow-state-is-one-native-partition-with-a-conditional-count",
+      "request": {
+        "cardName": "Test Conditional Partition",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "count": {
+                    "condition": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "countCards",
+                            "where": {
+                              "kind": "cardTypeContains",
+                              "value": "Instant"
+                            },
+                            "zone": {
+                              "kind": "graveyard",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "countCards",
+                            "where": {
+                              "kind": "cardTypeContains",
+                              "value": "Sorcery"
+                            },
+                            "zone": {
+                              "kind": "graveyard",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "ifFalse": {
+                      "kind": "minimum",
+                      "operands": [
+                        {
+                          "kind": "integer",
+                          "value": 1
+                        },
+                        {
+                          "kind": "countObjects",
+                          "objects": {
+                            "binding": "lookedCards",
+                            "kind": "boundObjects"
+                          }
+                        }
+                      ]
+                    },
+                    "ifTrue": {
+                      "kind": "minimum",
+                      "operands": [
+                        {
+                          "kind": "integer",
+                          "value": 2
+                        },
+                        {
+                          "kind": "countObjects",
+                          "objects": {
+                            "binding": "lookedCards",
+                            "kind": "boundObjects"
+                          }
+                        }
+                      ]
+                    },
+                    "kind": "conditionalValue"
+                  },
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "trailing-unconsumed-sentence-is-a-structured-native-failure",
+      "request": {
+        "cardName": "Test Conditional Partition",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-top-cards-partition",
+            "state": "sequence.conditional-top-cards.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 65
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-top-cards-partition",
+            "state": "sequence.conditional-top-cards.complete",
+            "expected": "end of input",
+            "found": "Draw",
+            "tokenIndex": 65
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-card-predicate-fails-in-the-shared-selector",
+      "request": {
+        "cardName": "Test Conditional Partition",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is a mystery card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-top-cards-partition",
+            "state": "selector.card-type-union.branch",
+            "expected": "a registered singular card type",
+            "found": "mystery",
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-top-cards-partition",
+            "state": "selector.card-type-union.branch",
+            "expected": "a registered singular card type",
+            "found": "mystery",
+            "tokenIndex": 34
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/opponent_library_search_trigger",
+  "cases": [
+    {
+      "id": "counter-and-draw-sibling-uses-the-same-executable-primitive-shape",
+      "request": {
+        "cardName": "Test Archive",
+        "typeLine": "Artifact",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent searches their library, put two -1/-1 counters on this artifact. Then draw two cards."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "-1/-1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put two -1/-1 counters on this artifact. Then draw two cards.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wan-shi-tong-search-trigger-is-primitive-and-executable",
+      "request": {
+        "cardName": "Wan Shi Tong, Librarian",
+        "typeLine": "Legendary Creature — Bird Spirit",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flash\nFlying, vigilance\nWhen Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.\nWhenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/orcish-bowmasters.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/wan-shi-tong-entry.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "librarySearched",
+                "player": {
+                  "kind": "opponentsOf",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Flash",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Flying, vigilance",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "text": "When Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          },
+          {
+            "pointer": "/abilities/3/source",
+            "equals": {
+              "text": "Whenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",
+              "lineStart": 3,
+              "lineEnd": 3
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

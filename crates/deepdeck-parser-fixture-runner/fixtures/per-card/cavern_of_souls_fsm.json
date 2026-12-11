@@ -1,0 +1,391 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/cavern_of_souls_fsm",
+  "cases": [
+    {
+      "id": "cavern-is-three-native-primitive-rules",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "chosenCreatureType",
+                  "kind": "chooseCreatureType"
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "chosenCreatureType",
+                  "kind": "storeDecision"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/great-hall-of-the-biblioplex.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "amount": 1,
+                    "kind": "chooseColor",
+                    "spendRestriction": {
+                      "cantBeCountered": true,
+                      "chosenCreatureTypeFromSource": true,
+                      "kind": "castSpell",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-typed-state",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "As this instant enters, choose a creature type."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-creature-type-entry",
+            "state": "reference.permanent-entry-object.noun",
+            "expected": "a permanent card type or `permanent`",
+            "found": "instant",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-creature-type-entry",
+            "state": "reference.permanent-entry-object.noun",
+            "expected": "a permanent card type or `permanent`",
+            "found": "instant",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-typed-state-2",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add one mana of any color. Spend this mana only to cast the creature spell of the chosen type, and that spell can't be countered."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "restricted-mana-ability",
+            "state": "mana.spend-restriction.article",
+            "expected": "a",
+            "found": "the",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "restricted-mana-ability",
+            "state": "mana.spend-restriction.article",
+            "expected": "a",
+            "found": "the",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-typed-state-3",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add one mana of any color. Spend this mana only to cast an artifact spell of the chosen type, and that spell can't be countered."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.chosen-creature-type.source",
+            "expected": "exactly one `choose a creature type` action of the same rule",
+            "found": "a chosen creature type reference"
+          },
+          {
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.chosen-creature-type.source",
+            "expected": "exactly one `choose a creature type` action of the same rule",
+            "found": "a chosen creature type reference"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-typed-state-4",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen name, and that spell can't be countered."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "restricted-mana-ability",
+            "state": "mana.spend-restriction.choice-property",
+            "expected": "type",
+            "found": "name",
+            "tokenIndex": 21
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "restricted-mana-ability",
+            "state": "mana.spend-restriction.choice-property",
+            "expected": "type",
+            "found": "name",
+            "tokenIndex": 21
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "entry-object-and-literal-mana-amount-are-generic-children",
+      "request": {
+        "cardName": "Test Cavern",
+        "typeLine": "Artifact",
+        "manaCost": null,
+        "oracleText": "As this artifact enters, choose a creature type.\n{T}: Add two mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "chosenCreatureType",
+                  "kind": "chooseCreatureType"
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "chosenCreatureType",
+                  "kind": "storeDecision"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "amount": 2,
+                    "kind": "chooseColor",
+                    "spendRestriction": {
+                      "cantBeCountered": true,
+                      "chosenCreatureTypeFromSource": true,
+                      "kind": "castSpell",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

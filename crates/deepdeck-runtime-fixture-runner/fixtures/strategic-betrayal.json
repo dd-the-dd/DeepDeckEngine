@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "targeted-player-compound-controlled-permanent-and-graveyard-exile",
+  "seed": 1,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/compound_player_exile_fsm.json", "case": "targeted-player-compound-exile-is-native-and-primitive", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [
+          {
+            "id": "strategic-betrayal",
+            "name": "Strategic Betrayal",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{B}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Targeted opponent",
+        "battlefield": [
+          {
+            "id": "chosen-creature",
+            "name": "Chosen Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "remaining-creature",
+            "name": "Remaining Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{2}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "graveyard-card",
+            "name": "Graveyard Card",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "strategic-betrayal",
+    "targets": {
+      "targetOpponent": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "exile",
+      "equals": 2
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "chosen-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "graveyard-card",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "remaining-creature",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsExiledTogether",
+      "equals": 1
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 1
+    }
+  ]
+}

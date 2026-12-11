@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/alternative_additional_costs/sacrifice-or-life-sibling-is-executable",
+  "cardName": "Test Removal",
+  "expectedExecutable": true,
+  "input": {
+    "id": "alternative-additional-costs-sacrifice-or-life-sibling-is-executable",
+    "oracle": {
+      "cardName": "Test Removal",
+      "typeLine": "Instant",
+      "manaCost": "{1}{B}",
+      "oracleText": "As an additional cost to cast this spell, sacrifice a creature or pay 4 life.\nDestroy target artifact."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

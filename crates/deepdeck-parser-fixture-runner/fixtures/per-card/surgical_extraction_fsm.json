@@ -1,0 +1,279 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/surgical_extraction_fsm",
+  "cases": [
+    {
+      "id": "malformed-family-members-fail-in-the-committed-child",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B/P}",
+        "oracleText": "({B/P} can be paid with either {B} or 2 life.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker",
+            "rule": {
+              "kind": "rulesMarker",
+              "source": {
+                "kind": "self"
+              },
+              "text": "({B/P} can be paid with either {B} or 2 life.)"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-in-the-committed-child-2",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B/P}",
+        "oracleText": "({B/P} can be paid with either {U} or 2 life.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 0,
+        "abilities": []
+      }
+    },
+    {
+      "id": "surgical-extraction-exact-composes-card-target-owner-search-and-exile",
+      "request": {
+        "cardName": "Surgical Extraction",
+        "typeLine": "Instant",
+        "manaCost": "{B/P}",
+        "oracleText": "({B/P} can be paid with either {B} or 2 life.)\nChoose target card in a graveyard other than a basic land card. Search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"ownerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "notContains": "/public\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"battlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"shuffleZone\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-your-graveyard-exclusion-with-exhaustive-public-and-hidden-zones",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target card in your graveyard other than a land card. Search its owner's graveyard and library for all cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"ownerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "contains": "/public\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"battlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "eradicate-exact-all-from-exiled-permanent-controller-zones",
+      "request": {
+        "cardName": "Eradicate",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "Exile target nonblack creature. Search its controller's graveyard, hand, and library for all cards with the same name as that creature and exile them. Then that player shuffles.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "/public\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cranial-extraction-exact-all-with-chosen-name",
+      "request": {
+        "cardName": "Cranial Extraction",
+        "typeLine": "Sorcery — Arcane",
+        "manaCost": "{3}{B}",
+        "oracleText": "Choose a nonland card name. Search target player's graveyard, hand, and library for all cards with that name and exile them. Then that player shuffles.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "/public\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-same-name-search-without-a-captured-name",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Search target player's graveyard, hand, and library for all cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-without-a-spell-antecedent",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Draw a card. Counter that spell.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.stack-object.targeting-event"
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

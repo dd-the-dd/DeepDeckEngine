@@ -1,0 +1,578 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/keyword_claim_boundary_fsm",
+  "cases": [
+    {
+      "id": "a-keyword-adjective-sentence-remains-outside-the-native-claim",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying creatures you control have vigilance.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "expected": "a static subject and continuous predicate supported by the shared static frame (CR 604.1, 611.3)",
+            "found": "Flying",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "expected": "a static subject and continuous predicate supported by the shared static frame (CR 604.1, 611.3)",
+            "found": "Flying",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "complete-native-keyword-lists-still-commit",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, trample",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "trample"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "complete-native-keyword-lists-still-commit-2",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Deathtouch, first strike, menace",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "deathtouch"
+                },
+                {
+                  "kind": "firstStrike"
+                },
+                {
+                  "kind": "menace"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "complete-native-keyword-lists-still-commit-3",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, vigilance, lifelink, ward {2}",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbilityGroup",
+            "rule": {
+              "abilities": [
+                {
+                  "kind": "flying"
+                },
+                {
+                  "kind": "vigilance"
+                },
+                {
+                  "kind": "lifelink"
+                },
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "kind": "ward"
+                }
+              ],
+              "kind": "keywordAbilityGroup",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dangling-connector-and-bare-ward-remain-committed-failures",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying,",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword-list.item",
+            "expected": "a supported parameterless keyword",
+            "tokenIndex": 2
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword-list.item",
+            "expected": "a supported parameterless keyword",
+            "tokenIndex": 2
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dangling-connector-and-bare-ward-remain-committed-failures-2",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Flying, ward",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dangling-connector-and-bare-ward-remain-committed-failures-3",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Ward",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.ward.cost",
+            "expected": "a mana cost for Ward",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "supported-ward-reminders-and-unsupported-repetition-keep-native-boundaries",
+      "request": {
+        "cardName": "Unflinching Hortimancer",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Ward {1} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nWhenever you gain life, put a +1/+1 counter on this creature.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                },
+                "kind": "ward"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "lifeGained",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "supported-ward-reminders-and-unsupported-repetition-keep-native-boundaries-2",
+      "request": {
+        "cardName": "Wrecking Gecko",
+        "typeLine": "Artifact Creature — Lizard Construct",
+        "manaCost": "{4}{G}",
+        "oracleText": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{6}{G}{G}: This creature gets +4/+4 and gains trample until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{2}"
+                },
+                "kind": "ward"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{6}{G}{G}"
+                }
+              ],
+              "declaration": {
+                "decisions": [],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "modifyPowerToughness",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "power": {
+                    "kind": "integer",
+                    "value": 4
+                  },
+                  "toughness": {
+                    "kind": "integer",
+                    "value": 4
+                  }
+                },
+                {
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "keyword": "trample",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "supported-ward-reminders-and-repeated-keyword-instances-3",
+      "request": {
+        "cardName": "Ruric Thar, Biomagus",
+        "typeLine": "Legendary Creature — Ogre Crab Wizard",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Flying\nProwess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)\nWhenever Ruric Thar becomes the target of a spell or ability an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "keywordAbilityGroup"
+              },
+              {
+                "pointer": "/abilities",
+                "equals": [
+                  {
+                    "kind": "prowess"
+                  },
+                  {
+                    "kind": "prowess"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ward-reminder-is-native-while-repeated-keyword-scope-is-explicitly-unsupported",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{3}"
+                },
+                "kind": "ward"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ward-reminder-is-native-and-repeated-keyword-instances-are-read-2",
+      "request": {
+        "cardName": "Generic Keyword Creature",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "Prowess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keyword-action-costs/forage-sacrifices-a-food",
+  "seed": 1904,
+  "rule": {
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    },
+    "costs": [
+      {
+        "kind": "payMana",
+        "manaCost": "{2}"
+      },
+      {
+        "kind": "forage"
+      }
+    ],
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 3
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Payer",
+        "battlefield": [
+          {
+            "id": "source",
+            "name": "source",
+            "typeLine": "Creature — Squirrel Ranger",
+            "manaCost": "{1}{G}",
+            "power": "1",
+            "toughness": "1"
+          },
+          {
+            "id": "food",
+            "name": "food",
+            "typeLine": "Artifact — Food",
+            "manaCost": "{1}",
+            "rules": []
+          }
+        ],
+        "manaPool": [
+          "C",
+          "C"
+        ],
+        "graveyard": [
+          {
+            "id": "g1",
+            "name": "g1",
+            "typeLine": "Instant",
+            "manaCost": "{U}",
+            "rules": []
+          },
+          {
+            "id": "g2",
+            "name": "g2",
+            "typeLine": "Land",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "source",
+      "abilityRuleIndex": 0
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "food",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "food",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "foraged",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 23
+    }
+  ]
+}

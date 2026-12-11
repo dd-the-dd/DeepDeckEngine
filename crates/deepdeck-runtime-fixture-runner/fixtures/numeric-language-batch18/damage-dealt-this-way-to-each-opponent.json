@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "numeric-language-batch18/you-gain-life-equal-to-the-damage-dealt-to-each-opponent",
+  "seed": 18004,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "dealDamage",
+        "amount": 2,
+        "recipient": {
+          "kind": "opponentsOf",
+          "player": {
+            "kind": "abilityController"
+          }
+        },
+        "bindDealtAs": "dealtThisWay"
+      },
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "abilityController"
+        },
+        "amount": {
+          "kind": "boundValue",
+          "id": "dealtThisWay"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "life": 20,
+        "battlefield": [
+          {
+            "id": "executor",
+            "name": "executor",
+            "typeLine": "Enchantment",
+            "manaCost": "{0}",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "life": 20
+      },
+      {
+        "id": "p2",
+        "name": "P2",
+        "life": 20
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "executeRule",
+      "execution": {
+        "controllerId": "p0",
+        "sourceDefinitionId": "executor"
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
+      "equals": 18
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p2",
+      "equals": 18
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p0",
+      "equals": 24
+    }
+  ]
+}

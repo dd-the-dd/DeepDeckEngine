@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "farseek-no-match-still-shuffles-and-records-search",
+  "seed": 24,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/library_search_move_fsm.json", "case": "farseek-is-native-and-preserves-its-primitive-ir", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Farseek pilot",
+        "manaPool": ["C", "G"],
+        "hand": [{ "id": "farseek", "name": "Farseek", "typeLine": "Sorcery", "manaCost": "{1}{G}" }],
+        "library": [
+          { "id": "ineligible-forest", "name": "Ineligible Forest", "typeLine": "Land - Forest" },
+          { "id": "ineligible-spell", "name": "Ineligible Spell", "typeLine": "Sorcery" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [
+    { "kind": "castSpell", "controllerId": "player-0", "sourceDefinitionId": "farseek" },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "zoneCount", "playerId": "player-0", "zone": "battlefield", "equals": 0 },
+    { "kind": "zoneCount", "playerId": "player-0", "zone": "library", "equals": 2 },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "farseek", "equals": true },
+    { "kind": "eventCount", "eventKind": "librarySearched", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

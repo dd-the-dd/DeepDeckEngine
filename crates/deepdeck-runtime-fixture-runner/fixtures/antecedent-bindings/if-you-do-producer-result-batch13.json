@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "if-you-do-reads-the-revealed-card-of-the-producer-batch13",
+  "seed": 130304,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "optionalAction",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "actions": [
+          {
+            "id": "topCards",
+            "kind": "bind",
+            "value": {
+              "count": {
+                "kind": "integer",
+                "value": 1
+              },
+              "kind": "libraryTopCards",
+              "zone": {
+                "kind": "library",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "cards": {
+              "binding": "topCards",
+              "kind": "boundObjects"
+            },
+            "kind": "revealCards"
+          }
+        ],
+        "onPerformed": [
+          {
+            "kind": "loseLife",
+            "amount": {
+              "kind": "manaValueOf",
+              "object": {
+                "binding": "topCards",
+                "kind": "singleBoundObject"
+              }
+            },
+            "player": {
+              "kind": "opponentsOf",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Omen controller",
+        "hand": [
+          {
+            "id": "omen-probe",
+            "name": "Omen Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{B}"
+          }
+        ],
+        "library": [
+          {
+            "id": "revealed-four",
+            "name": "Revealed Four",
+            "typeLine": "Creature — Test",
+            "manaCost": "{2}{B}{B}",
+            "power": "4",
+            "toughness": "4"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "life": 20
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "omen-probe"
+  },
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 16
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "library",
+      "definitionId": "revealed-four",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

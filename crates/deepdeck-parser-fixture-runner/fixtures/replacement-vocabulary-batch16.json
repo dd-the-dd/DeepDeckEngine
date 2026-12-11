@@ -1,0 +1,627 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch16/replacement-vocabulary",
+  "cases": [
+    {
+      "id": "b16-exact-lake-of-the-dead-sacrifice-swamp-or-graveyard",
+      "request": {
+        "cardName": "Lake of the Dead",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add {B}.\n{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "wouldEnterBattlefield"
+              },
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": false
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "replaceEntryDestination"
+              },
+              {
+                "pointer": "/replacement/0/then/0/destination",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/decisions/0/cost/kind",
+                "equals": "sacrificePermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-kjeldoran-outpost-sacrifice-plains",
+      "request": {
+        "cardName": "Kjeldoran Outpost",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice a Plains instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add {W}.\n{1}{W}, {T}: Create a 1/1 white Soldier creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "wouldEnterBattlefield"
+              },
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": false
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "replaceEntryDestination"
+              },
+              {
+                "pointer": "/replacement/0/then/0/destination",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-mox-diamond-may-discard-land-card",
+      "request": {
+        "cardName": "Mox Diamond",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "wouldEnterBattlefield"
+              },
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "replaceEntryDestination"
+              },
+              {
+                "pointer": "/replacement/0/then/0/destination",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-sibling-creature-may-discard-card-entry-cost",
+      "request": {
+        "cardName": "Probe Entry Creature",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{1}{B}",
+        "oracleText": "If this creature would enter, you may discard a card instead. If you do, put this creature onto the battlefield. If you don't, put it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "replacementEffect"
+              },
+              {
+                "pointer": "/event/kind",
+                "equals": "wouldEnterBattlefield"
+              },
+              {
+                "pointer": "/decisions/0/kind",
+                "equals": "payEntryCost"
+              },
+              {
+                "pointer": "/decisions/0/optional",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/condition/kind",
+                "equals": "costWasPaid"
+              },
+              {
+                "pointer": "/replacement/0/then/0/kind",
+                "equals": "replaceEntryDestination"
+              },
+              {
+                "pointer": "/replacement/0/then/0/destination",
+                "equals": "graveyard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-lotus-vale-two-untapped-lands-cost",
+      "request": {
+        "cardName": "Lotus Vale",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add three mana of any one color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"action\":\"sacrifice\",\"kind\":\"payChosenObjects\",\"maximum\":2,\"minimum\":2,\"where\":{\"kind\":\"and\",\"operands\":[{\"kind\":\"not\",\"operand\":{\"kind\":\"isTapped\"}},{\"kind\":\"cardTypeContains\",\"value\":\"Land\"}]}"
+          },
+          {
+            "pointer": "",
+            "contains": "\"destination\":\"graveyard\",\"kind\":\"replaceEntryDestination\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-entry-cost-sacrifices-lands-an-opponent-controls",
+      "request": {
+        "cardName": "Synthetic Vale",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, sacrifice two untapped lands an opponent controls instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "cost.payment.sacrifice.controller"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-sheltered-valley-preposed-instead",
+      "request": {
+        "cardName": "Sheltered Valley",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "If this land would enter, instead sacrifice each other permanent named Sheltered Valley you control, then put this land onto the battlefield.\nAt the beginning of your upkeep, if you control three or fewer lands, you gain 1 life.\n{T}: Add {C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.program.entry-cost"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-notion-thief-opponent-draw-skipped",
+      "request": {
+        "cardName": "Notion Thief",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/player/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/modifiers/0/exceptFirstInDrawStep",
+                "equals": true
+              },
+              {
+                "pointer": "/modifiers/0/effects/0/kind",
+                "equals": "drawCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-hullbreacher-opponent-draw-treasure",
+      "request": {
+        "cardName": "Hullbreacher",
+        "typeLine": "Creature — Merfolk Pirate",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/player/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/modifiers/0/exceptFirstInDrawStep",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-sibling-possessed-portal-draw-skipped-only",
+      "request": {
+        "cardName": "Probe Draw Lock",
+        "typeLine": "Artifact",
+        "manaCost": "{8}",
+        "oracleText": "If a player would draw a card, that player skips that draw instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/player/kind",
+                "equals": "eachPlayer"
+              },
+              {
+                "pointer": "/modifiers/0/exceptFirstInDrawStep",
+                "equals": false
+              },
+              {
+                "pointer": "/modifiers/0/effects",
+                "equals": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-unused-combination-any-player-draw-skipped-you-gain-life",
+      "request": {
+        "cardName": "Probe Draw Tithe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}",
+        "oracleText": "If a player would draw a card, instead that player skips that draw and you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "replaceDraw"
+              },
+              {
+                "pointer": "/modifiers/0/player/kind",
+                "equals": "eachPlayer"
+              },
+              {
+                "pointer": "/modifiers/0/effects/0/kind",
+                "equals": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-exact-plagiarize-target-player-draw-this-turn",
+      "request": {
+        "cardName": "Plagiarize",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}",
+        "oracleText": "Until end of turn, if target player would draw a card, instead that player skips that draw and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "spellAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installDrawReplacement"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "chosenTarget"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "targetPlayer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-unused-combination-created-opponent-draw-treasure",
+      "request": {
+        "cardName": "Probe Draw Heist",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Until end of turn, if an opponent would draw a card, instead that player skips that draw and you create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installDrawReplacement"
+              },
+              {
+                "pointer": "/effects/0/player/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/effects/0/exceptFirstInDrawStep",
+                "equals": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-skipped-draw-without-instead",
+      "request": {
+        "cardName": "Probe Draw No Instead",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If an opponent would draw a card, that player skips that draw and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.program.skip.instead"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-alms-collector-draw-two-or-more",
+      "request": {
+        "cardName": "Alms Collector",
+        "typeLine": "Creature — Cat Cleric",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flash\nIf an opponent would draw two or more cards, instead you and that player each draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "replacement.event.draw.object"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-chains-discard-this-way-condition",
+      "request": {
+        "cardName": "Chains of Mephistopheles",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "If a player would draw a card except the first one they draw in each of their draw steps, that player discards a card instead. If the player discards a card this way, they draw a card. If the player doesn't discard a card this way, they mill a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.atom-kind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-created-draw-replacement-without-lifetime",
+      "request": {
+        "cardName": "Probe Draw Thief Spell",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "If target player would draw a card, instead that player skips that draw and you draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.event.validation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b16-near-miss-unknown-event-verb-scry",
+      "request": {
+        "cardName": "Probe Scry Replacement",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "If an opponent would scry, you scry 1 instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.replacement.event"
+          }
+        ]
+      }
+    }
+  ]
+}

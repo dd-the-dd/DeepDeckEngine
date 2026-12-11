@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "b17-followups-batch18/entering-creature-sacrifice-it-spares-a-permanent-you-do-not-control",
+  "seed": 18204,
+  "rule": {
+    "effects": [
+      {
+        "kind": "sacrificePermanent",
+        "permanent": {
+          "event": "permanentEntered",
+          "kind": "observedEventObject"
+        }
+      }
+    ],
+    "event": {
+      "anyController": true,
+      "kind": "permanentEntered",
+      "where": {
+        "kind": "cardTypeContains",
+        "value": "Creature"
+      }
+    },
+    "kind": "triggeredAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-1",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Gate controller",
+        "battlefield": [
+          {
+            "id": "probe-gate",
+            "name": "Probe Gate",
+            "typeLine": "Enchantment",
+            "rules": [
+              {
+                "effects": [
+                  {
+                    "kind": "sacrificePermanent",
+                    "permanent": {
+                      "event": "permanentEntered",
+                      "kind": "observedEventObject"
+                    }
+                  }
+                ],
+                "event": {
+                  "anyController": true,
+                  "kind": "permanentEntered",
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "manaPool": [
+          "G"
+        ],
+        "hand": [
+          {
+            "id": "entering-creature",
+            "name": "Entering Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{G}",
+            "power": "2",
+            "toughness": "2",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-1",
+      "sourceDefinitionId": "entering-creature"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "entering-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "entering-creature",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "probe-gate",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

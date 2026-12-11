@@ -1,0 +1,514 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-registry-residuals-batch16",
+  "cases": [
+    {
+      "id": "remembrance-exact-departed-event-object-same-name",
+      "request": {
+        "cardName": "Remembrance",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever a nontoken creature you control dies, you may search your library for a card with the same name as that creature, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "verdant-succession-exact-departed-event-object-same-name",
+      "request": {
+        "cardName": "Verdant Succession",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{G}",
+        "oracleText": "Whenever a green nontoken creature dies, that creature's controller may search their library for a card with the same name as that creature, put it onto the battlefield, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-combination-same-mana-value-as-dead-creature",
+      "request": {
+        "cardName": "Mana Echo Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature you control dies, you may search your library for a card with the same mana value as that creature, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"characteristic\":\"manaValue\""
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cabal-shrine-exact-cast-event-spell-same-name",
+      "request": {
+        "cardName": "Cabal Shrine",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Whenever a player casts a spell, that player discards X cards, where X is the number of cards in all graveyards with the same name as that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "query.card-count.predicate-capability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nantuko-shrine-exact-cast-event-spell-same-name",
+      "request": {
+        "cardName": "Nantuko Shrine",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{G}{G}",
+        "oracleText": "Whenever a player casts a spell, that player creates X 1/1 green Squirrel creature tokens, where X is the number of cards in all graveyards with the same name as that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "query.card-count.predicate-capability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bloodbond-march-exact-cast-event-spell-same-name",
+      "request": {
+        "cardName": "Bloodbond March",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}{G}",
+        "oracleText": "Whenever a player casts a creature spell, each player returns all cards with the same name as that spell from their graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringStackObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-event-spell-shares-card-type",
+      "request": {
+        "cardName": "Spell Echo Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever an opponent casts a spell, destroy target permanent that shares a card type with that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sharesCharacteristic"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringStackObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-spell-without-cast-event",
+      "request": {
+        "cardName": "Spell Echo Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever a creature dies, you may search your library for a card with the same name as that spell, reveal it, put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "found": "spell"
+          }
+        ]
+      }
+    },
+    {
+      "id": "stolen-uniform-exact-declared-equipment-subtype",
+      "request": {
+        "cardName": "Stolen Uniform",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "if"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grip-of-phyresis-exact-declared-equipment-across-token",
+      "request": {
+        "cardName": "Grip of Phyresis",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Gain control of target Equipment, then create a 0/0 black Phyrexian Germ creature token and attach that Equipment to it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "hammer-of-nazahn-exact-presupposed-source-subtype",
+      "request": {
+        "cardName": "Hammer of Nazahn",
+        "typeLine": "Legendary Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "Whenever Hammer of Nazahn or another Equipment you control enters, you may attach that Equipment to target creature you control.\nEquipped creature gets +2/+0 and has indestructible.\nEquip {4}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
+      }
+    },
+    {
+      "id": "sibling-created-token-subtype-anaphor",
+      "request": {
+        "cardName": "Rat Subtype Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Create a 1/1 black Rat creature token. That Rat gains deathtouch until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-subtype-not-guaranteed-by-selector",
+      "request": {
+        "cardName": "Wall Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Gain control of target artifact until end of turn. Untap that Equipment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "found": "Equipment",
+            "expectedContains": "guarantees this subtype"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-declared-targets-guarantee-the-subtype",
+      "request": {
+        "cardName": "Equipment Ambiguity Near Miss",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Choose target Equipment and target Equipment. Gain control of that Equipment until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "found": "Equipment",
+            "expectedContains": "several singular targets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "stensia-uprising-exact-reflexive-sacrificed-source",
+      "request": {
+        "cardName": "Stensia Uprising",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "At the beginning of your end step, create a 1/1 red Human creature token. Then if you control exactly thirteen permanents, you may sacrifice this enchantment. When you do, it deals 7 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "sibling-reflexive-sacrificed-source-activated",
+      "request": {
+        "cardName": "Reflexive Source Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: You may sacrifice this artifact. When you do, it deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-reflexive-sacrificed-other-object-is-no-source",
+      "request": {
+        "cardName": "Reflexive Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "At the beginning of your upkeep, draw a card. Then you may sacrifice a creature. When you do, it deals 3 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "reference.source-or-anaphor.start",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mutiny-exact-clause-subject-controller",
+      "request": {
+        "cardName": "Mutiny",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature an opponent controls deals damage equal to its power to another target creature that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dong-zhou-exact-clause-subject-controller",
+      "request": {
+        "cardName": "Dong Zhou, the Tyrant",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{4}{R}",
+        "oracleText": "When Dong Zhou enters, target creature an opponent controls deals damage equal to its power to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-you-dont-control-subject-damages-its-controller",
+      "request": {
+        "cardName": "Clause Subject Sibling",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "Target artifact creature you don't control deals damage equal to its toughness to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-clause-subject-you-control-names-no-other-player",
+      "request": {
+        "cardName": "Clause Subject Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature you control deals damage equal to its power to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "player-subject.bound.resolve",
+            "found": "that"
+          }
+        ]
+      }
+    }
+  ]
+}

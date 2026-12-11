@@ -1,0 +1,629 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-resource-cells-batch18",
+  "cases": [
+    {
+      "id": "exact-tree-of-redemption-exchange-own-life-with-toughness",
+      "request": {
+        "cardName": "Tree of Redemption",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{3}{G}",
+        "oracleText": "Defender\n{T}: Exchange your life total with this creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotalWithStat"
+              },
+              {
+                "pointer": "",
+                "contains": "\"stat\":\"toughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "controllerOf"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tree-of-perdition-exchange-target-opponent-life-with-toughness",
+      "request": {
+        "cardName": "Tree of Perdition",
+        "typeLine": "Creature — Plant",
+        "manaCost": "{3}{B}",
+        "oracleText": "Defender\n{T}: Exchange target opponent's life total with this creature's toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotalWithStat"
+              },
+              {
+                "pointer": "",
+                "contains": "\"stat\":\"toughness\""
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-evra-exchange-life-with-named-source-power",
+      "request": {
+        "cardName": "Evra, Halcyon Witness",
+        "typeLine": "Legendary Creature — Avatar",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Lifelink\n{4}: Exchange your life total with Evra's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotalWithStat"
+              },
+              {
+                "pointer": "",
+                "contains": "\"stat\":\"power\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mirror-universe-exchange-life-totals-with-target-opponent",
+      "request": {
+        "cardName": "Mirror Universe",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "{T}, Sacrifice this artifact: Exchange life totals with target opponent. Activate only during your upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotals"
+              },
+              {
+                "pointer": "",
+                "contains": "partner"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-worldpurge-each-player-loses-all-unspent-mana",
+      "request": {
+        "cardName": "Worldpurge",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}{U}{B}{R}{G}",
+        "oracleText": "Return all permanents to their owners' hands. Each player chooses up to seven cards in their hand, then shuffles the rest into their library. Each player loses all unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.bindings",
+            "messageContains": "remainder reference"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-target-player-loses-all-poison-counters-then-life",
+      "request": {
+        "cardName": "Antidote Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Target player loses all poison counters. You gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeAllPlayerCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"poison\""
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-you-lose-all-energy-counters-draw",
+      "request": {
+        "cardName": "Energy Drain Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You lose all energy counters. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "removeAllPlayerCounters"
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"energy\""
+              },
+              {
+                "pointer": "",
+                "contains": "drawCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-loses-all-unspent-mana",
+      "request": {
+        "cardName": "Mana Leak Probe",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Each opponent loses all unspent mana.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "loseUnspentMana"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exchange-life-totals-with-target-player-sorcery",
+      "request": {
+        "cardName": "Life Swap Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Exchange life totals with target player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotals"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exchange-own-life-with-source-power",
+      "request": {
+        "cardName": "Power Swap Probe",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{2}{W}",
+        "oracleText": "{T}: Exchange your life total with this creature's power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exchangeLifeTotalWithStat"
+              },
+              {
+                "pointer": "",
+                "contains": "\"stat\":\"power\""
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-loses-all-unspent-life-is-not-a-resource",
+      "request": {
+        "cardName": "Unspent Life Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Target player loses all unspent life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.atom.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-loses-all-counters-without-kind",
+      "request": {
+        "cardName": "Kindless Counter Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Target player loses all counters.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "clause.verb.unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-up-to-two-target-players-exchange-life-totals",
+      "request": {
+        "cardName": "Soul Conduit Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "{6}, {T}: Up to two target players exchange life totals.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exchange-life-with-mana-value",
+      "request": {
+        "cardName": "Mana Value Swap Probe",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{2}{W}",
+        "oracleText": "{T}: Exchange your life total with this creature's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "numeric.object-property.property"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exchange-life-totals-with-player-set",
+      "request": {
+        "cardName": "Player Set Swap Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Exchange life totals with each opponent.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "player-subject.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-haunt-the-network-the-chosen-player-loses-life",
+      "request": {
+        "cardName": "Haunt the Network",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}{B}",
+        "oracleText": "Choose target opponent. Create two 1/1 colorless Thopter artifact creature tokens with flying. Then the chosen player loses X life and you gain X life, where X is the number of artifacts you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "loseLife"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-choose-a-player-the-chosen-player-discards",
+      "request": {
+        "cardName": "Chosen Discard Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose a player. The chosen player discards a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discard"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-choose-target-opponent-the-chosen-player-mills",
+      "request": {
+        "cardName": "Chosen Mill Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose target opponent. The chosen player mills three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "mill"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveTriggeredInstruction"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolveSpellInstruction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-the-chosen-player-without-a-choice",
+      "request": {
+        "cardName": "Unchosen Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "The chosen player loses 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
+    }
+  ]
+}

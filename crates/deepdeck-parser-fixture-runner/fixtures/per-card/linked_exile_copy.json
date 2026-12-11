@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/linked_exile_copy",
+  "cases": [
+    {
+      "id": "mismatched-source-duration-is-not-silently-linked",
+      "request": {
+        "cardName": "Test Reflection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile target creature other than enchanted creature until this enchantment leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "controller": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "kind": "enchant",
+                "where": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
+          },
+          {
+            "abilityIndex": 1,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "lower.become-types.copy",
+            "expected": "a copy effect lasting until end of turn or indefinitely",
+            "found": null,
+            "tokenIndex": 34
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mismatched-source-duration-is-not-silently-linked-2",
+      "request": {
+        "cardName": "Test Reflection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that card until this Aura leaves the battlefield."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "controller": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "kind": "enchant",
+                "where": {
+                  "kind": "cardTypeContains",
+                  "value": "Creature"
+                }
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
+          },
+          {
+            "abilityIndex": 1,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "source-trigger-program",
+            "state": "copy.object.card-antecedent",
+            "expected": "a card this program declared as its one target or moved or selected on resolution, as the copied object (CR 707.2)",
+            "found": "that",
+            "tokenIndex": 25
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

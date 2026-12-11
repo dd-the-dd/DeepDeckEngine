@@ -1,0 +1,518 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch23/lowering-card-action-scopes",
+  "cases": [
+    {
+      "id": "exact-from-father-to-son-final-move-replaced",
+      "request": {
+        "cardName": "From Father to Son",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.\nFlashback {4}{W}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "battlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nissas-triumph-exclusive-searches-merge",
+      "request": {
+        "cardName": "Nissa's Triumph",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}{G}",
+        "oracleText": "Search your library for up to two basic Forest cards. If you control a Nissa planeswalker, instead search your library for up to three land cards. Reveal those cards, put them into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-farsight-ritual-exclusive-looks-merge",
+      "request": {
+        "cardName": "Farsight Ritual",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nLook at the top four cards of your library. If this spell was bargained, look at the top eight cards of your library instead. Put two of them into your hand and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-transmogrifying-wand-target-controller-token",
+      "request": {
+        "cardName": "Transmogrifying Wand",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "This artifact enters with three charge counters on it.\n{1}, {T}, Remove a charge counter from this artifact: Destroy target creature. Its controller creates a 2/4 white Ox creature token. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"destroyPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"controller\":{\"kind\":\"controllerOf\",\"object\":{\"id\":"
+              }
+            ],
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{1}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "counter": "charge",
+                  "kind": "removeCounters",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "abilities": [],
+                    "colors": [
+                      "White"
+                    ],
+                    "power": 2,
+                    "subtypes": [
+                      "Ox"
+                    ],
+                    "toughness": 4,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cavalier-of-dawn-up-to-one-target-controller",
+      "request": {
+        "cardName": "Cavalier of Dawn",
+        "typeLine": "Creature — Elemental Knight",
+        "manaCost": "{2}{W}{W}{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, destroy up to one target nonland permanent. Its controller creates a 3/3 colorless Golem artifact creature token.\nWhen this creature dies, return target artifact or enchantment card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 0
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "createTokens"
+              },
+              {
+                "pointer": "/effects/1/controller",
+                "equals": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dinosaur-egg-discover-toughness",
+      "request": {
+        "cardName": "Dinosaur Egg",
+        "typeLine": "Creature — Dinosaur Egg",
+        "manaCost": "{1}{G}",
+        "oracleText": "Evolve (Whenever a creature you control enters, if that creature has greater power or toughness than this creature, put a +1/+1 counter on this creature.)\nWhen this creature dies, you may discover X, where X is its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": ":discoverQuantity\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-searched-card-delayed-return-at-next-end-step",
+      "request": {
+        "cardName": "Searched Return Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Search your library for a creature card, put it onto the battlefield, then shuffle. At the beginning of the next end step, return that creature to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "installDelayedStepTrigger"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-narrowed-final-move-artifact-search",
+      "request": {
+        "cardName": "Narrowed Search Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Search your library for an artifact card, reveal it, and put it into your hand. If you control three or more artifacts, put that card onto the battlefield instead. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"moveCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exclusive-looks-merge-otherwise-form",
+      "request": {
+        "cardName": "Exclusive Look Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top three cards of your library. If you control a Wizard, look at the top five cards of your library instead. Put one of them into your hand and the rest into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-target-controller-creates-flying-token",
+      "request": {
+        "cardName": "Spirit Exile Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Exile target creature. Its controller creates a 1/1 white Spirit creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"controllerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"Spirit\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-discard-if-you-cant",
+      "request": {
+        "cardName": "Discard Upkeep Probe",
+        "typeLine": "Creature — Horror",
+        "manaCost": "{1}{B}",
+        "oracleText": "At the beginning of your upkeep, discard a card. If you can't, sacrifice this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-two-from-graveyard-if-you-cant",
+      "request": {
+        "cardName": "Graveyard Upkeep Probe",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, exile two cards from your graveyard. If you can't, sacrifice this creature and draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countBoundObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"operator\":\"<\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-instead-move-without-observed-card",
+      "request": {
+        "cardName": "Unobserved Instead Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 3 life. If this spell was cast from a graveyard, put that card onto the battlefield instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-instead-after-final-non-move-action",
+      "request": {
+        "cardName": "Trailing Life Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Search your library for a Vehicle card, reveal it, put it into your hand, then you gain 2 life. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exclusive-branches-observe-different-collections",
+      "request": {
+        "cardName": "Mixed Observation Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top four cards of your library. If this spell was kicked, mill four cards instead. Put two of them into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

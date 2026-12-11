@@ -66,6 +66,10 @@ struct CreateLocalDeckGameRequest {
     game_mode: GameMode,
     #[serde(default)]
     best_of: Option<u32>,
+    /// Explicit qualification/play-in pods keep normal Commander rules and
+    /// decks. They are not Duel Commander and never become the default table.
+    #[serde(default)]
+    allow_short_commander_pod: bool,
     #[serde(default = "default_http_max_turns")]
     max_turns: u32,
     #[serde(default)]
@@ -98,6 +102,8 @@ struct CreateLocalDeckGameRequest {
     wait_timeout_ms: u64,
     #[serde(default)]
     human_decision_timeout_ms: Option<u64>,
+    #[serde(default)]
+    decision_clock: Option<crate::agent_protocol::DecisionClockConfig>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -325,7 +331,61 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 })
         })
         .collect::<BTreeSet<_>>();
+    // CR 401.2: a static `play with the top card of PLAYERS' libraries
+    // revealed` makes each affected player's top card public.
+    let players = &view.state.players;
+    let revealed_library_tops = players
+        .iter()
+        .filter(|source_player| !source_player.has_lost)
+        .flat_map(|source_player| {
+            source_player
+                .battlefield
+                .iter()
+                .filter(|source| source.controller == source_player.id)
+                .flat_map(|source| source.definition.rules.iter())
+                .filter(|rule| rule["kind"].as_str() == Some("staticAbility"))
+                .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
+                .filter(|modifier| modifier["kind"].as_str() == Some("revealLibraryTop"))
+                .flat_map(move |modifier| {
+                    let population = modifier["player"]["kind"].as_str();
+                    players
+                        .iter()
+                        .filter(|player| !player.has_lost)
+                        .filter(move |player| match population {
+                            Some("eachPlayer") => true,
+                            Some("opponentsOf") => player.id != source_player.id,
+                            _ => player.id == source_player.id,
+                        })
+                        .map(|player| player.id.clone())
+                })
+        })
+        .collect::<BTreeSet<_>>();
+    // CR 406.3: a face-down exiled card is shown only to a viewer an effect
+    // lets look at it (or to the chooser of a decision offering it).
+    let hidden_exile_card_ids = view
+        .state
+        .players
+        .iter()
+        .flat_map(|player| player.exile.iter())
+        .filter(|card| {
+            !decision_visible_card_ids.contains(card.instance_id.as_str())
+                && !view.state.exiled_card_visible_to(viewer_player_id, card)
+        })
+        .map(|card| card.instance_id.clone())
+        .collect::<BTreeSet<_>>();
+    // Real id -> placeholder id of each face-down exiled card hidden from
+    // the viewer, so a link naming it can follow the placeholder.
+    let mut exile_placeholder_ids = BTreeMap::new();
     for player in &mut view.state.players {
+        for (index, card) in player.exile.iter_mut().enumerate() {
+            if hidden_exile_card_ids.contains(&card.instance_id) {
+                let real_id = card.instance_id.clone();
+                hidden_instance_ids.insert(real_id.clone());
+                hidden_card(card, "exile", index);
+                exile_placeholder_ids.insert(real_id, card.instance_id.clone());
+                card.flags.insert("faceDown".to_string(), true);
+            }
+        }
         let known_library_card_ids = view
             .state
             .rule_modifiers
@@ -347,8 +407,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
             }
-            if top_library_index == Some(index)
-                && known_library_card_ids.contains(card.instance_id.as_str())
+            // A card the viewer knows stays visible wherever it is: the engine
+            // drops the record as soon as a change the viewer did not make
+            // (a shuffle, an unseen reorder) leaves its position uncertain.
+            // Ponder's player sees all three cards it put back, not only
+            // the top one.
+            if known_library_card_ids.contains(card.instance_id.as_str())
+                || (top_library_index == Some(index) && revealed_library_tops.contains(&player.id))
             {
                 card.flags.insert("knownToViewer".to_string(), true);
                 continue;
@@ -414,9 +479,35 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     {
         view.decision = None;
     }
-    view.state.rule_modifiers.retain(|modifier| {
-        modifier["kind"].as_str() != Some("observedCardsNote")
-            || modifier["viewerId"].as_str() == Some(viewer_player_id)
+    view.state.rule_modifiers.retain_mut(|modifier| {
+        match modifier["kind"].as_str() {
+            // Another player's private knowledge names the real id (which
+            // carries the card's identity) of a card this viewer cannot see.
+            Some("observedCardsNote") | Some("knownHiddenCard") => {
+                modifier["viewerId"].as_str() == Some(viewer_player_id)
+            }
+            // CR 607.2a link of a card exiled with a source (Hideaway, ...).
+            // The link stays public so the card can be drawn under its
+            // source, but a hidden card is named by its placeholder id and
+            // its last known definition is withheld (CR 406.3).
+            Some("exiledWithSource") => {
+                let Some(card_id) = modifier["cardInstanceId"].as_str() else {
+                    return true;
+                };
+                if !hidden_instance_ids.contains(card_id) {
+                    return true;
+                }
+                let Some(placeholder) = exile_placeholder_ids.get(card_id) else {
+                    return false;
+                };
+                modifier["cardInstanceId"] = json!(placeholder);
+                if let Some(record) = modifier.as_object_mut() {
+                    record.remove("lastKnownDefinition");
+                }
+                true
+            }
+            _ => true,
+        }
     });
     view
 }
@@ -428,9 +519,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
 /// opponent libraries and hands are replaced by opaque cards while the
 /// acting player's own deck remains available for AlphaStar's pre-game
 /// knowledge.
+/// The observation an agent decides from. The pending decision is projected
+/// with the state so the cards it asks the viewer to choose among (a library
+/// search, a scry, Ponder's look) stay visible under their real instance ids,
+/// exactly as they do for a human seat.
 pub(crate) fn project_ai_state(
     state: crate::engine::GameState,
-    viewer_player_id: &str,
+    request: &crate::engine::EngineDecisionRequest,
 ) -> crate::engine::GameState {
     project_session_view(
         GameSessionView {
@@ -440,11 +535,11 @@ pub(crate) fn project_ai_state(
             revision: 0,
             state,
             calculated_stats: BTreeMap::new(),
-            decision: None,
+            decision: Some(request.clone()),
             error: None,
             match_state: None,
         },
-        viewer_player_id,
+        &request.player_id,
     )
     .state
 }
@@ -585,10 +680,21 @@ fn authenticated_lobby_player(
     Ok(player_id)
 }
 
-fn validate_game_mode_player_count(game_mode: GameMode, player_count: usize) -> Result<(), String> {
+/// Validate table size without changing the selected format's rules. Ordinary
+/// Commander remains four seats; explicit qualifying pods can use two or three.
+pub fn validate_game_mode_player_count(
+    game_mode: GameMode,
+    player_count: usize,
+    allow_short_commander_pod: bool,
+) -> Result<(), String> {
+    if allow_short_commander_pod && game_mode != GameMode::Commander {
+        return Err(
+            "allowShortCommanderPod applies only to Commander qualification tables".to_string(),
+        );
+    }
     match game_mode {
-        GameMode::Commander if player_count != 4 => {
-            Err("Commander games require exactly four players".to_string())
+        GameMode::Commander if !(player_count == 4 || (allow_short_commander_pod && (2..=3).contains(&player_count))) => {
+            Err("Commander games require four players; explicit qualification pods may have two or three".to_string())
         }
         GameMode::DuelCommander if player_count != 2 => {
             Err("Duel Commander games require exactly two players".to_string())
@@ -610,7 +716,11 @@ fn create_network_lobby(body: &str) -> JsonResponse {
         Ok(username) => username,
         Err(error) => return error_response(400, error),
     };
-    if let Err(error) = validate_game_mode_player_count(request.game_mode, request.players.len()) {
+    if let Err(error) = validate_game_mode_player_count(
+        request.game_mode,
+        request.players.len(),
+        request.allow_short_commander_pod,
+    ) {
         return error_response(400, error);
     }
     if request.human_player_ids.len() < 2 || request.human_player_ids.len() > 4 {
@@ -1811,7 +1921,11 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
     if request.players.len() < 2 || request.players.len() > 4 {
         return error_response(400, "Local deck games require two to four players");
     }
-    if let Err(error) = validate_game_mode_player_count(request.game_mode, request.players.len()) {
+    if let Err(error) = validate_game_mode_player_count(
+        request.game_mode,
+        request.players.len(),
+        request.allow_short_commander_pod,
+    ) {
         return error_response(400, error);
     }
     let random_deck_count = request
@@ -1914,13 +2028,16 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
         analytics_deck_session_by_player_id,
         punching_bag_player_ids: Vec::new(),
         opening_hand_selection_pool_size_by_player_id: BTreeMap::new(),
+        fixed_opening_hand_definition_ids_by_player_id: BTreeMap::new(),
         training_anchor_deadline_round_by_player_id: BTreeMap::new(),
+        start_with_sideboarding: false,
         hold_priority_player_ids: request.hold_priority_player_ids,
         mulligan_enabled: request.mulligan_enabled,
         free_mulligans: request.free_mulligans,
         max_mulligans: request.max_mulligans,
         wait_timeout_ms: request.wait_timeout_ms,
         human_decision_timeout_ms: request.human_decision_timeout_ms,
+        decision_clock: request.decision_clock,
     }) {
         Ok(session) => session,
         Err(error) => return session_error_response(error),
@@ -2335,6 +2452,7 @@ fn route_json_with_headers(
     body: &str,
     headers: &BTreeMap<String, String>,
 ) -> JsonResponse {
+    crate::install_card_compiler();
     if let Ok(expected) = std::env::var("MTG_ENGINE_API_KEY") {
         if !expected.is_empty()
             && headers.get("x-mtg-api-key").map(String::as_str) != Some(expected.as_str())
@@ -2899,11 +3017,21 @@ mod tests {
 
     #[test]
     fn commander_player_counts_are_enforced_at_the_http_boundary() {
-        assert!(validate_game_mode_player_count(GameMode::Commander, 4).is_ok());
-        assert!(validate_game_mode_player_count(GameMode::Commander, 2).is_err());
-        assert!(validate_game_mode_player_count(GameMode::DuelCommander, 2).is_ok());
-        assert!(validate_game_mode_player_count(GameMode::DuelCommander, 4).is_err());
-        assert!(validate_game_mode_player_count(GameMode::Legacy, 2).is_ok());
+        assert!(validate_game_mode_player_count(GameMode::Commander, 4, false).is_ok());
+        assert!(validate_game_mode_player_count(GameMode::Commander, 2, false).is_err());
+        assert!(validate_game_mode_player_count(GameMode::Commander, 3, false).is_err());
+        assert!(validate_game_mode_player_count(GameMode::DuelCommander, 2, false).is_ok());
+        assert!(validate_game_mode_player_count(GameMode::DuelCommander, 4, false).is_err());
+        assert!(validate_game_mode_player_count(GameMode::Legacy, 2, false).is_ok());
+        for count in 0..=6 {
+            assert_eq!(
+                validate_game_mode_player_count(GameMode::Commander, count, true).is_ok(),
+                (2..=4).contains(&count)
+            );
+        }
+        for mode in [GameMode::Legacy, GameMode::DuelCommander, GameMode::Free] {
+            assert!(validate_game_mode_player_count(mode, 2, true).is_err());
+        }
     }
 
     fn private_card(owner: &str, id: &str, name: &str) -> crate::engine::CardInstance {
@@ -2956,6 +3084,7 @@ mod tests {
             starting_deck_size: 0,
             land_plays_remaining: 1,
             max_hand_size: 7,
+            starting_life: 20,
         }
     }
 
@@ -2968,6 +3097,7 @@ mod tests {
             revision: 1,
             state: crate::engine::GameState {
                 schema_version: "mtg-game/v1".to_string(),
+                battlefield_incarnation_sequence: 0,
                 game_mode: GameMode::Free,
                 status: crate::engine::GameStatus::InProgress,
                 turn_number: 1,
@@ -2980,6 +3110,7 @@ mod tests {
                 ],
                 game_pieces: Vec::new(),
                 commanders: Vec::new(),
+                command_zone_variants: Default::default(),
                 stack: Vec::new(),
                 combat: Default::default(),
                 permissions: Vec::new(),
@@ -3042,6 +3173,21 @@ mod tests {
             }),
             options: Vec::new(),
         });
+        let scry_request = library_decision_view.decision.clone().unwrap();
+        let agent_during_scry =
+            project_ai_state(library_decision_view.state.clone(), &scry_request);
+        assert_eq!(
+            agent_during_scry.players[0].library[0].instance_id, "player-1:library:0",
+            "an agent must see the library cards its decision offers, under their real ids"
+        );
+        assert_eq!(
+            agent_during_scry.players[0].library[0].definition.name,
+            "Brainstorm"
+        );
+        assert_eq!(
+            agent_during_scry.players[1].library[0].definition.name,
+            "Hidden card"
+        );
         let visible_during_scry = project_session_view(library_decision_view, "player-1");
         assert_eq!(
             visible_during_scry.state.players[0].library[0]
@@ -3114,6 +3260,82 @@ mod tests {
             "Hidden card"
         );
         view.state.rule_modifiers.clear();
+
+        // The engine keeps the record of a player who arranged its own top
+        // cards (Ponder, scry): that player sees its top card, nobody else.
+        view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": ["player-2:library:0"],
+        }));
+        let arranged_own_top = project_session_view(view.clone(), "player-2");
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0].definition.name,
+            "Brainstorm"
+        );
+        assert_eq!(
+            arranged_own_top.state.players[1].library[0]
+                .flags
+                .get("knownToViewer"),
+            Some(&true)
+        );
+        let arranged_for_opponent = project_session_view(view.clone(), "player-1");
+        assert_eq!(
+            arranged_for_opponent.state.players[1].library[0]
+                .definition
+                .name,
+            "Hidden card"
+        );
+        view.state.rule_modifiers.clear();
+
+        // Ponder puts three known cards back: the player sees every one of
+        // them where it lies, not only the top card; an unknown card stays
+        // hidden. The library vector is bottom first.
+        let mut ponder_view = view.clone();
+        ponder_view.state.players[1].library = vec![
+            private_card("player-2", "player-2:library:deep", "Island"),
+            private_card("player-2", "player-2:library:third", "Daze"),
+            private_card("player-2", "player-2:library:second", "Lightning Bolt"),
+            private_card("player-2", "player-2:library:0", "Brainstorm"),
+        ];
+        ponder_view.state.rule_modifiers.push(json!({
+            "kind": "knownLibraryCards",
+            "playerId": "player-2",
+            "viewerId": "player-2",
+            "cardInstanceIds": [
+                "player-2:library:0",
+                "player-2:library:second",
+                "player-2:library:third",
+            ],
+        }));
+        let after_ponder = project_session_view(ponder_view.clone(), "player-2");
+        let seen = after_ponder.state.players[1]
+            .library
+            .iter()
+            .map(|card| {
+                (
+                    card.definition.name.as_str(),
+                    card.flags.get("knownToViewer") == Some(&true),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            seen,
+            [
+                ("Hidden card", false),
+                ("Daze", true),
+                ("Lightning Bolt", true),
+                ("Brainstorm", true),
+            ]
+        );
+        let ponder_for_opponent = project_session_view(ponder_view, "player-1");
+        assert!(
+            ponder_for_opponent.state.players[1]
+                .library
+                .iter()
+                .all(|card| card.definition.name == "Hidden card")
+        );
 
         view.state.players[1].hand.push(private_card(
             "player-2",
@@ -3353,3 +3575,7 @@ mod tests {
         server.join().expect("test server joins");
     }
 }
+
+#[cfg(test)]
+#[path = "http_projection_tests.rs"]
+mod projection_tests;

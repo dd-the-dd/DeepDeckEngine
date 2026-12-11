@@ -1,0 +1,934 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "event-object-slot-tails-batch16",
+  "cases": [
+    {
+      "id": "exact-innocent-bystander-recipient-total-of-three-or-more",
+      "request": {
+        "cardName": "Innocent Bystander",
+        "typeLine": "Creature — Goblin Citizen",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature is dealt 3 or more damage, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/lemma",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "objects"
+              },
+              {
+                "pointer": "/event/amount/minimum",
+                "equals": 3
+              },
+              {
+                "pointer": "/event/amountScope",
+                "equals": "recipientEvent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-combat-recipient-total-composes",
+      "request": {
+        "cardName": "Bounded Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "",
+        "oracleText": "Whenever this creature is dealt 4 or more combat damage, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/event/amount/minimum",
+                "equals": 4
+              },
+              {
+                "pointer": "/event/amountScope",
+                "equals": "recipientEvent"
+              },
+              {
+                "pointer": "/event/combatOnly",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bounded-amount-without-damage-noun",
+      "request": {
+        "cardName": "Bounded Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "",
+        "oracleText": "Whenever this creature is dealt 3 or more, investigate.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.dealt-damage.noun"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exact-recipient-total-has-no-upper-bound",
+      "request": {
+        "cardName": "Bounded Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "",
+        "oracleText": "Whenever this creature is dealt exactly 3 damage, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "trigger.dealt-damage.amount-support"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nested-ghoul-source-recipient",
+      "request": {
+        "cardName": "Nested Ghoul",
+        "typeLine": "Creature — Phyrexian Zombie Warrior",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Whenever a source deals damage to this creature, create a 2/2 black Phyrexian Zombie creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "damageDealtBySource"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "objects"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponent-source-damages-this-creature",
+      "request": {
+        "cardName": "Recipient Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "",
+        "oracleText": "Whenever a source an opponent controls deals damage to this creature, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "damageDealtBySource"
+              },
+              {
+                "pointer": "/event/source/controller/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dragonborn-champion-record-amount-bound",
+      "request": {
+        "cardName": "Dragonborn Champion",
+        "typeLine": "Creature — Dragon Warrior",
+        "manaCost": "{2}{R}{G}",
+        "oracleText": "Trample\nWhenever a source you control deals 5 or more damage to a player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/lemma",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "objects"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              },
+              {
+                "pointer": "/event/amount/minimum",
+                "equals": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deus-of-calamity-record-amount-bound",
+      "request": {
+        "cardName": "Deus of Calamity",
+        "typeLine": "Creature — Spirit Avatar",
+        "manaCost": "{R/G}{R/G}{R/G}{R/G}{R/G}",
+        "oracleText": "Trample\nWhenever this creature deals 6 or more damage to an opponent, destroy target land that player controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "self"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              },
+              {
+                "pointer": "/event/amount/minimum",
+                "equals": 6
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exactly-two-damage-to-a-player",
+      "request": {
+        "cardName": "Exact Probe",
+        "typeLine": "Creature — Golem",
+        "manaCost": "",
+        "oracleText": "Whenever this creature deals exactly 2 damage to a player, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/amount/minimum",
+                "equals": 2
+              },
+              {
+                "pointer": "/event/amount/maximum",
+                "equals": 2
+              },
+              {
+                "pointer": "/event/source/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-prowess-of-the-fair-departure-to-owners-graveyard",
+      "request": {
+        "cardName": "Prowess of the Fair",
+        "typeLine": "Kindred Enchantment — Elf",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever another nontoken Elf is put into your graveyard from the battlefield, you may create a 1/1 green Elf Warrior creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "eventPattern"
+              },
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              },
+              {
+                "pointer": "/event/subject/object/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-jinxed-ring-nontoken-permanent-departure",
+      "request": {
+        "cardName": "Jinxed Ring",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a nontoken permanent is put into your graveyard from the battlefield, this artifact deals 1 damage to you.\nSacrifice a creature: Target opponent gains control of this artifact. (This effect lasts indefinitely.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mazzy-aura-you-control-departure",
+      "request": {
+        "cardName": "Mazzy, Truesword Paladin",
+        "typeLine": "Legendary Creature — Halfling Knight",
+        "manaCost": "{1}{R}{G}{W}",
+        "oracleText": "Whenever an enchanted creature attacks one of your opponents, it gets +2/+0 and gains trample until end of turn.\nWhenever an Aura you control is put into your graveyard from the battlefield, exile it. Until the end of your next turn, you may cast that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/subject/object/controller/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aetherworks-marvel-controlled-permanent-to-any-graveyard",
+      "request": {
+        "cardName": "Aetherworks Marvel",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{4}",
+        "oracleText": "Whenever a permanent you control is put into a graveyard, you get {E} (an energy counter).\n{T}, Pay six {E}: Look at the top six cards of your library. You may cast a spell from among them without paying its mana cost. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/subject/object/kind",
+                "equals": "permanents"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-planar-void-another-card-arrival",
+      "request": {
+        "cardName": "Planar Void",
+        "typeLine": "Enchantment",
+        "manaCost": "{B}",
+        "oracleText": "Whenever another card is put into a graveyard from anywhere, exile that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/subject/object/kind",
+                "equals": "cards"
+              },
+              {
+                "pointer": "/event/subject/object/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-measure-of-wickedness-another-card-into-your-graveyard",
+      "request": {
+        "cardName": "Measure of Wickedness",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{B}",
+        "oracleText": "At the beginning of your end step, sacrifice this enchantment and you lose 8 life.\nWhenever another card is put into your graveyard from anywhere, target opponent gains control of this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/subject/object/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shard-of-the-void-dragon-graveyard-or-exile-departure",
+      "request": {
+        "cardName": "Shard of the Void Dragon",
+        "typeLine": "Creature — C'tan",
+        "manaCost": "{4}{B}{B}{B}",
+        "oracleText": "Flying\nSpear of the Void Dragon — Whenever this creature attacks, each opponent sacrifices a nonland permanent of their choice.\nMatter Absorption — Whenever an artifact is put into a graveyard from the battlefield or is put into exile from the battlefield, put two +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-unused-damaged-opponent-creature-exiled-from-anywhere",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Creature — Vampire",
+        "manaCost": "",
+        "oracleText": "Whenever a creature an opponent controls dealt damage by this creature this turn is put into exile from anywhere, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/event/subject/object/controller/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controlled-creature-exiled-from-the-battlefield",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever a nontoken creature you control is put into exile from the battlefield, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-controlled-creature-into-an-opponents-graveyard",
+      "request": {
+        "cardName": "Owner Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever a creature you control is put into an opponent's graveyard from the battlefield, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "notOwned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-laelia-exile-from-library-keeps-its-origin-diagnostic",
+      "request": {
+        "cardName": "Laelia, the Blade Reforged",
+        "typeLine": "Legendary Creature — Spirit Warrior",
+        "manaCost": "{2}{R}",
+        "oracleText": "Haste\nWhenever Laelia attacks, exile the top card of your library. You may play that card this turn.\nWhenever one or more cards are put into exile from your library and/or your graveyard, put a +1/+1 counter on Laelia.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "event.object.exile-origin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-from-a-graveyard-origin",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever a card is put into exile from your graveyard, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "event.object.exile-origin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-card-exile-arrival-is-an-engine-gap",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever a creature card is put into exile, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-legion-of-clay-plural-entry-under-your-control",
+      "request": {
+        "cardName": "Legion of Clay",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "Creatures you control have trample.\nWhenever one or more nontoken artifacts enter under your control, creatures you control perpetually get +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-back-alley-gardener-plural-entry-under-your-control",
+      "request": {
+        "cardName": "Back-Alley Gardener",
+        "typeLine": "Creature — Elf Druid",
+        "manaCost": "{R}{G}{W}",
+        "oracleText": "Alliance — Whenever one or more other creatures enter the battlefield under your control, seek a land card, then put it onto the battlefield tapped. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-plural-artifacts-enter-under-your-control",
+      "request": {
+        "cardName": "Entry Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever one or more artifacts enter under your control, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nakia-your-commander-enters",
+      "request": {
+        "cardName": "Nakia, Wakandan Operative",
+        "typeLine": "Legendary Creature — Human Warrior Hero",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reach\nWhenever your commander enters, you become the monarch.\n{2}, {T}: Put two +1/+1 counters on target creature or Vehicle. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-your-commander-enters-composes",
+      "request": {
+        "cardName": "Commander Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever your commander enters, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-knight-of-wundagore-singular-counter-placement",
+      "request": {
+        "cardName": "Knight of Wundagore",
+        "typeLine": "Creature — Cat Knight Villain",
+        "manaCost": "{1}{G}",
+        "oracleText": "Trample\nWhenever you put a +1/+1 counter on another creature, put a +1/+1 counter on this creature. This ability triggers only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-singular-counter-on-a-controlled-creature",
+      "request": {
+        "cardName": "Counter Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever you put a +1/+1 counter on a creature you control, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-counter-without-a-counter-noun",
+      "request": {
+        "cardName": "Counter Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever you put a +1/+1 on a creature, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "counter-name.complete"
+          }
+        ]
+      }
+    }
+  ]
+}

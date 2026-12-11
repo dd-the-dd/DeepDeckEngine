@@ -1,0 +1,701 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/voice_of_victory_fsm",
+  "cases": [
+    {
+      "id": "adjacent-keyword-and-player-restriction-families-are-not-stolen",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Absorb 2",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "expected": "a keyword ability with a typed, executable rules expansion (CR 702)",
+            "found": "Absorb",
+            "tokenIndex": 0
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.keyword.expansion",
+            "expected": "a keyword ability with a typed, executable rules expansion (CR 702)",
+            "found": "Absorb",
+            "tokenIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "adjacent-keyword-and-player-restriction-families-are-not-stolen-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Your opponents can't activate abilities during your turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.player.lowering.activation-sources",
+            "expected": "the permanents whose abilities can't be activated (`of OBJECTS`)",
+            "found": "during",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.player.lowering.activation-sources",
+            "expected": "the permanents whose abilities can't be activated (`of OBJECTS`)",
+            "found": "during",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-report-the-responsible-native-state",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Mobilize 2 (Whenever this creature attacks, create three tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "mobilize",
+            "state": "keyword.mobilize.reminder.quantity-match",
+            "expected": "a reminder quantity equal to the printed Mobilize quantity",
+            "tokenIndex": 31
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "mobilize",
+            "state": "keyword.mobilize.reminder.quantity-match",
+            "expected": "a reminder quantity equal to the printed Mobilize quantity",
+            "tokenIndex": 31
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-report-the-responsible-native-state-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Mobilize 2 (Whenever this creature attacks, create two tapped and blocking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "mobilize",
+            "state": "effect.combat-token.attacking",
+            "expected": "attacking",
+            "found": "blocking",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "mobilize",
+            "state": "effect.combat-token.attacking",
+            "expected": "attacking",
+            "found": "blocking",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-report-the-responsible-native-state-3",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Your opponents can't cast spells during each turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.turn-condition",
+            "expected": "turns",
+            "found": "each",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.turn-condition",
+            "expected": "turns",
+            "found": "each",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-report-the-responsible-native-state-4",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Your opponents can't cast spells during your turn twice.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.player-terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.player-terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-is-native-and-lowers-mobilize-to-atomic-effects",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Mobilize 2 (Whenever this creature attacks, create two tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nYour opponents can't cast spells during your turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "attacking": true,
+                  "bind": "mobilizeTokens",
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "tapped": true,
+                  "token": {
+                    "colors": [
+                      "Red"
+                    ],
+                    "power": 1,
+                    "subtypes": [
+                      "Warrior"
+                    ],
+                    "toughness": 1,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "mobilizeTokens"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "kind": "sacrificePermanents",
+                      "objects": {
+                        "binding": "mobilizeTokens",
+                        "kind": "boundObjects"
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "duringTurnOf": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "prohibitCast",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "quantities-and-cannot-spelling-reuse-the-same-machines",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Mobilize 1 (Whenever this creature attacks, create a tapped and attacking 1/1 red Warrior creature token. Sacrifice it at the beginning of the next end step.)\nYour opponents cannot cast spells during your turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "attacking": true,
+                  "bind": "mobilizeTokens",
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "tapped": true,
+                  "token": {
+                    "colors": [
+                      "Red"
+                    ],
+                    "power": 1,
+                    "subtypes": [
+                      "Warrior"
+                    ],
+                    "toughness": 1,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "mobilizeTokens"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "kind": "sacrificePermanents",
+                      "objects": {
+                        "binding": "mobilizeTokens",
+                        "kind": "boundObjects"
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "duringTurnOf": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "prohibitCast",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "quantities-and-cannot-spelling-reuse-the-same-machines-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Creature - Human Bard",
+        "manaCost": "{1}{W}",
+        "oracleText": "Mobilize 3 (Whenever this creature attacks, create three tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nYour opponents cannot cast spells during your turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "attacking": true,
+                  "bind": "mobilizeTokens",
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "tapped": true,
+                  "token": {
+                    "colors": [
+                      "Red"
+                    ],
+                    "power": 1,
+                    "subtypes": [
+                      "Warrior"
+                    ],
+                    "toughness": 1,
+                    "types": [
+                      "Creature"
+                    ]
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "mobilizeTokens"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "kind": "sacrificePermanents",
+                      "objects": {
+                        "binding": "mobilizeTokens",
+                        "kind": "boundObjects"
+                      },
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "declaredAttacker",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "duringTurnOf": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "prohibitCast",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

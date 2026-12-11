@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "path-to-exile-declines-controller-search",
+  "seed": 1,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/path_to_exile.json", "case": "path-to-exile-primitive-sequence-is-executable", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Path to Exile pilot",
+        "hand": [
+          {
+            "id": "path-to-exile",
+            "name": "Path to Exile",
+            "typeLine": "Instant",
+            "manaCost": "{W}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target controller",
+        "library": [
+          {
+            "id": "basic-land",
+            "name": "Basic Land",
+            "typeLine": "Basic Land - Forest"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "target-creature",
+            "name": "Target Creature",
+            "typeLine": "Creature - Test",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "path-to-exile",
+    "targets": {
+      "targetPermanent": {
+        "permanent": { "instanceId": "player-1:target-creature:1" }
+      }
+    }
+  },
+  "decisions": [
+    { "kind": "chooseOption", "index": 0 }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "target-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "library",
+      "definitionId": "basic-land",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "basic-land",
+      "equals": false
+    },
+    { "kind": "eventCount", "eventKind": "librarySearched", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "equals": 0 },
+    { "kind": "decisionCount", "equals": 1 }
+  ]
+}

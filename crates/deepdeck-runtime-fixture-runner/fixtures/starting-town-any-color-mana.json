@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "starting-town-pays-life-and-taps-for-chosen-color",
+  "seed": 28,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/starting_town_fsm.json", "case": "starting-town-is-fully-native-and-primitive", "ability": 2},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Starting Town pilot",
+        "life": 20,
+        "battlefield": [
+          { "id": "starting-town", "name": "Starting Town", "typeLine": "Land — Town" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateManaAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "starting-town",
+      "manaSymbols": ["U"]
+    }
+  ],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["U"] },
+    { "kind": "lifeTotal", "playerId": "player-0", "equals": 19 },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "starting-town", "equals": true },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "permanentTapped", "equals": 1 },
+    { "kind": "decisionCount", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

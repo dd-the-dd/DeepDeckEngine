@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/choose-target-player-relations-batch29",
+  "cases": [
+    {
+      "id": "exact-intuition-elided-collection-choice",
+      "request": {
+        "cardName": "Intuition",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Search your library for three cards and reveal them. Target opponent chooses one. Put that card into your hand and the rest into your graveyard. Then shuffle."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "notContains": "resolveTriggeredInstruction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kaito-masculine-pronoun-during-turn-copula",
+      "request": {
+        "cardName": "Kaito, Bane of Nightmares",
+        "typeLine": "Legendary Planeswalker — Kaito",
+        "manaCost": "{2}{U}{B}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Ninjutsu {1}{U}{B} ({1}{U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 5
+      }
+    },
+    {
+      "id": "exact-cloud-during-turn-object-antecedent",
+      "request": {
+        "cardName": "Cloud, Planet's Champion",
+        "typeLine": "Legendary Creature — Human Soldier Mercenary",
+        "manaCost": "{3}{R}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "During your turn, as long as Cloud is equipped, it has double strike and indestructible. (This creature deals both first-strike and regular combat damage. Damage and effects that say \"destroy\" don't destroy this creature.)\nEquip abilities you activate that target Cloud cost {2} less to activate."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2
+      }
+    },
+    {
+      "id": "probe-clause-removal-grand-master-of-flowers-static",
+      "request": {
+        "cardName": "Grand Master of Flowers",
+        "typeLine": "Legendary Planeswalker — Bahamut",
+        "manaCost": "{2}{W}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "As long as Grand Master of Flowers has seven or more loyalty counters on him, he's a 7/7 Dragon God creature with flying and indestructible."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-synthetic-feminine-pronoun-counter-location",
+      "request": {
+        "cardName": "Pronoun Probe",
+        "typeLine": "Legendary Creature — Human",
+        "manaCost": "{1}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "As long as Pronoun Probe has a +1/+1 counter on her, she's a 4/4 Angel creature with flying."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "probe-synthetic-unused-combination-elided-choice-to-hand",
+      "request": {
+        "cardName": "Elided Choice Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Reveal the top three cards of your library. Target opponent chooses two. Put those cards into your hand and the rest on the bottom of your library in any order."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "near-miss-mode-count-keeps-modal-path",
+      "request": {
+        "cardName": "Mode Count Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Choose one —\n• Draw a card.\n• Scry 2."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule/declaration/decisions/0/kind",
+            "equals": "chooseModes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-elided-choice-without-collection",
+      "request": {
+        "cardName": "Orphan Choice Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Target opponent chooses one. Draw a card."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-plural-pronoun-stays-plural",
+      "request": {
+        "cardName": "Plural Probe",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{W}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "As long as Plural Probe has a +1/+1 counter on them, it has flying."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

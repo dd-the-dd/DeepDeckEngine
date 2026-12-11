@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "brainstorm-empty-library-without-guard-loses",
+  "seed": 1,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/draw_then_hand_to_library_fsm.json", "case": "brainstorm-is-native-and-lowers-to-independent-primitives", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Brainstorm pilot",
+        "hand": [
+          {
+            "id": "brainstorm",
+            "name": "Brainstorm",
+            "typeLine": "Instant",
+            "manaCost": "{U}"
+          }
+        ],
+        "library": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "brainstorm"
+  },
+  "decisions": [],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "playerLost",
+      "equals": 1
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 0
+    }
+  ]
+}

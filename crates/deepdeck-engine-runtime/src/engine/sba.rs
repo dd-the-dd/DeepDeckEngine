@@ -1,0 +1,326 @@
+//! State-based actions (CR 704).
+
+use super::*;
+
+impl GameEngine {
+    pub(super) fn check_state_based_actions(&mut self) {
+        let _ = self.check_state_based_actions_with_provider(None);
+    }
+
+    pub(super) fn check_state_based_actions_pass_with_provider(
+        &mut self,
+        provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
+        // All state-based actions of one pass happen simultaneously (CR 704.3).
+        // CR 113.6: card-population grants follow their populations.
+        self.refresh_card_rule_grants();
+        let scope = self.begin_event_batch();
+        let result = self.check_state_based_actions_pass_in_batch(provider);
+        self.end_event_batch(scope);
+        self.refresh_card_rule_grants();
+        result
+    }
+
+    fn check_state_based_actions_pass_in_batch(
+        &mut self,
+        mut provider: Option<&mut dyn DecisionProvider>,
+    ) -> Result<(), EngineError> {
+        self.check_quantity_failure()?;
+        self.expire_watched_durations();
+        let enduring_story_players = self
+            .state
+            .players
+            .iter()
+            .filter(|player| {
+                player.battlefield.iter().any(|permanent| {
+                    permanent.definition.printed_rules().iter().any(|rule| {
+                        value_kind(rule) == Some("keywordAbility")
+                            && value_kind(&rule["ability"]) == Some("storied")
+                    })
+                })
+            })
+            .filter(|player| {
+                player
+                    .battlefield
+                    .iter()
+                    .filter(|permanent| {
+                        has_card_type(&permanent.definition, "Artifact")
+                            || permanent.definition.type_line.starts_with("Legendary ")
+                            || type_line_contains(&permanent.definition.type_line, "Saga")
+                    })
+                    .count()
+                    >= 3
+            })
+            .filter(|player| {
+                !self.state.rule_modifiers.iter().any(|modifier| {
+                    value_kind(modifier) == Some("enduringStory")
+                        && modifier["playerId"].as_str() == Some(player.id.as_str())
+                })
+            })
+            .map(|player| player.id.clone())
+            .collect::<Vec<_>>();
+        for player_id in enduring_story_players {
+            self.state.rule_modifiers.push(json!({
+                "kind": "enduringStory",
+                "playerId": player_id,
+            }));
+            self.record_event("enduringStoryGained", Some(player_id), None, json!({}));
+        }
+        let blessing_players = self
+            .state
+            .players
+            .iter()
+            .filter(|player| player.battlefield.len() >= 10)
+            .filter(|player| {
+                player.battlefield.iter().any(|permanent| {
+                    permanent.definition.printed_rules().iter().any(|rule| {
+                        value_kind(rule) == Some("keywordAbility")
+                            && value_kind(&rule["ability"]) == Some("ascend")
+                    })
+                })
+            })
+            .filter(|player| {
+                !self.state.rule_modifiers.iter().any(|modifier| {
+                    value_kind(modifier) == Some("cityBlessing")
+                        && modifier["playerId"].as_str() == Some(player.id.as_str())
+                })
+            })
+            .map(|player| player.id.clone())
+            .collect::<Vec<_>>();
+        for player_id in blessing_players {
+            self.state.rule_modifiers.push(json!({
+                "kind": "cityBlessing",
+                "playerId": player_id,
+            }));
+            self.record_event("cityBlessingGained", Some(player_id), None, json!({}));
+        }
+        // CR 702.179a: start your engines! sets a player's missing speed.
+        self.start_engines_state_based_action();
+        let mut legend_rule_exemptions = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(_, modifier)| value_kind(modifier) == Some("ignoreLegendRuleForSubtype"))
+            .flat_map(|(source, modifier)| {
+                self.state
+                    .players
+                    .iter()
+                    .flat_map(|player| player.battlefield.iter())
+                    .filter(move |permanent| {
+                        permanent.controller == source.controller
+                            && modifier["subtype"].as_str().is_some_and(|subtype| {
+                                type_line_contains(&permanent.definition.type_line, subtype)
+                            })
+                    })
+                    .map(|permanent| permanent.instance_id.clone())
+            })
+            .collect::<BTreeSet<_>>();
+        legend_rule_exemptions.extend(self.legend_rule_waived_permanents());
+        let legendary_groups = self
+            .state
+            .players
+            .iter()
+            .filter(|player| {
+                !self.state.rule_modifiers.iter().any(|modifier| {
+                    value_kind(modifier) == Some("ignoreLegendRule")
+                        && modifier["playerId"].as_str() == Some(player.id.as_str())
+                        && modifier["expiresAfterTurn"].as_u64()
+                            == Some(u64::from(self.state.turn_number))
+                })
+            })
+            .flat_map(|player| {
+                let mut groups = BTreeMap::<String, Vec<CardInstance>>::new();
+                for permanent in &player.battlefield {
+                    if !legend_rule_exemptions.contains(&permanent.instance_id)
+                        && (permanent.definition.type_line.starts_with("Legendary ")
+                            || self.ring_bearer_level(permanent) >= 1)
+                    {
+                        groups
+                            .entry(permanent.definition.name.clone())
+                            .or_default()
+                            .push(permanent.clone());
+                    }
+                }
+                groups
+                    .into_iter()
+                    .filter(|(_, permanents)| permanents.len() > 1)
+                    .map(|(name, permanents)| (player.id.clone(), name, permanents))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let mut legend_rule_moves = Vec::new();
+        for (player_id, name, permanents) in legendary_groups {
+            let options = permanents
+                .iter()
+                .map(|permanent| LegalAction {
+                    id: format!("legend-rule:{}:{}", player_id, permanent.instance_id),
+                    kind: ActionKind::ChooseResolution,
+                    player_id: player_id.clone(),
+                    label: format!("Keep {}", permanent.definition.name),
+                    card_instance_id: Some(permanent.instance_id.clone()),
+                    payment_sources: Vec::new(),
+                    decisions: BTreeMap::from([(
+                        "legendRuleKeep".to_string(),
+                        Value::String(permanent.instance_id.clone()),
+                    )]),
+                    targets: BTreeMap::new(),
+                    target_order: Vec::new(),
+                    attacker_id: None,
+                    blocker_id: None,
+                })
+                .collect::<Vec<_>>();
+            let request = EngineDecisionRequest {
+                id: format!("legend-rule:{}:{}", player_id, self.state.events.len()),
+                kind: DecisionKind::ResolutionChoice,
+                player_id: player_id.clone(),
+                source_card: None,
+                source_card_instance_id: None,
+                choice: Some(DecisionChoice::OptionSelection {
+                    decision_id: "legendRuleKeep".to_string(),
+                    options: permanents
+                        .iter()
+                        .map(|permanent| permanent.instance_id.clone())
+                        .collect(),
+                    prompt: format!("Choose one {name} to keep"),
+                }),
+                options,
+            };
+            let selected_index = if let Some(decision_provider) = provider.as_deref_mut() {
+                if request.options.len() > 1 {
+                    self.branching_decision_sequence
+                        .set(self.branching_decision_sequence.get().saturating_add(1));
+                }
+                self.check_quantity_failure()?;
+                decision_provider.choose(&self.state, &request)?
+            } else {
+                0
+            };
+            let kept_id = request
+                .options
+                .get(selected_index)
+                .and_then(|option| option.card_instance_id.clone())
+                .ok_or_else(|| {
+                    EngineError::new(format!(
+                        "decision provider selected invalid legend-rule option {selected_index}"
+                    ))
+                })?;
+            let moved_ids = permanents
+                .iter()
+                .filter(|permanent| permanent.instance_id != kept_id)
+                .map(|permanent| permanent.instance_id.clone())
+                .collect::<Vec<_>>();
+            legend_rule_moves.push((player_id, name, kept_id, moved_ids));
+        }
+        for (player_id, name, kept_id, moved_ids) in legend_rule_moves {
+            for instance_id in &moved_ids {
+                self.move_permanent_to_graveyard(instance_id, "legendRule")?;
+            }
+            self.record_event(
+                "legendRuleApplied",
+                Some(player_id),
+                Some(kept_id.clone()),
+                json!({
+                    "name": name,
+                    "keptCardInstanceId": kept_id,
+                    "movedCardInstanceIds": moved_ids,
+                }),
+            );
+        }
+        let completed_sagas = self.completed_sagas_ready_to_sacrifice();
+        for instance_id in completed_sagas {
+            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+        }
+        let lethal = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|card| {
+                self.permanent_is_creature(card)
+                    && card.damage_marked >= self.current_toughness(card)
+                    && !self.permanent_has_keyword(card, "indestructible")
+            })
+            .map(|card| card.instance_id.clone())
+            .collect::<Vec<_>>();
+        if !lethal.is_empty() {
+            let lethal_trigger_sources = self.capture_death_trigger_source_snapshot();
+            let previous_frame = self.enter_graveyard_observer_frame(&lethal_trigger_sources);
+            let moved = lethal.into_iter().try_for_each(|instance_id| {
+                self.move_permanent_to_graveyard_internal_with_death_sources(
+                    &instance_id,
+                    "lethalDamage",
+                    &lethal_trigger_sources,
+                )
+            });
+            self.leave_graveyard_observer_frame(previous_frame);
+            moved?;
+        }
+        let zero_loyalty = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|card| has_card_type(&card.definition, "Planeswalker"))
+            .filter(|card| card.counters.get("loyalty").copied().unwrap_or(0) <= 0)
+            .filter(|card| {
+                !self
+                    .battlefield_static_modifiers()
+                    .iter()
+                    .any(|(source, modifier)| {
+                        source.controller == card.controller
+                            && value_kind(modifier) == Some("ignoreZeroLoyaltyStateAction")
+                    })
+            })
+            .map(|card| card.instance_id.clone())
+            .collect::<Vec<_>>();
+        for instance_id in zero_loyalty {
+            self.move_permanent_to_graveyard(&instance_id, "zeroLoyalty")?;
+        }
+        // CR 704.5m: an Aura attached to an illegal object, or to nothing,
+        // is put into its owner's graveyard.
+        let illegal_auras = self.illegally_attached_auras();
+        for instance_id in illegal_auras {
+            self.move_permanent_to_graveyard(&instance_id, "illegalAuraAttachment")?;
+        }
+        self.put_superseded_roles_into_graveyard()?;
+        let mut vanished_tokens = Vec::new();
+        for player in &mut self.state.players {
+            for (zone_name, zone) in [
+                ("library", &mut player.library),
+                ("hand", &mut player.hand),
+                ("graveyard", &mut player.graveyard),
+                ("exile", &mut player.exile),
+                ("sideboard", &mut player.sideboard),
+                ("commandZone", &mut player.command_zone),
+            ] {
+                let mut card_index = 0;
+                while card_index < zone.len() {
+                    if zone[card_index].definition.is_token {
+                        let card = zone.remove(card_index);
+                        vanished_tokens.push((
+                            card.owner,
+                            card.controller,
+                            card.instance_id,
+                            zone_name,
+                        ));
+                    } else {
+                        card_index += 1;
+                    }
+                }
+            }
+        }
+        for (owner, controller, instance_id, zone) in vanished_tokens {
+            self.record_event(
+                "tokenCeasedToExist",
+                Some(owner),
+                Some(instance_id),
+                json!({ "lastKnownController": controller, "zone": zone }),
+            );
+        }
+        self.check_command_zone_state_based_actions();
+        self.check_life_totals_with_provider(provider)?;
+        if self.state.outcome.is_none() {
+            self.enqueue_state_triggers();
+        }
+        Ok(())
+    }
+}

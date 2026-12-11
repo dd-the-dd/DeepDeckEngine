@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/mill-deck-parser--sea-gate-restoration-sea-gate-reborn",
+  "cardName": "Sea Gate Restoration // Sea Gate, Reborn",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "mill-deck-parser--sea-gate-restoration-sea-gate-reborn",
+    "faceId": "sea-gate-restoration",
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Sea Gate Restoration // Sea Gate, Reborn",
+      "typeLine": "Sorcery // Land",
+      "manaCost": null,
+      "oracleText": null,
+      "layout": "modal_dfc",
+      "faces": [
+        {
+          "id": "sea-gate-restoration",
+          "name": "Sea Gate Restoration",
+          "typeLine": "Sorcery",
+          "manaCost": "{4}{U}{U}{U}",
+          "oracleText": "Draw cards equal to the number of cards in your hand plus one. You have no maximum hand size for the rest of the game.",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        },
+        {
+          "id": "sea-gate-reborn",
+          "name": "Sea Gate, Reborn",
+          "typeLine": "Land",
+          "manaCost": "",
+          "oracleText": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+          "power": null,
+          "toughness": null,
+          "loyalty": null
+        }
+      ]
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

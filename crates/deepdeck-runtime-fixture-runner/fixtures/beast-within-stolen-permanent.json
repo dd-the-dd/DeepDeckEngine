@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "beast-within-snapshots-stolen-permanent-controller",
+  "seed": 1,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/zone_change_token_fsm.json", "case": "zone-change-and-vanilla-token-characteristics-are-reusable", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Beast Within pilot",
+        "manaPool": ["C", "C", "G"],
+        "hand": [{
+          "id": "beast-within",
+          "name": "Beast Within",
+          "typeLine": "Instant",
+          "manaCost": "{2}{G}"
+        }],
+        "battlefield": [{
+          "id": "stolen-permanent",
+          "name": "Stolen Permanent",
+          "typeLine": "Artifact",
+          "controllerId": "player-1"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Current controller"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "beast-within"
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "stolen-permanent",
+      "equals": true
+    },
+    { "kind": "zoneCount", "playerId": "player-0", "zone": "battlefield", "equals": 0 },
+    { "kind": "zoneCount", "playerId": "player-1", "zone": "battlefield", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

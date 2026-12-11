@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "alchemy-conjure-seek-draft",
+  "cases": [
+    {
+      "id": "rusko-exact-conjure-named-card-onto-battlefield",
+      "request": {
+        "cardName": "Rusko, Clockmaker",
+        "typeLine": "Legendary Creature — Human Artificer",
+        "manaCost": "{2}{U}{B}",
+        "oracleText": "When Rusko, Clockmaker enters the battlefield, conjure a card named Midnight Clock onto the battlefield.\nWhenever you cast a noncreature spell, put an hour counter on each permanent you control named Midnight Clock. Each opponent loses 1 life and you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"namedCard\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"name\":\"Midnight Clock\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"moveCards\""
+              },
+              {
+                "pointer": "/effects",
+                "notContains": "createToken"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buxton-exact-seek-where-x-then-put-that-card",
+      "request": {
+        "cardName": "Buxton, Decorated Host",
+        "typeLine": "Legendary Creature — Rabbit Noble",
+        "manaCost": "{3}{G}{G}{W}",
+        "oracleText": "Convoke\nAt the beginning of your end step, if you control a tapped creature, seek a nonland permanent card with mana value X or less, where X is the number of tapped creatures you control. Put that card onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"library\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manor-guardian-exact-each-player-seeks-with-reminder",
+      "request": {
+        "cardName": "Manor Guardian",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{2}{B}",
+        "oracleText": "When Manor Guardian dies, each player seeks a nonland card with mana value 2 or less. (To seek a card, put one at random from your library into your hand.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "toralfs-disciple-exact-conjure-four-into-library-then-shuffle",
+      "request": {
+        "cardName": "Toralf's Disciple",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}{R}",
+        "oracleText": "Haste\nWhenever Toralf's Disciple attacks, conjure four cards named Lightning Bolt into your library, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"name\":\"Lightning Bolt\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":4}"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "shuffleLibrariesHolding"
+              },
+              {
+                "pointer": "/effects/3",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-into-library-and-shuffle-shuffles-once",
+      "request": {
+        "cardName": "Probe Conjurer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Conjure a card named Lightning Bolt into your library and shuffle. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "shuffleLibrariesHolding"
+              },
+              {
+                "pointer": "/effects/3/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "",
+                "notContains": "shuffleZone"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-conjure-into-library-without-position-or-shuffle",
+      "request": {
+        "cardName": "Probe Conjurer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Conjure a card named Lightning Bolt into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.conjure.destination.library-shuffle"
+          }
+        ]
+      }
+    },
+    {
+      "id": "razor-demon-exact-draft-with-ward-discard",
+      "request": {
+        "cardName": "Razor Demon",
+        "typeLine": "Creature — Demon",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "When you cast this spell, target opponent drafts a card from Razor Demon's spellbook. They may cast that card without paying its mana cost.\nFlying\nWard—Discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardCard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "snowborn-simulacra-exact-blocked-by-perpetual-and-x-targets",
+      "request": {
+        "cardName": "Snowborn Simulacra",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Conjure a duplicate of each of X target nontoken permanents into your hand. Those cards perpetually gain prismatic. If X is 5 or more, you may put one of them from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-named-card-into-hand",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Conjure a card named Shock into your hand. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"name\":\"Shock\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"hand\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-two-cards-onto-battlefield-tapped",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{G}",
+        "oracleText": "Conjure two cards named Grizzly Bears onto the battlefield tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":2}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"name\":\"Grizzly Bears\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"tapped\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-named-card-into-graveyard",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Instant",
+        "manaCost": "{B}",
+        "oracleText": "Conjure a card named Lightning Bolt into your graveyard. You gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"graveyard\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-random-card-from-own-spellbook",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "When this creature enters, conjure a random card from this creature's spellbook into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"spellbook\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"book\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-conjure-card-of-your-choice-from-named-spellbook",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Conjure a card of your choice from the Arcane Archive spellbook into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"spellbook\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"name\":\"Arcane Archive\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"choice\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-draft-from-this-creatures-spellbook",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{U}",
+        "oracleText": "When this creature enters, draft a card from this creature's spellbook.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"offered\":3"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"book\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"hand\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-its-controller-seeks-after-destroy",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy target creature. Its controller seeks a land card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"destroyPermanent\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"performer\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-seek-two-cards-then-discard",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Seek two instant cards, then discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"selection\":{\"kind\":\"random\"}"
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"minimum\":{\"kind\":\"integer\",\"value\":2}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-seek-then-conjure-duplicate-into-library-then-shuffle",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Seek a nonland card with mana value 3 or greater, then conjure a duplicate of it into your library, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"chooseCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"duplicate\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"kind\":\"conjureCards\""
+              },
+              {
+                "pointer": "/effects",
+                "contains": "\"library\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-exact-brief-text-has-no-library-position",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Seek a nonland card with mana value 3 or greater, then conjure a duplicate of it into your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.conjure.destination.library-shuffle",
+            "expectedContains": "library position"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-duplicate-without-object",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Creature — Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "When this creature attacks, conjure a duplicate into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.conjure.duplicate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-duplicate-of-with-no-reference",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Conjure a duplicate of into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.conjure.duplicate.object",
+            "expectedContains": "the object a duplicate copies"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-random-card-of-the-whole-pool",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Conjure a random card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.conjure.random.source",
+            "expectedContains": "spellbook"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-seek-from-a-narrower-source",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Seek a land card from among the top five cards of your library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.seek.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-draft-from-another-cards-spellbook",
+      "request": {
+        "cardName": "Probe Card",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draft a card from target opponent's spellbook.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.spellbook.owner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-heist-remains-explicitly-unsupported",
+      "request": {
+        "cardName": "Heist Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Heist target opponent's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.unsupported-verb.heist"
+          }
+        ]
+      }
+    }
+  ]
+}

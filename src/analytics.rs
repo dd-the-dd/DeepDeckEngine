@@ -2070,6 +2070,7 @@ mod tests {
         };
         let state = GameState {
             schema_version: "mtg-game/v1".to_string(),
+            battlefield_incarnation_sequence: 0,
             game_mode: GameMode::Free,
             status: GameStatus::Completed,
             turn_number: 17,
@@ -2081,6 +2082,7 @@ mod tests {
                 .collect(),
             game_pieces: Vec::new(),
             commanders: Vec::new(),
+            command_zone_variants: Default::default(),
             stack: Vec::new(),
             combat: CombatState::default(),
             permissions: Vec::new(),
@@ -2156,6 +2158,7 @@ mod tests {
             starting_deck_size: 0,
             land_plays_remaining: 1,
             max_hand_size: 7,
+            starting_life: 20,
         }
     }
 
@@ -2755,6 +2758,7 @@ mod tests {
             ])));
         let state = GameState {
             schema_version: "mtg-game/v1".to_string(),
+            battlefield_incarnation_sequence: 0,
             game_mode: GameMode::Free,
             status: GameStatus::InProgress,
             turn_number: 1,
@@ -2764,6 +2768,7 @@ mod tests {
             players: vec![first, engine_player("player-2")],
             game_pieces: Vec::new(),
             commanders: Vec::new(),
+            command_zone_variants: Default::default(),
             stack: Vec::new(),
             combat: CombatState::default(),
             permissions: Vec::new(),
@@ -2786,6 +2791,7 @@ mod tests {
     fn disabled_analytics_forwards_decisions_without_retaining_samples() {
         let state = GameState {
             schema_version: "mtg-game/v1".to_string(),
+            battlefield_incarnation_sequence: 0,
             game_mode: GameMode::Free,
             status: GameStatus::InProgress,
             turn_number: 1,
@@ -2795,6 +2801,7 @@ mod tests {
             players: vec![engine_player("player-1"), engine_player("player-2")],
             game_pieces: Vec::new(),
             commanders: Vec::new(),
+            command_zone_variants: Default::default(),
             stack: Vec::new(),
             combat: CombatState::default(),
             permissions: Vec::new(),
@@ -2834,6 +2841,7 @@ mod tests {
         first.battlefield.push(controlled_token);
         let state = GameState {
             schema_version: "mtg-game/v1".to_string(),
+            battlefield_incarnation_sequence: 0,
             game_mode: GameMode::Free,
             status: GameStatus::InProgress,
             turn_number: 1,
@@ -2843,6 +2851,7 @@ mod tests {
             players: vec![first, engine_player("player-2")],
             game_pieces: Vec::new(),
             commanders: Vec::new(),
+            command_zone_variants: Default::default(),
             stack: Vec::new(),
             combat: CombatState::default(),
             permissions: Vec::new(),

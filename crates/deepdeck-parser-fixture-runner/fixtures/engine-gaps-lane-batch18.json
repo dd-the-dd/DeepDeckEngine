@@ -1,0 +1,148 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "engine-gaps/batch18-lane",
+  "cases": [
+    {
+      "id": "exact-rielle-first-discard-each-turn",
+      "request": {
+        "cardName": "Rielle, the Everwise",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Rielle, the Everwise gets +1/+0 for each instant and sorcery card in your graveyard.\nWhenever you discard one or more cards for the first time each turn, draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "cardsDiscarded"
+              },
+              {
+                "pointer": "/event/firstTimeEachTurn",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-first-discard-each-turn-gains-life",
+      "request": {
+        "cardName": "Probe First Discard",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever you discard one or more cards for the first time each turn, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "cardsDiscarded"
+              },
+              {
+                "pointer": "/event/firstTimeEachTurn",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-filtered-first-discard-each-turn",
+      "request": {
+        "cardName": "Probe Filtered First Discard",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever you discard one or more creature cards for the first time each turn, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "engine.gap.event-matcher"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-commander-attack-ownership",
+      "request": {
+        "cardName": "Probe Commander Attack Watch",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever your commander attacks, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-graveyard-commander-attack-observer",
+      "request": {
+        "cardName": "Probe Graveyard Commander Watch",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Draw a card.\nWhenever your commander attacks, you may pay {1}{B}. If you do, return this card from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

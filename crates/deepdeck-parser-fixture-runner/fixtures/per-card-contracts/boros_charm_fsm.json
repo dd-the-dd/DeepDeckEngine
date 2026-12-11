@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card-contracts/boros_charm_fsm",
+  "cases": [
+    {
+      "id": "boros-charm-native-modal-primitives-are-executable",
+      "request": {
+        "cardName": "Boros Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2",
+                      "mode3"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "players"
+                        },
+                        {
+                          "kind": "permanents",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        }
+                      ]
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode3"
+                    },
+                    "id": "mode3:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "mode1:targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "indestructible",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": null
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode3"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "doubleStrike",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "id": "mode3:targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

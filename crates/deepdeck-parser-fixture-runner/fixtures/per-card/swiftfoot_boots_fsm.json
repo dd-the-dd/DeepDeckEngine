@@ -1,0 +1,275 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/swiftfoot_boots_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-child-state",
+      "request": {
+        "cardName": "Test Malformed Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has flying and.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.predicate",
+            "expected": "a continuous predicate: `get(s)`, `have`/`has`, `is`/`are`, `isn't`, a combat clause, `doesn't untap`, `enter(s)`, `loses all abilities`, `can attack as though`, `assigns combat damage`, `can't have counters`, an activation prohibition or a block requirement",
+            "found": ".",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "static.continuous.predicate",
+            "expected": "a continuous predicate: `get(s)`, `have`/`has`, `is`/`are`, `isn't`, a combat clause, `doesn't untap`, `enter(s)`, `loses all abilities`, `can attack as though`, `assigns combat damage`, `can't have counters`, an activation prohibition or a block requirement",
+            "found": ".",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-child-state-2",
+      "request": {
+        "cardName": "Test Malformed Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equip {2} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-equip",
+            "state": "keyword.equip.reminder.cost-match",
+            "expected": "a reminder cost equal to the printed Equip cost",
+            "found": ":",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-equip",
+            "state": "keyword.equip.reminder.cost-match",
+            "expected": "a reminder cost equal to the printed Equip cost",
+            "found": ":",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-in-the-responsible-child-state-3",
+      "request": {
+        "cardName": "Test Malformed Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equip {1} ({1}: Attach to target creature you control. Equip only as an instant.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-equip",
+            "state": "keyword.equip.reminder.article",
+            "expected": "a",
+            "found": "an",
+            "tokenIndex": 15
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "keyword-equip",
+            "state": "keyword.equip.reminder.article",
+            "expected": "a",
+            "found": "an",
+            "tokenIndex": 15
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "other-keyword-pairs-and-mana-costs-reuse-the-same-children",
+      "request": {
+        "cardName": "Test Winged Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has flying and vigilance.\nEquip {3}",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "keyword": "flying",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "attachment": {
+                      "kind": "self"
+                    },
+                    "kind": "attachedPermanent"
+                  }
+                },
+                {
+                  "keyword": "vigilance",
+                  "kind": "grantKeyword",
+                  "objects": {
+                    "attachment": {
+                      "kind": "self"
+                    },
+                    "kind": "attachedPermanent"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "payMana",
+                    "manaCost": "{3}"
+                  }
+                ],
+                "kind": "equip"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "swiftfoot-boots-is-two-native-primitive-abilities-without-losing-a-keyword",
+      "request": {
+        "cardName": "Swiftfoot Boots",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/swiftfoot-boots.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/swiftfoot-boots.json",
+              "pointer": "/abilities/1/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

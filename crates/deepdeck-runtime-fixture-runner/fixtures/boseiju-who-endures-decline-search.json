@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "boseiju-who-endures-decline-skips-search-and-shuffle",
+  "seed": 94,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/boseiju_who_endures_fsm.json", "case": "boseiju-promoted-vocabulary-has-no-unknown-tokens", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Boseiju controller",
+        "manaPool": ["C", "G"],
+        "hand": [{ "id": "boseiju-who-endures", "name": "Boseiju, Who Endures", "typeLine": "Legendary Land" }]
+      },
+      {
+        "id": "player-1",
+        "name": "Affected opponent",
+        "library": [{ "id": "forest-typed-land", "name": "Forest-Typed Land", "typeLine": "Land - Forest" }],
+        "battlefield": [{ "id": "opponent-enchantment", "name": "Opponent Enchantment", "typeLine": "Enchantment" }]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "boseiju-who-endures",
+      "abilityRuleIndex": 0,
+      "targets": { "targetPermanent": { "kind": "permanentDefinition", "definitionId": "opponent-enchantment" } }
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "decisions": [{ "kind": "chooseOption", "index": 0 }],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "hand", "definitionId": "boseiju-who-endures", "equals": false },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "boseiju-who-endures", "equals": true },
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": [] },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "graveyard", "definitionId": "opponent-enchantment", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "library", "definitionId": "forest-typed-land", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-1", "zone": "battlefield", "definitionId": "forest-typed-land", "equals": false },
+    { "kind": "eventCount", "eventKind": "librarySearched", "playerId": "player-1", "equals": 0 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "playerId": "player-1", "equals": 0 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 1 }
+  ]
+}

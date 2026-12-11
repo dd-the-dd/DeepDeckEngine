@@ -1,0 +1,1265 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "audits/hob-parser-batch",
+  "cases": [
+    {
+      "id": "the-notary-hobbits",
+      "request": {
+        "cardName": "The Notary Hobbits",
+        "typeLine": "Legendary Creature - Halfling Advisor",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "When The Notary Hobbits enter, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.\n{T}: Add {C} for each Halfling you control.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "condition.sentence.atom-kind",
+            "found": "they're"
+          }
+        ]
+      }
+    },
+    {
+      "id": "elven-passage",
+      "request": {
+        "cardName": "Elven Passage",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-library-search",
+            "state": "activation.library-search.followup-connector",
+            "found": "You"
+          }
+        ]
+      }
+    },
+    {
+      "id": "thorin-mountain-king",
+      "request": {
+        "cardName": "Thorin, Mountain-king",
+        "typeLine": "Legendary Creature - Dwarf Noble",
+        "manaCost": "{3}{R}{W}",
+        "oracleText": "When Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.object.complement",
+            "found": "attached"
+          }
+        ]
+      }
+    },
+    {
+      "id": "thranduil-the-elvenking",
+      "request": {
+        "cardName": "Thranduil, the Elvenking",
+        "typeLine": "Legendary Creature - Elf Noble",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "Thranduil has all activated abilities of all Elf cards in your graveyard.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "keyword-list.item",
+            "found": "all"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inside-information",
+      "request": {
+        "cardName": "Inside Information",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}{B}",
+        "oracleText": "Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "condition.history.scope",
+            "found": "this"
+          }
+        ]
+      }
+    },
+    {
+      "id": "getaway-barrel",
+      "request": {
+        "cardName": "Getaway Barrel",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "card-action.permit.origin.zone",
+            "found": "among"
+          }
+        ]
+      }
+    },
+    {
+      "id": "part-in-friendship",
+      "request": {
+        "cardName": "Part in Friendship",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "Whenever a nontoken creature you control dies, reveal cards from the top of your library until you reveal a creature card. If its mana value is less than or equal to the number of lands you control, put it onto the battlefield. Otherwise, put it into your hand. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.numeric-comparison.rhs-context",
+            "found": ","
+          }
+        ]
+      }
+    },
+    {
+      "id": "radagast-of-rhosgobel",
+      "request": {
+        "cardName": "Radagast of Rhosgobel",
+        "typeLine": "Legendary Creature - Avatar Wizard",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-spell-reduction",
+            "state": "casting-reduction.terminator",
+            "found": "and"
+          }
+        ]
+      }
+    },
+    {
+      "id": "dain-ironfoot",
+      "request": {
+        "cardName": "Dáin Ironfoot",
+        "typeLine": "Legendary Creature - Dwarf Warrior",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "When Dáin enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}. When you do, attach it to target creature you control.\nWhenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.head",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gandalf-spark-starter",
+      "request": {
+        "cardName": "Gandalf, Spark Starter",
+        "typeLine": "Legendary Creature - Avatar Wizard",
+        "manaCost": "{3}{R}",
+        "oracleText": "When Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              },
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": 3
+              },
+              {
+                "pointer": "/declaration/decisions/0/minimum",
+                "equals": 1
+              },
+              {
+                "pointer": "/declaration/decisions/1/kind",
+                "equals": "divideQuantityAmongTargets"
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity",
+                "equals": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/1/minimumPerTarget",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "galion-elvenkings-butler",
+      "request": {
+        "cardName": "Galion, Elvenking's Butler",
+        "typeLine": "Legendary Creature - Elf Advisor",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "Whenever Galion attacks, choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "setBasePowerToughness"
+              },
+              {
+                "pointer": "",
+                "contains": "powerOf"
+              }
+            ]
+          }
+        ],
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "woodland-weavemaster",
+      "request": {
+        "cardName": "Woodland Weavemaster",
+        "typeLine": "Creature - Elf Druid",
+        "manaCost": "{1}{G}",
+        "oracleText": "Vigilance\nWhenever another Elf you control enters, this creature gets +1/+1 until end of turn.\n{T}: Add X mana of any one color, where X is this creature's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "found": "activate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bifur-melodic-rider",
+      "request": {
+        "cardName": "Bifur, Melodic Rider",
+        "typeLine": "Legendary Creature - Dwarf Bard",
+        "manaCost": "{4}{R/W}{R/W}",
+        "oracleText": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bolg-of-the-north",
+      "request": {
+        "cardName": "Bolg of the North",
+        "typeLine": "Legendary Creature - Goblin Soldier",
+        "manaCost": "{3}{B}{R}",
+        "oracleText": "When Bolg enters, you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "bindPaidObject": "resolutionCostPaidObject",
+                  "cost": {
+                    "excludeSource": true,
+                    "kind": "sacrificePermanent",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    }
+                  },
+                  "declineEffects": [],
+                  "effects": [
+                    {
+                      "ability": {
+                        "declaration": {
+                          "decisions": [
+                            {
+                              "candidates": {
+                                "excludeSource": true,
+                                "kind": "permanents",
+                                "where": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Creature"
+                                }
+                              },
+                              "id": "targetPermanent",
+                              "kind": "chooseTargets",
+                              "maximum": 1,
+                              "minimum": 1
+                            }
+                          ],
+                          "kind": "castingDeclaration"
+                        },
+                        "effects": [
+                          {
+                            "amount": {
+                              "kind": "powerOf",
+                              "object": {
+                                "binding": "resolutionCostPaidObject",
+                                "kind": "singleBoundObject"
+                              }
+                            },
+                            "bindExcessAs": "actionResult:0",
+                            "kind": "dealDamage",
+                            "recipient": {
+                              "id": "targetPermanent",
+                              "kind": "chosenTarget"
+                            },
+                            "source": {
+                              "kind": "self"
+                            }
+                          },
+                          {
+                            "condition": {
+                              "kind": "compare",
+                              "left": {
+                                "id": "actionResult:0",
+                                "kind": "boundValue"
+                              },
+                              "operator": ">",
+                              "right": {
+                                "kind": "integer",
+                                "value": 0
+                              }
+                            },
+                            "else": [],
+                            "kind": "conditional",
+                            "then": [
+                              {
+                                "id": "whereX",
+                                "kind": "bind",
+                                "value": {
+                                  "kind": "pendingActionResultQuantity",
+                                  "quantity": "excessDamage",
+                                  "reader": 1
+                                }
+                              },
+                              {
+                                "condition": {
+                                  "kind": "not",
+                                  "operand": {
+                                    "kind": "controlsPermanent",
+                                    "where": {
+                                      "kind": "and",
+                                      "operands": [
+                                        {
+                                          "kind": "cardTypeContains",
+                                          "value": "Creature"
+                                        },
+                                        {
+                                          "kind": "subtypeContains",
+                                          "subtypeClass": "creature",
+                                          "value": "Army"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "kind": "conditional",
+                                "then": [
+                                  {
+                                    "controller": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    },
+                                    "kind": "createTokens",
+                                    "quantity": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "token": {
+                                      "colors": [
+                                        "Black"
+                                      ],
+                                      "name": "Goblin Army Token",
+                                      "power": 0,
+                                      "subtypes": [
+                                        "Goblin",
+                                        "Army"
+                                      ],
+                                      "toughness": 0,
+                                      "types": [
+                                        "Creature"
+                                      ]
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "condition": {
+                                  "kind": "controlsPermanent",
+                                  "where": {
+                                    "kind": "and",
+                                    "operands": [
+                                      {
+                                        "kind": "cardTypeContains",
+                                        "value": "Creature"
+                                      },
+                                      {
+                                        "kind": "subtypeContains",
+                                        "subtypeClass": "creature",
+                                        "value": "Army"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "kind": "conditional",
+                                "then": [
+                                  {
+                                    "candidates": {
+                                      "controller": {
+                                        "kind": "controllerOf",
+                                        "object": {
+                                          "kind": "self"
+                                        }
+                                      },
+                                      "kind": "permanents",
+                                      "where": {
+                                        "kind": "and",
+                                        "operands": [
+                                          {
+                                            "kind": "cardTypeContains",
+                                            "value": "Creature"
+                                          },
+                                          {
+                                            "kind": "subtypeContains",
+                                            "subtypeClass": "creature",
+                                            "value": "Army"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "id": "effect1:amassedArmy",
+                                    "kind": "choosePermanents",
+                                    "maximum": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "minimum": {
+                                      "kind": "integer",
+                                      "value": 1
+                                    },
+                                    "player": {
+                                      "kind": "controllerOf",
+                                      "object": {
+                                        "kind": "self"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "count": {
+                                      "id": "whereX",
+                                      "kind": "boundValue"
+                                    },
+                                    "counter": "+1/+1",
+                                    "kind": "putCounters",
+                                    "permanent": {
+                                      "decisionId": "effect1:amassedArmy",
+                                      "kind": "decisionResult"
+                                    }
+                                  },
+                                  {
+                                    "bind": "effect1:amassedArmy:object",
+                                    "effects": [
+                                      {
+                                        "duration": {
+                                          "kind": "permanent"
+                                        },
+                                        "kind": "addSubtypeToPermanent",
+                                        "object": {
+                                          "id": "effect1:amassedArmy:object",
+                                          "kind": "boundValue"
+                                        },
+                                        "subtype": "Goblin"
+                                      }
+                                    ],
+                                    "kind": "forEachObject",
+                                    "objects": {
+                                      "decisionId": "effect1:amassedArmy",
+                                      "kind": "decisionResult"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "abilityId": "amass",
+                                "kind": "emitAbilitySignal",
+                                "player": {
+                                  "kind": "controllerOf",
+                                  "object": {
+                                    "kind": "self"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "event": {
+                          "kind": "reflexiveTriggerCreated",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "triggeredAbility",
+                        "source": {
+                          "kind": "self"
+                        }
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "createReflexiveTrigger",
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "goblin-plate-mail",
+      "request": {
+        "cardName": "Goblin Plate Mail",
+        "typeLine": "Artifact - Equipment",
+        "manaCost": "{1}{B/R}",
+        "oracleText": "When this Equipment enters, amass Goblins 1, then attach this Equipment to the amassed Army. (To amass Goblins 1, put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nEquipped creature gets +1/+0 and has menace.\nEquip {4}",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "reference.source.start",
+            "found": "the"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tom-bert-and-william",
+      "request": {
+        "cardName": "Tom, Bert, and William",
+        "typeLine": "Legendary Creature - Troll",
+        "manaCost": "{3}{B}{G}",
+        "oracleText": "{1}, Sacrifice another creature: Draw cards equal to the sacrificed creature's power, then discard a card.\nWhen Tom, Bert, and William die, if they were a creature, return them to the battlefield. They're an artifact. (They're no longer a creature.)",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "condition.sentence.atom-kind",
+            "found": "they"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-black-arrow",
+      "request": {
+        "cardName": "The Black Arrow",
+        "typeLine": "Legendary Artifact - Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Flash\nWhen The Black Arrow enters, it deals 1 damage to any target. If a Dragon is dealt damage this way, destroy it.\nEquipped creature gets +1/+1 and has reach.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "verb-operand.reference",
+            "found": "it"
+          }
+        ]
+      }
+    },
+    {
+      "id": "key-to-the-side-door",
+      "request": {
+        "cardName": "Key to the Side-Door",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-precious",
+      "request": {
+        "cardName": "My Precious",
+        "typeLine": "Legendary Artifact - Equipment",
+        "manaCost": "{3}",
+        "oracleText": "Equipped creature has hexproof and can't be blocked.\nEquip-{2}, Pay 2 life.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "found": "Equip-"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-great-goblin",
+      "request": {
+        "cardName": "The Great Goblin",
+        "typeLine": "Legendary Creature - Goblin Noble",
+        "manaCost": "{1}{B/R}{B/R}",
+        "oracleText": "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "trigger.counters.kind-support",
+            "found": "The"
+          }
+        ]
+      }
+    },
+    {
+      "id": "thorin-oakenshield",
+      "request": {
+        "cardName": "Thorin Oakenshield",
+        "typeLine": "Legendary Creature - Dwarf Noble",
+        "manaCost": "{R}{W}",
+        "oracleText": "Trample\nStoried (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, artifacts and creatures you control have ward {1}.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordExpansion"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "glamdring-foe-hammer",
+      "request": {
+        "cardName": "Glamdring, Foe-hammer",
+        "typeLine": "Legendary Artifact - Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Instant and sorcery spells you cast cost {X} less to cast, where X is equipped creature's power.\nEquip {2}",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "static-spell-reduction",
+            "state": "numeric.atom.start",
+            "found": "equipped"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-lonely-mountain",
+      "request": {
+        "cardName": "The Lonely Mountain",
+        "typeLine": "Land - Mountain",
+        "manaCost": "",
+        "oracleText": "({T}: Add {R}.)\nThis land enters tapped unless you control an Equipment.\n{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "desert-were-worm",
+      "request": {
+        "cardName": "Desert Were-Worm",
+        "typeLine": "Creature - Dragon Wurm",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "numeric.atom.start",
+            "found": "creatures"
+          }
+        ]
+      }
+    },
+    {
+      "id": "thranduil-sindarin-liege",
+      "request": {
+        "cardName": "Thranduil, Sindarin Liege",
+        "typeLine": "Legendary Creature - Elf Noble",
+        "manaCost": "{2}{G/U}{G/U}",
+        "oracleText": "Other Elves you control get +1/+1.\nLandfall - Whenever a land you control enters, create a 1/1 green Elf creature token.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "found": "Landfall"
+          }
+        ]
+      }
+    },
+    {
+      "id": "smaug-wicked-worm",
+      "request": {
+        "cardName": "Smaug, Wicked Worm",
+        "typeLine": "Legendary Creature - Dragon",
+        "manaCost": "{3}{B}{R}",
+        "oracleText": "Flying\nWhen Smaug enters, create X tapped Treasure tokens, where X is the number of artifacts your opponents control.\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "condition.cast.mana-spent.amount",
+            "found": "mana"
+          }
+        ]
+      }
+    }
+  ]
+}

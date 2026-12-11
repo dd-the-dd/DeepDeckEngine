@@ -1,0 +1,735 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-producers-batch21",
+  "cases": [
+    {
+      "id": "exact-flameshadow-conjuring-outcome-token-step",
+      "request": {
+        "cardName": "Flameshadow Conjuring",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever a nontoken creature you control enters, you may pay {R}. If you do, create a token that's a copy of that creature. That token gains haste. Exile it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"haste\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-kavaron-harrier-outcome-token-sacrifice",
+      "request": {
+        "cardName": "Kavaron Harrier",
+        "typeLine": "Artifact Creature — Robot Soldier",
+        "manaCost": "{R}",
+        "oracleText": "Whenever this creature attacks, you may pay {2}. If you do, create a 2/2 colorless Robot artifact creature token that's tapped and attacking. Sacrifice that token at end of combat.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"captureBindings\":[\"createdTokens\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-cadric-soul-kindler-outcome-token-copy",
+      "request": {
+        "cardName": "Cadric, Soul Kindler",
+        "typeLine": "Legendary Creature — Dwarf Wizard",
+        "manaCost": "{2}{R}{W}",
+        "oracleText": "The \"legend rule\" doesn't apply to tokens you control.\nWhenever another nontoken legendary permanent you control enters, you may pay {1}. If you do, create a token that's a copy of it. That token gains haste. Sacrifice it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-inalla-the-token-after-outcome",
+      "request": {
+        "cardName": "Inalla, Archmage Ritualist",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{U}{B}{R}",
+        "oracleText": "Eminence — Whenever another nontoken Wizard you control enters, if Inalla is in the command zone or on the battlefield, you may pay {1}. If you do, create a token that's a copy of that Wizard. The token gains haste. Exile it at the beginning of the next end step.\nTap five untapped Wizards you control: Target player loses 7 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"triggerZone\":\"commandZoneOrBattlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"optionalPayCostPerformEffects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"binding\":\"createdTokens\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-boulder-jockey-named-token-after-outcome",
+      "request": {
+        "cardName": "Boulder Jockey",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}{D}",
+        "oracleText": "({D} is a land drop. You may give up one potential land drop this turn to pay for {D}.)\nWhenever Boulder Jockey attacks, you may pay {D}. If you do, create a 3/3 colorless Construct artifact creature token named Boulder that's tapped and attacking. Sacrifice that token at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"captureBindings\":[\"createdTokens\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-rebellion-of-the-flamekin-conditional-token-step",
+      "request": {
+        "cardName": "Rebellion of the Flamekin",
+        "typeLine": "Kindred Enchantment — Elemental",
+        "manaCost": "{3}{R}",
+        "oracleText": "Whenever you clash, you may pay {1}. If you do, create a 3/1 red Elemental Shaman creature token. If you won, that token gains haste until end of turn. (This ability triggers after the clash ends.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_card_composition_failure",
+            "state": "composition.random-outcome.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-determined-iteration-populate-created-this-way",
+      "request": {
+        "cardName": "Determined Iteration",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "At the beginning of combat on your turn, populate. The token created this way gains haste. Sacrifice it at the beginning of the next end step. (To populate, create a token that's a copy of a creature token you control.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"copyOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"captureBindings\":[\"createdTokens\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-outcome-token-pronoun-step",
+      "request": {
+        "cardName": "Test Hasty Recruit",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may pay {2}. If you do, create a 1/1 white Soldier creature token. It gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-populate-then-that-token-gains-flying",
+      "request": {
+        "cardName": "Test Populous Wings",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Populate. That token gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"copyOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"flying\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-several-bodies-then-those-tokens",
+      "request": {
+        "cardName": "Test Mixed Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Create a 1/1 white Soldier creature token and a 2/2 green Bear creature token. Those tokens gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"bind\":\"createdTokens\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"bindJoin\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-candidate-tokens-for-that-token",
+      "request": {
+        "cardName": "Test Ambiguous Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "Create a 1/1 white Soldier creature token and a 2/2 green Bear creature token. That token gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent",
+            "expectedContains": "singular antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-complementary-outcomes-leave-two-producers",
+      "request": {
+        "cardName": "Test Forked Muster",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "You may pay {2}. If you do, create a 1/1 white Soldier creature token. If you don't, create a 2/2 green Bear creature token. That token gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.object-set-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-creature-without-producer",
+      "request": {
+        "cardName": "Test Orphan Haste",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}",
+        "oracleText": "That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deekah-cast-or-copy-spell-mana-value",
+      "request": {
+        "cardName": "Deekah, Fractal Theorist",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{4}{U}",
+        "oracleText": "Magecraft — Whenever you cast or copy an instant or sorcery spell, create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it, where X is that spell's mana value.\n{3}{U}: Target creature token can't be blocked this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringSpellManaValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-or-copy-genitive-life",
+      "request": {
+        "cardName": "Test Spellwise Sage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast or copy an instant or sorcery spell, you gain life equal to that spell's mana value.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringSpellManaValue\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-tokka-and-rahzar-possessive-cast-spell",
+      "request": {
+        "cardName": "Tokka & Rahzar, Terrible Twos",
+        "typeLine": "Legendary Creature — Turtle Wolf Mutant",
+        "manaCost": "{B/R}{B/R}",
+        "oracleText": "This spell can't be countered.\nMenace\nWhenever a player casts a spell, if the amount of mana spent to cast it was less than its mana value, Tokka & Rahzar deal 3 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "clause.verb"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-spell-possessive-power",
+      "request": {
+        "cardName": "Test Mighty Echo",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell, you gain life equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"triggeringSpellPower\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-spell-possessive-toughness",
+      "request": {
+        "cardName": "Test Sturdy Echo",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell, you gain life equal to its toughness.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "numeric.possessive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-communal-brewing-cast-spell-entry-counters",
+      "request": {
+        "cardName": "Communal Brewing",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this enchantment enters, any number of target opponents each draw a card. Put an ingredient counter on this enchantment, then put an ingredient counter on it for each card drawn this way.\nWhenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of ingredient counters on this enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"+1/+1\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-runadi-cast-spell-entry-counters-its-mana-value",
+      "request": {
+        "cardName": "Runadi, Behemoth Caller",
+        "typeLine": "Legendary Creature — Cat Shaman",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever you cast a creature spell with mana value 5 or greater, that creature enters with X additional +1/+1 counters on it, where X is its mana value minus 4.\nCreatures you control with three or more +1/+1 counters on them have haste.\n{T}: Add {G}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"triggeringSpellManaValue\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-spell-it-enters-with-counter",
+      "request": {
+        "cardName": "Test Nursery",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell, it enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"count\":{\"kind\":\"integer\",\"value\":1}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-cast-spell-entry-counters-for-each",
+      "request": {
+        "cardName": "Test Foundry Nursery",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast an artifact creature spell, that creature enters with two additional +1/+1 counters on it for each artifact you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addTriggeringSpellEntryCounters\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"multiply\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-spell-entry-nominal-not-implied",
+      "request": {
+        "cardName": "Test Misread Nursery",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast an instant spell, that creature enters with an additional +1/+1 counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expectedContains": "cast spell becomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-spell-entry-tapped-is-not-claimed",
+      "request": {
+        "cardName": "Test Sleepy Nursery",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Whenever you cast a creature spell, that creature enters tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "permanent.subject.nominal-anaphor.antecedent",
+            "expectedContains": "cast spell becomes"
+          }
+        ]
+      }
+    }
+  ]
+}

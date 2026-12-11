@@ -1,0 +1,936 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/surrak_elusive_hunter_fsm",
+  "cases": [
+    {
+      "id": "a-targeting-turn-ordinal-is-typed-and-a-turn-owner-is-an-event-time-condition",
+      "request": {
+        "cardName": "Valiant Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature becomes the target of a spell or ability you control for the first time each turn, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "self"
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "isSpell"
+                      },
+                      {
+                        "kind": "isActivatedAbility"
+                      },
+                      {
+                        "kind": "isTriggeredAbility"
+                      }
+                    ]
+                  }
+                },
+                "turnOrdinal": 1
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature becomes the target of a spell or ability you control for the first time each turn, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-targeting-turn-ordinal-is-typed-and-a-turn-owner-is-an-event-time-condition-2",
+      "request": {
+        "cardName": "Turn Owner Probe",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature becomes the target of a spell during your turn, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "self"
+                },
+                "targetingStackObject": {
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "isSpell"
+                  }
+                }
+              },
+              "eventCondition": {
+                "kind": "duringControllerTurn",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature becomes the target of a spell during your turn, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-unresolved-name-is-not-stolen-by-the-article-selector",
+      "request": {
+        "cardName": "Claim Boundary",
+        "typeLine": "Creature — Warrior",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever Ruric Thar becomes the target of a spell an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.became-target.subject.article",
+            "expected": "`a` or `an` before a targeted-object selector",
+            "found": "Ruric",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.became-target.subject.article",
+            "expected": "`a` or `an` before a targeted-object selector",
+            "found": "Ruric",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever Ruric Thar becomes the target of a spell an opponent controls, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "artifact-sibling-reuses-both-object-domains-and-numeric-effect",
+      "request": {
+        "cardName": "Targeting Observatory",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever an artifact you control or an artifact spell you control becomes the target of a spell or ability an opponent controls, draw two cards.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "union",
+                  "sets": [
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "spells",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    }
+                  ]
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "isSpell"
+                      },
+                      {
+                        "kind": "isActivatedAbility"
+                      },
+                      {
+                        "kind": "isTriggeredAbility"
+                      }
+                    ]
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever an artifact you control or an artifact spell you control becomes the target of a spell or ability an opponent controls, draw two cards.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-is-all-native-and-primitive",
+      "request": {
+        "cardName": "Surrak, Elusive Hunter",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{2}{G}",
+        "oracleText": "This spell can't be countered.\nTrample\nWhenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/inevitable-defeat.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "trample"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "union",
+                  "sets": [
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "spells",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    }
+                  ]
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "isSpell"
+                      },
+                      {
+                        "kind": "isActivatedAbility"
+                      },
+                      {
+                        "kind": "isTriggeredAbility"
+                      }
+                    ]
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This spell can't be countered.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          },
+          {
+            "pointer": "/abilities/1/source",
+            "equals": {
+              "text": "Trample",
+              "lineStart": 1,
+              "lineEnd": 1
+            }
+          },
+          {
+            "pointer": "/abilities/2/source",
+            "equals": {
+              "text": "Whenever a creature you control or a creature spell you control becomes the target of a spell or ability an opponent controls, draw a card.",
+              "lineStart": 2,
+              "lineEnd": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-counter-prohibition-is-native-failure",
+      "request": {
+        "cardName": "Overqualified Counter Test",
+        "typeLine": "Instant",
+        "manaCost": "{2}{G}",
+        "oracleText": "This spell can't be countered twice.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "counter-prohibition",
+            "state": "counter-prohibition.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "counter-prohibition",
+            "state": "counter-prohibition.terminator",
+            "expected": ".",
+            "found": "twice",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "This spell can't be countered twice.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-is-native-failure-without-legacy-fallback",
+      "request": {
+        "cardName": "Broken Watcher",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever a creature you control or becomes the target of a spell an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "becomes",
+            "tokenIndex": 6
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "becomes",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever a creature you control or becomes the target of a spell an opponent controls, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "permanent-only-and-spell-only-subjects-remain-distinct",
+      "request": {
+        "cardName": "Permanent Watcher",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever a creature you control becomes the target of a spell an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "permanents",
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "isSpell"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever a creature you control becomes the target of a spell an opponent controls, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "permanent-only-and-spell-only-subjects-remain-distinct-2",
+      "request": {
+        "cardName": "Spell Watcher",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever a creature spell you control becomes the target of an ability an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "spells",
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "isActivatedAbility"
+                      },
+                      {
+                        "kind": "isTriggeredAbility"
+                      }
+                    ]
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever a creature spell you control becomes the target of an ability an opponent controls, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-source-subject-composes-with-the-targeting-frame",
+      "request": {
+        "cardName": "Claim Boundary",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{2}{G}",
+        "oracleText": "Whenever this creature becomes the target of a spell an opponent controls, draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "self"
+                },
+                "targetingStackObject": {
+                  "controller": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "isSpell"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "Whenever this creature becomes the target of a spell an opponent controls, draw a card.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-source-subject-composes-with-the-targeting-frame-2",
+      "request": {
+        "cardName": "Claim Boundary",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{2}{G}",
+        "oracleText": "When this creature becomes the target of a spell or ability, sacrifice it.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "sacrificePermanent",
+                  "permanent": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "becameTarget",
+                "object": {
+                  "kind": "self"
+                },
+                "targetingStackObject": {
+                  "kind": "stackItems",
+                  "where": {
+                    "kind": "or",
+                    "operands": [
+                      {
+                        "kind": "isSpell"
+                      },
+                      {
+                        "kind": "isActivatedAbility"
+                      },
+                      {
+                        "kind": "isTriggeredAbility"
+                      }
+                    ]
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/source",
+            "equals": {
+              "text": "When this creature becomes the target of a spell or ability, sacrifice it.",
+              "lineStart": 0,
+              "lineEnd": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

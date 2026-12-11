@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "clause-verb-cells-batch21/source-and-target-each-get-stats",
+  "seed": 2103,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "declaration": {
+      "kind": "castingDeclaration",
+      "decisions": [
+        {
+          "id": "targetCreature",
+          "kind": "chooseTargets",
+          "minimum": 1,
+          "maximum": 1,
+          "candidates": {
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "kind": "modifyPowerToughness",
+        "object": {
+          "kind": "self"
+        },
+        "power": {
+          "kind": "integer",
+          "value": 1
+        },
+        "toughness": {
+          "kind": "integer",
+          "value": 1
+        },
+        "duration": {
+          "kind": "untilEndOfCurrentTurn"
+        }
+      },
+      {
+        "kind": "modifyPowerToughness",
+        "object": {
+          "kind": "chosenTarget",
+          "id": "targetCreature"
+        },
+        "power": {
+          "kind": "integer",
+          "value": 1
+        },
+        "toughness": {
+          "kind": "integer",
+          "value": 1
+        },
+        "duration": {
+          "kind": "untilEndOfCurrentTurn"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Controller",
+        "battlefield": [
+          {
+            "id": "source-soldier",
+            "name": "source-soldier",
+            "typeLine": "Creature — Test",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "ally",
+            "name": "ally",
+            "typeLine": "Creature — Test",
+            "power": "1",
+            "toughness": "1"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "bystander",
+            "name": "bystander",
+            "typeLine": "Creature — Test",
+            "power": "3",
+            "toughness": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "source-soldier",
+    "targets": {
+      "targetCreature": {
+        "permanent": {
+          "instanceId": "player-0:ally:1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "source-soldier",
+      "power": 3,
+      "toughness": 3
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "ally",
+      "power": 2,
+      "toughness": 2
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-1",
+      "definitionId": "bystander",
+      "power": 3,
+      "toughness": 3
+    }
+  ]
+}

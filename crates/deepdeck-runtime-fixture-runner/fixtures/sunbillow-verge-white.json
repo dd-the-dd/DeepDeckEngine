@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "sunbillow-verge-adds-white-without-a-qualifying-land",
+  "seed": 12301,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/sunbillow_verge.json", "case": "both-sunbillow-verge-mana-abilities-are-native-and-executable", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Sunbillow Verge pilot",
+        "battlefield": [
+          { "id": "sunbillow-verge", "name": "Sunbillow Verge", "typeLine": "Land" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "sunbillow-verge",
+    "manaSymbols": ["W"]
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["W"] },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "sunbillow-verge", "equals": true },
+    { "kind": "eventCount", "eventKind": "manaAbilityActivated", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

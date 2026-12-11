@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/fellwar_stone/opposing-land-color-domain-preserves-the-executable-mana-contract",
+  "cardName": "Fellwar Stone",
+  "expectedExecutable": true,
+  "input": {
+    "id": "fellwar-stone-opposing-land-color-domain-preserves-the-executable-mana-contract",
+    "oracle": {
+      "cardName": "Fellwar Stone",
+      "typeLine": "Artifact",
+      "manaCost": "{2}",
+      "oracleText": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+      "layout": "normal"
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

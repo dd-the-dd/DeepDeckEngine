@@ -1,0 +1,263 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/esper_sentinel_fsm",
+  "cases": [
+    {
+      "id": "exact-esper-sentinel-is-native-primitive-ir",
+      "request": {
+        "cardName": "Esper Sentinel",
+        "typeLine": "Artifact Creature — Human Soldier",
+        "manaCost": "{W}",
+        "oracleText": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "powerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "genericAmount": {
+                      "id": "whereX",
+                      "kind": "boundValue"
+                    },
+                    "kind": "payMana"
+                  },
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "spellCast",
+                "opponentOfSourceController": true,
+                "spellCastOrdinal": 1,
+                "where": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-varies-ordinal-filter-draw-count-and-source-property",
+      "request": {
+        "cardName": "Generic Ordinal Tax Test",
+        "typeLine": "Artifact",
+        "manaCost": "{W}",
+        "oracleText": "Whenever an opponent casts their second instant or sorcery spell each turn, draw two cards unless that player pays {X}, where X is this permanent's toughness.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "kind": "toughnessOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "genericAmount": {
+                      "id": "whereX",
+                      "kind": "boundValue"
+                    },
+                    "kind": "payMana"
+                  },
+                  "id": "unlessPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "triggeringPlayer"
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "unlessPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "spellCast",
+                "opponentOfSourceController": true,
+                "spellCastOrdinal": 2,
+                "where": {
+                  "kind": "or",
+                  "operands": [
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Instant"
+                    },
+                    {
+                      "kind": "cardTypeContains",
+                      "value": "Sorcery"
+                    }
+                  ]
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "unsupported-period-is-committed-to-native-diagnostic",
+      "request": {
+        "cardName": "Malformed Ordinal Tax Test",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{W}",
+        "oracleText": "Whenever an opponent casts their first noncreature spell each game, draw a card unless that player pays {X}, where X is this creature's power.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.spell-cast.ordinal-period",
+            "expected": "turn",
+            "found": "game",
+            "tokenIndex": 9
+          },
+          {
+            "abilityIndex": 0,
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "ordinal-spell-tax-draw",
+            "state": "event.spell-cast.ordinal-period",
+            "expected": "turn",
+            "found": "game",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "event.spell-cast.ordinal-period",
+            "expected": "turn",
+            "found": "game",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_candidate_machine_failure",
+            "automaton": "ordinal-spell-tax-draw",
+            "state": "event.spell-cast.ordinal-period",
+            "expected": "turn",
+            "found": "game",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

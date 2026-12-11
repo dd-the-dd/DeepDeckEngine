@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/chosen_land_type_fsm",
+  "cases": [
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-binding-or-reference-state",
+      "request": {
+        "cardName": "Test Passage",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "As this land enters, choose a basic land type. Then you may pay 2 life. If they don't, it enters tapped."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-land-type-entry",
+            "state": "condition.envelope.atom-kind",
+            "expected": "a supported condition: a player's state or history, a count comparison, an object's state, turn ownership, a cast fact of this spell, or the outcome of an earlier action",
+            "found": "they",
+            "tokenIndex": 19
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "chosen-land-type-entry",
+            "state": "condition.envelope.atom-kind",
+            "expected": "a supported condition: a player's state or history, a count comparison, an object's state, turn ownership, a cast fact of this spell, or the outcome of an earlier action",
+            "found": "they",
+            "tokenIndex": 19
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-fail-at-the-responsible-binding-or-reference-state-2",
+      "request": {
+        "cardName": "Test Passage",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land is the named type."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "retain-chosen-land-type",
+            "state": "static.retain-chosen-land-type.choice-reference",
+            "expected": "chosen",
+            "found": "named",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "retain-chosen-land-type",
+            "state": "static.retain-chosen-land-type.choice-reference",
+            "expected": "chosen",
+            "found": "named",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "entry-choice-and-static-retention-are-native-and-preserve-primitive-ir",
+      "request": {
+        "cardName": "Test Passage",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "basicLandType",
+                  "kind": "chooseBasicLandType",
+                  "options": [
+                    "Plains",
+                    "Island",
+                    "Swamp",
+                    "Mountain",
+                    "Forest"
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "kind": "payLife"
+                  },
+                  "id": "optionalLifePayment",
+                  "kind": "chooseWhetherToPay",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "basicLandType",
+                  "kind": "setBasicLandType",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "not",
+                    "operand": {
+                      "decisionId": "optionalLifePayment",
+                      "kind": "costWasPaid"
+                    }
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "setEnteringState",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "tapped": true
+                    }
+                  ]
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "decisionId": "basicLandType",
+                  "kind": "retainChosenBasicLandType"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "object-kind-and-life-amount-are-generic-typed-children",
+      "request": {
+        "cardName": "Test Passage",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "As this permanent enters, choose a basic land type. Then you may pay 3 life. If you don't, it enters tapped.\nThis permanent is the chosen type."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "decisions": [
+                {
+                  "id": "basicLandType",
+                  "kind": "chooseBasicLandType",
+                  "options": [
+                    "Plains",
+                    "Island",
+                    "Swamp",
+                    "Mountain",
+                    "Forest"
+                  ],
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 3
+                    },
+                    "kind": "payLife"
+                  },
+                  "id": "optionalLifePayment",
+                  "kind": "chooseWhetherToPay",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "decisionId": "basicLandType",
+                  "kind": "setBasicLandType",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "not",
+                    "operand": {
+                      "decisionId": "optionalLifePayment",
+                      "kind": "costWasPaid"
+                    }
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "setEnteringState",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "tapped": true
+                    }
+                  ]
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "decisionId": "basicLandType",
+                  "kind": "retainChosenBasicLandType"
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

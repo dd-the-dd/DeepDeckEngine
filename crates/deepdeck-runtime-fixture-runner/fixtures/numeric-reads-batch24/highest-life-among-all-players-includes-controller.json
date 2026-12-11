@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "numeric-reads-batch24/highest-life-among-all-players-includes-controller",
+  "seed": 24002,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "setLifeTotal",
+        "player": {
+          "kind": "eachPlayer"
+        },
+        "amount": {
+          "kind": "opponentExtremum",
+          "extremum": "greatest",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "value": {
+            "kind": "lifeTotal",
+            "player": {
+              "kind": "quantifiedPlayer"
+            }
+          },
+          "players": "eachPlayer"
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "Caster",
+        "life": 31,
+        "hand": [
+          {
+            "id": "fixture-card",
+            "name": "Arbiter Fixture",
+            "typeLine": "Sorcery",
+            "manaCost": "{5}{W}{W}"
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "Player 1",
+        "life": 12
+      },
+      {
+        "id": "p2",
+        "name": "Player 2",
+        "life": 18
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "p0",
+    "sourceDefinitionId": "fixture-card"
+  },
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "p0",
+      "equals": 31
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p1",
+      "equals": 31
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "p2",
+      "equals": 31
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

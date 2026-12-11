@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "per-card/kicked_damage_replacement/creature-target-sibling-uses-the-same-executable-branch-shape",
+  "cardName": "Test Spark",
+  "expectedExecutable": true,
+  "input": {
+    "id": "kicked-damage-replacement-creature-target-sibling-uses-the-same-executable-branch-shape",
+    "oracle": {
+      "cardName": "Test Spark",
+      "typeLine": "Instant",
+      "manaCost": "{R}",
+      "oracleText": "Test Spark deals 3 damage to target artifact creature. If this spell was kicked, it deals 7 damage instead."
+    }
+  },
+  "expectedParserStatus": "canonical",
+  "expectedEngineStatus": "executable"
+}

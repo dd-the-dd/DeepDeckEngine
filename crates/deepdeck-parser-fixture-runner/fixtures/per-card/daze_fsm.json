@@ -1,0 +1,338 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/daze_fsm",
+  "cases": [
+    {
+      "id": "alternative-return-and-counter-payment-generalize-independently",
+      "request": {
+        "cardName": "Alternative Return Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may return an artifact you control to its owner's hand rather than pay this spell's mana cost.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "returnPermanentToOwnersHand",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Artifact"
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "alternative-return-and-counter-payment-generalize-independently-2",
+      "request": {
+        "cardName": "Conditional Counter Test",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target noncreature spell unless its controller pays {2}{U}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells",
+                      "where": {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      }
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}{U}"
+                  },
+                  "id": "resolutionPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "resolutionPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "counterStackObject",
+                      "object": {
+                        "id": "targetSpell",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "daze-is-two-native-primitive-abilities",
+      "request": {
+        "cardName": "Daze",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may return an Island you control to its owner's hand rather than pay this spell's mana cost.\nCounter target spell unless its controller pays {1}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "returnPermanentToOwnersHand",
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Island"
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{1}"
+                  },
+                  "id": "resolutionPayment0",
+                  "kind": "tryPayCost",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "targetSpell",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "decisionId": "resolutionPayment0",
+                    "kind": "costWasPaid",
+                    "required": true,
+                    "value": false
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "counterStackObject",
+                      "object": {
+                        "id": "targetSpell",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-promoted-family-members-fail-at-the-responsible-child",
+      "request": {
+        "cardName": "Broken Alternative Return",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may return an Island you control to its hand rather than pay this spell's mana cost.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-return-cost",
+            "state": "cost.return-controlled.destination-owner",
+            "expected": "possessivePlayerRoleWord",
+            "found": "hand",
+            "tokenIndex": 9
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-return-cost",
+            "state": "cost.return-controlled.destination-owner",
+            "expected": "possessivePlayerRoleWord",
+            "found": "hand",
+            "tokenIndex": 9
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-promoted-family-members-fail-at-the-responsible-child-2",
+      "request": {
+        "cardName": "Broken Conditional Counter",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell unless its controller pays.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": ".",
+            "tokenIndex": 7
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "numeric.atom.start",
+            "expected": "integer, number word, or X",
+            "found": ".",
+            "tokenIndex": 7
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

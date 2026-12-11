@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "fabled-passage-untaps-the-searched-fourth-land",
+  "seed": 132,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/fabled_passage_fsm.json", "case": "fabled-passage-is-native-and-lowers-to-independent-primitives", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Passage pilot",
+        "battlefield": [
+          { "id": "fabled-passage", "name": "Fabled Passage", "typeLine": "Land" },
+          { "id": "land-a", "name": "Land A", "typeLine": "Land" },
+          { "id": "land-b", "name": "Land B", "typeLine": "Land" },
+          { "id": "land-c", "name": "Land C", "typeLine": "Land" }
+        ],
+        "library": [
+          { "id": "searched-forest", "name": "Searched Forest", "typeLine": "Basic Land - Forest" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [
+    { "kind": "activateAbility", "controllerId": "player-0", "sourceDefinitionId": "fabled-passage", "abilityRuleIndex": 0 },
+    { "kind": "resolveTopStack" }
+  ],
+  "decisions": [{ "kind": "selectCards", "count": 1, "take": "forward" }],
+  "assertions": [
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "graveyard", "definitionId": "fabled-passage", "equals": true },
+    { "kind": "zoneContains", "playerId": "player-0", "zone": "battlefield", "definitionId": "searched-forest", "equals": true },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "searched-forest", "equals": false },
+    { "kind": "eventCount", "eventKind": "permanentUntapped", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "librarySearched", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "zoneShuffled", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

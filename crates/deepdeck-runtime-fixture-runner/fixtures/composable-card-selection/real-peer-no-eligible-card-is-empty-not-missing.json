@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "real-peer-no-eligible-card-is-empty-not-missing",
+  "seed": 17,
+  "ruleFrom": {"parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/composable-card-selection/real-cards.json", "case": "peer-through-depths-complete-real-source", "ability": 0},
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "hand": [
+          {
+            "id": "df0994df-730c-4947-8248-0aaf97998fa1",
+            "name": "Peer Through Depths",
+            "typeLine": "Instant — Arcane",
+            "manaCost": "{1}{U}",
+            "power": null,
+            "toughness": null
+          }
+        ],
+        "library": [
+          {
+            "id": "peer-none-0",
+            "name": "Peer None 0",
+            "typeLine": "Creature",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "peer-none-1",
+            "name": "Peer None 1",
+            "typeLine": "Artifact"
+          },
+          {
+            "id": "peer-none-2",
+            "name": "Peer None 2",
+            "typeLine": "Land"
+          },
+          {
+            "id": "peer-none-3",
+            "name": "Peer None 3",
+            "typeLine": "Enchantment"
+          },
+          {
+            "id": "peer-none-4",
+            "name": "Peer None 4",
+            "typeLine": "Creature",
+            "power": "2",
+            "toughness": "2"
+          }
+        ],
+        "manaPool": [
+          "C",
+          "U"
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "library": [
+          {
+            "id": "unrelated-opponent-card",
+            "name": "Unrelated Opponent Card",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "p0",
+      "sourceDefinitionId": "df0994df-730c-4947-8248-0aaf97998fa1"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    },
+    {
+      "kind": "orderCards",
+      "order": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "definitionId": "df0994df-730c-4947-8248-0aaf97998fa1",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "graveyard",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "hand",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "library",
+      "equals": 5
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p1",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsLookedAt",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsRevealed",
+      "equals": 0
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

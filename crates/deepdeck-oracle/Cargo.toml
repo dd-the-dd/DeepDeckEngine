@@ -1,0 +1,46 @@
+[package]
+name = "deepdeck-oracle"
+version = "0.1.0"
+edition = "2024"
+# Integration tests are linked into the explicit `[[test]]` harness(es) below.
+autotests = false
+# `examples/audit_parser_set_tests.rs` is a test module of the audit example,
+# not an example of its own.
+autoexamples = false
+
+[features]
+default = ["parser-standalone"]
+parser-standalone = []
+automata-trace = []
+audit-cli = ["dep:ureq"]
+
+[dependencies]
+deepdeck-card-catalog = { path = "../deepdeck-card-catalog" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"], optional = true }
+
+[lib]
+name = "deepdeck_oracle"
+path = "src/lib.rs"
+
+[[example]]
+name = "audit_parser_set"
+path = "examples/audit_parser_set.rs"
+required-features = ["audit-cli"]
+
+[[example]]
+name = "analyze_local_abilities"
+path = "examples/analyze_local_abilities.rs"
+
+[[example]]
+name = "debug_oracle"
+path = "examples/debug_oracle.rs"
+
+[[example]]
+name = "export_traced_cards"
+path = "examples/export_traced_cards.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

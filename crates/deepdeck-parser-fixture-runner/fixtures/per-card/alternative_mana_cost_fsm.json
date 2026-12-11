@@ -1,0 +1,589 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/alternative_mana_cost_fsm",
+  "cases": [
+    {
+      "id": "alternative-cost-vocabulary-is-typed-before-the-automata-run",
+      "request": {
+        "cardName": "Lexical Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "payLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "exileCard",
+                    "where": {
+                      "kind": "colorContains",
+                      "value": "Blue"
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/entities/1/raw",
+            "equals": "may"
+          },
+          {
+            "pointer": "/abilities/0/entities/1/tokenType",
+            "equals": "modalityWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/2/raw",
+            "equals": "pay"
+          },
+          {
+            "pointer": "/abilities/0/entities/2/tokenType",
+            "equals": "costActionWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/8/raw",
+            "equals": "blue"
+          },
+          {
+            "pointer": "/abilities/0/entities/8/tokenType",
+            "equals": "colorWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/12/raw",
+            "equals": "hand"
+          },
+          {
+            "pointer": "/abilities/0/entities/12/tokenType",
+            "equals": "zoneWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/13/raw",
+            "equals": "rather"
+          },
+          {
+            "pointer": "/abilities/0/entities/13/tokenType",
+            "equals": "substitutionWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/14/raw",
+            "equals": "than"
+          },
+          {
+            "pointer": "/abilities/0/entities/14/tokenType",
+            "equals": "substitutionWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/15/raw",
+            "equals": "pay"
+          },
+          {
+            "pointer": "/abilities/0/entities/15/tokenType",
+            "equals": "costActionWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/17/raw",
+            "equals": "spell's"
+          },
+          {
+            "pointer": "/abilities/0/entities/17/tokenType",
+            "equals": "possessiveTypeWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/18/raw",
+            "equals": "mana"
+          },
+          {
+            "pointer": "/abilities/0/entities/18/tokenType",
+            "equals": "costWord"
+          },
+          {
+            "pointer": "/abilities/0/entities/19/raw",
+            "equals": "cost"
+          },
+          {
+            "pointer": "/abilities/0/entities/19/tokenType",
+            "equals": "costWord"
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-alternative-cost-and-counter-are-both-native-primitive-abilities",
+      "request": {
+        "cardName": "Force of Will",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "payLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "exileCard",
+                    "where": {
+                      "kind": "colorContains",
+                      "value": "Blue"
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "distinct-alternative-cost-envelopes-remain-outside-this-promoted-boundary",
+      "request": {
+        "cardName": "Other Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay {1} rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "kind": "payMana",
+                    "manaCost": "{1}"
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "distinct-alternative-cost-envelopes-remain-outside-this-promoted-boundary-2",
+      "request": {
+        "cardName": "Other Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay {0} rather than pay the ward cost for the first spell or ability you cast each turn that targets a creature you control."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "rather",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "sequence.connector-or-end",
+            "expected": "`and`, `then`, or sentence terminator",
+            "found": "rather",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-at-the-responsible-local-state",
+      "request": {
+        "cardName": "Malformed Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 1 life and exile a purple card from your hand rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "purple",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "purple",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-at-the-responsible-local-state-2",
+      "request": {
+        "cardName": "Malformed Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 1 life and exile a blue card from your library rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.exile-card.zone",
+            "expected": "`hand`",
+            "found": "library",
+            "tokenIndex": 12
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.exile-card.zone",
+            "expected": "`hand`",
+            "found": "library",
+            "tokenIndex": 12
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-at-the-responsible-local-state-3",
+      "request": {
+        "cardName": "Malformed Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 1 life or exile a blue card from your hand rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.sequence.connector",
+            "expected": "and",
+            "found": "or",
+            "tokenIndex": 5
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.sequence.connector",
+            "expected": "and",
+            "found": "or",
+            "tokenIndex": 5
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-family-members-fail-at-the-responsible-local-state-4",
+      "request": {
+        "cardName": "Malformed Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay X life and exile a blue card from your hand rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 3
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "alternative-mana-cost",
+            "state": "cost.pay-life.amount-supported",
+            "expected": "a fixed integer life payment",
+            "found": "X",
+            "tokenIndex": 3
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-values-reuse-the-same-cost-automata",
+      "request": {
+        "cardName": "Sibling Alternative",
+        "typeLine": "Instant",
+        "manaCost": "{3}{U}{U}",
+        "oracleText": "You may pay 2 life and exile a red card from your hand rather than pay this spell's mana cost."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "costs": [
+                  {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "kind": "payLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "exileCard",
+                    "where": {
+                      "kind": "colorContains",
+                      "value": "Red"
+                    },
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "kind": "alternativeCost"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    }
+  ]
+}

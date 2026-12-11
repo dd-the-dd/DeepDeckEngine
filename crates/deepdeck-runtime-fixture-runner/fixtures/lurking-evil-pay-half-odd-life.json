@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "lurking-evil-pays-half-of-odd-life-rounded-up",
+  "seed": 207,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/quantity-slot-count-parents-batch20.json", "case": "exact-lurking-evil-pay-half-life-rounded-up", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Lurking Evil pilot",
+        "life": 13,
+        "battlefield": [
+          { "id": "lurking-evil", "name": "Lurking Evil", "typeLine": "Enchantment" }
+        ]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "lurking-evil",
+      "abilityRuleIndex": 0
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "decisions": [],
+  "assertions": [
+    { "kind": "lifeTotal", "playerId": "player-0", "equals": 6 },
+    { "kind": "permanentPowerToughness", "playerId": "player-0", "definitionId": "lurking-evil", "power": 4, "toughness": 4 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

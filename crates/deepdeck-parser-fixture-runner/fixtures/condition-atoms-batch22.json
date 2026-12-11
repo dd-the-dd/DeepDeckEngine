@@ -1,0 +1,620 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition-atoms-batch22",
+  "cases": [
+    {
+      "id": "known-gap-hulks-thunderclap-target-declared-inside-cost-paid-branch",
+      "request": {
+        "cardName": "Hulk's Thunderclap",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "As an additional cost to cast this spell, you may behold a Gamma creature. (You may choose a Gamma creature you control or reveal a Gamma creature card from your hand.)\nTarget creature you control deals damage equal to its power to another target creature. If this spell's additional cost was paid, destroy target noncreature artifact or noncreature enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "lower.sentence-conditional.cast-choice-targets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-piercing-exhale-dragon-beheld",
+      "request": {
+        "cardName": "Piercing Exhale",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "As an additional cost to cast this spell, you may behold a Dragon. (You may choose a Dragon you control or reveal a Dragon card from your hand.)\nTarget creature you control deals damage equal to its power to target creature or planeswalker. If a Dragon was beheld, surveil 2.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"decisionId\":\"additionalCostMode\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingAdditionalCostPaid"
+              },
+              {
+                "pointer": "/effects/1/then/0/bind",
+                "equals": "effect1:surveilLookedCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-voltage-surge-optional-sacrifice-paid",
+      "request": {
+        "cardName": "Voltage Surge",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice an artifact.\nVoltage Surge deals 2 damage to target creature or planeswalker. If this spell's additional cost was paid, Voltage Surge deals 4 damage instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"decisionId\":\"additionalCostMode\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingAdditionalCostPaid"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-beheld-quality-with-type-and-token-effect",
+      "request": {
+        "cardName": "Beheld Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may behold a Goblin creature.\nDestroy target artifact. If a Goblin creature was beheld, create a Treasure token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"decisionId\":\"additionalCostMode\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingAdditionalCostPaid"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-beheld-quality-differs-from-the-cost",
+      "request": {
+        "cardName": "Beheld Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may behold a Dragon.\nDraw a card. If a Goblin was beheld, draw two cards instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.additional-cost-paid.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mandatory-additional-cost-is-not-announced",
+      "request": {
+        "cardName": "Cost Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nDraw a card. If this spell's additional cost was paid, draw two cards instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.additional-cost-paid.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-permanent-trigger-reads-its-additional-cost",
+      "request": {
+        "cardName": "Cost Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "As an additional cost to cast this spell, you may sacrifice a creature.\nWhen this creature enters, if its additional cost was paid, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.additional-cost-paid.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-risen-reef-restated-dont-after-guarded-option",
+      "request": {
+        "cardName": "Risen Reef",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"optionalAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\":[{\"cards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"else\":[{\"cards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nyami-class-mother-ship-restated-dont-pronoun",
+      "request": {
+        "cardName": "N'Yami-Class Mother Ship",
+        "typeLine": "Artifact — Vehicle",
+        "manaCost": "{6}",
+        "oracleText": "Flying, vigilance, haste\nWhenever this Vehicle deals combat damage to a player, look at the top card of your library. If it's a permanent card, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your hand.\nCrew 3",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"optionalAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\":[{\"cards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"else\":[{\"cards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rulik-mons-restated-didnt-this-way",
+      "request": {
+        "cardName": "Rulik Mons, Warren Chief",
+        "typeLine": "Legendary Creature — Goblin",
+        "manaCost": "{1}{R}{G}{G}",
+        "oracleText": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever Rulik Mons attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you didn't put a card onto the battlefield this way, create a 1/1 red Goblin creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"optionalAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\":[{"
+              },
+              {
+                "pointer": "",
+                "contains": "\"else\":[{"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-sorcery-restated-dont-after-guarded-option",
+      "request": {
+        "cardName": "Restated Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Look at the top card of your library. If it's a creature card, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"optionalAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\":[{\"cards\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"else\":[{\"cards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-activated-restated-didnt-reveal",
+      "request": {
+        "cardName": "Restated Probe",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{2}, {T}: Look at the top card of your library. If it's an artifact card, you may reveal it and put it into your hand. If you didn't put the card into your hand, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"optionalAction\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"onDeclined\":[{\"amount\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"else\":[{\"amount\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restated-search-result-this-way",
+      "request": {
+        "cardName": "Courier of Comestibles",
+        "typeLine": "Creature — Human Citizen",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, you may search your library for a Food card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dont-after-a-mandatory-instruction",
+      "request": {
+        "cardName": "Outcome Probe",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, draw a card. If you don't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-grindstone-two-milled-cards-share-a-color",
+      "request": {
+        "cardName": "Grindstone",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"colors\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-rowdy-crew-two-discarded-cards-share-a-card-type",
+      "request": {
+        "cardName": "Rowdy Crew",
+        "typeLine": "Creature — Human Pirate",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "Trample\nWhen this creature enters, draw three cards, then discard two cards at random. If two cards that share a card type are discarded this way, put two +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"cardTypes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-revealed-cards-share-a-creature-type",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "Reveal the top two cards of your library. If two cards that share a creature type were revealed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"function\":\"mostCommon\""
+              },
+              {
+                "pointer": "",
+                "notContains": "pendingActionResultObjects"
+              },
+              {
+                "pointer": "",
+                "notContains": "sharedValue"
+              },
+              {
+                "pointer": "",
+                "contains": "\"property\":\"creatureTypes\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bare-cardinal-without-a-sharing-group",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills two cards. If two cards were milled this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-result.sharing-group.bare-count"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sharing-group-with-an-upper-bound",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills three cards. If no two cards that share a color were milled this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sharing-group-of-departed-permanents",
+      "request": {
+        "cardName": "Group Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy two target creatures. If two creatures that share a color were destroyed this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-code-revealed-card-keyword-condition",
+      "request": {
+        "cardName": "Reveal Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Reveal the top card of your library. If it has flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"revealCards\""
+              },
+              {
+                "pointer": "",
+                "contains": "flying"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

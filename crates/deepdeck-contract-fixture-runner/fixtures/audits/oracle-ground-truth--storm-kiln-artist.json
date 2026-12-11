@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--storm-kiln-artist",
+  "cardName": "Storm-Kiln Artist",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--storm-kiln-artist",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Storm-Kiln Artist",
+      "typeLine": "Creature — Dwarf Shaman",
+      "manaCost": null,
+      "oracleText": "This creature gets +1/+0 for each artifact you control.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

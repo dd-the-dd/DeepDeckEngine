@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "turf-wound-target-player-cannot-play-lands-batch27",
+  "seed": 270101,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-subject-verb-cells-batch27.json",
+    "case": "exact-turf-wound-play-lands-prohibition",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "hand": [
+          {
+            "id": "turf-wound",
+            "name": "Turf Wound",
+            "typeLine": "Instant",
+            "manaCost": "{2}{R}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "library-card-1",
+            "name": "Library Card 1",
+            "typeLine": "Sorcery"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Prohibited player",
+        "library": [
+          {
+            "id": "library-card-0",
+            "name": "Library Card 0",
+            "typeLine": "Sorcery"
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "turf-wound",
+    "targets": {
+      "targetPlayer": {
+        "player": {
+          "playerId": "player-1"
+        }
+      }
+    }
+  },
+  "assertions": [
+    {
+      "kind": "ruleModifierCount",
+      "fields": {
+        "kind": "playerActionRestriction",
+        "playerId": "player-1",
+        "actions": [
+          "playLand"
+        ],
+        "castSpells": false
+      },
+      "equals": 1
+    },
+    {
+      "kind": "ruleModifierCount",
+      "fields": {
+        "kind": "playerActionRestriction",
+        "playerId": "player-0"
+      },
+      "equals": 0
+    }
+  ]
+}

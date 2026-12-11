@@ -1,0 +1,1086 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/ba_sing_se_fsm",
+  "cases": [
+    {
+      "id": "adjacent-entry-and-other-bend-families-are-not-stolen",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control two or fewer other lands.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/spirebluff-canal.json",
+              "pointer": "/abilities/0/expectedRule"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "adjacent-entry-and-other-bend-families-are-not-stolen-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{G}, {T}: Waterbend 2. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "Waterbend",
+            "tokenIndex": 4
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "effect.start",
+            "expected": "a supported effect subject",
+            "found": "Waterbend",
+            "tokenIndex": 4
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "another-printed-timing-composes-through-the-shared-restriction-reader",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{G}, {T}: Earthbend 2. Activate only as an instant.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand0",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand0",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand0",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand0",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand0",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-surface-local-machine-states",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control a.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-entry",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": ".",
+            "tokenIndex": 8
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "conditional-entry",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": ".",
+            "tokenIndex": 8
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "claimed-near-misses-surface-local-machine-states-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{G}, {T}: Earthbend 3. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "earthbend-activation",
+            "state": "earthbend.reminder.quantity-match",
+            "expected": "a reminder counter quantity equal to the Earthbend quantity",
+            "tokenIndex": 51
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "earthbend-activation",
+            "state": "earthbend.reminder.quantity-match",
+            "expected": "a reminder counter quantity equal to the Earthbend quantity",
+            "tokenIndex": 51
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-card-has-three-native-abilities-and-only-primitive-earthbend-effects",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This land enters tapped unless you control a basic land.\n{T}: Add {G}.\n{2}{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "condition": {
+                "kind": "not",
+                "operand": {
+                  "kind": "controlsPermanent",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "typeLineContains",
+                        "value": "Basic"
+                      },
+                      {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    ]
+                  }
+                }
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": "{G}",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 2
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cost-quantity-and-entry-selector-reuse-the-same-automata",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "This artifact enters tapped unless you control an artifact.\n{G}, {T}: Earthbend 3. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put three +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "replacementEffect",
+            "rule": {
+              "condition": {
+                "kind": "not",
+                "operand": {
+                  "kind": "controlsPermanent",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Artifact"
+                  }
+                }
+              },
+              "event": {
+                "kind": "wouldEnterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "replacementEffect",
+              "replacement": [
+                {
+                  "kind": "setEnteringState",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "tapped": true
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-and-zero-earthbend-quantities-lower-through-the-numeric-contract",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{X}{G}, {T}: Earthbend X. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put X +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{X}{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 0
+                  },
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "decisionId": "xValue",
+                    "kind": "decisionResult"
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-and-zero-earthbend-quantities-lower-through-the-numeric-contract-2",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{G}, {T}: Earthbend 0. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "sorceryTiming"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{G}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      }
+                    },
+                    "id": "earthbendLand",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "addSubtypes": [],
+                  "addTypes": [
+                    "Creature"
+                  ],
+                  "basePower": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "baseToughness": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "kind": "becomeCreature",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  },
+                  "retainExistingTypes": true
+                },
+                {
+                  "duration": {
+                    "kind": "permanent"
+                  },
+                  "keyword": "haste",
+                  "kind": "grantKeyword",
+                  "object": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "counter": "+1/+1",
+                  "kind": "putCounters",
+                  "permanent": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "abilityController"
+                  },
+                  "destinations": [
+                    "graveyard",
+                    "exile"
+                  ],
+                  "effects": [
+                    {
+                      "controller": {
+                        "kind": "abilityController"
+                      },
+                      "from": {
+                        "kind": "triggeringDestination"
+                      },
+                      "kind": "moveTriggeringCard",
+                      "tapped": true,
+                      "to": "battlefield"
+                    }
+                  ],
+                  "kind": "installDelayedZoneChangeTrigger",
+                  "trackedObject": {
+                    "id": "earthbendLand",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "abilityId": "earthbend",
+                  "kind": "emitAbilitySignal",
+                  "player": {
+                    "kind": "abilityController"
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "variable-and-zero-earthbend-quantities-lower-through-the-numeric-contract-3",
+      "request": {
+        "cardName": "Native Grammar Fixture",
+        "typeLine": "Land",
+        "manaCost": null,
+        "oracleText": "{G}, {T}: Earthbend X. Activate only as a sorcery.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source",
+            "messageContains": "neither an explicit `xValue` declaration nor {X}"
+          }
+        ]
+      }
+    }
+  ]
+}

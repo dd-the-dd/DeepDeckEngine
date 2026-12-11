@@ -1,0 +1,544 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch20-audit-followups",
+  "cases": [
+    {
+      "id": "exact-mind-grind-continuation-joins-the-member-loop",
+      "request": {
+        "cardName": "Mind Grind",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{B}",
+        "oracleText": "Each opponent reveals cards from the top of their library until they reveal X land cards, then puts all cards revealed this way into their graveyard. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "forEachPlayer"
+              },
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              },
+              {
+                "pointer": "/effects/0/effects/1/cards",
+                "equals": {
+                  "kind": "boundObjects",
+                  "binding": "revealedCards"
+                }
+              },
+              {
+                "pointer": "/effects/0/effects/1/performer",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "performer0"
+                }
+              }
+            ],
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "performer0",
+                  "effects": [
+                    {
+                      "bind": "revealedCards",
+                      "count": {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      },
+                      "kind": "revealFromTopUntilCount",
+                      "performer": {
+                        "id": "performer0",
+                        "kind": "boundValue"
+                      },
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Land"
+                      },
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cards": {
+                        "binding": "revealedCards",
+                        "kind": "boundObjects"
+                      },
+                      "kind": "moveCards",
+                      "performer": {
+                        "id": "performer0",
+                        "kind": "boundValue"
+                      },
+                      "to": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "forEachPlayer",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-land-reveal-mills-in-the-same-member-loop",
+      "request": {
+        "cardName": "Probe Grind",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each opponent reveals cards from the top of their library until they reveal a land card, then puts all cards revealed this way into their graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1",
+                "absent": true
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/effects/1/performer",
+                "equals": {
+                  "kind": "boundValue",
+                  "id": "performer0"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-population-reads-each-members-revealed-cards",
+      "request": {
+        "cardName": "Probe Grind",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "Each opponent reveals cards from the top of their library until they reveal X land cards, then each player puts all cards revealed this way into their graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.performer.member-result"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-rally-the-righteous-coordinated-anchor-is-not-dropped",
+      "request": {
+        "cardName": "Rally the Righteous",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}{W}",
+        "oracleText": "Radiance — Untap target creature and each other creature that shares a color with it. Those creatures get +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "lower.affected-collection.sibling-anchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-open-the-way-players-in-the-game-is-the-bare-player-count",
+      "request": {
+        "cardName": "Open the Way",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{G}{G}",
+        "oracleText": "X can't be greater than the number of players in the game.\nReveal cards from the top of your library until you reveal X land cards. Put all land cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": {
+                  "kind": "countPlayers"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-postposed-players-in-the-game-bound",
+      "request": {
+        "cardName": "Probe Count",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}",
+        "oracleText": "Draw X cards. X can't be greater than the number of players in the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/maximum",
+                "equals": {
+                  "kind": "countPlayers"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-akoum-flash-grant-names-no-zone",
+      "request": {
+        "cardName": "Akoum",
+        "typeLine": "Plane — Zendikar",
+        "manaCost": "",
+        "oracleText": "Players may cast enchantment spells as though they had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantFlashCasting"
+              },
+              {
+                "pointer": "/modifiers/0/players",
+                "equals": {
+                  "kind": "eachPlayer"
+                }
+              },
+              {
+                "pointer": "/modifiers/0/sourceZone",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponents-flash-grant",
+      "request": {
+        "cardName": "Probe Flash",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Your opponents may cast creature spells as though they had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "grantFlashCasting"
+              },
+              {
+                "pointer": "/modifiers/0/players/kind",
+                "equals": "opponentsOf"
+              }
+            ],
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "firstEachTurn": false,
+                  "kind": "grantFlashCasting",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Creature"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-excess-damage-where-x-inside-the-branch",
+      "request": {
+        "cardName": "Probe Excess",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "This spell deals 5 damage to target creature. If excess damage was dealt this way, you gain X life, where X is that excess damage.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bindExcessAs",
+                "equals": "actionResult:0"
+              },
+              {
+                "pointer": "/effects/1/then/0/value/kind",
+                "equals": "pendingActionResultQuantity"
+              }
+            ],
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 5
+                  },
+                  "bindExcessAs": "actionResult:0",
+                  "kind": "dealDamage",
+                  "recipient": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  },
+                  "source": {
+                    "kind": "self"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "id": "actionResult:0",
+                      "kind": "boundValue"
+                    },
+                    "operator": ">",
+                    "right": {
+                      "kind": "integer",
+                      "value": 0
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "id": "whereX",
+                      "kind": "bind",
+                      "value": {
+                        "kind": "pendingActionResultQuantity",
+                        "quantity": "excessDamage",
+                        "reader": 1
+                      }
+                    },
+                    {
+                      "amount": {
+                        "id": "whereX",
+                        "kind": "boundValue"
+                      },
+                      "kind": "gainLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cost-delta-reader-own-cast-increase",
+      "request": {
+        "cardName": "Probe Taxer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile target card from a graveyard. You may cast it this turn. A spell cast this way costs {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-cost-delta-reduction-is-not-the-increase-frame",
+      "request": {
+        "cardName": "Probe Taxer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile target card from a graveyard. You may cast it this turn. A spell cast this way costs {2} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "card-action.cast.cost-increase.direction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-a-target-player-flash-grant-is-not-a-static-grantee",
+      "request": {
+        "cardName": "Probe Flash",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Target player may cast creature spells as though they had flash.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.static.subject"
+          }
+        ]
+      }
+    }
+  ]
+}

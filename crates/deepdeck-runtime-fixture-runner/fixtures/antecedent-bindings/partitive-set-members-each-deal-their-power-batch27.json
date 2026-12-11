@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "partitive-set-members-each-deal-their-power-batch27",
+  "seed": 270101,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/antecedent-registry-producers-batch27.json",
+    "case": "unused-combination-untap-set-each-member-deals-power-to-each-opponent",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "R"
+        ],
+        "hand": [
+          {
+            "id": "untapped-volley",
+            "name": "Untapped Volley",
+            "typeLine": "Sorcery",
+            "manaCost": "{R}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "small-member",
+            "name": "Small Member",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "large-member",
+            "name": "Large Member",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "3",
+            "toughness": "3"
+          },
+          {
+            "id": "unchosen-member",
+            "name": "Unchosen Member",
+            "typeLine": "Creature — Test",
+            "manaCost": "{1}",
+            "power": "5",
+            "toughness": "5"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "untapped-volley",
+      "declarationDecisions": {
+        "targetPermanent": [
+          {
+            "permanent": {
+              "instanceId": "player-0:small-member:1"
+            }
+          },
+          {
+            "permanent": {
+              "instanceId": "player-0:large-member:2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-1",
+      "equals": 15
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 20
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

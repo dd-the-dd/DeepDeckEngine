@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "talisman-of-hierarchy-adds-white-and-damages-controller",
+  "seed": 59,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/talisman_of_hierarchy_fsm.json", "case": "talisman-of-hierarchy-is-fully-native-and-primitive", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Hierarchy pilot",
+        "battlefield": [{
+          "id": "talisman-of-hierarchy",
+          "name": "Talisman of Hierarchy",
+          "typeLine": "Artifact",
+          "manaCost": "{2}"
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "actions": [{
+    "kind": "activateManaAbility",
+    "controllerId": "player-0",
+    "sourceDefinitionId": "talisman-of-hierarchy",
+    "manaSymbols": ["W"]
+  }],
+  "assertions": [
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["W"] },
+    { "kind": "lifeTotal", "playerId": "player-0", "equals": 19 },
+    { "kind": "eventCount", "eventKind": "damageDealt", "equals": 1 },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "talisman-of-hierarchy",
+      "equals": true
+    },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

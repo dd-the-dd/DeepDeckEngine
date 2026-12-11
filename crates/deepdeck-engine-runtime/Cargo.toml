@@ -1,0 +1,23 @@
+[package]
+name = "deepdeck-engine-runtime"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+deepdeck-card-domain = { path = "../deepdeck-card-domain" }
+deepdeck-engine-state = { path = "../deepdeck-engine-state" }
+rand = "0.8"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The private unit tests compile their card scenarios from Oracle text. The
+# card compiler depends on this crate's ordinary build; only types from
+# deepdeck-engine-state cross that boundary.
+[dev-dependencies]
+deepdeck-card-compiler = { path = "../deepdeck-card-compiler" }
+deepdeck-oracle = { path = "../deepdeck-oracle" }
+
+[lib]
+name = "deepdeck_engine_runtime"
+path = "src/lib.rs"

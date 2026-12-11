@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "swords-to-plowshares-exiles-and-uses-power-snapshot",
+  "seed": 1,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/exile_then_life.json", "case": "swords-snapshot-sequence-is-executable-without-a-composite-effect", "ability": 0},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Swords pilot",
+        "manaPool": ["W"],
+        "hand": [{
+          "id": "swords-to-plowshares",
+          "name": "Swords to Plowshares",
+          "typeLine": "Instant",
+          "manaCost": "{W}"
+        }],
+        "battlefield": [{
+          "id": "target-creature",
+          "name": "Target Creature",
+          "typeLine": "Creature - Test",
+          "controllerId": "player-1",
+          "power": "3",
+          "toughness": "3"
+        }]
+      },
+      {
+        "id": "player-1",
+        "name": "Creature controller"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "swords-to-plowshares"
+    },
+    { "kind": "resolveTopStack" }
+  ],
+  "assertions": [
+    { "kind": "lifeTotal", "playerId": "player-1", "equals": 23 },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "exile",
+      "definitionId": "target-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "target-creature",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "target-creature",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "swords-to-plowshares",
+      "equals": true
+    },
+    { "kind": "stackDepth", "equals": 0 },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "ba-sing-se-earthbend-lowers-to-animation-counters-tracking-and-signal",
+  "seed": 114,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card-contracts/ba_sing_se.json", "case": "ba-sing-se-rules-are-native-and-earthbend-is-primitive-ir", "ability": 2},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Ba Sing Se controller",
+        "battlefield": [{ "id": "ba-sing-se", "name": "Ba Sing Se", "typeLine": "Land" }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "ba-sing-se",
+    "targets": {
+      "earthbendLand": { "permanent": { "instanceId": "player-0:ba-sing-se:0" } }
+    }
+  },
+  "assertions": [
+    { "kind": "permanentTypeLineContains", "playerId": "player-0", "definitionId": "ba-sing-se", "value": "Creature", "equals": true },
+    { "kind": "permanentHasKeyword", "playerId": "player-0", "definitionId": "ba-sing-se", "keyword": "haste", "equals": true },
+    { "kind": "permanentCounter", "playerId": "player-0", "definitionId": "ba-sing-se", "counter": "+1/+1", "equals": 2 },
+    { "kind": "eventCount", "eventKind": "delayedZoneChangeTriggerInstalled", "equals": 1 },
+    { "kind": "eventCount", "eventKind": "abilityPerformed", "equals": 1 },
+    { "kind": "stackDepth", "equals": 0 }
+  ]
+}

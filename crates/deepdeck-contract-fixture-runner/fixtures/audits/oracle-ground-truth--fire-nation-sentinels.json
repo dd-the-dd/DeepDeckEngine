@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "deepdeck-contract-fixture/v1",
+  "id": "audits/oracle-ground-truth--fire-nation-sentinels",
+  "cardName": "Fire Nation Sentinels",
+  "expectedExecutable": true,
+  "expectedParserStatus": "canonical",
+  "input": {
+    "id": "oracle-ground-truth--fire-nation-sentinels",
+    "faceId": null,
+    "isToken": false,
+    "isGamePiece": false,
+    "isSideboard": false,
+    "power": null,
+    "toughness": null,
+    "oracle": {
+      "cardName": "Fire Nation Sentinels",
+      "typeLine": "Creature — Human Soldier",
+      "manaCost": null,
+      "oracleText": "Whenever a nontoken creature an opponent controls dies, put a +1/+1 counter on each creature you control.",
+      "layout": "normal",
+      "faces": []
+    }
+  },
+  "expectedEngineStatus": "executable"
+}

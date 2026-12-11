@@ -1,0 +1,641 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch21/keyword-template-definitions",
+  "cases": [
+    {
+      "id": "devour-1-exact-gorger-wurm",
+      "request": {
+        "cardName": "Gorger Wurm",
+        "typeLine": "Creature — Wurm",
+        "manaCost": "{3}{R}{G}",
+        "oracleText": "Devour 1 (As this creature enters, you may sacrifice any number of creatures. It enters with that many +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"battlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificeEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"decisionId\":\"entryCountedResult\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"kind\":\"multiply\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "devour-1-exact-caldera-hellion",
+      "request": {
+        "cardName": "Caldera Hellion",
+        "typeLine": "Creature — Hellion",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Devour 1 (As this creature enters, you may sacrifice any number of creatures. It enters with that many +1/+1 counters on it.)\nWhen this creature enters, it deals 3 damage to each creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"battlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificeEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"decisionId\":\"entryCountedResult\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "devour-2-sibling-parameter-mycoloth",
+      "request": {
+        "cardName": "Mycoloth",
+        "typeLine": "Creature — Fungus",
+        "manaCost": "{3}{G}{G}",
+        "oracleText": "Devour 2 (As this creature enters, you may sacrifice any number of creatures. It enters with twice that many +1/+1 counters on it.)\nAt the beginning of your upkeep, create a 1/1 green Saproling creature token for each +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"battlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificeEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"decisionId\":\"entryCountedResult\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"multiply\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "devour-2-sibling-parameter-preyseizer-dragon",
+      "request": {
+        "cardName": "Preyseizer Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying\nDevour 2 (As this creature enters, you may sacrifice any number of creatures. It enters with twice that many +1/+1 counters on it.)\nWhenever this creature attacks, it deals damage to any target equal to the number of +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"battlefield\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificeEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"decisionId\":\"entryCountedResult\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"multiply\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "amplify-1-exact-canopy-crawler",
+      "request": {
+        "cardName": "Canopy Crawler",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "Amplify 1 (As this creature enters, put a +1/+1 counter on it for each Beast card you reveal in your hand.)\n{T}: Target creature gets +1/+1 until end of turn for each +1/+1 counter on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"hand\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"revealEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sharesCharacteristic\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"excludesSimultaneouslyEntering\":true"
+          }
+        ]
+      }
+    },
+    {
+      "id": "amplify-3-sibling-parameter-kilnmouth-dragon",
+      "request": {
+        "cardName": "Kilnmouth Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{5}{R}{R}",
+        "oracleText": "Amplify 3 (As this creature enters, put three +1/+1 counters on it for each Dragon card you reveal in your hand.)\nFlying\n{T}: This creature deals damage equal to the number of +1/+1 counters on it to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"hand\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"revealEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sharesCharacteristic\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"multiply\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "amplify-2-sibling-feral-throwback",
+      "request": {
+        "cardName": "Feral Throwback",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{4}{G}{G}",
+        "oracleText": "Amplify 2 (As this creature enters, put two +1/+1 counters on it for each Beast card you reveal in your hand.)\nProvoke (Whenever this creature attacks, you may have target creature defending player controls untap and block it if able.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"zone\":\"hand\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"revealEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sharesCharacteristic\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "encore-exact-impulsive-pilferer",
+      "request": {
+        "cardName": "Impulsive Pilferer",
+        "typeLine": "Creature — Goblin Pirate",
+        "manaCost": "{R}",
+        "oracleText": "When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEncore {3}{R} ({3}{R}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"combatRequirement\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"requirement\":\"attack\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"untilEndOfCurrentTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "encore-exact-soul-of-eternity",
+      "request": {
+        "cardName": "Soul of Eternity",
+        "typeLine": "Creature — Avatar",
+        "manaCost": "{5}{W}{W}",
+        "oracleText": "Soul of Eternity's power and toughness are each equal to your life total.\nEncore {7}{W}{W} ({7}{W}{W}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"combatRequirement\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"requirement\":\"attack\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"untilEndOfCurrentTurn\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "training-exact-gryff-rider",
+      "request": {
+        "cardName": "Gryff Rider",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceMustAttack\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"companions\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "training-exact-hopeful-initiate",
+      "request": {
+        "cardName": "Hopeful Initiate",
+        "typeLine": "Creature — Human Warlock",
+        "manaCost": "{W}",
+        "oracleText": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\n{2}{W}, Remove two +1/+1 counters from among creatures you control: Destroy target artifact or enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceMustAttack\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"companions\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "training-exact-rural-recruit",
+      "request": {
+        "cardName": "Rural Recruit",
+        "typeLine": "Creature — Human Peasant",
+        "manaCost": "{3}{G}",
+        "oracleText": "Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\nWhen this creature enters, create a 3/1 green Boar creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceMustAttack\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"companions\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "counted-entry-sibling-artifact-sacrifice-printed",
+      "request": {
+        "cardName": "Scrap Devourer Probe",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{4}",
+        "oracleText": "As this creature enters, you may sacrifice any number of artifacts. This creature enters with a +1/+1 counter on it for each artifact sacrificed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"chooseEntryObjects\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"sacrificeEntryChoices\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "counted-entry-sibling-reveal-then-two-counters-printed",
+      "request": {
+        "cardName": "Herald Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, reveal any number of cards from your hand that share a creature type with it. This creature enters with two +1/+1 counters on it for each card revealed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"revealEntryChoices\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"kind\":\"multiply\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "token-attack-requirement-sibling-any-defender",
+      "request": {
+        "cardName": "Echo Probe",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{R}",
+        "oracleText": "{3}{R}, Exile this card from your graveyard: Create a token that's a copy of this card that attacks this turn if able. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"combatRequirement\""
+          },
+          {
+            "pointer": "",
+            "contains": "\"requirement\":\"attack\""
+          },
+          {
+            "pointer": "",
+            "notContains": "\"defender\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "training-sibling-other-effect",
+      "request": {
+        "cardName": "Squire Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Whenever this creature and at least one other creature with power greater than this creature's power attack, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "",
+            "contains": "\"sourceMustAttack\":true"
+          },
+          {
+            "pointer": "",
+            "contains": "\"companions\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-devour-without-count",
+      "request": {
+        "cardName": "Countless Devourer Probe",
+        "typeLine": "Creature — Wurm",
+        "manaCost": "{4}{G}",
+        "oracleText": "Devour (As this creature enters, you may sacrifice any number of creatures. It enters with that many +1/+1 counters on it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "ability-frame.keyword.expansion"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counted-entry-that-many-without-restated-action",
+      "request": {
+        "cardName": "Bloodcloak Probe",
+        "typeLine": "Creature — Demon Spirit",
+        "manaCost": "{3}{R}",
+        "oracleText": "As this creature enters, sacrifice any number of permanents. This creature enters with that many +1/+1 counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "replacement.entry-action.verb"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counted-entry-restates-another-verb",
+      "request": {
+        "cardName": "Mismatch Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, you may sacrifice any number of creatures. This creature enters with a +1/+1 counter on it for each card revealed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "replacement.entry-action.restated-result"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reveal-restriction-after-sacrifice",
+      "request": {
+        "cardName": "Restricted Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{G}",
+        "oracleText": "As this creature enters, you may sacrifice any number of creatures. This creature enters with a +1/+1 counter on it for each creature sacrificed this way. You can't reveal this card or any other cards that are entering the battlefield at the same time as this card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "replacement.entry-action.restriction"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-sacrifice-another-player-permanents",
+      "request": {
+        "cardName": "Greedy Probe",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{3}{B}",
+        "oracleText": "As this creature enters, you may sacrifice any number of creatures an opponent controls. This creature enters with a +1/+1 counter on it for each creature sacrificed this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "replacement.entry-action.sacrificed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-token-attack-requirement-planeswalker-alternative",
+      "request": {
+        "cardName": "Raider Probe",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "{3}{R}, Exile this card from your graveyard: For each opponent, create a token that's a copy of this card that attacks that opponent or a planeswalker they control this turn if able. Activate only as a sorcery.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "traceContainsState": "token.attack-requirement.defender"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-backup-remains-explicit",
+      "request": {
+        "cardName": "Backup Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following ability until end of turn.)\nFirst strike",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "keyword.template.expansion"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "token-copy-of-exiled-card-batch15",
+  "seed": 150102,
+  "rule": {
+    "declaration": {
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "cards",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            },
+            "zone": {
+              "kind": "graveyard",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          },
+          "id": "targetCard",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        }
+      ],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "action": {
+          "bind": "outcomeProducerResult:0",
+          "cards": {
+            "id": "targetCard",
+            "kind": "chosenTargets"
+          },
+          "kind": "exileTargetCards"
+        },
+        "kind": "performAction",
+        "onPerformed": [
+          {
+            "controller": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "kind": "createTokens",
+            "quantity": {
+              "kind": "integer",
+              "value": 1
+            },
+            "token": {
+              "except": [],
+              "kind": "copyOf",
+              "object": {
+                "binding": "outcomeProducerResult:0",
+                "kind": "singleBoundObject"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "exile-copy-spell",
+            "name": "Exile Copy Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{B}"
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "copied-creature",
+            "name": "Copied Creature",
+            "typeLine": "Creature — Test",
+            "manaCost": "{3}{B}",
+            "power": "4",
+            "toughness": "4",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "exile-copy-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "exile",
+      "definitionId": "copied-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

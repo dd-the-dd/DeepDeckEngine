@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "atraxa-card-type-partition-keeps-multitype-card-out-of-later-choices",
+  "seed": 118,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/atraxa_grand_unifier_fsm.json", "case": "exact-card-is-fully-native-and-uses-only-collection-choice-and-zone-primitives", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Atraxa pilot",
+        "hand": [
+          {
+            "id": "atraxa-grand-unifier",
+            "name": "Atraxa, Grand Unifier",
+            "typeLine": "Legendary Creature — Phyrexian Angel",
+            "manaCost": "{3}{G}{W}{U}{B}"
+          }
+        ],
+        "library": [
+          {
+            "id": "artifact-remainder",
+            "name": "Artifact Remainder",
+            "typeLine": "Artifact"
+          },
+          {
+            "id": "creature-only",
+            "name": "Creature Only",
+            "typeLine": "Creature — Bear"
+          },
+          {
+            "id": "battle-card",
+            "name": "Battle Card",
+            "typeLine": "Battle — Siege"
+          },
+          {
+            "id": "enchantment-card",
+            "name": "Enchantment Card",
+            "typeLine": "Enchantment"
+          },
+          {
+            "id": "instant-card",
+            "name": "Instant Card",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "kindred-card",
+            "name": "Kindred Card",
+            "typeLine": "Kindred Instant — Faerie"
+          },
+          {
+            "id": "land-card",
+            "name": "Land Card",
+            "typeLine": "Land"
+          },
+          {
+            "id": "planeswalker-card",
+            "name": "Planeswalker Card",
+            "typeLine": "Legendary Planeswalker — Test"
+          },
+          {
+            "id": "sorcery-card",
+            "name": "Sorcery Card",
+            "typeLine": "Sorcery"
+          },
+          {
+            "id": "artifact-creature",
+            "name": "Artifact Creature",
+            "typeLine": "Artifact Creature — Golem"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "atraxa-grand-unifier"
+  },
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 10
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "artifact-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "creature-only",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "library",
+      "definitionId": "artifact-remainder",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "kindred-card",
+      "equals": true
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 9
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardsRevealed",
+      "equals": 1
+    }
+  ]
+}

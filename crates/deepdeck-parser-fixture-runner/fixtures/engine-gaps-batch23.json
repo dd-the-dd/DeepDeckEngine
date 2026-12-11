@@ -1,0 +1,206 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/engine-gaps-batch23",
+  "cases": [
+    {
+      "id": "query-possessor-damage-real-card",
+      "request": {
+        "cardName": "Simoon",
+        "typeLine": "Instant",
+        "manaCost": "{R}{G}",
+        "oracleText": "Simoon deals 1 damage to each creature target opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "query-possessor-damage-sibling-player",
+      "request": {
+        "cardName": "Shared damage source",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Shared damage source deals 2 damage to each creature target player controls."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "dealDamage"
+              },
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "where-x-possessor-target-real-card",
+      "request": {
+        "cardName": "Corpse Augur",
+        "typeLine": "Creature — Zombie Wizard",
+        "manaCost": "{3}{B}",
+        "oracleText": "When this creature dies, you draw X cards and you lose X life, where X is the number of creature cards in target player's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "embeddedPlayerTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "eminence-cast-real-card",
+      "request": {
+        "cardName": "Edgar Markov",
+        "typeLine": "Legendary Creature — Vampire Knight",
+        "manaCost": "{3}{R}{W}{B}",
+        "oracleText": "Eminence — Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.\nFirst strike, haste\nWhenever Edgar attacks, put a +1/+1 counter on each Vampire you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "commandZoneOrBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "eminence-enters-sibling",
+      "request": {
+        "cardName": "Inalla, Archmage Ritualist",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{2}{U}{B}{R}",
+        "oracleText": "Eminence — Whenever another nontoken Wizard you control enters, if Inalla is in the command zone or on the battlefield, you may pay {1}. If you do, create a token that's a copy of that Wizard. The token gains haste. Exile it at the beginning of the next end step.\nTap five untapped Wizards you control: Target player loses 7 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "commandZoneOrBattlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "suspended-exile-cast-observer",
+      "request": {
+        "cardName": "Shared suspended source",
+        "typeLine": "Creature — Kraken",
+        "manaCost": "{4}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever an opponent casts a spell, if this card is suspended, remove a time counter from it."
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/triggerZone",
+                "equals": "exile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "hand-zone-cast-observer-near-miss",
+      "request": {
+        "cardName": "Shared hand source",
+        "typeLine": "Creature — Kraken",
+        "manaCost": "{4}{U}",
+        "layout": "normal",
+        "faces": [],
+        "oracleText": "Whenever an opponent casts a spell, if this card is in your hand, you may reveal it."
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,673 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/boros_charm_fsm",
+  "cases": [
+    {
+      "id": "a-later-sentence-of-the-last-bullet-belongs-to-that-mode",
+      "request": {
+        "cardName": "Boros Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn. Draw a card.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2",
+                      "mode3"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "players"
+                        },
+                        {
+                          "kind": "permanents",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        }
+                      ]
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode3"
+                    },
+                    "id": "mode3:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "mode1:targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "indestructible",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": null
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode3"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "doubleStrike",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "id": "mode3:targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    },
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      "kind": "drawCards",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "boros-charm-is-native-modal-primitive-ir",
+      "request": {
+        "cardName": "Boros Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2",
+                      "mode3"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "players"
+                        },
+                        {
+                          "kind": "permanents",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Planeswalker"
+                          }
+                        }
+                      ]
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode3"
+                    },
+                    "id": "mode3:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 4
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "mode1:targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "indestructible",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": null
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode3"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "doubleStrike",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "id": "mode3:targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "modal-damage-rejects-a-nondamageable-union-branch",
+      "request": {
+        "cardName": "Test Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Test Charm deals 2 damage to target player or spell.\n• Permanents you control gain indestructible until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "modal-effect-sequence-mode",
+            "state": "effect.damage.selector.validation",
+            "expected": "a player, any target, or a damageable permanent selector",
+            "found": ".",
+            "tokenIndex": 14
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "modal-effect-sequence-mode",
+            "state": "effect.damage.selector.validation",
+            "expected": "a player, any target, or a damageable permanent selector",
+            "found": ".",
+            "tokenIndex": 14
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "modal-sibling-varies-value-cross-domain-target-set-and-keywords",
+      "request": {
+        "cardName": "Test Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Test Charm deals 2 damage to target opponent or creature.\n• Artifacts you control gain hexproof until end of turn.\n• Target artifact gains flying until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "allowRepeated": false,
+                    "id": "chosenModes",
+                    "kind": "chooseModes",
+                    "maximum": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "minimum": 1,
+                    "options": [
+                      "mode1",
+                      "mode2",
+                      "mode3"
+                    ]
+                  },
+                  {
+                    "candidates": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "players",
+                          "where": {
+                            "kind": "isOpponentOf",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "kind": "permanents",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        }
+                      ]
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode1"
+                    },
+                    "id": "mode1:targetDamageable",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "condition": {
+                      "kind": "selectionContains",
+                      "selection": {
+                        "decisionId": "chosenModes",
+                        "kind": "decisionResult"
+                      },
+                      "value": "mode3"
+                    },
+                    "id": "mode3:targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode1"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "dealDamage",
+                      "recipient": {
+                        "id": "mode1:targetDamageable",
+                        "kind": "chosenTarget"
+                      },
+                      "source": {
+                        "kind": "self"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode2"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "hexproof",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "kind": "eachPermanent",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "condition": {
+                    "kind": "selectionContains",
+                    "selection": {
+                      "decisionId": "chosenModes",
+                      "kind": "decisionResult"
+                    },
+                    "value": "mode3"
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "duration": {
+                        "kind": "untilEndOfCurrentTurn"
+                      },
+                      "keyword": "flying",
+                      "kind": "grantKeyword",
+                      "object": {
+                        "id": "mode3:targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "promoted-modal-rejects-trailing-unconsumed-tokens",
+      "request": {
+        "cardName": "Boros Charm",
+        "typeLine": "Instant",
+        "manaCost": "{R}{W}",
+        "oracleText": "Choose one —\n• Boros Charm deals 4 damage to target player or planeswalker.\n• Permanents you control gain indestructible until end of turn.\n• Target creature gains double strike until end of turn. Frobnicate a relic.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "modal-effect-sequence-mode",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Frobnicate",
+            "tokenIndex": 37
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "modal-effect-sequence-mode",
+            "state": "reference.source.unresolved-name",
+            "expected": "a name linked to the current card or current face",
+            "found": "Frobnicate",
+            "tokenIndex": 37
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

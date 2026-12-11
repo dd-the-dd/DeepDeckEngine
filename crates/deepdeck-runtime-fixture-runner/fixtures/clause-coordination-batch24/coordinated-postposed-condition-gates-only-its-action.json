@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "clause-coordination-batch24/coordinated-postposed-condition-gates-only-its-action",
+  "seed": 24103,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/clause-coordination-subject-cells-batch24.json",
+    "case": "sibling-coordinated-postposed-conditions-draw-and-life",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "life": 20,
+        "manaPool": [
+          "G",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "twin-condition",
+            "name": "Twin Condition Probe",
+            "typeLine": "Instant",
+            "manaCost": "{1}{G}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card",
+            "name": "Library Card",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "forest",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest",
+            "manaCost": ""
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "twin-condition"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 22
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -1,0 +1,392 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch13/condition-atoms-shared-resolver",
+  "cases": [
+    {
+      "id": "exact-rampaging-cyclops-quantified-blockers-of-source",
+      "request": {
+        "cardName": "Rampaging Cyclops",
+        "typeLine": "Creature — Cyclops",
+        "manaCost": "{3}{R}",
+        "oracleText": "This creature gets -2/-0 as long as two or more creatures are blocking it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-red-alert-quantified-attacker-of-controller",
+      "request": {
+        "cardName": "Red Alert!",
+        "typeLine": "Instant",
+        "manaCost": "{2}{R}",
+        "oracleText": "This spell costs {2} less to cast if a creature is attacking you.\nCreatures you control get +2/+0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-confront-the-assault-quantified-attacker-only-if",
+      "request": {
+        "cardName": "Confront the Assault",
+        "typeLine": "Instant",
+        "manaCost": "{4}{W}",
+        "oracleText": "Cast this spell only if a creature is attacking you.\nCreate three 1/1 white Spirit creature tokens with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-brass-knuckles-quantified-attachments-of-attached-subject",
+      "request": {
+        "cardName": "Brass Knuckles",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{4}",
+        "oracleText": "When you cast this spell, copy it. (The copy becomes a token.)\nEquipped creature has double strike as long as two or more Equipment are attached to it.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-tenacious-hunter-quantified-possessed-counter",
+      "request": {
+        "cardName": "Tenacious Hunter",
+        "typeLine": "Creature — Crocodile",
+        "manaCost": "{2}{G}{G}",
+        "oracleText": "As long as a creature has a -1/-1 counter on it, this creature has vigilance and deathtouch.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-grizzled-wolverine-quantified-blocker-activation-restriction",
+      "request": {
+        "cardName": "Grizzled Wolverine",
+        "typeLine": "Creature — Wolverine",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "{R}: This creature gets +2/+0 until end of turn. Activate only during the declare blockers step, only if at least one creature is blocking this creature, and only once each turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-quantified-controlled-artifact-with-counter-static",
+      "request": {
+        "cardName": "Probe Sentinel",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}",
+        "oracleText": "As long as an artifact you control has a +1/+1 counter on it, this creature has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-quantified-absence-of-attackers-static",
+      "request": {
+        "cardName": "Probe Warden",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "This creature gets +0/+2 as long as no creatures are attacking you.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-quantified-opponent-creature-keyword-trigger-guard",
+      "request": {
+        "cardName": "Probe Hunter",
+        "typeLine": "Creature — Elf Archer",
+        "manaCost": "{2}{G}",
+        "oracleText": "At the beginning of your upkeep, if a creature an opponent controls has flying, this creature deals 1 damage to each creature with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-quantified-attached-permanent-anchor",
+      "request": {
+        "cardName": "Face of Divinity",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{W}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +2/+2.\nAs long as another Aura is attached to enchanted creature, it has first strike and lifelink.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.quantified-state.attached-anchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-quantified-anchor-without-subject",
+      "request": {
+        "cardName": "Probe Lens",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Draw a card. Activate only if two or more creatures are blocking it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.relation.anchor"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-druidic-satchel-card-typed-antecedent-after-move",
+      "request": {
+        "cardName": "Druidic Satchel",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{2}, {T}: Reveal the top card of your library. If it's a creature card, create a 1/1 green Saproling creature token. If it's a land card, put that card onto the battlefield under your control. If it's a noncreature, nonland card, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-archdruids-charm-postposed-land-card",
+      "request": {
+        "cardName": "Archdruid's Charm",
+        "typeLine": "Instant",
+        "manaCost": "{G}{G}{G}",
+        "oracleText": "Choose one —\n• Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\n• Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.\n• Exile target artifact or enchantment.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-reveal-artifact-card-with-mana-value",
+      "request": {
+        "cardName": "Probe Tinkerer",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Reveal the top card of your library. If it's an artifact card with mana value 2 or less, put it onto the battlefield. Otherwise, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-pronoun-without-reachable-antecedent",
+      "request": {
+        "cardName": "Probe Rite",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "You gain 2 life. If it's a creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.object.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-soul-search-definite-genitive",
+      "request": {
+        "cardName": "Soul Search",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{B}",
+        "oracleText": "Target opponent reveals their hand. You choose a nonland card from it. Exile that card. If the card's mana value is 1 or less, create a 1/1 white and black Spirit creature token with flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-definite-genitive-exiled-top-card-power",
+      "request": {
+        "cardName": "Probe Augury",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile the top card of your library. If the card's mana value is 2 or less, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-definite-genitive-without-antecedent",
+      "request": {
+        "cardName": "Probe Measure",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw a card. If the creature's power is 2 or less, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.definite-genitive.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-exact-isildurs-fateful-strike-they-exile-the-difference",
+      "request": {
+        "cardName": "Isildur's Fateful Strike",
+        "typeLine": "Legendary Instant",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "(You may cast a legendary instant only if you control a legendary creature or planeswalker.)\nDestroy target creature. If its controller has more than four cards in hand, they exile cards from their hand equal to the difference.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start",
+            "found": "they"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-so-tiny-attached-object-controller-graveyard",
+      "request": {
+        "cardName": "So Tiny",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{U}",
+        "oracleText": "Flash\nEnchant creature\nEnchanted creature gets -2/-0. It gets -6/-0 instead as long as its controller has seven or more cards in their graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-object-controller-other-exclusion",
+      "request": {
+        "cardName": "Favorable Destiny",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{W}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+2 as long as it's white.\nEnchanted creature has shroud as long as its controller controls another creature. (It can't be the target of spells or abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.object-controller.other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-untracked-exploited-history",
+      "request": {
+        "cardName": "Silumgar Scavenger",
+        "typeLine": "Creature — Zombie Bird",
+        "manaCost": "{4}{B}",
+        "oracleText": "Flying\nExploit (When this creature enters, you may sacrifice a creature.)\nWhenever another creature you control dies, put a +1/+1 counter on this creature. It gains haste until end of turn if it exploited that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "condition.object-history.untracked.exploited"
+          }
+        ]
+      }
+    }
+  ]
+}

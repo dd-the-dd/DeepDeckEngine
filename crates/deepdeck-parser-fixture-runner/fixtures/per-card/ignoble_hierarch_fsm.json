@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/ignoble_hierarch_fsm",
+  "cases": [
+    {
+      "id": "another-parameterless-keyword-reuses-the-same-machine",
+      "request": {
+        "cardName": "Wind Drake",
+        "typeLine": "Creature — Drake",
+        "manaCost": "{2}{U}",
+        "oracleText": "Flying",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "ruleFrom": {
+              "path": "../../../../fixtures/oracle-ground-truth/cards/north-wind-avatar.json",
+              "pointer": "/abilities/0/expectedRule"
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exalted-without-reminder-keeps-the-same-primitive-shape",
+      "request": {
+        "cardName": "Reminder-Free Exalted Creature",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exalted",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "exalted"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ignoble-hierarch-exact-oracle-is-entirely-native",
+      "request": {
+        "cardName": "Ignoble Hierarch",
+        "typeLine": "Creature — Goblin Shaman",
+        "manaCost": "{G}",
+        "oracleText": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {B}, {R}, or {G}.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "exalted"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "kind": "chooseOne",
+                    "options": [
+                      "{B}",
+                      "{R}",
+                      "{G}"
+                    ]
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "parameterized-exalted-is-a-committed-native-failure",
+      "request": {
+        "cardName": "Malformed Exalted Creature",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{G}",
+        "oracleText": "Exalted 2",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.standalone.complete",
+            "expected": "end of input",
+            "found": "2",
+            "tokenIndex": 1
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.standalone.complete",
+            "expected": "end of input",
+            "found": "2",
+            "tokenIndex": 1
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "parameterized-exalted-is-a-committed-native-failure-2",
+      "request": {
+        "cardName": "Malformed Exalted Reminder Creature",
+        "typeLine": "Creature — Human Knight",
+        "manaCost": "{1}{W}",
+        "oracleText": "Exalted (Whenever a creature you control attacks alone, that creature gets +2/+2 until end of turn.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.exalted.reminder.modifier",
+            "expected": "the Exalted +1/+1 modifier",
+            "found": "+2/+2",
+            "tokenIndex": 13
+          },
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "simple-keyword-list",
+            "state": "keyword.exalted.reminder.modifier",
+            "expected": "the Exalted +1/+1 modifier",
+            "found": "+2/+2",
+            "tokenIndex": 13
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

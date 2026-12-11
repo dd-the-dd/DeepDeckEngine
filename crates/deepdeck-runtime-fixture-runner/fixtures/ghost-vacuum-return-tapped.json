@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "ghost-vacuum-return-requires-an-untapped-source",
+  "seed": 84,
+  "ruleFrom": {"parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/audits/mill-deck-parser.json", "case": "ghost-vacuum", "ability": 1},
+  "initialState": {
+    "activePlayerId": "player-0",
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Ghost Vacuum pilot",
+        "manaPool": ["C", "C", "C", "C", "C", "C"],
+        "battlefield": [{
+          "id": "ghost-vacuum",
+          "name": "Ghost Vacuum",
+          "typeLine": "Artifact",
+          "manaCost": "{1}",
+          "tapped": true
+        }]
+      },
+      { "id": "player-1", "name": "Opponent" }
+    ]
+  },
+  "assertions": [
+    {
+      "kind": "activatedAbilityAvailable",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "ghost-vacuum",
+      "abilityRuleIndex": 0,
+      "equals": false
+    },
+    { "kind": "permanentTapped", "playerId": "player-0", "definitionId": "ghost-vacuum", "equals": true },
+    { "kind": "manaPoolEquals", "playerId": "player-0", "symbols": ["C", "C", "C", "C", "C", "C"] },
+    { "kind": "decisionCount", "equals": 0 }
+  ]
+}

@@ -1,0 +1,507 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "coverage-targets/oracle-parser-tests",
+  "cases": [
+    {
+      "id": "card-coverage--mana-symbol-cast-count-parses-without-compiling-the-engine-runtime",
+      "request": {
+        "cardName": "Namor the Sub-Mariner",
+        "typeLine": "Legendary Creature - Merfolk Noble Hero",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Whenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "selector.keyword-qualifier.keyword",
+            "found": "one"
+          }
+        ]
+      }
+    },
+    {
+      "id": "faerie-macabre-fsm--missing-colon-activation-fails-at-the-family-separator",
+      "request": {
+        "cardName": "Faerie Macabre",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Discard this card Exile up to two target cards from graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "found": "Discard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ghost-vacuum-exile-fsm--missing-colon-activation-fails-at-the-family-separator",
+      "request": {
+        "cardName": "Ghost Vacuum",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{T} Exile target card from a graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "ability-frame",
+            "state": "ability-frame.static.subject",
+            "found": "{T}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "graveyard-destination-replacement--cards-and-tokens-for-every-graveyard-compile-to-one-filtered-replacement",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy--attached-object-can-copy-a-linked-exiled-permanent-for-the-source-duration",
+      "request": {
+        "cardName": "Test Infiltration",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "lower.become-types.copy",
+            "found": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "linked-exile-copy--target-filter-attached-subject-and-copy-noun-recompose-independently",
+      "request": {
+        "cardName": "Test Reflection",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{U}",
+        "oracleText": "Enchant artifact you control\nWhen this Aura enters, exile target artifact other than enchanted permanent until this Aura leaves the battlefield. Enchanted permanent becomes a copy of that permanent until this Aura leaves the battlefield.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility"
+          },
+          {
+            "index": 1,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "automaton": "generic-trigger-program",
+            "state": "lower.become-types.copy",
+            "found": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "plan-counter-reflexive--controlled-creature-taps-compose-loot-counter-and-reflexive-return",
+      "request": {
+        "cardName": "Rewrite History",
+        "typeLine": "Enchantment — Plan",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest-in-peace-fsm--rest-in-peace-uses-native-entry-and-zone-destination-automata",
+      "request": {
+        "cardName": "Test Graveyard Seal",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "soul-guide-lantern-fsm--activated-zone-collection-generalizes-all-vs-opponents",
+      "request": {
+        "cardName": "Test Relic",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{T}, Sacrifice this artifact: Exile each opponent's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "soul-guide-lantern-fsm--activated-zone-collection-generalizes-all-vs-opponents-2",
+      "request": {
+        "cardName": "Test Vessel",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{1}, Sacrifice this artifact: Exile all graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "soul-guide-lantern-fsm--soul-guide-lantern-is-fully-native-primitive-and-unlinked",
+      "request": {
+        "cardName": "Soul-Guide Lantern",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "When this artifact enters, exile target card from a graveyard.\n{T}, Sacrifice this artifact: Exile each opponent's graveyard.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "surgical-extraction-fsm--phyrexian-colors-and-excluded-card-predicates-generalize-independently",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B/P}",
+        "oracleText": "({U/P} can be paid with either {U} or 2 life.)\nChoose target card in a graveyard other than an instant card. Search its owner's graveyard, hand, and library for all cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"ownerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "contains": "/public\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"battlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "surgical-extraction-fsm--surgical-extraction-is-two-native-primitive-rules",
+      "request": {
+        "cardName": "Grammar Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B/P}",
+        "oracleText": "({B/P} can be paid with either {B} or 2 life.)\nChoose target card in a graveyard other than a basic land card. Search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "rulesMarker"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"ownerOf\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"chosenTarget\""
+              },
+              {
+                "pointer": "",
+                "notContains": "/public\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"battlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "swiftfoot-boots-fsm--altered-attachment-keyword-reminder-is-never-accepted",
+      "request": {
+        "cardName": "Test Malformed Equipment",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}",
+        "oracleText": "Equipped creature has hexproof. (It can't be the target of spells or abilities your opponents own.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tamiyo-front-face-fsm--source-anaphor-and-arbitrary-ordinal-reuse-the-same-children",
+      "request": {
+        "cardName": "Changing Student",
+        "typeLine": "Legendary Creature — Moonfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "When you draw your fourth card in a turn, exile this creature, then return it to the battlefield transformed under its owner's control.",
+        "layout": null,
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility"
+          }
+        ]
+      }
+    }
+  ]
+}
