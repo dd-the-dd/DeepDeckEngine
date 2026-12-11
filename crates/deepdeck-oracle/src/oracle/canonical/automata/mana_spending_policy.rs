@@ -438,12 +438,15 @@ pub(in crate::oracle::canonical) fn mana_result_rider_starts(
         || spent_mana_rider_starts(cursor)
 }
 
-/// Whether `If that mana is spent on ...` starts here.
+/// Whether a whole `If that mana is spent on SPELLS, that spell can't be
+/// countered` rider starts here. Other spent-mana riders (e.g. "..., it
+/// gains haste") are not claimed, so they keep their own diagnostics.
 fn spent_mana_rider_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    ["if", "that", "mana", "is", "spent", "on"]
+    let opens = ["if", "that", "mana", "is", "spent", "on"]
         .iter()
         .enumerate()
-        .all(|(offset, word)| word_at(cursor, offset, word))
+        .all(|(offset, word)| word_at(cursor, offset, word));
+    opens && recognize_spent_mana_rider(&mut cursor.clone()).is_ok()
 }
 
 /// `If that mana is spent on SPELLS, that spell can't be countered`: the
