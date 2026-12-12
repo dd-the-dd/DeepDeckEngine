@@ -301,28 +301,15 @@ impl GameEngine {
                 };
                 requirement.add(&parsed);
             }
-            if self.ordered_payment_is_unreachable(
+            return self.checked_ordered_payment(
                 player_index,
                 &requirement,
                 excluded_sources,
                 spending_card,
                 ability_source,
                 spending_source_zone,
-            ) {
-                return Ok(None);
-            }
-            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
-            return Self::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
-                self.project_ordered_mana_prefix(
-                    player_index,
-                    prefix,
-                    excluded_sources,
-                    spending_card,
-                    ability_source,
-                    spending_source_zone,
-                    &mut worlds,
-                )
-            });
+                context,
+            );
         }
         self.try_plan_mana_payment(
             player_index,
@@ -350,28 +337,15 @@ impl GameEngine {
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
         if self.requires_ordered_mana_payment(player_index) {
-            if self.ordered_payment_is_unreachable(
+            return self.checked_ordered_payment(
                 player_index,
                 &requirement,
                 excluded_sources,
                 spending_card,
                 ability_source,
                 spending_source_zone,
-            ) {
-                return Ok(None);
-            }
-            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
-            return Self::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
-                self.project_ordered_mana_prefix(
-                    player_index,
-                    prefix,
-                    excluded_sources,
-                    spending_card,
-                    ability_source,
-                    spending_source_zone,
-                    &mut worlds,
-                )
-            });
+                context,
+            );
         }
         self.try_plan_mana_requirement(
             player_index,
@@ -388,6 +362,68 @@ impl GameEngine {
             },
             Instant::now(),
         )
+    }
+
+    /// The ordered payment of `requirement` (see
+    /// `try_plan_ordered_mana_requirement`). The search reads only this
+    /// immutable state and its arguments, so one discovery frame answers
+    /// each distinct payment once.
+    fn checked_ordered_payment(
+        &self,
+        player_index: usize,
+        requirement: &ManaRequirement,
+        excluded_sources: &BTreeSet<String>,
+        spending_card: Option<&CardDefinition>,
+        ability_source: Option<&CardDefinition>,
+        spending_source_zone: Option<&str>,
+        context: &ManaProjectionContext<'_>,
+    ) -> Result<Option<ManaPayment>, EngineError> {
+        let memo = context.ordered_projections_for(self);
+        let key = match memo {
+            Some(_) => Some(mana_postcost_ordered::OrderedPaymentKey::new(
+                player_index,
+                requirement,
+                excluded_sources,
+                spending_card,
+                ability_source,
+                spending_source_zone,
+            )?),
+            None => None,
+        };
+        if let (Some(memo), Some(key)) = (memo, key.as_ref())
+            && let Some(payment) = memo.borrow().payment(key)
+        {
+            return payment;
+        }
+        let payment = if self.ordered_payment_is_unreachable(
+            player_index,
+            requirement,
+            excluded_sources,
+            spending_card,
+            ability_source,
+            spending_source_zone,
+            memo,
+        ) {
+            Ok(None)
+        } else {
+            let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
+            Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+                self.project_ordered_mana_prefix(
+                    player_index,
+                    prefix,
+                    excluded_sources,
+                    spending_card,
+                    ability_source,
+                    spending_source_zone,
+                    &mut worlds,
+                    memo,
+                )
+            })
+        };
+        if let (Some(memo), Some(key)) = (memo, key) {
+            memo.borrow_mut().record_payment(key, payment.clone());
+        }
+        payment
     }
 }
 

@@ -1,7 +1,9 @@
-//! Legal-priority performance boards: an Aluren/Acererak combo board and a
-//! large modal-spell board (Kozilek's Command). The golden digests pin the
-//! exact legal action list (ids, order and payloads) so per-call caching can
-//! never change a result; the ignored benchmark times repeated calls.
+//! Legal-priority performance boards: an Aluren/Acererak combo board, a
+//! large modal-spell board (Kozilek's Command), a 21-permanent land board
+//! and a Dune Bullies board of life-paying mana sources. The golden digests
+//! pin the exact legal action list (ids, order and payloads) so per-call
+//! caching can never change a result; the benchmark, which runs only with
+//! `DEEPDECK_PERF_BENCH=1`, times repeated calls.
 
 use super::super::super::*;
 use crate::model::{PlayableCardInput, compile_playable_card};
@@ -267,6 +269,259 @@ fn modal_board() -> GameEngine {
     engine
 }
 
+/// Mono-Green Lands against Death and Taxes late in a long game (the
+/// benchmark log showed 15-44 s per legal-priority call): 21 permanents,
+/// three Ancient Tombs (which force the ordered payment search), Thespian's
+/// Stage, Dark Depths, Maze of Ith, Wastelands, Mox Diamond and Sphere of
+/// Resistance, facing Thalia's tax.
+fn land_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let land = |name: &str, text: &str| compiled(name, "Land", "", text, None);
+    let legendary_land = |name: &str, text: &str| compiled(name, "Legendary Land", "", text, None);
+    let tomb = land(
+        "Ancient Tomb",
+        "{T}: Add {C}{C}. This land deals 2 damage to you.",
+    );
+    let stage = land(
+        "Thespian's Stage",
+        "{T}: Add {C}.\n{2}, {T}: This land becomes a copy of target land, except it has this ability.",
+    );
+    let depths = compiled(
+        "Dark Depths",
+        "Legendary Snow Land",
+        "",
+        "Dark Depths enters with ten ice counters on it.\n{3}: Remove an ice counter from Dark Depths.\nWhen Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible.",
+        None,
+    );
+    let maze = land(
+        "Maze of Ith",
+        "{T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and dealt by that creature this turn.",
+    );
+    let wasteland = land(
+        "Wasteland",
+        "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target nonbasic land.",
+    );
+    let quarter = land(
+        "Ghost Quarter",
+        "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.",
+    );
+    let yavimaya = legendary_land(
+        "Yavimaya, Cradle of Growth",
+        "Each land is a Forest in addition to its other land types.",
+    );
+    let boseiju = legendary_land(
+        "Boseiju, Who Endures",
+        "{T}: Add {G}.\nChannel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control.",
+    );
+    let karakas = legendary_land(
+        "Karakas",
+        "{T}: Add {W}.\n{T}: Return target legendary creature to its owner's hand.",
+    );
+    let otawara = legendary_land(
+        "Otawara, Soaring City",
+        "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
+    );
+    let forest = compiled("Forest", "Basic Land — Forest", "", "({T}: Add {G}.)", None);
+    let mox = compiled(
+        "Mox Diamond",
+        "Artifact",
+        "{0}",
+        "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color.",
+        None,
+    );
+    let exploration = compiled(
+        "Exploration",
+        "Enchantment",
+        "{G}",
+        "You may play an additional land on each of your turns.",
+        None,
+    );
+    let sphere = compiled(
+        "Sphere of Resistance",
+        "Artifact",
+        "{2}",
+        "Spells cost {1} more to cast.",
+        None,
+    );
+    let skateboard = compiled(
+        "Skateboard",
+        "Artifact — Equipment",
+        "{1}",
+        "When this Equipment enters, tap target permanent.\nEquipped creature gets +1/+0 and has haste.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        None,
+    );
+    let rotation = compiled(
+        "Crop Rotation",
+        "Instant",
+        "{G}",
+        "As an additional cost to cast this spell, sacrifice a land.\nSearch your library for a land card, put that card onto the battlefield, then shuffle.",
+        None,
+    );
+    let loam = compiled(
+        "Life from the Loam",
+        "Sorcery",
+        "{1}{G}",
+        "Return up to three target land cards from your graveyard to your hand.\nDredge 3 (If you would draw a card, you may mill three cards instead. If you do, return this card from your graveyard to your hand.)",
+        None,
+    );
+    let rumble = compiled(
+        "Malevolent Rumble",
+        "Sorcery",
+        "{1}{G}",
+        "Reveal the top four cards of your library. You may put a permanent card from among them into your hand. Put the rest into your graveyard. Create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"",
+        None,
+    );
+    let thalia = compiled(
+        "Thalia, Guardian of Thraben",
+        "Legendary Creature — Human Soldier",
+        "{1}{W}",
+        "First strike\nNoncreature spells cost {1} more to cast.",
+        Some("2/1"),
+    );
+    let plains = compiled("Plains", "Basic Land — Plains", "", "({T}: Add {W}.)", None);
+    let scrubland = compiled(
+        "Scrubland",
+        "Land — Plains Swamp",
+        "",
+        "({T}: Add {W} or {B}.)",
+        None,
+    );
+    let flats = land(
+        "Marsh Flats",
+        "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Swamp card, put it onto the battlefield, then shuffle.",
+    );
+    let mut serial = 300;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        card_instance(owner, definition, serial)
+    };
+    let battlefield = [
+        &tomb,
+        &tomb,
+        &stage,
+        &stage,
+        &depths,
+        &maze,
+        &wasteland,
+        &wasteland,
+        &quarter,
+        &yavimaya,
+        &boseiju,
+        &karakas,
+        &otawara,
+        &forest,
+        &forest,
+        &mox,
+        &exploration,
+        &sphere,
+        &sphere,
+        &skateboard,
+        &tomb,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-0"))
+    .collect::<Vec<_>>();
+    let hand = [&rotation, &loam, &rumble, &boseiju, &wasteland]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect::<Vec<_>>();
+    let graveyard = [&wasteland, &quarter, &forest, &loam]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect::<Vec<_>>();
+    let opponent = [
+        &thalia, &plains, &plains, &plains, &karakas, &scrubland, &wasteland, &flats,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-1"))
+    .collect::<Vec<_>>();
+    engine.state.players[0].battlefield = battlefield;
+    engine.state.players[0].hand = hand;
+    engine.state.players[0].graveyard = graveyard;
+    engine.state.players[1].battlefield = opponent;
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// Dune Bullies (benchmark game that failed with "ordered mana payment
+/// search exceeded its projection budget"): Thalia taxes The Great Henge to
+/// {8}{G}{G}, and four Mana Confluences, Ancient Tomb, City of Traitors and
+/// Lotus Petal make at most nine mana. Life-paying producers kept the search
+/// from proving the cost unpayable, so it ran out of budget.
+fn confluence_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let confluence = compiled(
+        "Mana Confluence",
+        "Land",
+        "",
+        "{T}, Pay 1 life: Add one mana of any color.",
+        None,
+    );
+    let tomb = compiled(
+        "Ancient Tomb",
+        "Land",
+        "",
+        "{T}: Add {C}{C}. This land deals 2 damage to you.",
+        None,
+    );
+    let city = compiled(
+        "City of Traitors",
+        "Land",
+        "",
+        "When you play another land, sacrifice City of Traitors.\n{T}: Add {C}{C}.",
+        None,
+    );
+    let petal = compiled(
+        "Lotus Petal",
+        "Artifact",
+        "{0}",
+        "{T}, Sacrifice this artifact: Add one mana of any color.",
+        None,
+    );
+    let henge = compiled(
+        "The Great Henge",
+        "Legendary Artifact",
+        "{7}{G}{G}",
+        "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\n{T}: Add {G}{G}. You gain 2 life.\nWhenever a nontoken creature you control enters, put a +1/+1 counter on it and draw a card.",
+        None,
+    );
+    let thalia = compiled(
+        "Thalia, Guardian of Thraben",
+        "Legendary Creature — Human Soldier",
+        "{1}{W}",
+        "First strike\nNoncreature spells cost {1} more to cast.",
+        Some("2/1"),
+    );
+    let mut serial = 500;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        card_instance(owner, definition, serial)
+    };
+    engine.state.players[0].battlefield = [
+        &confluence,
+        &confluence,
+        &confluence,
+        &confluence,
+        &tomb,
+        &city,
+        &petal,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-0"))
+    .collect();
+    engine.state.players[0].hand = vec![put(&henge, "player-0")];
+    engine.state.players[1].battlefield = vec![put(&thalia, "player-1")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// The Dune Bullies board without The Great Henge.
+fn confluence_lands_board() -> GameEngine {
+    let mut engine = confluence_board();
+    engine.state.players[0].hand.clear();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -276,10 +531,16 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
     (actions.len(), format!("{hash:016x}"))
 }
 
-// Digests recorded with the pre-optimization engine (commit a8dd974f).
+// Digests recorded with the pre-optimization engine (commit a8dd974f); the
+// land board's with d4f879fb. The confluence board failed there, and its
+// digest equals the one d4f879fb gives the same board without The Great
+// Henge.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
+const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
+const CONFLUENCE_LANDS_DIGEST: (usize, &str) = CONFLUENCE_DIGEST;
+const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -305,6 +566,29 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&atraxa, ATRAXA_DIGEST, "atraxa");
     let modal = modal_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&modal, MODAL_DIGEST, "modal");
+    let land = land_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&land, LAND_DIGEST, "land");
+}
+
+/// An unpayable cost among life-paying producers is proved unpayable
+/// instead of exhausting the ordered search: The Great Henge is simply not
+/// castable, and every other action is the one the board offers without it
+/// (recorded with the engine before this change, where the full board
+/// failed).
+#[test]
+fn life_paying_producers_prove_an_unpayable_cost() {
+    let actions = confluence_board().try_legal_priority_actions(0).unwrap();
+    assert!(
+        actions
+            .iter()
+            .all(|action| action.kind != ActionKind::CastSpell),
+        "The Great Henge needs ten mana and the board makes nine"
+    );
+    assert_digest(&actions, CONFLUENCE_DIGEST, "confluence");
+    let lands = confluence_lands_board()
+        .try_legal_priority_actions(0)
+        .unwrap();
+    assert_digest(&lands, CONFLUENCE_LANDS_DIGEST, "confluence without Henge");
 }
 
 /// Times every board and checks the full Aluren board's digest. Runs only
@@ -322,6 +606,13 @@ fn legal_priority_benchmark() {
         .unwrap_or(5_usize)
         .max(1);
     for (name, engine, expected) in [
+        ("confluence", confluence_board(), CONFLUENCE_DIGEST),
+        (
+            "confluence_lands",
+            confluence_lands_board(),
+            CONFLUENCE_LANDS_DIGEST,
+        ),
+        ("land", land_board(), LAND_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),
         ("atraxa", atraxa_board(), ATRAXA_DIGEST),
