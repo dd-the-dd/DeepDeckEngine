@@ -61,6 +61,10 @@ pub(super) struct ManaProjectionContext<'a> {
     projected: ManaTypeTable,
     lazy_projection:
         std::cell::OnceCell<Result<Box<ManaProjectionContext<'a>>, ManaProjectionContextError>>,
+    /// Ordered-payment worlds projected from this immutable state, shared
+    /// by every payment search of one discovery frame (see
+    /// `mana_postcost_ordered::OrderedProjectionMemo`).
+    ordered_projections: std::cell::RefCell<super::mana_postcost_ordered::OrderedProjectionMemo>,
 }
 
 impl<'a> ManaProjectionContext<'a> {
@@ -73,7 +77,17 @@ impl<'a> ManaProjectionContext<'a> {
             lands: BTreeMap::new(),
             projected: ManaTypeTable::new(),
             lazy_projection: std::cell::OnceCell::new(),
+            ordered_projections: Default::default(),
         }
+    }
+
+    /// The ordered-payment projection memo of `engine`'s state: `None` when
+    /// this context was built for another engine (a projected world).
+    pub(super) fn ordered_projections_for(
+        &self,
+        engine: &GameEngine,
+    ) -> Option<&std::cell::RefCell<super::mana_postcost_ordered::OrderedProjectionMemo>> {
+        std::ptr::eq(self.engine, engine).then_some(&self.ordered_projections)
     }
 
     /// One immutable state frame shares its lazy fixed point across all checked
@@ -142,6 +156,7 @@ impl<'a> ManaProjectionContext<'a> {
             lands,
             projected: ManaTypeTable::new(),
             lazy_projection: std::cell::OnceCell::new(),
+            ordered_projections: Default::default(),
         };
         for land in context.lands.values() {
             context.certify_source(land)?;

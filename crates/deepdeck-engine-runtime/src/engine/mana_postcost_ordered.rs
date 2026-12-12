@@ -53,11 +53,14 @@ enum FixedProduction {
     /// `{T}: Add` fixed mana and nothing else: it taps its own source and
     /// adds that mana, so two such activations of different sources commute.
     Commuting,
-    /// Its costs tap and/or sacrifice the source itself, and after adding
-    /// its mana it may deal a fixed amount of damage to its controller
-    /// (Lotus Petal, Eldrazi Spawn, Ancient Tomb). It can be activated at
-    /// most once, adds no producer and changes no output, but it changes
-    /// the world, so it does not commute.
+    /// Its costs tap and/or sacrifice the source itself and may pay a fixed
+    /// amount of life, and after adding its mana it may deal a fixed amount
+    /// of damage to its controller (Lotus Petal, Eldrazi Spawn, Ancient
+    /// Tomb, Mana Confluence). It can be activated at most once, adds no
+    /// producer and changes no output, but it changes the world, so it does
+    /// not commute. Paying life can only leave a later producer unable to
+    /// pay its own life cost, so counting every such producer stays an
+    /// upper bound of what the sources can make.
     OncePerSource,
 }
 
@@ -66,7 +69,7 @@ enum FixedProduction {
 /// cost. An intrinsic land ability (no program) is `{T}: Add` one fixed
 /// symbol (CR 305.6).
 fn fixed_production(choice: &ManaChoice, source: &CardInstance, scope: FixedProduction) -> bool {
-    if choice.life_cost != 0
+    if (choice.life_cost != 0 && scope == FixedProduction::Commuting)
         || (choice.sacrifices_source && scope == FixedProduction::Commuting)
         || !choice.activation_requirement.is_empty()
     {
@@ -111,14 +114,26 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
         return false;
     };
     let mana = &add["mana"];
+    let pay_life = |cost: &Value| {
+        value_kind(cost) == Some("payLife")
+            && only_keys(cost, &["kind", "amount", "player"])
+            && integer_value(&cost["amount"]).is_some()
+            && cost.get("player").is_none_or(|player| {
+                value_kind(player) == Some("abilityController") || controller_of_self(player)
+            })
+    };
     let costs_supported = match scope {
         FixedProduction::Commuting => matches!(costs, [cost] if tap_self(cost)),
-        // Every cost taps or sacrifices the source, so it is paid once.
+        // A cost taps or sacrifices the source, so it is paid once; any
+        // other cost is a fixed life payment.
         FixedProduction::OncePerSource => {
-            matches!(costs.len(), 1 | 2)
+            matches!(costs.len(), 1..=3)
                 && costs
                     .iter()
-                    .all(|cost| tap_self(cost) || sacrifice_self(cost))
+                    .any(|cost| tap_self(cost) || sacrifice_self(cost))
+                && costs
+                    .iter()
+                    .all(|cost| tap_self(cost) || sacrifice_self(cost) || pay_life(cost))
         }
     };
     let followups_supported = match scope {
@@ -138,6 +153,20 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
             || (value_kind(mana) == Some("chooseColor")
                 && mana["amount"].as_u64().is_some()
                 && only_keys(mana, &["kind", "amount", "spendRestriction"])))
+}
+
+/// `mana_abilities_are_once_per_source` for one permanent.
+fn mana_abilities_are_once_per_source_of(permanent: &CardInstance) -> bool {
+    permanent.definition.printed_rules().iter().all(|rule| {
+        value_kind(rule) != Some("manaAbility")
+            || fixed_production_rule(rule, FixedProduction::OncePerSource)
+            || (permanent.tapped
+                && rule["costs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|cost| value_kind(cost) == Some("tap")))
+    })
 }
 
 /// Whether mana produced with `restriction` may pay the planned cost.
@@ -273,18 +302,7 @@ impl GameEngine {
             .battlefield
             .iter()
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
-            .all(|permanent| {
-                permanent.definition.printed_rules().iter().all(|rule| {
-                    value_kind(rule) != Some("manaAbility")
-                        || fixed_production_rule(rule, FixedProduction::OncePerSource)
-                        || (permanent.tapped
-                            && rule["costs"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .any(|cost| value_kind(cost) == Some("tap")))
-                })
-            })
+            .all(mana_abilities_are_once_per_source_of)
     }
 
     /// The root of the ordered search without its activation previews:
@@ -331,6 +349,7 @@ impl GameEngine {
         spending_card: Option<&CardDefinition>,
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
+        memo: Option<&std::cell::RefCell<OrderedProjectionMemo>>,
     ) -> bool {
         let Some(player) = self.state.players.get(player_index) else {
             return false;
@@ -349,12 +368,34 @@ impl GameEngine {
             .iter()
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
         {
-            // An unsupported producer is the search's to report.
-            let Ok(plan) = self.ordered_mana_activation_plan(permanent, spending_card, &context)
-            else {
+            // An unsupported producer is the search's to report. A plan
+            // admits every spend restriction, so it does not depend on the
+            // payment and one discovery frame reads it once per source.
+            let cached = memo.and_then(|memo| {
+                memo.borrow()
+                    .root_plans
+                    .get(&(player_index, permanent.instance_id.clone()))
+                    .cloned()
+            });
+            let plan = match cached {
+                Some(plan) => plan,
+                None => {
+                    let plan = self
+                        .ordered_mana_activation_plan(permanent, None, &context)
+                        .ok()
+                        .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices);
+                    if let Some(memo) = memo {
+                        memo.borrow_mut()
+                            .root_plans
+                            .insert((player_index, permanent.instance_id.clone()), plan.clone());
+                    }
+                    plan
+                }
+            };
+            let Some(plan) = plan else {
                 return false;
             };
-            for choice in plan.into_activation_choices() {
+            for choice in plan {
                 if !fixed_production(&choice, permanent, FixedProduction::OncePerSource) {
                     return false;
                 }
@@ -393,8 +434,58 @@ impl GameEngine {
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
         cache: &mut OrderedWorldCache,
+        memo: Option<&std::cell::RefCell<OrderedProjectionMemo>>,
     ) -> Result<OrderedManaState, EngineError> {
-        // Keep the worlds of the longest cached path this prefix extends.
+        let spending = OrderedSpending {
+            excluded_sources,
+            spending_card,
+            ability_source,
+            spending_source_zone,
+        };
+        // A world is `self` after the prefix's activations: its projection
+        // does not depend on the payment being planned, so every search of
+        // this discovery frame shares it.
+        let Some(memo) = memo else {
+            let shadow = self.ordered_prefix_world(player_index, prefix, cache)?;
+            return shadow.project_ordered_mana_world_directly(player_index, &spending);
+        };
+        let key = ordered_prefix_key(player_index, prefix)?;
+        let cached = memo.borrow().projections.get(&key).cloned();
+        let projection = match cached {
+            Some(projection) => projection,
+            None => {
+                let shadow = self.ordered_prefix_world(player_index, prefix, cache)?;
+                let projection = shadow
+                    .project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
+                    .ok()
+                    .map(std::rc::Rc::new);
+                let mut memo = memo.borrow_mut();
+                // A search that exhausts its budget must not hold its whole
+                // tree for the rest of the frame.
+                if memo.projections.len() < MAX_MEMOIZED_PROJECTIONS {
+                    memo.projections.insert(key, projection.clone());
+                }
+                projection
+            }
+        };
+        match projection {
+            Some(projection) => projection.state_for(&spending),
+            // Only a projection of this payment's sources orders its
+            // failures as the direct search does.
+            None => self
+                .ordered_prefix_world(player_index, prefix, cache)?
+                .project_ordered_mana_world_directly(player_index, &spending),
+        }
+    }
+
+    /// `self` after the prefix's activations, built from the longest
+    /// cached path this prefix extends.
+    fn ordered_prefix_world<'w>(
+        &'w self,
+        player_index: usize,
+        prefix: &[ManaActivation],
+        cache: &'w mut OrderedWorldCache,
+    ) -> Result<&'w GameEngine, EngineError> {
         let reused = cache
             .worlds
             .iter()
@@ -419,83 +510,68 @@ impl GameEngine {
             )?;
             cache.worlds.push((declaration.clone(), next));
         }
-        let shadow = cache.worlds.last().map_or(self, |(_, world)| world);
-        shadow.project_ordered_mana_world(
-            player_index,
-            excluded_sources,
-            spending_card,
-            ability_source,
-            spending_source_zone,
-        )
+        Ok(cache.worlds.last().map_or(self, |(_, world)| world))
     }
 
-    /// The resources and next activations of one projected world (`self`).
-    fn project_ordered_mana_world(
+    /// The resources and next activations of one projected world (`self`)
+    /// for one payment, computed for that payment alone.
+    fn project_ordered_mana_world_directly(
+        &self,
+        player_index: usize,
+        spending: &OrderedSpending<'_>,
+    ) -> Result<OrderedManaState, EngineError> {
+        self.project_ordered_mana_world_for(player_index, spending.excluded_sources, true)?
+            .state_for(spending)
+    }
+
+    /// Projects the activations of the sources outside `excluded_sources`.
+    /// With `stop_at_failure`, the first failing producer plan or
+    /// declaration fails the projection, in battlefield and declaration
+    /// order. Without it, the projection reads every source for a memo that
+    /// any payment can filter: a failing plan or declaration is recorded
+    /// with its source, and any other failure fails the projection.
+    fn project_ordered_mana_world_for(
         &self,
         player_index: usize,
         excluded_sources: &BTreeSet<String>,
-        spending_card: Option<&CardDefinition>,
-        ability_source: Option<&CardDefinition>,
-        spending_source_zone: Option<&str>,
-    ) -> Result<OrderedManaState, EngineError> {
+        stop_at_failure: bool,
+    ) -> Result<OrderedWorldProjection, EngineError> {
         let shadow = self;
         let player = shadow
             .state
             .players
             .get(player_index)
             .ok_or_else(|| EngineError::new("ordered mana projection player is missing"))?;
-        let available_life = player.life;
-        let available_mana = player
-            .mana_pool
-            .iter()
-            .enumerate()
-            .filter(|(_, mana)| {
-                mana_pool_entry_can_pay(mana, spending_card, ability_source, spending_source_zone)
-            })
-            .map(|(index, mana)| {
-                (
-                    index,
-                    mana.symbol.clone(),
-                    mana.spend_restriction.as_ref().is_some_and(|restriction| {
-                        restriction["producedBySnowSource"].as_bool() == Some(true)
-                    }),
-                )
-            })
-            .collect::<Vec<_>>();
-        let available_mana_cant_be_countered_indices = available_mana
-            .iter()
-            .filter_map(|(index, _, _)| {
-                player.mana_pool[*index]
-                    .spend_restriction
-                    .as_ref()
-                    .is_some_and(|restriction| {
-                        super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
-                    })
-                    .then_some(*index)
-            })
-            .collect();
-        // The ordered kernel deliberately does not memoize worlds. Avoid a
-        // full GameState serialization solely for an unused diagnostic key.
-        let progress_key = String::new();
         let fixed_world = shadow.ordered_production_world_is_fixed();
         let context =
             mana_projection_context::ManaProjectionContext::for_value_interpretation(shadow);
         // Each source's certified producers, read once for this world: the
-        // declarations below look their producer up in the same plan.
+        // declarations below look their producer up in the same plan. The
+        // ordered planner admits every spend restriction
+        // (`allow_unassigned_restriction`), so a plan never depends on the
+        // spell or ability being paid; spendability is applied per payment.
         let mut plans = BTreeMap::<String, Vec<ManaChoice>>::new();
+        let mut source_failures = Vec::new();
         let declared = shadow.try_mana_activation_actions_with(
             player_index,
             &mut |source| {
                 if excluded_sources.contains(&source.instance_id) {
                     return Ok(Vec::new());
                 }
-                let choices = shadow
-                    .ordered_mana_activation_plan(source, spending_card, &context)
-                    .map(
-                        mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices,
-                    )?;
-                plans.insert(source.instance_id.clone(), choices.clone());
-                Ok(choices)
+                match shadow
+                    .ordered_mana_activation_plan(source, None, &context)
+                    .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices)
+                {
+                    Ok(choices) => {
+                        plans.insert(source.instance_id.clone(), choices.clone());
+                        Ok(choices)
+                    }
+                    Err(error) if stop_at_failure => Err(error),
+                    Err(error) => {
+                        source_failures.push((source.instance_id.clone(), error));
+                        Ok(Vec::new())
+                    }
+                }
             },
             &mut |rule, controller, source| {
                 shadow
@@ -527,121 +603,400 @@ impl GameEngine {
                 )
             },
         )?;
-        let mut choices = Vec::new();
-        let mut every_choice_once_per_source = true;
-        let mut deferred_branch_error = None;
+        let mut entries = Vec::new();
         let mut seen = BTreeSet::new();
         for action in declared {
             let source_id = action
                 .card_instance_id
                 .as_deref()
                 .ok_or_else(|| EngineError::new("ordered mana declaration has no source"))?;
-            let (p, c) = shadow
-                .permanent_position(source_id)
-                .ok_or_else(|| EngineError::new("ordered mana declaration source is absent"))?;
-            let source = &shadow.state.players[p].battlefield[c];
-            let origin = granted_mana_program::declared_origin(&action)?;
-            let symbols = action.decisions["manaProduced"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(ToOwned::to_owned)
-                .collect::<Vec<_>>();
-            let planned = match plans.get(source_id) {
-                Some(choices) => choices.clone(),
-                None => shadow
-                    .ordered_mana_activation_plan(source, spending_card, &context)?
-                    .into_activation_choices(),
-            };
-            let declaration_choice = planned
-                .into_iter()
-                .find(|choice| {
-                    choice.origin == origin
-                        && choice.symbols == symbols
-                        && choice.spend_restriction.as_ref()
-                            == action.decisions.get("manaSpendRestriction")
-                })
-                .ok_or_else(|| {
-                    EngineError::new("ordered mana declaration has no certified producer")
-                })?;
-            let postcost = match shadow
-                .postcost_choices_for_declared_action(&action, &declaration_choice)?
-            {
-                mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
-                mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider {
-                    request_id,
-                } => {
-                    if deferred_branch_error.is_none() {
-                        deferred_branch_error = Some(EngineError::new(format!(
-                            "automatic mana cost requires an unresolved provider decision: {request_id}",
-                        )));
-                    }
-                    continue;
-                }
-            };
-            for result in postcost {
-                let mut declaration = action.clone();
-                declaration
-                    .decisions
-                    .insert("manaDeclaredOutput".into(), json!(symbols));
-                declaration
-                    .decisions
-                    .insert("manaProduced".into(), json!(result.symbols));
-                if let Some(identity) = Self::tracked_zone_identity(source) {
-                    declaration
-                        .decisions
-                        .insert("manaSourceIncarnation".into(), json!(identity));
-                }
-                let mut key = declaration.clone();
-                key.id.clear();
-                key.label.clear();
-                key.decisions.remove("manaDeclaredOutput");
-                let key = serde_json::to_string(&key)
-                    .map_err(|error| EngineError::new(error.to_string()))?;
-                if seen.insert(key) {
-                    let commuting_rank = (fixed_world
-                        && p == player_index
-                        && fixed_production(&result, source, FixedProduction::Commuting))
-                    .then_some(c);
-                    every_choice_once_per_source &= p == player_index
-                        && fixed_production(&result, source, FixedProduction::OncePerSource);
-                    let spendable = produced_mana_can_pay(
-                        &result.spend_restriction,
-                        spending_card,
-                        ability_source,
-                        spending_source_zone,
-                    );
-                    let pure = origin
-                        .as_ref()
-                        .and_then(|origin| origin.program(source))
-                        .is_none_or(|rule| {
-                            mana_ability_execution::automatic_payment_capability(rule).is_safe()
-                        });
-                    choices.push(OrderedManaChoice {
-                        source_id: source_id.to_string(),
-                        spendable_symbols: if spendable { result.symbols.len() } else { 0 },
-                        cost_tier: mana_payment::mana_cost_tier(&result, pure),
-                        choice: result,
-                        declaration,
-                        commuting_rank,
-                    });
-                }
+            let entry = shadow.project_ordered_mana_declaration(
+                player_index,
+                fixed_world,
+                &action,
+                source_id,
+                &plans,
+                &context,
+                &mut seen,
+            );
+            match entry {
+                Ok(projected) => entries.extend(projected),
+                Err(error) if stop_at_failure => return Err(error),
+                Err(error) => entries.push(ProjectedManaEntry::Failed {
+                    source_id: source_id.to_string(),
+                    error,
+                }),
             }
         }
+        // `mana_abilities_are_once_per_source`, per permanent.
+        let open_producers = player
+            .battlefield
+            .iter()
+            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent))
+            .map(|permanent| permanent.instance_id.clone())
+            .collect();
+        Ok(OrderedWorldProjection {
+            pool: player.mana_pool.clone(),
+            life: player.life,
+            fixed_world,
+            source_failures,
+            entries,
+            open_producers,
+        })
+    }
+
+    /// The postcost choices of one declared activation (see
+    /// `project_ordered_mana_world_for`).
+    #[allow(clippy::too_many_arguments)]
+    fn project_ordered_mana_declaration(
+        &self,
+        player_index: usize,
+        fixed_world: bool,
+        action: &LegalAction,
+        source_id: &str,
+        plans: &BTreeMap<String, Vec<ManaChoice>>,
+        context: &mana_projection_context::ManaProjectionContext<'_>,
+        seen: &mut BTreeSet<String>,
+    ) -> Result<Vec<ProjectedManaEntry>, EngineError> {
+        let shadow = self;
+        let (p, c) = shadow
+            .permanent_position(source_id)
+            .ok_or_else(|| EngineError::new("ordered mana declaration source is absent"))?;
+        let source = &shadow.state.players[p].battlefield[c];
+        let origin = granted_mana_program::declared_origin(action)?;
+        let symbols = action.decisions["manaProduced"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect::<Vec<_>>();
+        let planned = match plans.get(source_id) {
+            Some(choices) => choices.clone(),
+            None => shadow
+                .ordered_mana_activation_plan(source, None, context)?
+                .into_activation_choices(),
+        };
+        let declaration_choice = planned
+            .into_iter()
+            .find(|choice| {
+                choice.origin == origin
+                    && choice.symbols == symbols
+                    && choice.spend_restriction.as_ref()
+                        == action.decisions.get("manaSpendRestriction")
+            })
+            .ok_or_else(|| {
+                EngineError::new("ordered mana declaration has no certified producer")
+            })?;
+        let postcost = match shadow
+            .postcost_choices_for_declared_action(action, &declaration_choice)?
+        {
+            mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
+            mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider { request_id } => {
+                return Ok(vec![ProjectedManaEntry::Deferred {
+                    source_id: source_id.to_string(),
+                    error: EngineError::new(format!(
+                        "automatic mana cost requires an unresolved provider decision: {request_id}",
+                    )),
+                }]);
+            }
+        };
+        let mut entries = Vec::new();
+        for result in postcost {
+            let mut declaration = action.clone();
+            declaration
+                .decisions
+                .insert("manaDeclaredOutput".into(), json!(symbols));
+            declaration
+                .decisions
+                .insert("manaProduced".into(), json!(result.symbols));
+            if let Some(identity) = Self::tracked_zone_identity(source) {
+                declaration
+                    .decisions
+                    .insert("manaSourceIncarnation".into(), json!(identity));
+            }
+            let mut key = declaration.clone();
+            key.id.clear();
+            key.label.clear();
+            key.decisions.remove("manaDeclaredOutput");
+            let key =
+                serde_json::to_string(&key).map_err(|error| EngineError::new(error.to_string()))?;
+            if seen.insert(key) {
+                let commuting_rank = (fixed_world
+                    && p == player_index
+                    && fixed_production(&result, source, FixedProduction::Commuting))
+                .then_some(c);
+                let once_per_source = p == player_index
+                    && fixed_production(&result, source, FixedProduction::OncePerSource);
+                let pure = origin
+                    .as_ref()
+                    .and_then(|origin| origin.program(source))
+                    .is_none_or(|rule| {
+                        mana_ability_execution::automatic_payment_capability(rule).is_safe()
+                    });
+                entries.push(ProjectedManaEntry::Choice {
+                    source_id: source_id.to_string(),
+                    cost_tier: mana_payment::mana_cost_tier(&result, pure),
+                    choice: result,
+                    declaration,
+                    commuting_rank,
+                    once_per_source,
+                });
+            }
+        }
+        Ok(entries)
+    }
+}
+
+/// The payment an ordered projection is read for.
+pub(super) struct OrderedSpending<'s> {
+    excluded_sources: &'s BTreeSet<String>,
+    spending_card: Option<&'s CardDefinition>,
+    ability_source: Option<&'s CardDefinition>,
+    spending_source_zone: Option<&'s str>,
+}
+
+/// How many projected worlds one discovery frame keeps.
+const MAX_MEMOIZED_PROJECTIONS: usize = 512;
+
+/// Payment-independent projections of the worlds reached from one
+/// immutable state, keyed by player and activation prefix. `None` marks a
+/// world only a direct projection can read.
+#[derive(Default)]
+pub(super) struct OrderedProjectionMemo {
+    projections: BTreeMap<(usize, Vec<String>), Option<std::rc::Rc<OrderedWorldProjection>>>,
+    /// Each source's producer plan in the state itself (`None` when it
+    /// fails), keyed by player and source.
+    root_plans: BTreeMap<(usize, String), Option<Vec<ManaChoice>>>,
+    /// Each ordered payment searched in the state itself.
+    payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
+}
+
+impl OrderedProjectionMemo {
+    pub(super) fn payment(
+        &self,
+        key: &OrderedPaymentKey,
+    ) -> Option<Result<Option<ManaPayment>, EngineError>> {
+        self.payments.get(key).cloned()
+    }
+
+    pub(super) fn record_payment(
+        &mut self,
+        key: OrderedPaymentKey,
+        payment: Result<Option<ManaPayment>, EngineError>,
+    ) {
+        self.payments.insert(key, payment);
+    }
+}
+
+/// Everything an ordered payment search reads besides the state: the
+/// player, the requirement, the excluded sources, and the spell, ability
+/// and zone the mana is spent for (cards by content, never by address).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct OrderedPaymentKey {
+    player_index: usize,
+    requirement: String,
+    excluded_sources: BTreeSet<String>,
+    spending_card: Option<String>,
+    ability_source: Option<String>,
+    spending_source_zone: Option<String>,
+}
+
+impl OrderedPaymentKey {
+    pub(super) fn new(
+        player_index: usize,
+        requirement: &ManaRequirement,
+        excluded_sources: &BTreeSet<String>,
+        spending_card: Option<&CardDefinition>,
+        ability_source: Option<&CardDefinition>,
+        spending_source_zone: Option<&str>,
+    ) -> Result<Self, EngineError> {
+        let card = |card: Option<&CardDefinition>| {
+            card.map(serde_json::to_string)
+                .transpose()
+                .map_err(|error| EngineError::new(error.to_string()))
+        };
+        Ok(Self {
+            player_index,
+            requirement: format!("{requirement:?}"),
+            excluded_sources: excluded_sources.clone(),
+            spending_card: card(spending_card)?,
+            ability_source: card(ability_source)?,
+            spending_source_zone: spending_source_zone.map(ToOwned::to_owned),
+        })
+    }
+}
+
+fn ordered_prefix_key(
+    player_index: usize,
+    prefix: &[ManaActivation],
+) -> Result<(usize, Vec<String>), EngineError> {
+    let declarations = prefix
+        .iter()
+        .map(|activation| {
+            let declaration = activation.declaration.as_deref().ok_or_else(|| {
+                EngineError::new("ordered mana prefix is missing its activation declaration")
+            })?;
+            serde_json::to_string(declaration).map_err(|error| EngineError::new(error.to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((player_index, declarations))
+}
+
+enum ProjectedManaEntry {
+    Choice {
+        source_id: String,
+        choice: ManaChoice,
+        declaration: LegalAction,
+        commuting_rank: Option<usize>,
+        once_per_source: bool,
+        cost_tier: u8,
+    },
+    /// A producer whose cost needs a provider decision.
+    Deferred {
+        source_id: String,
+        error: EngineError,
+    },
+    /// A declaration whose projection failed.
+    Failed {
+        source_id: String,
+        error: EngineError,
+    },
+}
+
+impl ProjectedManaEntry {
+    fn source_id(&self) -> &str {
+        match self {
+            Self::Choice { source_id, .. }
+            | Self::Deferred { source_id, .. }
+            | Self::Failed { source_id, .. } => source_id,
+        }
+    }
+}
+
+pub(super) struct OrderedWorldProjection {
+    pool: Vec<FloatingMana>,
+    life: i32,
+    fixed_world: bool,
+    /// Sources whose producer plan failed, in battlefield order.
+    source_failures: Vec<(String, EngineError)>,
+    entries: Vec<ProjectedManaEntry>,
+    /// Permanents with a mana ability that is not a fixed once-per-source
+    /// producer of an untapped permanent.
+    open_producers: Vec<String>,
+}
+
+impl OrderedWorldProjection {
+    /// The state one payment sees: the excluded sources' activations
+    /// removed, and the pool and outputs it may spend.
+    fn state_for(&self, spending: &OrderedSpending<'_>) -> Result<OrderedManaState, EngineError> {
+        let admitted = |source_id: &str| !spending.excluded_sources.contains(source_id);
+        if let Some((_, error)) = self
+            .source_failures
+            .iter()
+            .find(|(source_id, _)| admitted(source_id))
+        {
+            // A plan failure fails the direct projection at that source,
+            // before any declaration is examined.
+            return Err(error.clone());
+        }
+        let mut choices = Vec::new();
+        let mut every_choice_once_per_source = true;
+        let mut deferred_branch_error = None;
+        for entry in self
+            .entries
+            .iter()
+            .filter(|entry| admitted(entry.source_id()))
+        {
+            match entry {
+                ProjectedManaEntry::Choice {
+                    source_id,
+                    choice,
+                    declaration,
+                    commuting_rank,
+                    once_per_source,
+                    cost_tier,
+                } => {
+                    every_choice_once_per_source &= *once_per_source;
+                    let spendable = produced_mana_can_pay(
+                        &choice.spend_restriction,
+                        spending.spending_card,
+                        spending.ability_source,
+                        spending.spending_source_zone,
+                    );
+                    choices.push(OrderedManaChoice {
+                        source_id: source_id.clone(),
+                        spendable_symbols: if spendable { choice.symbols.len() } else { 0 },
+                        cost_tier: *cost_tier,
+                        choice: choice.clone(),
+                        declaration: declaration.clone(),
+                        commuting_rank: *commuting_rank,
+                    });
+                }
+                ProjectedManaEntry::Deferred { error, .. } => {
+                    if deferred_branch_error.is_none() {
+                        deferred_branch_error = Some(error.clone());
+                    }
+                }
+                ProjectedManaEntry::Failed { error, .. } => return Err(error.clone()),
+            }
+        }
+        let available_mana = self
+            .pool
+            .iter()
+            .enumerate()
+            .filter(|(_, mana)| {
+                mana_pool_entry_can_pay(
+                    mana,
+                    spending.spending_card,
+                    spending.ability_source,
+                    spending.spending_source_zone,
+                )
+            })
+            .map(|(index, mana)| {
+                (
+                    index,
+                    mana.symbol.clone(),
+                    mana.spend_restriction.as_ref().is_some_and(|restriction| {
+                        restriction["producedBySnowSource"].as_bool() == Some(true)
+                    }),
+                )
+            })
+            .collect::<Vec<_>>();
+        let available_mana_cant_be_countered_indices = available_mana
+            .iter()
+            .filter_map(|(index, _, _)| {
+                self.pool[*index]
+                    .spend_restriction
+                    .as_ref()
+                    .is_some_and(|restriction| {
+                        super::mana_retention::makes_spell_uncounterable(
+                            restriction,
+                            spending.spending_card,
+                        )
+                    })
+                    .then_some(*index)
+            })
+            .collect();
         // No producer outside `choices` can become usable: every other mana
         // ability of the player is a fixed-output producer or already tapped.
-        let closed_production = fixed_world
+        let closed_production = self.fixed_world
             && deferred_branch_error.is_none()
             && every_choice_once_per_source
-            && shadow.mana_abilities_are_once_per_source(player, excluded_sources);
+            && self
+                .open_producers
+                .iter()
+                .all(|source_id| !admitted(source_id));
         Ok(OrderedManaState {
             available_mana,
             available_mana_cant_be_countered_indices,
-            available_life,
+            available_life: self.life,
             choices,
             deferred_branch_error,
-            progress_key,
+            // The ordered kernel deliberately does not memoize worlds by
+            // resource counts. Avoid a full GameState serialization solely
+            // for an unused diagnostic key.
+            progress_key: String::new(),
             closed_production,
         })
     }
