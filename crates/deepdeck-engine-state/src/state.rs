@@ -30,7 +30,7 @@ fn is_false(value: &bool) -> bool {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "CardDefinitionWire")]
 pub struct CardDefinition {
     pub id: String,
     pub name: String,
@@ -51,6 +51,95 @@ pub struct CardDefinition {
     pub toughness: Option<String>,
     #[serde(default)]
     pub rules: Vec<Value>,
+}
+
+/// The `rulesMarker` that carries a card's color identity (CR 903.4) as card
+/// data. Every deck path builds it here so its shape stays the same.
+pub fn color_identity_marker<S: AsRef<str>>(colors: impl IntoIterator<Item = S>) -> Value {
+    let colors = colors
+        .into_iter()
+        .filter_map(|color| color.as_ref().trim().chars().next())
+        .map(|color| color.to_ascii_uppercase())
+        .collect::<std::collections::BTreeSet<_>>();
+    let ordered = ['W', 'U', 'B', 'R', 'G']
+        .into_iter()
+        .filter(|color| colors.contains(color))
+        .map(String::from)
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "kind": "rulesMarker",
+        "text": "Color identity",
+        "colorIdentity": ordered,
+    })
+}
+
+fn is_commander_marker(rule: &Value) -> bool {
+    rule.get("kind").and_then(Value::as_str) == Some("rulesMarker")
+        && rule.get("text").and_then(Value::as_str) == Some("Commander")
+}
+
+fn has_color_identity_marker(rules: &[Value]) -> bool {
+    rules.iter().any(|rule| {
+        rule.get("kind").and_then(Value::as_str) == Some("rulesMarker")
+            && rule.get("colorIdentity").is_some_and(Value::is_array)
+    })
+}
+
+/// Wire form of [`CardDefinition`]. Deck payloads built from card data (the
+/// Learner's local and competition decks, League deck versions) state a
+/// card's color identity as a top-level `colorIdentity` array. The engine
+/// keeps it as the commander's identity marker, so effects that read the
+/// commander's color identity (CR 903.4, e.g. Command Tower) work whatever
+/// path built the deck.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CardDefinitionWire {
+    id: String,
+    name: String,
+    type_line: String,
+    #[serde(default)]
+    is_commander: bool,
+    #[serde(default)]
+    is_token: bool,
+    #[serde(default)]
+    is_game_piece: bool,
+    #[serde(default)]
+    is_sideboard: bool,
+    #[serde(default)]
+    mana_cost: String,
+    #[serde(default)]
+    power: Option<String>,
+    #[serde(default)]
+    toughness: Option<String>,
+    #[serde(default)]
+    rules: Vec<Value>,
+    #[serde(default)]
+    color_identity: Option<Vec<String>>,
+}
+
+impl From<CardDefinitionWire> for CardDefinition {
+    fn from(wire: CardDefinitionWire) -> Self {
+        let mut rules = wire.rules;
+        if let Some(identity) = wire.color_identity
+            && (wire.is_commander || rules.iter().any(is_commander_marker))
+            && !has_color_identity_marker(&rules)
+        {
+            rules.push(color_identity_marker(identity));
+        }
+        Self {
+            id: wire.id,
+            name: wire.name,
+            type_line: wire.type_line,
+            is_commander: wire.is_commander,
+            is_token: wire.is_token,
+            is_game_piece: wire.is_game_piece,
+            is_sideboard: wire.is_sideboard,
+            mana_cost: wire.mana_cost,
+            power: wire.power,
+            toughness: wire.toughness,
+            rules,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

@@ -265,6 +265,69 @@ fn mana_context_commanderless_or_unchosen_color_is_undefined_not_all_colors() {
     }
 }
 
+/// A Learner competition seat sends its deck as card data: the commander's
+/// identity is a top-level `colorIdentity`, and its rules may be empty when
+/// none of its abilities compiled. Command Tower must still read that
+/// identity instead of failing the match.
+fn learner_seat_engine(commander_identity: Option<Value>) -> GameEngine {
+    let mut commander = json!({
+        "id": "b4d73cd9-1903-4bee-a8ec-204a168c846a",
+        "name": "Two-Color Commander",
+        "typeLine": "Legendary Creature",
+        "manaCost": "{2}{G}{W}",
+        "isCommander": true,
+        "section": "commander",
+        "rules": [],
+    });
+    if let Some(identity) = commander_identity {
+        commander["colorIdentity"] = identity;
+    }
+    let tower = json!({
+        "id": "command-tower",
+        "name": "Command Tower",
+        "typeLine": "Land",
+        "colorIdentity": [],
+        "rules": [mana_rule(json!({"kind":"chooseCommanderColor","amount":1}))],
+    });
+    let filler = json!({"id":"filler","name":"filler","typeLine":"Land","colorIdentity":[]});
+    let setup: GameSetup = serde_json::from_value(json!({
+        "openingHandSize": 0,
+        "startingPlayer": 0,
+        "players": (0..2).map(|i| json!({
+            "id": format!("batch-seat-{}", i + 1),
+            "name": format!("Seat {}", i + 1),
+            "startingLife": 40,
+            "cards": [commander.clone(), tower.clone(), filler.clone(), filler.clone()],
+        })).collect::<Vec<_>>(),
+    }))
+    .expect("Learner seat payload");
+    let mut e = GameEngine::new(setup, 601).expect("bounded engine");
+    let player = &mut e.state.players[1];
+    let position = player
+        .library
+        .iter()
+        .position(|card| card.definition.id == "command-tower")
+        .expect("Command Tower in the library");
+    let mut tower = player.library.remove(position);
+    tower.instance_id = "tower".into();
+    player.battlefield.push(tower);
+    e
+}
+
+#[test]
+fn commander_identity_from_seat_card_data_feeds_commander_color_mana() {
+    let e = learner_seat_engine(Some(json!(["G", "W"])));
+    let c = ManaProjectionContext::new(&e).expect("the identity came with the deck");
+    assert_eq!(
+        *c.types_for_source("tower").unwrap(),
+        ManaTypeProjection::Types(BTreeSet::from([ManaType::Green, ManaType::White]))
+    );
+
+    // Without any identity data the explicit contract still holds.
+    let error = expect_error(&learner_seat_engine(None));
+    assert_eq!(error.state, "mana.projection.commander-identity");
+}
+
 #[test]
 fn mana_context_lost_abilities_do_not_restore_intrinsic_mana() {
     let mut e = engine();
