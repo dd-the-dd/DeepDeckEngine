@@ -1,0 +1,221 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch32/graveyard-aura",
+  "cases": [
+    {
+      "id": "exact-animate-dead",
+      "request": {
+        "cardName": "Animate Dead",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "clause.verb.unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-dance-of-the-dead",
+      "request": {
+        "cardName": "Dance of the Dead",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Put enchanted creature card onto the battlefield tapped under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets +1/+1 and doesn't untap during its controller's untap step.\nAt the beginning of the upkeep of enchanted creature's controller, that player may pay {1}{B}. If the player does, untap that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "clause.verb.unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-necromancy",
+      "request": {
+        "cardName": "Necromancy",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "You may cast this spell as though it had flash. If you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step.\nWhen this enchantment enters, if it's on the battlefield, it becomes an Aura with \"enchant creature put onto the battlefield with Necromancy.\" Put target creature card from a graveyard onto the battlefield under your control and attach this enchantment to it. When this enchantment leaves the battlefield, that creature's controller sacrifices it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "clause.verb.unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ability-animate-dead-enchant-line",
+      "request": {
+        "cardName": "Animate Dead",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a graveyard",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "enchant"
+              },
+              {
+                "pointer": "/ability/zone/kind",
+                "equals": "anyGraveyard"
+              },
+              {
+                "pointer": "/ability/where/kind",
+                "equals": "cardTypeContains"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-artifact-card-in-your-graveyard",
+      "request": {
+        "cardName": "Probe Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant artifact card in your graveyard",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "enchant"
+              },
+              {
+                "pointer": "/ability/zone/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/ability/where/kind",
+                "equals": "cardTypeContains"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-creature-card-in-an-opponents-graveyard",
+      "request": {
+        "cardName": "Probe Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in an opponent's graveyard",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "enchant"
+              },
+              {
+                "pointer": "/ability/zone/kind",
+                "equals": "anyGraveyard"
+              },
+              {
+                "pointer": "/ability/where/kind",
+                "equals": "cardTypeContains"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-creature-card-in-a-library",
+      "request": {
+        "cardName": "Probe Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a library",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "card-target.source-capability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-creature-in-a-graveyard-permanent-domain",
+      "request": {
+        "cardName": "Probe Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature you control in a graveyard",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "keyword.enchant.object-domain"
+          }
+        ]
+      }
+    }
+  ]
+}
