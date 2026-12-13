@@ -10,6 +10,34 @@
 use super::*;
 
 impl GameEngine {
+    /// Records that the resolving ability's source is linked to one object
+    /// it put into `zone` other than exile (CR 607.2a): `put onto the
+    /// battlefield with this Aura`, `that creature`. The same rule-modifier
+    /// store and record fields as a linked exile, under its own kind so the
+    /// exile readers (`cardsExiledWithSource`) never answer it; the
+    /// recorded definition is the object's last known information.
+    pub(super) fn register_linked_object(
+        &mut self,
+        source: &CardInstance,
+        object_id: &str,
+        zone: &str,
+    ) -> Result<(), EngineError> {
+        let definition = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .find(|card| card.instance_id == object_id)
+            .map(|card| card.definition.clone())
+            .ok_or_else(|| EngineError::new("a linked object requires the object in its zone"))?;
+        self.state.rule_modifiers.push(json!({
+            "kind": "linkedWithSource", "sourceCardInstanceId": source.instance_id,
+            "cardInstanceId": object_id, "zone": zone,
+            "lastKnownDefinition": definition,
+        }));
+        Ok(())
+    }
+
     /// Whether the exile primitive asks for its cards to be linked.
     pub(super) fn exile_links_to_source(effect: &Value) -> bool {
         effect["linkToSource"].as_bool() == Some(true)

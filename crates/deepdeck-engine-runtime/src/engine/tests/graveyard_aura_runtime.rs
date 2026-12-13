@@ -125,3 +125,87 @@ fn aura_attached_to_a_graveyard_card_survives_sba_until_the_card_leaves() {
     assert!(engine.state.players[0].battlefield.is_empty());
     assert_eq!(engine.state.players[0].graveyard.len(), 1);
 }
+
+/// CR 303.4a / 607.2a: `Return enchanted creature card to the battlefield
+/// under your control and attach this Aura to it.` as lowered: the card the
+/// Aura enchants in an opponent's graveyard enters under the Aura
+/// controller's control, the Aura is attached to the new permanent and the
+/// Aura remembers it as its linked object.
+#[test]
+fn attached_card_returns_under_aura_controller_linked_and_reattached() {
+    let mut engine = test_engine(2);
+    let host = test_instance(
+        "their-bear",
+        test_definition("their-bear", "Creature - Bear"),
+        "player-1",
+    );
+    let host = admitted(&mut engine, host);
+    engine.state.players[1].graveyard.push(host);
+    let mut aura = graveyard_aura();
+    aura.attached_to = Some("their-bear".to_string());
+    let aura = admitted(&mut engine, aura);
+    engine.state.players[0].battlefield.push(aura.clone());
+    let stack_object = StackObject {
+        id: "stack:aura-trigger".to_string(),
+        controller: "player-0".to_string(),
+        card: aura,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let effects = json!([
+        {
+            "kind": "moveCards",
+            "cards": { "kind": "attachedObject", "attachment": { "kind": "self" } },
+            "to": {
+                "kind": "battlefield",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "tapped": false
+            },
+            "bind": "movedOntoBattlefield",
+            "linkToSource": true
+        },
+        {
+            "kind": "attachPermanent",
+            "attachment": { "kind": "self" },
+            "to": { "kind": "singleBoundObject", "binding": "movedOntoBattlefield" }
+        },
+    ]);
+    let mut bindings = BTreeMap::new();
+    let mut decisions = BTreeMap::new();
+    engine
+        .execute_effects(
+            &effects,
+            &stack_object,
+            &mut bindings,
+            &mut decisions,
+            &mut EmeritusDecisionProvider,
+        )
+        .expect("the lowered return-and-attach program executes");
+    assert!(engine.state.players[1].graveyard.is_empty());
+    let creature = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == "their-bear")
+        .expect("the enchanted card entered under the Aura controller's control");
+    assert_eq!(creature.controller, "player-0");
+    let aura = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == "aura")
+        .expect("the Aura stays on the battlefield");
+    assert_eq!(aura.attached_to.as_deref(), Some("their-bear"));
+    let links = engine
+        .state
+        .rule_modifiers
+        .iter()
+        .filter(|modifier| {
+            modifier["kind"] == "linkedWithSource" && modifier["sourceCardInstanceId"] == "aura"
+        })
+        .map(|modifier| modifier["cardInstanceId"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(links, vec![json!("their-bear")]);
+}

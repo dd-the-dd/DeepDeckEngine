@@ -511,8 +511,54 @@ pub(in crate::oracle::canonical) fn recognize_attached_object_reference(
         },
     )?;
     cursor.consume(&noun)?;
+    // `enchanted creature card` names a card, not a permanent: the shared
+    // attached-card reader below owns it.
+    cursor.require(
+        !cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("card")),
+        "an attached permanent, not an attached card",
+    )?;
     cursor.enter("reference.attached-object.complete");
     Ok(role)
+}
+
+/// `enchanted CARD-TYPE card`: the card an Aura source is attached to
+/// outside the battlefield, when its enchant ability names a zone (`Enchant
+/// creature card in a graveyard`, CR 303.4a, 702.5a). The card type restates
+/// the enchant restriction, as `enchanted Mountain` does for a permanent.
+/// Only an Aura enchants a card; the runtime binds the object the source is
+/// attached to as a card in its zone.
+pub(in crate::oracle::canonical) fn recognize_attached_card_reference(
+    cursor: &mut OracleTokenCursor<'_>,
+    source_attachment: Option<AttachedObjectRole>,
+) -> MachineResult<AttachedObjectRole> {
+    cursor.enter("reference.attached-card.role");
+    cursor.require(
+        cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("enchanted")),
+        "`enchanted` before an attached card",
+    )?;
+    cursor.require(
+        source_attachment == Some(AttachedObjectRole::Enchanted),
+        "an Aura source for `enchanted ... card`",
+    )?;
+    cursor.consume("enchanted")?;
+    cursor.enter("reference.attached-card.type");
+    let noun = cursor
+        .peek()
+        .ok_or_else(|| cursor.fail("a card type after `enchanted`"))?
+        .to_string();
+    cursor.require(
+        lookup_permanent_card_type(&noun, AcceptedForms::SingularOnly).is_some(),
+        "a permanent card type after `enchanted`",
+    )?;
+    cursor.consume(&noun)?;
+    cursor.enter("reference.attached-card.noun");
+    cursor.consume("card")?;
+    cursor.enter("reference.attached-card.complete");
+    Ok(AttachedObjectRole::Enchanted)
 }
 pub(in crate::oracle::canonical) fn recognize_player_reference(
     cursor: &mut OracleTokenCursor<'_>,

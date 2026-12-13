@@ -413,6 +413,21 @@ fn operand(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardOperandNode>
     if let Some(selection) = try_recognize_definite_this_way_cards(cursor)? {
         return Ok(CardOperandNode::Selection(selection));
     }
+    // `enchanted creature card`: the card the Aura source is attached to,
+    // read through the shared attached-card reference (CR 303.4a); the
+    // lowerer reads it as the card that object is.
+    if super::attached_object_reference_starts(cursor)
+        && cursor
+            .peek_ahead(2)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("card"))
+    {
+        let role = super::installed_binding_environment(cursor).source_attachment;
+        let role = super::recognize_attached_card_reference(cursor, role)?;
+        return Ok(CardOperandNode::ObjectAntecedent {
+            reference: CardCollectionReferenceNode::Selected,
+            object: PermanentEffectReference::Attached(role),
+        });
+    }
     // `that card` is a nominal anaphor, `it` a bare pronoun: both read the
     // selected card, but only the pronoun may name the spell a preposed
     // cast fact just named (CR 608.2c).

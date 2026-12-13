@@ -1,0 +1,253 @@
+{
+ "schemaVersion": "deepdeck-parser-fixture/v1",
+ "id": "batch33/aura-linked-return",
+ "cases": [
+  {
+   "id": "probe-return-enchanted-card-and-attach",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, return enchanted creature card to the battlefield under your control and attach this Aura to it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "moveCards"
+       },
+       {
+        "pointer": "/effects/0/cards/kind",
+        "equals": "attachedObject"
+       },
+       {
+        "pointer": "/effects/0/cards/attachment/kind",
+        "equals": "self"
+       },
+       {
+        "pointer": "/effects/0/to/kind",
+        "equals": "battlefield"
+       },
+       {
+        "pointer": "/effects/0/linkToSource",
+        "equals": true
+       },
+       {
+        "pointer": "/effects/1/kind",
+        "equals": "attachPermanent"
+       },
+       {
+        "pointer": "/effects/1/attachment/kind",
+        "equals": "self"
+       },
+       {
+        "pointer": "/effects/0/bind",
+        "equals": "movedOntoBattlefield"
+       },
+       {
+        "pointer": "/effects/1/to/kind",
+        "equals": "singleBoundObject"
+       },
+       {
+        "pointer": "/effects/1/to/binding",
+        "equals": "movedOntoBattlefield"
+       },
+       {
+        "pointer": "/effects/0/to/player/kind",
+        "equals": "controllerOf"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-put-enchanted-card-tapped-and-attach",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, put enchanted creature card onto the battlefield tapped under your control and attach this Aura to it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "moveCards"
+       },
+       {
+        "pointer": "/effects/0/cards/kind",
+        "equals": "attachedObject"
+       },
+       {
+        "pointer": "/effects/0/cards/attachment/kind",
+        "equals": "self"
+       },
+       {
+        "pointer": "/effects/0/to/kind",
+        "equals": "battlefield"
+       },
+       {
+        "pointer": "/effects/0/linkToSource",
+        "equals": true
+       },
+       {
+        "pointer": "/effects/0/to/tapped",
+        "equals": true
+       },
+       {
+        "pointer": "/effects/1/kind",
+        "equals": "attachPermanent"
+       },
+       {
+        "pointer": "/effects/1/attachment/kind",
+        "equals": "self"
+       },
+       {
+        "pointer": "/effects/0/bind",
+        "equals": "movedOntoBattlefield"
+       },
+       {
+        "pointer": "/effects/1/to/kind",
+        "equals": "singleBoundObject"
+       },
+       {
+        "pointer": "/effects/1/to/binding",
+        "equals": "movedOntoBattlefield"
+       },
+       {
+        "pointer": "/effects/0/to/player/kind",
+        "equals": "controllerOf"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-return-enchanted-card-alone",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, return enchanted creature card to the battlefield under your control.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "moveCards"
+       },
+       {
+        "pointer": "/effects/0/cards/kind",
+        "equals": "attachedObject"
+       },
+       {
+        "pointer": "/effects/0/cards/attachment/kind",
+        "equals": "self"
+       },
+       {
+        "pointer": "/effects/0/to/kind",
+        "equals": "battlefield"
+       },
+       {
+        "pointer": "/effects/0/linkToSource",
+        "equals": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-enchanted-card-under-opponent-control",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, return enchanted creature card to the battlefield under target opponent's control.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 1,
+      "code": "oracle_machine_failure",
+      "state": "reference.attached-object.nominal"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-equipped-creature-card",
+   "request": {
+    "cardName": "Probe Equipment",
+    "typeLine": "Artifact — Equipment",
+    "manaCost": "{1}",
+    "oracleText": "Whenever equipped creature attacks, return equipped creature card to the battlefield under your control.\nEquip {1}",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 0,
+      "code": "oracle_machine_failure",
+      "state": "reference.attached-object.nominal"
+     }
+    ]
+   }
+  },
+  {
+   "id": "exact-animate-dead-remaining-gap",
+   "request": {
+    "cardName": "Animate Dead",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 1,
+      "code": "oracle_machine_failure",
+      "state": "clause.verb.unsupported"
+     }
+    ]
+   }
+  }
+ ]
+}

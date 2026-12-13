@@ -971,6 +971,18 @@ impl CardCollectionMemory {
         reference: CardCollectionReferenceNode,
         object: PermanentEffectReference,
     ) -> MachineResult<(Value, Option<i64>)> {
+        // `enchanted creature card`: the one card the source is attached to
+        // in its zone (CR 303.4a), not a battlefield permanent.
+        if let PermanentEffectReference::Attached(_) = object {
+            cursor.require(
+                reference == CardCollectionReferenceNode::Selected,
+                "one attached card",
+            )?;
+            return Ok((
+                json!({"kind":"attachedObject","attachment":self_ref()}),
+                Some(1),
+            ));
+        }
         let value = super::permanent_subject::bound_permanent_reference_value(
             object,
             &self.object_bindings,
@@ -4363,14 +4375,27 @@ impl CardCollectionMemory {
                         }
                         None => None,
                     };
+                    let mut movement = json!({"kind":"moveCards", "cards":cards, "to":to});
                     if binds {
                         self.allocate_moved_onto_battlefield();
-                        effects.push(json!({"kind":"moveCards", "cards":cards, "to":to,
-                            "bind":MOVED_ONTO_BATTLEFIELD_BINDING}));
+                        movement["bind"] = json!(MOVED_ONTO_BATTLEFIELD_BINDING);
                     } else {
                         self.shadowed_battlefield_entry = true;
-                        effects.push(json!({"kind":"moveCards", "cards":cards, "to":to}));
                     }
+                    // CR 607.2a: the card the source is attached to, put onto
+                    // the battlefield by the source's own ability, stays
+                    // linked to that source (`that creature`, `put onto the
+                    // battlefield with this Aura`).
+                    if matches!(
+                        operand,
+                        CardOperandNode::ObjectAntecedent {
+                            object: PermanentEffectReference::Attached(_),
+                            ..
+                        }
+                    ) {
+                        movement["linkToSource"] = json!(true);
+                    }
+                    effects.push(movement);
                     if let Some(recipient) = attachment {
                         effects.push(json!({"kind":"attachPermanent",
                             "attachment":bound(MOVED_ONTO_BATTLEFIELD_BINDING),
