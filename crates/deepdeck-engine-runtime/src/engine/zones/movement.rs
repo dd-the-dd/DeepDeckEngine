@@ -440,8 +440,10 @@ impl GameEngine {
     }
 
     /// CR 704.5m / 303.4d: Auras whose enchant restriction (or protection of
-    /// the enchanted permanent) no longer permits their attachment. Auras with
-    /// a zone-linked enchant ability keep their dedicated entry handling.
+    /// the enchanted permanent) no longer permits their attachment. An Aura
+    /// whose restriction names a card zone (`creature card in a graveyard`)
+    /// is legally attached only to a card still matching it in that zone
+    /// (CR 303.4a, 704.5m).
     pub(in crate::engine) fn illegally_attached_auras(&self) -> Vec<String> {
         self.state
             .players
@@ -450,8 +452,24 @@ impl GameEngine {
             .filter(|aura| !aura.flags.get("phasedOut").copied().unwrap_or(false))
             .filter_map(|aura| {
                 let enchant_ability = enchant_ability_of(&aura.definition)?;
-                if enchant_ability.get("where").is_none() || enchant_ability.get("zone").is_some() {
+                if enchant_ability.get("where").is_none() {
                     return None;
+                }
+                if enchant_ability.get("zone").is_some() {
+                    let legal = aura.attached_to.as_deref().is_some_and(|attached_id| {
+                        self.selection_candidates_with_decisions(
+                            &aura.controller,
+                            &enchant_candidates_shape(enchant_ability),
+                            &BTreeMap::new(),
+                            false,
+                        )
+                        .is_some_and(|candidates| {
+                            candidates.contains(&TargetRef::Card {
+                                instance_id: attached_id.to_string(),
+                            })
+                        })
+                    });
+                    return (!legal).then(|| aura.instance_id.clone());
                 }
                 let legal = aura.attached_to.as_deref().is_some_and(|attached_id| {
                     let Some((player_index, card_index)) = self.permanent_position(attached_id)

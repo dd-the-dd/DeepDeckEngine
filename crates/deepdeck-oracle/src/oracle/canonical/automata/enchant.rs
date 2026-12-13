@@ -2,12 +2,20 @@
 //! target (CR 303.4a) and what the Aura can be attached to (CR 303.4d, 704.5m).
 //! The restriction is the shared target-slot object query; this envelope only
 //! owns the keyword word, the Aura source face and the optional terminator.
+//! A card restriction may name its zone (`creature card in a graveyard`,
+//! CR 303.4a, 115.1c); the zone is read by the shared card-origin reader.
 use super::super::{MachineResult, OracleTokenCursor};
-use super::{ObjectKind, TargetSelector, recognize_target_slot_selector};
+use super::{
+    CardTargetZoneOwner, CardZoneName, ObjectKind, ObjectPredicate, TargetSelector,
+    declaration_predicate_is_closed, read_card_zone_origin, recognize_target_slot_selector,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct EnchantKeywordNode {
     pub object: TargetSelector,
+    /// `in a graveyard`: the restriction names cards in that zone instead of
+    /// permanents (CR 303.4a, 303.4f).
+    pub zone: Option<(CardTargetZoneOwner, CardZoneName)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +37,7 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
     let mut state = EnchantState::Keyword;
     let mut object = None;
     let mut object_span = (0, 0);
+    let mut zone = None;
     loop {
         state = match state {
             EnchantState::Keyword => {
@@ -47,18 +56,47 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
             EnchantState::ObjectDomain => {
                 cursor.enter("keyword.enchant.object-domain");
                 let selector = cursor.require_value(object.as_ref(), "an enchantable object")?;
-                // The keyword's domain is the battlefield, so a bare subtype
-                // (`Forest`) is a permanent query; card-domain predicates are not.
-                cursor.require(
-                    matches!(
-                        selector,
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("in"))
+                {
+                    // `creature card in a graveyard`: a card-domain query
+                    // with no controller, then the shared card origin.
+                    let card_query = match selector {
                         TargetSelector::Object(predicate)
-                            | TargetSelector::ControlledObject { predicate, .. }
-                            if predicate.supports_domain(ObjectKind::Permanent)
-                    ),
-                    "a permanent object restriction; player, zone and cross-domain Aura attachment are not represented",
-                )?;
-                EnchantState::Terminator
+                            if predicate.is_in_domain(ObjectKind::Card) =>
+                        {
+                            Some(predicate)
+                        }
+                        _ => None,
+                    };
+                    let predicate: &ObjectPredicate = cursor.require_value(
+                        card_query,
+                        "a card-domain restriction with no controller before its zone",
+                    )?;
+                    cursor.require(
+                        declaration_predicate_is_closed(predicate),
+                        "a card restriction closed at declaration",
+                    )?;
+                    cursor.consume("in")?;
+                    zone = Some(read_card_zone_origin(cursor)?);
+                    object_span.1 = cursor.position();
+                    EnchantState::Terminator
+                } else {
+                    // The keyword's domain is the battlefield, so a bare
+                    // subtype (`Forest`) is a permanent query; card-domain
+                    // predicates are not.
+                    cursor.require(
+                        matches!(
+                            selector,
+                            TargetSelector::Object(predicate)
+                                | TargetSelector::ControlledObject { predicate, .. }
+                                if predicate.supports_domain(ObjectKind::Permanent)
+                        ),
+                        "a permanent object restriction, or a card restriction in a named zone",
+                    )?;
+                    EnchantState::Terminator
+                }
             }
             EnchantState::Terminator => {
                 cursor.enter("keyword.enchant.terminator");
@@ -105,6 +143,7 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
                 cursor.finish()?;
                 return Ok(EnchantKeywordNode {
                     object: cursor.require_value(object, "an enchantable object")?,
+                    zone,
                 });
             }
         };

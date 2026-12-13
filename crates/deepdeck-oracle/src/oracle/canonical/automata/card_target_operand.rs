@@ -73,7 +73,9 @@ fn declaration_comparison_is_closed(
 // its color count and its printed power, toughness and mana value are the
 // definition view every card-candidate matcher evaluates. A choice made later,
 // on resolution, is not available to a declaration.
-fn declaration_predicate_is_closed(predicate: &ObjectPredicate) -> bool {
+pub(in crate::oracle::canonical) fn declaration_predicate_is_closed(
+    predicate: &ObjectPredicate,
+) -> bool {
     match predicate {
         ObjectPredicate::NumericComparison { left, right, .. } => {
             declaration_comparison_is_closed(*left, right)
@@ -102,6 +104,91 @@ fn declaration_predicate_is_closed(predicate: &ObjectPredicate) -> bool {
         | ObjectPredicate::Relation(_)
         | ObjectPredicate::ObjectKind(_) => true,
     }
+}
+
+/// The owner and zone of a card origin after its `from`/`in` relation
+/// (`your graveyard`, `an opponent's graveyard`, `a graveyard`,
+/// `graveyards`). Shared by declared card targets and by card-domain
+/// restrictions such as `Enchant creature card in a graveyard` (CR 303.4a);
+/// only the graveyard is a proved declaration domain.
+pub(in crate::oracle::canonical) fn read_card_zone_origin(
+    trial: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(CardTargetZoneOwner, CardZoneName)> {
+    trial.enter("card-target.source-owner");
+    let (owner, plural) = match trial.peek().map(str::to_ascii_lowercase).as_deref() {
+        Some("your") => {
+            trial.consume("your")?;
+            (
+                CardTargetZoneOwner::Player(LocalPlayerReference::Controller),
+                false,
+            )
+        }
+        Some("an")
+            if trial.peek_ahead(1).is_some_and(|raw| {
+                raw.eq_ignore_ascii_case("opponent's")
+                    || raw.eq_ignore_ascii_case("opponent\u{2019}s")
+            }) =>
+        {
+            trial.consume("an")?;
+            let possessive = trial.peek().unwrap_or("opponent's").to_owned();
+            trial.consume(&possessive)?;
+            (CardTargetZoneOwner::Opponent, false)
+        }
+        Some("a") => {
+            trial.consume("a")?;
+            if trial
+                .peek()
+                .is_some_and(|s| s.eq_ignore_ascii_case("single"))
+            {
+                trial.consume("single")?;
+            }
+            (CardTargetZoneOwner::OnePlayer, false)
+        }
+        Some("any") => {
+            trial.consume("any")?;
+            (CardTargetZoneOwner::AnyPlayer, false)
+        }
+        Some("graveyards") => (CardTargetZoneOwner::AnyPlayer, true),
+        // `from that player's graveyard`, `from defending player's
+        // graveyard`: the player the binding environment names (the
+        // player the triggering event records), through the shared
+        // bound-possessive reader.
+        Some("that" | "defending") => {
+            let player = try_recognize_bound_possessive_player(trial)?
+                .ok_or_else(|| trial.fail("a bound possessive zone owner"))?;
+            (
+                CardTargetZoneOwner::Player(LocalPlayerReference::Bound(player)),
+                false,
+            )
+        }
+        _ => {
+            return Err(trial.fail("an explicit source zone owner, a single zone, or graveyards"));
+        }
+    };
+    trial.enter("card-target.source-zone");
+    if !plural {
+        trial.require(
+            !trial
+                .peek()
+                .is_some_and(|raw| raw.eq_ignore_ascii_case("graveyards")),
+            "a singular card zone after a singular owner/article",
+        )?;
+    }
+    let zone_start = trial.checkpoint();
+    let zone = if plural {
+        trial.consume("graveyards")?;
+        CardZoneName::Graveyard
+    } else {
+        recognize_card_zone_atom(trial)?
+    };
+    if zone != CardZoneName::Graveyard {
+        let mut diagnostic = trial.clone();
+        diagnostic.rollback(zone_start);
+        diagnostic.enter("card-target.source-capability");
+        return Err(diagnostic
+            .fail("a proved graveyard targeting domain; hidden-zone targets remain unpromoted"));
+    }
+    Ok((owner, zone))
 }
 
 /// The declared head of one card target slot: `target`, `another target`,
@@ -319,83 +406,7 @@ pub(in crate::oracle::canonical) fn try_recognize_card_target_operands(
         trial.enter("card-target.source-relation");
         trial.consume(relation.as_deref().unwrap_or("from"))?;
         committed = true;
-        trial.enter("card-target.source-owner");
-        let (owner, plural) = match trial.peek().map(str::to_ascii_lowercase).as_deref() {
-            Some("your") => {
-                trial.consume("your")?;
-                (
-                    CardTargetZoneOwner::Player(LocalPlayerReference::Controller),
-                    false,
-                )
-            }
-            Some("an")
-                if trial.peek_ahead(1).is_some_and(|raw| {
-                    raw.eq_ignore_ascii_case("opponent's")
-                        || raw.eq_ignore_ascii_case("opponent\u{2019}s")
-                }) =>
-            {
-                trial.consume("an")?;
-                let possessive = trial.peek().unwrap_or("opponent's").to_owned();
-                trial.consume(&possessive)?;
-                (CardTargetZoneOwner::Opponent, false)
-            }
-            Some("a") => {
-                trial.consume("a")?;
-                if trial
-                    .peek()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("single"))
-                {
-                    trial.consume("single")?;
-                }
-                (CardTargetZoneOwner::OnePlayer, false)
-            }
-            Some("any") => {
-                trial.consume("any")?;
-                (CardTargetZoneOwner::AnyPlayer, false)
-            }
-            Some("graveyards") => (CardTargetZoneOwner::AnyPlayer, true),
-            // `from that player's graveyard`, `from defending player's
-            // graveyard`: the player the binding environment names (the
-            // player the triggering event records), through the shared
-            // bound-possessive reader.
-            Some("that" | "defending") => {
-                let player = try_recognize_bound_possessive_player(&mut trial)?
-                    .ok_or_else(|| trial.fail("a bound possessive zone owner"))?;
-                (
-                    CardTargetZoneOwner::Player(LocalPlayerReference::Bound(player)),
-                    false,
-                )
-            }
-            _ => {
-                return Err(
-                    trial.fail("an explicit source zone owner, a single zone, or graveyards")
-                );
-            }
-        };
-        trial.enter("card-target.source-zone");
-        if !plural {
-            trial.require(
-                !trial
-                    .peek()
-                    .is_some_and(|raw| raw.eq_ignore_ascii_case("graveyards")),
-                "a singular card zone after a singular owner/article",
-            )?;
-        }
-        let zone_start = trial.checkpoint();
-        let zone = if plural {
-            trial.consume("graveyards")?;
-            CardZoneName::Graveyard
-        } else {
-            recognize_card_zone_atom(&mut trial)?
-        };
-        if zone != CardZoneName::Graveyard {
-            let mut diagnostic = trial.clone();
-            diagnostic.rollback(zone_start);
-            diagnostic.enter("card-target.source-capability");
-            return Err(diagnostic.fail(
-                "a proved graveyard targeting domain; hidden-zone targets remain unpromoted",
-            ));
-        }
+        let (owner, zone) = read_card_zone_origin(&mut trial)?;
         if let [branch] = branches.as_mut_slice() {
             // `target creature card in your graveyard that was put there from
             // the battlefield this turn`: the shared relative slot qualifies

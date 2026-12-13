@@ -121,6 +121,9 @@ mod attach_legality_runtime;
 #[path = "tests/enchant_aura_runtime.rs"]
 mod enchant_aura_runtime;
 
+#[path = "tests/graveyard_aura_runtime.rs"]
+mod graveyard_aura_runtime;
+
 #[path = "tests/path_to_exile.rs"]
 mod path_to_exile;
 

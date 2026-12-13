@@ -142,11 +142,16 @@ pub(in crate::engine) fn card_choice_candidates_supported(candidates: &Value) ->
 /// state-based action for an illegally attached Aura.
 pub(in crate::engine) fn enchant_candidates_shape(enchant_ability: &Value) -> Value {
     if enchant_ability.get("zone").is_some() {
-        json!({
+        let mut candidates = json!({
             "kind": "cards",
             "zone": enchant_ability["zone"].clone(),
             "where": enchant_ability["where"].clone(),
-        })
+        });
+        // `in an opponent's graveyard`: cards an opponent owns.
+        if let Some(owner) = enchant_ability.get("owner") {
+            candidates["owner"] = owner.clone();
+        }
+        candidates
     } else {
         let mut candidates = json!({
             "kind": "permanents",
