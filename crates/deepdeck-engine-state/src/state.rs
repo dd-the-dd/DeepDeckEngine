@@ -209,7 +209,7 @@ pub struct CardInstance {
     pub attached_to: Option<String>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EffectivePowerToughness {
     pub current_power: i32,
@@ -370,6 +370,12 @@ pub struct GameState {
     pub events: Vec<GameEvent>,
     pub unsupported_rules: Vec<UnsupportedRule>,
     pub outcome: Option<GameOutcome>,
+    /// The current power and toughness of each battlefield creature, by
+    /// instance id, after every continuous effect and counter (CR 613). A view
+    /// projection fills it so every reader (tables, agents, replays) shows the
+    /// engine's values instead of recomputing them; rules never read it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub calculated_stats: BTreeMap<String, EffectivePowerToughness>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

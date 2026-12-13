@@ -2103,6 +2103,7 @@ mod tests {
                 reason: crate::engine::GameEndReason::SpellOrAbility,
                 turn_number: 17,
             }),
+            calculated_stats: Default::default(),
         };
 
         let report = build_game_analytics_report(
@@ -2776,6 +2777,7 @@ mod tests {
             events: Vec::new(),
             unsupported_rules: Vec::new(),
             outcome: None,
+            calculated_stats: Default::default(),
         };
 
         let snapshot = player_turn_snapshot(&state, "player-1").expect("player snapshot");
@@ -2809,6 +2811,7 @@ mod tests {
             events: Vec::new(),
             unsupported_rules: Vec::new(),
             outcome: None,
+            calculated_stats: Default::default(),
         };
         let request = EngineDecisionRequest {
             id: "test".to_string(),
@@ -2859,6 +2862,7 @@ mod tests {
             events: Vec::new(),
             unsupported_rules: Vec::new(),
             outcome: None,
+            calculated_stats: Default::default(),
         };
 
         let owner_snapshot = player_turn_snapshot(&state, "player-1").expect("owner snapshot");

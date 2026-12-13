@@ -126,3 +126,107 @@ fn controller_event_history_condition_counts_only_the_current_turn() {
         "history of an earlier turn does not count"
     );
 }
+
+/// The compiled static of a creature with printed `power`/`toughness`.
+fn compiled_creature(id: &str, type_line: &str, power: &str, rule: &str) -> CardDefinition {
+    serde_json::from_value(json!({
+        "id": id, "name": id, "typeLine": type_line,
+        "power": power, "toughness": power,
+        "rules": [serde_json::from_str::<Value>(rule).expect("compiled rule is JSON")],
+    }))
+    .expect("compiled definition is valid")
+}
+
+fn current_stats(engine: &GameEngine, id: &str) -> (i32, i32) {
+    let stats = &GameEngine::effective_power_toughness(&engine.state)[id];
+    (stats.current_power, stats.current_toughness)
+}
+
+// Dragon's Rage Channeler as compiled from its Oracle text (delirium, CR 611.3a).
+const DELIRIUM_RULE: &str = r#"{"activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},"condition":{"kind":"compare","left":{"kind":"countDistinctCardTypes","zone":{"kind":"graveyard","player":{"kind":"controllerOf","object":{"kind":"self"}}}},"operator":">=","right":{"kind":"integer","value":4}},"kind":"staticAbility","modifiers":[{"kind":"modifyPowerToughness","objects":{"kind":"self"},"power":{"kind":"integer","value":2},"toughness":{"kind":"integer","value":2}},{"keyword":"flying","kind":"grantKeyword","objects":{"kind":"self"}},{"kind":"attackEachCombatIfAble","object":{"kind":"self"}}],"source":{"kind":"self"}}"#;
+// The Construct token as compiled from its Oracle text.
+const CONSTRUCT_RULE: &str = r#"{"activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},"kind":"staticAbility","modifiers":[{"kind":"modifyPowerToughness","objects":{"kind":"self"},"power":{"kind":"countPermanents","player":{"kind":"controllerOf","object":{"kind":"self"}},"where":{"kind":"cardTypeContains","value":"Artifact"}},"toughness":{"kind":"countPermanents","player":{"kind":"controllerOf","object":{"kind":"self"}},"where":{"kind":"cardTypeContains","value":"Artifact"}}}],"source":{"kind":"self"}}"#;
+
+#[test]
+fn delirium_grows_the_creature_with_four_card_types_in_its_graveyard() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(test_instance(
+        "channeler",
+        compiled_creature("channeler", "Creature - Human Shaman", "1", DELIRIUM_RULE),
+        "player-0",
+    ));
+    for (id, type_line) in [
+        ("bolt", "Instant"),
+        ("ponder", "Sorcery"),
+        ("forest", "Land"),
+    ] {
+        engine.state.players[0].graveyard.push(test_instance(
+            id,
+            test_definition(id, type_line),
+            "player-0",
+        ));
+    }
+    assert_eq!(
+        current_stats(&engine, "channeler"),
+        (1, 1),
+        "three card types: no delirium"
+    );
+
+    engine.state.players[1].graveyard.push(test_instance(
+        "opposing-relic",
+        test_definition("opposing-relic", "Artifact"),
+        "player-1",
+    ));
+    assert_eq!(
+        current_stats(&engine, "channeler"),
+        (1, 1),
+        "an opponent's graveyard does not count"
+    );
+
+    engine.state.players[0].graveyard.push(test_instance(
+        "bauble",
+        test_definition("bauble", "Artifact"),
+        "player-0",
+    ));
+    assert_eq!(
+        current_stats(&engine, "channeler"),
+        (3, 3),
+        "four card types: +2/+2"
+    );
+}
+
+#[test]
+fn a_construct_counts_every_artifact_its_controller_controls() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(test_instance(
+        "construct",
+        compiled_creature(
+            "construct",
+            "Token Artifact Creature - Construct",
+            "0",
+            CONSTRUCT_RULE,
+        ),
+        "player-0",
+    ));
+    assert_eq!(
+        current_stats(&engine, "construct"),
+        (1, 1),
+        "the Construct is an artifact itself"
+    );
+
+    engine.state.players[0].battlefield.push(test_instance(
+        "relic",
+        test_definition("relic", "Artifact"),
+        "player-0",
+    ));
+    engine.state.players[1].battlefield.push(test_instance(
+        "opposing-relic",
+        test_definition("opposing-relic", "Artifact"),
+        "player-1",
+    ));
+    assert_eq!(
+        current_stats(&engine, "construct"),
+        (2, 2),
+        "only its controller's artifacts count"
+    );
+}
