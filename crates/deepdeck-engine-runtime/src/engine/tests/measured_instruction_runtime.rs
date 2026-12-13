@@ -289,3 +289,74 @@ fn exiled_this_way_restates_the_cards_moved_to_exile() {
         assert_eq!(created("Treasure"), treasures, "library {library:?}");
     }
 }
+
+const ELADAMRI: &str = "{G}, {T}, Tap two untapped creatures you control: Reveal a card from your hand or the top card of your library. If you reveal a creature card this way, put it onto the battlefield. Activate only during your turn.";
+
+#[test]
+fn revealed_this_way_reads_the_card_of_either_alternative() {
+    // Eladamri, Korvecdal (CR 608.2c, 608.2d): `this way` names the card the
+    // chosen alternative revealed, from the hand or from the library top.
+    // Choosing the hand once left the library-top binding unresolved.
+    let rule = parsed_rules(
+        "Eladamri, Korvecdal",
+        "Legendary Creature - Elf Warrior",
+        ELADAMRI,
+    )
+    .into_iter()
+    .find(|rule| rule["kind"] == "activatedAbility")
+    .expect("an activated ability");
+    for (option, hand, library, entered) in [
+        (
+            "alternative 1",
+            &["Creature - Elf"][..],
+            &["Sorcery"][..],
+            "hand-0",
+        ),
+        (
+            "alternative 1",
+            &["Sorcery"][..],
+            &["Creature - Elf"][..],
+            "",
+        ),
+        ("alternative 1", &[][..], &["Creature - Elf"][..], ""),
+        (
+            "alternative 2",
+            &["Creature - Elf"][..],
+            &["Creature - Elf"][..],
+            "library-0",
+        ),
+        (
+            "alternative 2",
+            &["Creature - Elf"][..],
+            &["Sorcery"][..],
+            "",
+        ),
+    ] {
+        let (mut engine, source) =
+            engine_with("Legendary Creature - Elf Warrior", hand, library, &[]);
+        execute_effects_at_resolution_start(
+            &mut engine,
+            &rule["effects"],
+            &ability_stack(&source, &rule),
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut NamedOptionDecisionProvider { option },
+        )
+        .unwrap_or_else(|error| panic!("{option} with hand {hand:?} resolves: {error}"));
+        let battlefield = engine.state.players[0]
+            .battlefield
+            .iter()
+            .filter(|card| card.instance_id != source.instance_id)
+            .map(|card| card.instance_id.as_str())
+            .collect::<Vec<_>>();
+        let expected = if entered.is_empty() {
+            vec![]
+        } else {
+            vec![entered]
+        };
+        assert_eq!(
+            battlefield, expected,
+            "{option}, hand {hand:?}, library {library:?}"
+        );
+    }
+}
