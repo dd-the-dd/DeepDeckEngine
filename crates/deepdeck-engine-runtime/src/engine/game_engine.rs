@@ -261,6 +261,7 @@ impl GameEngine {
                 events: Vec::new(),
                 unsupported_rules,
                 outcome: None,
+                calculated_stats: BTreeMap::new(),
             },
             starting_player: setup.starting_player,
             opening_hand_size: setup.opening_hand_size,

@@ -282,6 +282,13 @@ fn hidden_card(instance: &mut crate::engine::CardInstance, zone: &str, index: us
 }
 
 fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> GameSessionView {
+    // The engine is the only source of current power/toughness: every
+    // projection (live views, agent observations, League replay traces)
+    // carries its values so no reader recomputes stats. Battlefield
+    // characteristics are public, so this is computed before hiding cards.
+    let calculated_stats = crate::engine::GameEngine::effective_power_toughness(&view.state);
+    view.state.calculated_stats = calculated_stats.clone();
+    view.calculated_stats = calculated_stats;
     let mut hidden_instance_ids = BTreeSet::new();
     let viewer_is_sideboarding = view.decision.as_ref().is_some_and(|decision| {
         decision.kind == crate::engine::DecisionKind::Sideboarding
@@ -3148,6 +3155,7 @@ mod tests {
                 events: Vec::new(),
                 unsupported_rules: Vec::new(),
                 outcome: None,
+                calculated_stats: Default::default(),
             },
             calculated_stats: BTreeMap::new(),
             chosen_values: BTreeMap::new(),

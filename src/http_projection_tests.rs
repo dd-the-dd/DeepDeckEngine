@@ -176,3 +176,34 @@ fn a_hideaway_card_stays_linked_to_its_source_without_leaking_its_identity() {
     assert!(!text.contains("Hidden Wurm"), "the card's name leaks");
     assert!(!text.contains(&id), "the card's real id leaks");
 }
+
+#[test]
+fn an_agent_observation_carries_the_engine_calculated_stats_of_a_pumped_creature() {
+    let (mut view, _) = view_with_face_down_exile(None);
+    let mut wurm = view.state.players[0].library.pop().expect("a library card");
+    wurm.instance_id = "pumped-wurm".to_string();
+    wurm.counters.insert("+1/+1".to_string(), 2);
+    view.state.players[0].battlefield.push(wurm);
+    let request = crate::engine::EngineDecisionRequest {
+        id: "priority:1".to_string(),
+        kind: crate::engine::DecisionKind::Priority,
+        player_id: "player-2".to_string(),
+        source_card: None,
+        source_card_instance_id: None,
+        choice: None,
+        options: Vec::new(),
+    };
+
+    let observation = project_ai_state(view.state.clone(), &request);
+
+    let stats = &observation.calculated_stats["pumped-wurm"];
+    assert_eq!((stats.current_power, stats.current_toughness), (8, 8));
+    let json = serde_json::to_value(&observation).expect("observation serializes");
+    assert_eq!(json["calculatedStats"]["pumped-wurm"]["currentPower"], 8);
+    assert_eq!(
+        json["calculatedStats"]["pumped-wurm"]["currentToughness"],
+        8
+    );
+    // The counters themselves stay engine-owned on the card instance.
+    assert_eq!(json["players"][0]["battlefield"][0]["counters"]["+1/+1"], 2);
+}
