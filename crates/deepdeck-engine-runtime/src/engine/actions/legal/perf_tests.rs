@@ -1,8 +1,9 @@
 //! Legal-priority performance boards: an Aluren/Acererak combo board, a
-//! large modal-spell board (Kozilek's Command), a 21-permanent land board
-//! and a Dune Bullies board of life-paying mana sources. The golden digests
-//! pin the exact legal action list (ids, order and payloads) so per-call
-//! caching can never change a result; the benchmark, which runs only with
+//! large modal-spell board (Kozilek's Command), a 21-permanent land board,
+//! a Dune Bullies board of life-paying mana sources and a Volcanic Salvo
+//! board of 92 target declarations. The golden digests pin the exact legal
+//! action list (ids, order and payloads) so per-call caching can never
+//! change a result; the benchmark, which runs only with
 //! `DEEPDECK_PERF_BENCH=1`, times repeated calls.
 
 use super::super::super::*;
@@ -522,6 +523,90 @@ fn confluence_lands_board() -> GameEngine {
     engine
 }
 
+/// Mono-red Blazing Scamp against Final Lands (replay seed 20261212, turn
+/// 13): Volcanic Salvo costs {8}{R}{R} beside two 1-power creatures, the
+/// board makes six mana, and eleven Zombies give the spell 67 target
+/// declarations that each asked for the same unpayable payment.
+fn salvo_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let leyline = compiled(
+        "Leyline of Resonance",
+        "Enchantment",
+        "{2}{R}{R}",
+        "If this card is in your opening hand, you may begin the game with it on the battlefield.
+Whenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy.",
+        None,
+    );
+    let charger = compiled(
+        "Fireblade Charger",
+        "Creature — Goblin Warrior",
+        "{R}",
+        "As long as this creature is equipped, it has haste.
+When this creature dies, it deals damage equal to its power to any target.",
+        Some("1/1"),
+    );
+    let scamp = compiled(
+        "Cacophony Scamp",
+        "Creature — Phyrexian Goblin Warrior",
+        "{R}",
+        "Whenever this creature deals combat damage to a player, you may sacrifice it. If you do, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)
+When this creature dies, it deals damage equal to its power to any target.",
+        Some("1/1"),
+    );
+    let needle = compiled(
+        "Sandstone Needle",
+        "Land",
+        "",
+        "This land enters tapped with two depletion counters on it.
+{T}, Remove a depletion counter from this land: Add {R}{R}. If there are no depletion counters on this land, sacrifice it.",
+        None,
+    );
+    let petal = compiled(
+        "Lotus Petal",
+        "Artifact",
+        "{0}",
+        "{T}, Sacrifice this artifact: Add one mana of any color.",
+        None,
+    );
+    let flare = compiled(
+        "Flare of Duplication",
+        "Instant",
+        "{1}{R}{R}",
+        "You may sacrifice a nontoken red creature rather than pay this spell's mana cost.
+Copy target instant or sorcery spell. You may choose new targets for the copy.",
+        None,
+    );
+    let salvo = compiled(
+        "Volcanic Salvo",
+        "Sorcery",
+        "{10}{R}{R}",
+        "This spell costs {X} less to cast, where X is the total power of creatures you control.
+Volcanic Salvo deals 6 damage to each of up to two target creatures and/or planeswalkers.",
+        None,
+    );
+    let zombie = compiled("Zombie", "Creature — Zombie", "", "", Some("2/2"));
+    let mountain = mountain();
+    let mut serial = 700;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        let mut card = card_instance(owner, definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    let mut battlefield = [
+        &leyline, &mountain, &charger, &mountain, &scamp, &needle, &petal, &mountain,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-0"))
+    .collect::<Vec<_>>();
+    battlefield[5].counters.insert("depletion".to_string(), 2);
+    engine.state.players[0].battlefield = battlefield;
+    engine.state.players[0].hand = vec![put(&flare, "player-0"), put(&salvo, "player-0")];
+    engine.state.players[1].battlefield = (0..11).map(|_| put(&zombie, "player-1")).collect();
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -534,13 +619,14 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // Digests recorded with the pre-optimization engine (commit a8dd974f); the
 // land board's with d4f879fb. The confluence board failed there, and its
 // digest equals the one d4f879fb gives the same board without The Great
-// Henge.
+// Henge. The salvo board's was recorded with ed949c28.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
 const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
 const CONFLUENCE_LANDS_DIGEST: (usize, &str) = CONFLUENCE_DIGEST;
 const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
+const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -568,6 +654,8 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&modal, MODAL_DIGEST, "modal");
     let land = land_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&land, LAND_DIGEST, "land");
+    let salvo = salvo_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&salvo, SALVO_DIGEST, "salvo");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -612,6 +700,7 @@ fn legal_priority_benchmark() {
             confluence_lands_board(),
             CONFLUENCE_LANDS_DIGEST,
         ),
+        ("salvo", salvo_board(), SALVO_DIGEST),
         ("land", land_board(), LAND_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),
