@@ -254,6 +254,11 @@ impl GameEngine {
             Self::static_selector_matches(source, &abilities["sources"], permanent)
         } else {
             self.activation_source_filter_matches(source, permanent, &abilities["sourceWhere"])
+                && Self::controller_relation_matches(
+                    source,
+                    &abilities["sourceController"],
+                    permanent,
+                )
         };
         sources_match
             && modifier.get("players").is_none_or(|players| {

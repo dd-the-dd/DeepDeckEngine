@@ -36,18 +36,28 @@ impl GameEngine {
         matches_card_filter(definition, filter)
     }
 
+    /// A permanent's controller relation to a static's controller: absent
+    /// (any controller), the static's controller, or another player.
+    pub(in crate::engine) fn controller_relation_matches(
+        source: &CardInstance,
+        relation: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        match value_kind(relation) {
+            None => true,
+            Some("controllerOf") => permanent.controller == source.controller,
+            Some("opponentsOf" | "playersExcept") => permanent.controller != source.controller,
+            _ => false,
+        }
+    }
+
     pub(in crate::engine) fn static_selector_relations_match(
         source: &CardInstance,
         selector: &Value,
         permanent: &CardInstance,
     ) -> bool {
-        let controller_matches = match value_kind(&selector["controller"]) {
-            None => true,
-            Some("controllerOf") => permanent.controller == source.controller,
-            Some("opponentsOf") => permanent.controller != source.controller,
-            Some("playersExcept") => permanent.controller != source.controller,
-            _ => false,
-        };
+        let controller_matches =
+            Self::controller_relation_matches(source, &selector["controller"], permanent);
         let ownership_matches = match selector.get("ownership").and_then(Value::as_str) {
             None => !selector.get("ownership").is_some(),
             Some("owned") => permanent.owner == source.controller,
