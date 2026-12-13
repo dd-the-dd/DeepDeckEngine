@@ -299,14 +299,10 @@ impl GameEngine {
                 // CR 701.21a: only the permanent's controller sacrifices it;
                 // a permanent another player now controls (the source
                 // included) is not sacrificed by the instruction's performer:
-                // the named player, or the ability's controller.
-                let performer = match effect.get("player") {
-                    Some(player) => self
-                        .resolve_player(player, stack_object, bindings)
-                        .ok_or_else(|| EngineError::new("unresolved sacrifice player"))?,
-                    None => stack_object.controller.clone(),
-                };
-                let instance_id = match value_kind(&effect["permanent"]) {
+                // the named player, or the ability's controller. Without the
+                // permanent (a linked creature that already left, CR 400.7)
+                // nothing happens and no performer is read.
+                let candidate = match value_kind(&effect["permanent"]) {
                     Some("self" | "abilitySource") => Some(stack_object.card.instance_id.clone()),
                     _ => self
                         .resolve_target(&effect["permanent"], stack_object, bindings)
@@ -315,12 +311,25 @@ impl GameEngine {
                             _ => None,
                         }),
                 }
-                .filter(|instance_id| {
-                    self.permanent_position(instance_id)
-                        .is_some_and(|(player, index)| {
-                            self.state.players[player].battlefield[index].controller == performer
+                .filter(|instance_id| self.permanent_position(instance_id).is_some());
+                let instance_id = match candidate {
+                    Some(instance_id) => {
+                        let performer = match effect.get("player") {
+                            Some(player) => self
+                                .resolve_player(player, stack_object, bindings)
+                                .ok_or_else(|| EngineError::new("unresolved sacrifice player"))?,
+                            None => stack_object.controller.clone(),
+                        };
+                        Some(instance_id).filter(|instance_id| {
+                            self.permanent_position(instance_id)
+                                .is_some_and(|(player, index)| {
+                                    self.state.players[player].battlefield[index].controller
+                                        == performer
+                                })
                         })
-                });
+                    }
+                    None => None,
+                };
                 let sacrificed = if let Some(instance_id) = instance_id {
                     self.sacrifice_permanent_for_effect(&instance_id, stack_object)?
                 } else {

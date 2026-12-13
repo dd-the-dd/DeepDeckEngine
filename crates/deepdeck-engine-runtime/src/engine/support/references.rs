@@ -261,6 +261,8 @@ pub(in crate::engine) fn target_reference_supported(reference: &Value) -> bool {
         ) && reference["binding"].is_string())
         || value_kind(reference) == Some("blockingPermanent")
         || value_kind(reference) == Some("combatCounterpart")
+        || (value_kind(reference) == Some("linkedObject")
+            && value_kind(&reference["source"]) == Some("self"))
         || (value_kind(reference) == Some("attachedPermanent")
             && value_kind(&reference["attachment"]) == Some("self"))
         || damage_execution::attacked_recipient_reference_supported(reference)

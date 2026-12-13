@@ -659,6 +659,12 @@ pub(in crate::oracle::canonical) enum TypedObservedEventObject {
     /// attacker, the dying permanent, the combat damage source), denoted only
     /// while it is the incarnation the event saw (CR 400.7).
     EventPermanent,
+    /// The permanent another ability of the source linked to it (`that
+    /// creature` after `return ... and attach this Aura to it`, CR 607.2a),
+    /// read by the source's card instance even after the source left the
+    /// battlefield (CR 603.10a). The runtime denotes it only while it is the
+    /// object the link recorded (CR 400.7).
+    SourceLinkedPermanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

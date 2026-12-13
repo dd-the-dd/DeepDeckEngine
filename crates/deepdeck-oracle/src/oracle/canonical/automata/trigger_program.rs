@@ -96,6 +96,9 @@ pub(in crate::oracle::canonical) fn recognize_trigger_program_tail(
     }
     let mut context = triggered_body_context(context, source_attachment);
     context.frame = event_frame(&event.value);
+    if context.frame.event_object.is_none() {
+        context.frame.event_object = source_linked_slot(&event.value, source_attachment);
+    }
     // An intervening `if` about one permanent (`if this permanent is an
     // enchantment`) makes it the body's lexical antecedent (`it becomes`).
     if let Some(SyntaxNode {
@@ -870,6 +873,35 @@ fn shared_member_slot(members: &[GenericTriggerEventNode]) -> Option<EventObject
             .all(|slot| slot.controller == first.controller)
             .then_some(first.controller)
             .flatten(),
+    })
+}
+
+/// `When this Aura leaves the battlefield, ... that creature`: the permanent
+/// the Aura's other ability linked to it (CR 607.2a). Only an Aura links a
+/// permanent (`attach this Aura to it`); the source has left, so the link is
+/// read by its card instance (CR 603.10a). The leaving source itself is the
+/// event's own subject, never `that creature`.
+fn source_linked_slot(
+    event: &GenericTriggerEventNode,
+    source_attachment: Option<AttachedObjectRole>,
+) -> Option<EventObjectSlot> {
+    let GenericTriggerEventNode::SourceEvent(node) = event else {
+        return None;
+    };
+    (source_attachment == Some(AttachedObjectRole::Enchanted)
+        && node.modifiers.is_empty()
+        && matches!(
+            node.verbs.as_slice(),
+            [super::SourceEventVerb::LeftBattlefield]
+        ))
+    .then(|| EventObjectSlot {
+        reference: PermanentEffectReference::Observed(
+            TypedObservedEventObject::SourceLinkedPermanent,
+        ),
+        predicate: ObjectPredicate::ObjectKind(ObjectKind::Permanent),
+        subject: false,
+        departed: false,
+        controller: None,
     })
 }
 
