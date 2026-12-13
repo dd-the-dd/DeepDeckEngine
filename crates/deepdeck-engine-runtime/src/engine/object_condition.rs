@@ -89,6 +89,11 @@ enum ConditionSubject<'a> {
     LastKnown(LastKnownEventObject),
     /// The card a cost discarded, as its cost record captured it.
     RecordedCard(CardInstance),
+    /// A chosen target permanent that left the battlefield during this
+    /// resolution (an earlier instruction destroyed it): read through its
+    /// identity-bound last known information (CR 608.2h), which captures
+    /// only mana value and power/toughness.
+    DepartedTarget(String),
     /// No object (no card looked at, an unchosen optional target): the
     /// object has no characteristic, so the condition is false.
     Absent,
@@ -428,6 +433,11 @@ impl GameEngine {
                     None | Some(TargetRef::Player { .. }) => ConditionSubject::Absent,
                     Some(TargetRef::Permanent { instance_id }) => {
                         let Some((player, index)) = self.permanent_position(&instance_id) else {
+                            if value_kind(reference) == Some("chosenTarget")
+                                && let Some(target_id) = reference["id"].as_str()
+                            {
+                                return Ok(ConditionSubject::DepartedTarget(target_id.to_string()));
+                            }
                             return Err(EngineError::new(
                                 "an object condition over a permanent that left the battlefield needs its last-known information",
                             ));
@@ -486,11 +496,68 @@ impl GameEngine {
                     self.last_known_condition_leaf(object, leaf, stack_object, bindings, decisions)
                 });
             }
+            ConditionSubject::DepartedTarget(target_id) => {
+                return try_evaluate_predicate(&filter, &mut |leaf| {
+                    self.departed_target_condition_leaf(
+                        target_id.as_str(),
+                        leaf,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )
+                });
+            }
             ConditionSubject::Absent => return Ok(false),
         };
         try_evaluate_predicate(&filter, &mut |leaf| {
             self.object_condition_leaf(view, card, leaf, stack_object, bindings, decisions)
         })
+    }
+
+    /// A leaf over a departed chosen target: a numeric comparison of its mana
+    /// value, power or toughness reads the target's captured last known
+    /// information (CR 608.2h). Any other characteristic, or a target without
+    /// such a capture, is an error rather than a guess.
+    fn departed_target_condition_leaf(
+        &self,
+        target_id: &str,
+        leaf: &Value,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<bool, EngineError> {
+        use super::object_lki::{TargetNumericProperty, TargetNumericReadError};
+        let missing = || {
+            EngineError::new(
+                "an object condition over a permanent that left the battlefield needs its last-known information",
+            )
+        };
+        if value_kind(leaf) != Some("compare")
+            || value_kind(&leaf["left"]["object"]) != Some("candidate")
+        {
+            return Err(missing());
+        }
+        let property = match value_kind(&leaf["left"]) {
+            Some("manaValueOf") => TargetNumericProperty::ManaValue,
+            Some("powerOf") => TargetNumericProperty::Power,
+            Some("toughnessOf") => TargetNumericProperty::Toughness,
+            _ => return Err(missing()),
+        };
+        let left = match self.read_chosen_target_numeric(property, stack_object, target_id) {
+            Ok(value) => value,
+            // CR 208.3: an object that was not a creature has no power or
+            // toughness, so it never matches.
+            Err(TargetNumericReadError::PropertyNotDefined) => return Ok(false),
+            Err(_) => return Err(missing()),
+        };
+        let right = self.checked_runtime_numeric_expression(
+            &leaf["right"],
+            stack_object,
+            bindings,
+            decisions,
+            "objectMatchesFilter.compare.right",
+        )?;
+        Ok(compare_integers(left, leaf["operator"].as_str(), right))
     }
 
     /// A leaf over the last-known event object: its captured power and
