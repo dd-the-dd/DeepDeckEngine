@@ -144,15 +144,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 2,
-            "code": "oracle_machine_failure",
-            "state": "choose.domain.object.zone"
-          }
-        ],
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilities": [
           {
             "index": 0,
@@ -167,6 +160,16 @@
           {
             "index": 1,
             "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "chooseOneEffect"
+              }
+            ]
           }
         ]
       }
@@ -182,13 +185,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "choose.domain.object.zone"
+            "index": 0,
+            "status": "canonical"
           }
         ]
       }
