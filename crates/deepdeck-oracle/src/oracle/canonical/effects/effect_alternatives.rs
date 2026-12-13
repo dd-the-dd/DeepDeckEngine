@@ -85,11 +85,17 @@ fn reads_binding(values: &[Value], binding: &str) -> bool {
 }
 
 /// The result name a lowered producer gives a later reader: the object
-/// binding it installs (`bind`), read as a collection `binding` or a
+/// binding it installs (a `bind` slot, or the `id` of a `bind` step such as
+/// `the top card of your library`), read as a collection `binding` or a
 /// `boundValue`, or the id of a card choice (`chooseCards`), read as its
 /// `decisionResult`. Each is returned with whether `values` reads it.
 fn produced_result(effect: &Value) -> Option<ProducedResult> {
     if let Some(binding) = effect.get("bind").and_then(Value::as_str) {
+        return Some(ProducedResult::Binding(binding.to_owned()));
+    }
+    if effect["kind"] == "bind"
+        && let Some(binding) = effect.get("id").and_then(Value::as_str)
+    {
         return Some(ProducedResult::Binding(binding.to_owned()));
     }
     (effect["kind"] == "chooseCards")
@@ -111,6 +117,22 @@ impl ProducedResult {
             Self::Decision(id) => reads_decision(values, id),
         }
     }
+}
+
+/// The primitive kind of every step of one alternative.
+fn step_kinds(option: &[Value]) -> Vec<Value> {
+    option.iter().map(|effect| effect["kind"].clone()).collect()
+}
+
+/// Whether two alternatives run the same primitives in the same order except
+/// at `position`, where each produces its result.
+fn same_steps_but(left: &[Value], right: &[Value], position: usize) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .enumerate()
+            .all(|(index, (left, right))| index == position || left == right)
 }
 
 /// Whether some reader of `values` names the decision `id` through its
@@ -179,11 +201,11 @@ fn share_results_read_outside(options: &mut [Vec<Value>], outside: &[Value]) -> 
             if let Some(result) = produced_result(effect)
                 && result.read_by(outside)
             {
-                shared.push((position, effect.clone(), result));
+                shared.push((position, effect.clone(), result, step_kinds(option)));
             }
         }
     }
-    for (position, producer, result) in shared {
+    for (position, producer, result, producer_steps) in shared {
         for option in options.iter_mut() {
             let Some(effect) = option.get(position) else {
                 return false;
@@ -191,6 +213,21 @@ fn share_results_read_outside(options: &mut [Vec<Value>], outside: &[Value]) -> 
             let same_primitive = effect["kind"] == producer["kind"];
             match (&result, produced_result(effect)) {
                 (_, Some(existing)) if existing == result => {}
+                // `Reveal a card from your hand or the top card of your
+                // library. If you reveal a creature card this way, ...`
+                // (CR 608.2c): one alternative fixes its cards with a `bind`
+                // step, the other chooses them; the alternatives then act on
+                // their cards alike. The chosen cards are bound under the
+                // same name, so the later instruction reads the cards of
+                // whichever alternative ran.
+                (ProducedResult::Binding(binding), Some(ProducedResult::Decision(local)))
+                    if producer["kind"] == "bind"
+                        && effect["kind"] == "chooseCards"
+                        && same_steps_but(&producer_steps, &step_kinds(option), position) =>
+                {
+                    option.push(json!({"kind":"bind", "id":binding,
+                        "value":{"kind":"decisionResult", "decisionId":local}}));
+                }
                 _ if !same_primitive => return false,
                 (ProducedResult::Binding(binding), None) => {
                     option[position]["bind"] = json!(binding);

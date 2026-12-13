@@ -13007,6 +13007,14 @@
                             "kind": "decisionResult"
                           },
                           "kind": "revealCards"
+                        },
+                        {
+                          "id": "topCards",
+                          "kind": "bind",
+                          "value": {
+                            "decisionId": "chosenZoneCards",
+                            "kind": "decisionResult"
+                          }
                         }
                       ],
                       "label": "alternative 1"
