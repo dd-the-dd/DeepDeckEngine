@@ -200,6 +200,7 @@ impl GameEngine {
             .players
             .get(player_index)
             .ok_or_else(|| EngineError::new("invalid legal-action player index"))?;
+        let _source_numeric_frame = cost_query::SourceNumericFrame::enter(self);
         let mut profile = LegalPriorityProfile::from_env();
         let session = profile.time("mana_discovery_session", || {
             mana_discovery_session::ManaDiscoverySession::new(self)
