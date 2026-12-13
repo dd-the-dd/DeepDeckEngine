@@ -56,6 +56,8 @@ fn enchant_composes_the_shared_object_query_without_a_new_recipe() {
         enchant_ability("Enchant land")
     );
     enchant_ability("Enchant creature with power 3 or less");
+    // A card restriction in a graveyard zone (Animate Dead).
+    enchant_ability("Enchant creature card in a graveyard");
 }
 
 #[test]
@@ -63,7 +65,7 @@ fn enchant_without_a_representable_permanent_restriction_fails_explicitly() {
     for text in [
         "Enchant player",
         "Enchant opponent",
-        "Enchant creature card in a graveyard",
+        "Enchant creature card in a library",
         "Enchant two creatures",
         "Enchant creature. Draw a card.",
         "Enchant land (Target a creature as you cast this. This card enters attached to that land.)",
