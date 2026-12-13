@@ -57,9 +57,11 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("moveCards") => {
             object_expression_supported(&effect["cards"])
                 && effect.get("bind").is_none_or(Value::is_string)
-                // CR 607.2a: only an exile links its cards to the source.
+                // CR 607.2a: an exile, or an entry onto the battlefield by
+                // the source's own ability, links its cards to the source.
                 && effect.get("linkToSource").is_none_or(|link| {
-                    link.is_boolean() && value_kind(&effect["to"]) == Some("exile")
+                    link.is_boolean()
+                        && matches!(value_kind(&effect["to"]), Some("exile" | "battlefield"))
                 })
                 // CR 610.3: `exile CARDS until SOURCE leaves the battlefield`,
                 // face up; the cards return to the zones they came from.
@@ -854,6 +856,15 @@ impl GameEngine {
                     _ => {}
                 }
                 let actual_moved_ids = moved_ids.clone();
+                // CR 607.2a: each card that became a permanent is linked to
+                // the source as that new object (CR 400.7).
+                if destination == "battlefield" && Self::exile_links_to_source(effect) {
+                    for id in &actual_moved_ids {
+                        if self.permanent_position(id).is_some() {
+                            self.register_linked_object(&stack_object.card, id, "battlefield")?;
+                        }
+                    }
+                }
                 if let Some(binding) = effect["bind"].as_str() {
                     if destination == "exile" {
                         super::super::resolution_records::record_origin_partition(
