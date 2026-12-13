@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use crate::card_catalog::named_card_printing;
-use crate::engine::CardDefinition;
+use crate::engine::{CardDefinition, color_identity_marker};
 use crate::model::{PlayableCardInput, compile_playable_card, compile_related_token_definition};
 use crate::oracle::{OracleCardFace, OracleCardParseRequest};
 
@@ -459,11 +459,9 @@ fn compile_session_deck(
         }
         definition.is_commander = card_flag(card, selected, "isCommander")
             || matches!(section.as_str(), "commander" | "commanders");
-        definition.rules.push(json!({
-            "kind": "rulesMarker",
-            "text": "Color identity",
-            "colorIdentity": collect_color_identity(card),
-        }));
+        definition
+            .rules
+            .push(color_identity_marker(collect_color_identity(card)));
         if definition.is_commander {
             definition.rules.push(json!({
                 "kind": "rulesMarker",
@@ -566,11 +564,7 @@ fn validation_session_deck(session: &LocalSession) -> Result<CompiledLocalDeck, 
             mana_cost: value_string(selected, "manaCost"),
             power: None,
             toughness: None,
-            rules: vec![json!({
-                "kind": "rulesMarker",
-                "text": "Color identity",
-                "colorIdentity": collect_color_identity(card),
-            })],
+            rules: vec![color_identity_marker(collect_color_identity(card))],
         };
         let quantity = card.get("quantity").and_then(Value::as_u64).unwrap_or(1) as usize;
         cards.extend(std::iter::repeat_n(definition, quantity));

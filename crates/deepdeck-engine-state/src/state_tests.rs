@@ -43,3 +43,27 @@ fn agent_facing_decisions_exclude_ui_only_combat_revisions() {
             .all(|action| action.kind != ActionKind::CancelAttacker)
     );
 }
+
+#[test]
+fn card_data_color_identity_becomes_one_commander_identity_marker() {
+    let commander: CardDefinition = serde_json::from_value(serde_json::json!({
+        "id": "commander", "name": "Commander", "typeLine": "Legendary Creature",
+        "isCommander": true, "colorIdentity": ["W", "G"], "rules": [],
+    }))
+    .unwrap();
+    assert_eq!(commander.rules, vec![color_identity_marker(["G", "W"])]);
+    assert_eq!(
+        commander.rules[0]["colorIdentity"],
+        serde_json::json!(["W", "G"])
+    );
+    // A serialized definition already carries its marker: no duplicate.
+    let round_trip: CardDefinition =
+        serde_json::from_value(serde_json::to_value(&commander).unwrap()).unwrap();
+    assert_eq!(round_trip, commander);
+    // Identity is not color (CR 105 vs 903.4): other cards keep their rules.
+    let land: CardDefinition = serde_json::from_value(serde_json::json!({
+        "id": "bayou", "name": "Dual", "typeLine": "Land", "colorIdentity": ["B", "G"],
+    }))
+    .unwrap();
+    assert!(land.rules.is_empty());
+}
