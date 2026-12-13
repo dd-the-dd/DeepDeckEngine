@@ -4,9 +4,10 @@
 //!
 //! A loop iteration of player P is every decision between two of P's
 //! priority decisions with an empty stack (its checkpoints). When the last
-//! two iterations made the same decisions and changed the game by the same
+//! cycle of k iterations (k up to `MAX_LOOP_PERIOD`, the shortest first) made
+//! the same decisions as the k before it and changed the game by the same
 //! amounts without using randomness, P is offered a `proposeLoopShortcut`
-//! priority option. Once every other player has answered (CR 732.2b), the
+//! priority option; the cycle is the loop body and the count is in cycles. Once every other player has answered (CR 732.2b), the
 //! recorded iteration (the loop body) answers each decision again, without
 //! asking the players, until the agreed number of iterations is done, a
 //! defender's breakpoint fires, or any decision differs from the body. The
@@ -20,6 +21,9 @@ use super::super::*;
 pub(in crate::engine) const MAX_LOOP_SHORTCUT_ITERATIONS: i32 = 1000;
 /// Above this many recorded decisions in one window the history restarts.
 const MAX_RECORDED_STEPS: usize = 20_000;
+/// The longest cycle, in iterations of the looping player, that is detected
+/// (for example 2 for an equipment moved A -> B -> A).
+pub(in crate::engine) const MAX_LOOP_PERIOD: usize = 4;
 
 /// A point where a defending player asks the shortcut to stop (CR 732.2b).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -126,7 +130,11 @@ struct Checkpoint {
 /// A detected loop the player may propose to shortcut.
 pub(in crate::engine) struct LoopOffer {
     pub(in crate::engine) player_id: String,
+    /// One cycle: `period` iterations of the looping player.
     pub(in crate::engine) body: Vec<RecordedStep>,
+    /// How many of the player's iterations (checkpoint to checkpoint) one
+    /// cycle spans; the shortcut counts whole cycles.
+    pub(in crate::engine) period: usize,
 }
 
 impl LoopOffer {
@@ -172,6 +180,7 @@ pub(in crate::engine) enum ReplayPriorityExpectation {
 struct LoopReplay {
     looper: String,
     body: Vec<RecordedStep>,
+    period: usize,
     requested: usize,
     completed: usize,
     cursor: usize,
@@ -266,6 +275,38 @@ pub(in crate::engine) fn loop_option_identity(action: &LegalAction) -> Option<St
         None => action.label.clone(),
     };
     Some(format!("{:?}|{card}|{route}", action.kind))
+}
+
+/// The body of a cycle of `period` iterations of `player_id` that just
+/// repeated: the last `period` iterations (between the newest checkpoints)
+/// made the same decisions as the `period` before them, with an action of the
+/// player other than passing, in the same turn and step, and changed the game
+/// by the same amounts over the cycle. A cycle that changes nothing (for
+/// example moving an equipment back and forth) still repeats.
+fn repeated_cycle(
+    log: &[RecordedStep],
+    checkpoints: &[Checkpoint],
+    player_id: &str,
+    period: usize,
+) -> Option<(usize, Vec<RecordedStep>)> {
+    let window = checkpoints.get(checkpoints.len().checked_sub(2 * period + 1)?..)?;
+    let (first, middle, last) = (&window[0], &window[period], &window[2 * period]);
+    let earlier = &log[first.log_index..middle.log_index];
+    let later = &log[middle.log_index..last.log_index];
+    let repeated = !later.is_empty()
+        && earlier.len() == later.len()
+        && earlier
+            .iter()
+            .zip(later)
+            .all(|(earlier, later)| earlier.equivalent(later))
+        && later
+            .iter()
+            .any(|step| step.is_nonpass_priority_action_of(player_id))
+        && window
+            .iter()
+            .all(|checkpoint| checkpoint.snapshot.context == first.snapshot.context)
+        && first.snapshot.delta_to(&middle.snapshot) == middle.snapshot.delta_to(&last.snapshot);
+    repeated.then(|| (period, later.to_vec()))
 }
 
 fn request_signature(state: &GameState, request: &EngineDecisionRequest) -> String {
@@ -511,48 +552,38 @@ impl<'a> LoopProtocol<'a> {
             log_index: self.log.len(),
             snapshot,
         });
-        if checkpoints.len() > 3 {
+        if checkpoints.len() > 2 * MAX_LOOP_PERIOD + 1 {
             checkpoints.remove(0);
         }
-        let [first, second, third] = checkpoints.as_slice() else {
-            return false;
-        };
-        let earlier = &self.log[first.log_index..second.log_index];
-        let later = &self.log[second.log_index..third.log_index];
-        let repeated = !later.is_empty()
-            && earlier.len() == later.len()
-            && earlier
-                .iter()
-                .zip(later)
-                .all(|(earlier, later)| earlier.equivalent(later))
-            && later
-                .iter()
-                .any(|step| step.is_nonpass_priority_action_of(player_id))
-            && first.snapshot.context == second.snapshot.context
-            && second.snapshot.context == third.snapshot.context
-            && first.snapshot.delta_to(&second.snapshot)
-                == second.snapshot.delta_to(&third.snapshot);
-        if repeated {
+        // The shortest period wins, so a period-1 loop keeps its body.
+        let detected = (1..=MAX_LOOP_PERIOD)
+            .find_map(|period| repeated_cycle(&self.log, checkpoints, player_id, period));
+        if let Some((period, body)) = detected {
             self.offer = Some(LoopOffer {
                 player_id: player_id.to_string(),
-                body: later.to_vec(),
+                body,
+                period,
             });
         }
-        repeated
+        self.offer.is_some()
     }
 
-    /// Starts replaying `body` for `iterations` iterations from the current
-    /// checkpoint of `looper`.
+    /// Starts replaying the offer's body for `iterations` cycles from the
+    /// current checkpoint of its looping player.
     pub(in crate::engine) fn start_replay(
         &mut self,
         state: &GameState,
-        looper: &str,
-        body: Vec<RecordedStep>,
+        offer: LoopOffer,
         iterations: usize,
         breakpoints: &BTreeMap<String, BTreeSet<LoopBreakpoint>>,
         rng_peek: u64,
         negotiation: Value,
     ) {
+        let LoopOffer {
+            player_id: looper,
+            body,
+            period,
+        } = offer;
         let watches = breakpoints
             .iter()
             .filter_map(|(player_id, breakpoints)| {
@@ -582,8 +613,9 @@ impl<'a> LoopProtocol<'a> {
         self.restart_recording();
         self.inner.end_reused_choices();
         self.replay = Some(LoopReplay {
-            looper: looper.to_string(),
+            looper,
             body,
+            period,
             requested: iterations,
             completed: 0,
             cursor: 0,
@@ -611,6 +643,7 @@ impl<'a> LoopProtocol<'a> {
             "performedIterations": replay.completed,
             "stopReason": reason,
             "bodyLength": replay.body.len(),
+            "loopPeriod": replay.period,
             "firstEventSequence": replay.first_event_sequence,
             "lastEventSequence": state.events.len(),
             "negotiation": replay.negotiation,

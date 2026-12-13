@@ -753,3 +753,211 @@ fn defender_may_shorten_the_shortcut_to_nothing() {
     assert_eq!(summary["stopReason"], "shortened", "{summary}");
     assert_eq!(spells_cast(&engine), 2);
 }
+
+const EQUIPMENT: &str = "player-0:Swap Gear:1";
+const BEARER_A: &str = "player-0:Bearer:2";
+const BEARER_B: &str = "player-0:Bearer:3";
+
+/// Player 0 has an Equip {0} Equipment and two identical creatures, so
+/// moving the Equipment to the other creature is a loop of period 2
+/// (A -> B -> A), never of period 1: each move targets another creature.
+fn equip_board(text: &str, attached_to_a: bool) -> GameEngine {
+    let mut engine = loop_board(Defender::Idle);
+    let gear = compiled("Swap Gear", "Artifact — Equipment", "{1}", text, None);
+    let bearer = compiled("Bearer", "Creature — Bear", "{1}{G}", "", Some("2/2"));
+    let mut equipment = card_instance("player-0", &gear, 1);
+    if attached_to_a {
+        equipment.attached_to = Some(BEARER_A.to_string());
+    }
+    let looper = &mut engine.state.players[0];
+    looper.battlefield = vec![
+        equipment,
+        card_instance("player-0", &bearer, 2),
+        card_instance("player-0", &bearer, 3),
+    ];
+    looper.hand.clear();
+    for card in &mut looper.battlefield {
+        card.summoning_sick = false;
+    }
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+fn equipped_creature(engine: &GameEngine) -> Option<String> {
+    engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == EQUIPMENT)
+        .and_then(|card| card.attached_to.clone())
+}
+
+/// Player 0 moves the Equipment to the creature it is not attached to (A
+/// first) `moves` times, and proposes a shortcut of `cycles` at the first
+/// offer; player 1 always passes.
+#[derive(Default)]
+struct EquipScript {
+    moves: usize,
+    moves_made: usize,
+    cycles: Option<i32>,
+    proposed: bool,
+    /// The moves made before each offer, and the offer's `loopPeriod`.
+    offers: Vec<(usize, Value)>,
+}
+
+impl DecisionProvider for EquipScript {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        if let Some(DecisionChoice::OptionSelection { decision_id, .. }) = &request.choice
+            && decision_id == "loopShortcutBreakpoints"
+        {
+            return Ok(0);
+        }
+        let find = |wanted: &dyn Fn(&LegalAction) -> bool| request.options.iter().position(wanted);
+        let pass = find(&|option| option.kind == ActionKind::PassPriority);
+        if request.kind != DecisionKind::Priority {
+            return Ok(0);
+        }
+        if request.player_id == "player-1" {
+            return Ok(pass.unwrap());
+        }
+        if let Some(index) = find(&|option| option.kind == ActionKind::ProposeLoopShortcut) {
+            self.offers.push((
+                self.moves_made,
+                request.options[index].decisions["loopPeriod"].clone(),
+            ));
+            if self.cycles.is_some() && !self.proposed {
+                self.proposed = true;
+                return Ok(index);
+            }
+        }
+        let host = state.players[0]
+            .battlefield
+            .iter()
+            .find(|card| card.instance_id == EQUIPMENT)
+            .and_then(|card| card.attached_to.clone());
+        let destination = if host.as_deref() == Some(BEARER_A) {
+            BEARER_B
+        } else {
+            BEARER_A
+        };
+        if self.moves_made < self.moves
+            && state.stack.is_empty()
+            && let Some(index) = find(&|option| {
+                option.decisions.get("equip") == Some(&Value::Bool(true))
+                    && option.card_instance_id.as_deref() == Some(EQUIPMENT)
+                    && serde_json::to_string(&option.targets)
+                        .unwrap()
+                        .contains(destination)
+            })
+        {
+            self.moves_made += 1;
+            return Ok(index);
+        }
+        Ok(pass.unwrap())
+    }
+
+    fn choose_number(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        let Some(DecisionChoice::NumberSelection {
+            decision_id,
+            minimum,
+            maximum,
+            ..
+        }) = &request.choice
+        else {
+            return Err(EngineError::new("not a number decision"));
+        };
+        Ok(match decision_id.as_str() {
+            "loopShortcutIterations" => self.cycles.unwrap_or(*minimum),
+            _ => *maximum,
+        })
+    }
+}
+
+fn equip_activations(engine: &GameEngine) -> usize {
+    engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "equipAbilityPutOnStack")
+        .count()
+}
+
+#[test]
+fn an_equipment_moved_back_and_forth_is_a_period_two_loop_that_changes_nothing() {
+    const TEXT: &str = "Equipped creature gets +1/+1.\nEquip {0}";
+    let mut manual = equip_board(TEXT, true);
+    let mut manual_script = EquipScript {
+        moves: 10,
+        ..EquipScript::default()
+    };
+    manual.run_priority_window(&mut manual_script).unwrap();
+    assert_eq!(equipped_creature(&manual).as_deref(), Some(BEARER_A));
+    // Never a period-1 loop; the period-2 cycle is offered once two whole
+    // cycles (B, A, B, A) repeated, even though it changes nothing.
+    assert_eq!(manual_script.offers.first(), Some(&(4, json!(2))));
+    assert!(
+        manual_script
+            .offers
+            .iter()
+            .all(|(_, period)| period == &json!(2))
+    );
+
+    let mut shortcut = equip_board(TEXT, true);
+    let mut script = EquipScript {
+        moves: 4,
+        cycles: Some(3),
+        ..EquipScript::default()
+    };
+    shortcut.run_priority_window(&mut script).unwrap();
+    assert!(script.proposed);
+    let summary = shortcut_summary(&shortcut);
+    assert_eq!(summary["stopReason"], "completed", "{summary}");
+    assert_eq!(summary["loopPeriod"], 2, "{summary}");
+    assert_eq!(summary["negotiation"]["loopPeriod"], 2, "{summary}");
+    // Three cycles are six moves: ten in all, back on the first creature.
+    assert_eq!(summary["performedIterations"], 3, "{summary}");
+    assert_eq!(equip_activations(&shortcut), 10);
+    assert_eq!(equip_activations(&manual), 10);
+    assert_eq!(equipped_creature(&shortcut).as_deref(), Some(BEARER_A));
+    assert_eq!(state_digest(&shortcut), state_digest(&manual));
+}
+
+#[test]
+fn a_period_two_loop_must_change_the_game_by_the_same_amounts_each_cycle() {
+    // Each attachment gains 1 life. Starting unattached, the first cycle
+    // (A, B) also attaches the Equipment, which the next cycle (A, B) does
+    // not: the cycles differ until the third move starts the comparison.
+    const TEXT: &str =
+        "Whenever this Equipment becomes attached to a creature, you gain 1 life.\nEquip {0}";
+    let mut manual = equip_board(TEXT, false);
+    let mut manual_script = EquipScript {
+        moves: 9,
+        ..EquipScript::default()
+    };
+    manual.run_priority_window(&mut manual_script).unwrap();
+    assert_eq!(manual.state.players[0].life, 29);
+    assert_eq!(manual_script.offers.first(), Some(&(5, json!(2))));
+
+    let mut shortcut = equip_board(TEXT, false);
+    let mut script = EquipScript {
+        moves: 5,
+        cycles: Some(2),
+        ..EquipScript::default()
+    };
+    shortcut.run_priority_window(&mut script).unwrap();
+    let summary = shortcut_summary(&shortcut);
+    assert_eq!(summary["stopReason"], "completed", "{summary}");
+    assert_eq!(summary["loopPeriod"], 2, "{summary}");
+    assert_eq!(summary["performedIterations"], 2, "{summary}");
+    // Two cycles gain 4 life: the same 9 moves as manual play.
+    assert_eq!(shortcut.state.players[0].life, 29);
+    assert_eq!(equip_activations(&shortcut), 9);
+    assert_eq!(state_digest(&shortcut), state_digest(&manual));
+}

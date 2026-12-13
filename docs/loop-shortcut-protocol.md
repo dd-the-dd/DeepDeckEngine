@@ -9,21 +9,38 @@ numberValue?, cardInstanceIds?}`); the engine stays the source of truth.
 
 Code: `crates/deepdeck-engine-runtime/src/engine/priority/loop_protocol.rs`
 (recording, detection, replay) and `loop_negotiation.rs` (decisions).
-Tests: `priority/loop_protocol_tests.rs` (Aluren + Whitemane Lion).
+Tests: `priority/loop_protocol_tests.rs` (Aluren + Whitemane Lion; an Equip {0}
+Equipment moved between two creatures for loops of period 2).
 
 ## Detection
 
 A loop iteration of player P is every decision between two of P's priority
-decisions with an empty stack. P is offered the shortcut when its last two
-iterations:
+decisions with an empty stack. A cycle is `k` consecutive iterations, for a
+period `k` from 1 to 4 (`MAX_LOOP_PERIOD`). P is offered the shortcut when, for
+some period `k`, its last cycle of `k` iterations and the cycle of `k` before
+it:
 
 - made the same decisions (same player, decision kind, choice and stack size;
   same answer, compared without option ids);
 - included at least one action of P other than passing;
-- changed the game by the same amounts (life, counters, mana pool, zone sizes,
-  permanents grouped by characteristics) in the same turn and step;
+- changed the game by the same amounts over the cycle (life, counters, mana
+  pool, zone sizes, permanents grouped by characteristics), every iteration in
+  the same turn and step;
 - did not use the random generator (CR 732.3: never offered for a loop whose
   result depends on chance).
+
+The shortest period that repeats wins, so a loop of period 1 keeps its one
+iteration as body. A loop whose iterations alternate, for example moving an
+Equip {0} Equipment A -> B -> A -> B, does not repeat with period 1 (each move
+targets another creature) but does with period 2: its body is the two moves,
+and the iteration count counts whole cycles.
+
+A cycle that changes nothing (the Equipment ping-pong without triggers) is
+offered like any other. The player still chooses a number and performing it
+leaves the game as it was, so agents and humans can collapse a stalling loop
+in one decision instead of repeating it action by action (CR 732.2a: the
+looping player names the number; a loop of optional actions never forces a
+draw, CR 104.4b).
 
 ## Decisions
 
@@ -41,10 +58,15 @@ legal actions. Choosing it is optional; P may keep playing manually.
   "decisions": {
     "loopBody": ["Cast Whitemane Lion"],
     "loopBodyDecisionCount": 1,
+    "loopPeriod": 1,
     "maximumIterations": 1000
   }
 }
 ```
+
+`loopBody` lists the player's actions of one whole cycle, `loopPeriod` how many
+iterations that cycle spans (1 for the loops of earlier engine versions; a
+client may ignore it), and `maximumIterations` bounds the number of cycles.
 
 Answer: `{"actionId": "<that id>", "decisionId": "<priority decision id>"}`.
 
@@ -52,7 +74,8 @@ Answer: `{"actionId": "<that id>", "decisionId": "<priority decision id>"}`.
 
 `kind: "resolutionChoice"`, `choice.kind: "numberSelection"`,
 `choice.decisionId: "loopShortcutIterations"`, `minimum: 1`,
-`maximum: 1000`. Answer with `numberValue` (and the single option's
+`maximum: 1000`, counted in cycles of `loopPeriod` iterations. Answer with
+`numberValue` (and the single option's
 `actionId`, `choose-number:loopShortcutIterations`).
 
 ### 3. Response (each other player, in turn order, CR 732.2b)
@@ -90,7 +113,9 @@ the first option keeps all four (the default), the last keeps none:
 
 ## Execution
 
-The final count is the smallest accepted one. The recorded iteration answers
+The final count is the smallest accepted one. `requestedIterations` and
+`performedIterations` count whole cycles; `bodyLength` is the number of
+decisions of one cycle. The recorded cycle answers
 every decision again without asking anyone; each step is executed by the
 normal engine, so triggers, state-based actions, hidden information and the
 event history are exactly those of manual play. The shortcut stops, and the
@@ -114,10 +139,11 @@ Each shortcut leaves one `loopShortcutCompleted` event:
   "stopReason": "completed | breakpoint | divergence | randomness | gameEnded | windowEnded | shortened",
   "breakpoint": {"playerId": "player-1", "kind": "newLegalAction"},
   "bodyLength": 1,
+  "loopPeriod": 1,
   "firstEventSequence": 120,
   "lastEventSequence": 410,
   "negotiation": {"proposedIterations": 6, "acceptedIterations": 6, "loopBody": ["Cast Whitemane Lion"],
-                  "responses": [{"playerId": "player-1", "acceptedIterations": 6, "breakpoints": []}]}
+                  "loopPeriod": 1, "responses": [{"playerId": "player-1", "acceptedIterations": 6, "breakpoints": []}]}
 }
 ```
 

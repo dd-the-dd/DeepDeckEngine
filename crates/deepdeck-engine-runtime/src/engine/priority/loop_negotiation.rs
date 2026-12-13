@@ -115,6 +115,7 @@ impl GameEngine {
                     "loopBodyDecisionCount".to_string(),
                     Value::from(offer.body.len()),
                 ),
+                ("loopPeriod".to_string(), Value::from(offer.period)),
                 (
                     "maximumIterations".to_string(),
                     Value::from(MAX_LOOP_SHORTCUT_ITERATIONS),
@@ -193,6 +194,7 @@ impl GameEngine {
             "proposedIterations": proposed,
             "acceptedIterations": accepted,
             "loopBody": labels,
+            "loopPeriod": offer.period,
             "responses": responses,
         });
         if accepted <= 0 {
@@ -214,8 +216,7 @@ impl GameEngine {
         let rng_peek = self.rng_peek();
         protocol.start_replay(
             &self.state,
-            &looper,
-            offer.body,
+            offer,
             usize::try_from(accepted).unwrap_or(0),
             &breakpoints,
             rng_peek,
