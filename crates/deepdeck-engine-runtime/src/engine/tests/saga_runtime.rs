@@ -421,3 +421,149 @@ fn countered_final_chapter_still_allows_the_completed_saga_to_be_sacrificed() {
             && event.detail["reason"] == "sacrificed"
     }));
 }
+
+const URZAS_SAGA_ORACLE: &str = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle.";
+
+#[test]
+fn tap_cost_construct_ability_is_paid_by_another_source_not_the_saga() {
+    let type_line = "Enchantment Land — Urza's Saga";
+    let mut saga_definition = test_definition("urzas-saga", type_line);
+    saga_definition.name = "Urza's Saga".to_string();
+    saga_definition.rules = no_lands_rules("Urza's Saga", type_line, None, URZAS_SAGA_ORACLE);
+    let mut saga = test_instance("urzas-saga", saga_definition, "player-0");
+    saga.counters.insert("lore".to_string(), 2);
+    let mut tomb_definition = test_definition("a-ancient-tomb", "Land");
+    tomb_definition.name = "Ancient Tomb".to_string();
+    tomb_definition.rules = no_lands_rules(
+        "Ancient Tomb",
+        "Land",
+        None,
+        "{T}: Add {C}{C}. This land deals 2 damage to you.",
+    );
+    let mut engine = test_engine(2);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.players[0].battlefield = vec![
+        saga.clone(),
+        test_instance("a-ancient-tomb", tomb_definition, "player-0"),
+    ];
+    let mut hand = Vec::new();
+    for (id, cost) in [
+        ("two-drop", "{2}"),
+        ("one-drop", "{1}"),
+        ("three-drop", "{3}"),
+    ] {
+        let mut spell = test_definition(id, "Artifact");
+        spell.mana_cost = cost.to_string();
+        hand.push(test_instance(id, spell, "player-0"));
+    }
+    engine.state.players[0].hand = hand;
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    for chapter in [1, 2] {
+        engine.enqueue_saga_chapter_triggers(&saga, chapter);
+        engine
+            .resolve_top_stack(&mut EmeritusDecisionProvider)
+            .expect("the chapter grants its ability");
+    }
+
+    let saga_actions = engine
+        .try_legal_priority_actions(0)
+        .unwrap()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let construct = saga_actions
+        .iter()
+        .find(|action| {
+            action.card_instance_id.as_deref() == Some("urzas-saga")
+                && action.decisions.get("manaAbility").is_none()
+        })
+        .cloned()
+        .expect("the Construct ability is legal with Ancient Tomb");
+    assert_eq!(
+        construct.payment_sources,
+        vec!["a-ancient-tomb".to_string()]
+    );
+    engine
+        .apply_priority_action(&construct, &mut RandomAi::seeded(1))
+        .expect("the Construct ability is activated");
+    assert_eq!(engine.state.stack.len(), 1);
+    assert!(engine.state.players[0].mana_pool.is_empty());
+}
+
+/// A tap-cost ability payable only through mana sources that cost life or
+/// deal damage to their controller stays a legal action, paid by those
+/// sources and never by the ability's own source.
+#[test]
+fn tap_cost_ability_stays_legal_when_only_life_costing_sources_can_pay() {
+    let lands: &[(&str, &str, usize)] = &[
+        (
+            "Ancient Tomb",
+            "{T}: Add {C}{C}. This land deals 2 damage to you.",
+            1,
+        ),
+        (
+            "City of Brass",
+            "{T}: Add one mana of any color. This land deals 1 damage to you.",
+            2,
+        ),
+        (
+            "Mana Confluence",
+            "{T}, Pay 1 life: Add one mana of any color.",
+            2,
+        ),
+        (
+            "Caves of Koilos",
+            "{T}: Add {C}.
+{T}: Add {W} or {B}. This land deals 1 damage to you.",
+            2,
+        ),
+    ];
+    for (name, text, copies) in lands {
+        let type_line = "Enchantment Land — Urza's Saga";
+        let mut saga_definition = test_definition("urzas-saga", type_line);
+        saga_definition.name = "Urza's Saga".to_string();
+        saga_definition.rules = no_lands_rules("Urza's Saga", type_line, None, URZAS_SAGA_ORACLE);
+        let mut saga = test_instance("urzas-saga", saga_definition, "player-0");
+        saga.counters.insert("lore".to_string(), 2);
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        engine.state.active_player = 0;
+        engine.state.priority_player = Some(0);
+        let mut battlefield = vec![saga.clone()];
+        let land_ids = (0..*copies)
+            .map(|copy| format!("land-{copy}"))
+            .collect::<Vec<_>>();
+        for id in &land_ids {
+            let mut definition = test_definition(id, "Land");
+            definition.name = name.to_string();
+            definition.rules = no_lands_rules(name, "Land", None, text);
+            battlefield.push(test_instance(id, definition, "player-0"));
+        }
+        engine.state.players[0].battlefield = battlefield;
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        for chapter in [1, 2] {
+            engine.enqueue_saga_chapter_triggers(&saga, chapter);
+            engine
+                .resolve_top_stack(&mut EmeritusDecisionProvider)
+                .expect("the chapter grants its ability");
+        }
+
+        let construct = engine
+            .try_legal_priority_actions(0)
+            .unwrap()
+            .into_iter()
+            .find(|action| {
+                action.card_instance_id.as_deref() == Some("urzas-saga")
+                    && action.decisions.get("manaAbility").is_none()
+            })
+            .unwrap_or_else(|| panic!("{name}: the Construct ability stays legal"));
+        let mut sources = construct.payment_sources.clone();
+        sources.sort();
+        assert_eq!(sources, land_ids, "{name}");
+    }
+}
