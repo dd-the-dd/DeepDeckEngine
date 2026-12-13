@@ -468,25 +468,27 @@ pub(in crate::oracle::canonical) fn try_recognize_permanent_action(
             // mana value`), never an earlier antecedent.
             let mut trial = subject_end.clone();
             let clause_subject = super::damage_source_subject(&subject_end, &subject);
-            let fragment = match super::with_clause_subject(&mut trial, clause_subject, |trial| {
-                super::become_types::recognize_become_types_subject(
-                    trial,
-                    |_| Ok(subject.clone()),
-                    // A copy reads only copiable values (CR 707.2), in any
-                    // zone: the shared copied-object reference also names a
-                    // card the program moved or a departed event object.
-                    |cursor| {
-                        super::permanent_subject::recognize_copied_object_operand(
-                            cursor,
-                            name_links,
-                            name_failure,
-                            context,
-                        )
-                    },
-                    context.preposed_duration.as_ref(),
-                    agreement,
-                    number,
-                )
+            let fragment = match quote_grantee_scope(&subject, || {
+                super::with_clause_subject(&mut trial, clause_subject, |trial| {
+                    super::become_types::recognize_become_types_subject(
+                        trial,
+                        |_| Ok(subject.clone()),
+                        // A copy reads only copiable values (CR 707.2), in any
+                        // zone: the shared copied-object reference also names a
+                        // card the program moved or a departed event object.
+                        |cursor| {
+                            super::permanent_subject::recognize_copied_object_operand(
+                                cursor,
+                                name_links,
+                                name_failure,
+                                context,
+                            )
+                        },
+                        context.preposed_duration.as_ref(),
+                        agreement,
+                        number,
+                    )
+                })
             }) {
                 Ok(fragment) => fragment,
                 // The subject and a verb with a complement this frame owns
@@ -809,15 +811,18 @@ pub(in crate::oracle::canonical) fn recognize_verb_chain_action(
         )
         .map(|fragment| LocalEffectNode::BecomeTypes(fragment.node))
     } else if super::become_types::characteristic_change_verb_starts(cursor, agreement, number) {
-        super::become_types::recognize_become_types_subject(
-            &mut trial,
-            |_| Ok(subject.clone()),
-            |cursor| Err(cursor.fail("a copied object read by a subject frame")),
-            context.preposed_duration.as_ref(),
-            agreement,
-            number,
-        )
-        .map(|fragment| LocalEffectNode::BecomeTypes(fragment.node))
+        let recognize = || {
+            super::become_types::recognize_become_types_subject(
+                &mut trial,
+                |_| Ok(subject.clone()),
+                |cursor| Err(cursor.fail("a copied object read by a subject frame")),
+                context.preposed_duration.as_ref(),
+                agreement,
+                number,
+            )
+        };
+        quote_grantee_scope(&subject, recognize)
+            .map(|fragment| LocalEffectNode::BecomeTypes(fragment.node))
     } else {
         super::keyword_grant::recognize_temporary_keyword_grant_subject(
             &mut trial,
@@ -1275,3 +1280,18 @@ fn try_recognize_plural_antecedent_copula(
 #[cfg(test)]
 #[path = "permanent_action_tests.rs"]
 mod tests;
+
+/// A quote the source itself gains or loses is a rule of its own face
+/// (`it loses "enchant ..."` on an Aura, CR 702.5a, 613.1f); any other
+/// grantee keeps the default granted-object face.
+fn quote_grantee_scope<T>(subject: &PermanentOperandNode, read: impl FnOnce() -> T) -> T {
+    if matches!(
+        subject,
+        PermanentOperandNode::Reference(_)
+            | PermanentOperandNode::BoundReference(super::PermanentEffectReference::Source(_))
+    ) {
+        super::with_source_as_quoted_ability_grantee(read)
+    } else {
+        read()
+    }
+}

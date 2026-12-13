@@ -223,12 +223,61 @@ pub(crate) fn split_abilities(document: &OracleDocument<'_>) -> Vec<AbilitySourc
             previous.line_end = line_index;
             continue;
         }
-        abilities.push(AbilitySource {
-            face_id: document.face_id.map(ToOwned::to_owned),
-            text: line.to_string(),
-            line_start: line_index,
-            line_end: line_index,
-        });
+        for text in triggered_ability_paragraph_parts(document.face_type_line, line) {
+            abilities.push(AbilitySource {
+                face_id: document.face_id.map(ToOwned::to_owned),
+                text: text.to_string(),
+                line_start: line_index,
+                line_end: line_index,
+            });
+        }
     }
     abilities
+}
+
+/// CR 603.1: a triggered ability is one `When`/`Whenever`/`At` sentence and
+/// the instructions after it. In a permanent's paragraph that already opened
+/// a triggered ability, a later sentence that starts `When|Whenever this ...`
+/// outside any quotation or reminder is a second triggered ability of the same object
+/// (Animate Dead's `When this Aura leaves the battlefield, ...`), not an
+/// instruction of the first. A reflexive `When you do` names no source and
+/// stays inside; instants and sorceries keep every sentence in their spell
+/// ability, where such a sentence would create a delayed trigger.
+fn triggered_ability_paragraph_parts<'a>(type_line: &str, line: &'a str) -> Vec<&'a str> {
+    let spell_face = ["Instant", "Sorcery"]
+        .iter()
+        .any(|card_type| type_line.contains(card_type));
+    let opens_trigger = ["When ", "Whenever ", "At "]
+        .iter()
+        .any(|introducer| line.starts_with(introducer));
+    if spell_face || !opens_trigger {
+        return vec![line];
+    }
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut quoted = false;
+    // A reminder's own `When this token ...` describes another object.
+    let mut reminder_depth = 0usize;
+    for (index, character) in line.char_indices() {
+        match character {
+            '"' => quoted = !quoted,
+            '\u{201C}' => quoted = true,
+            '\u{201D}' => quoted = false,
+            '(' => reminder_depth += 1,
+            ')' => reminder_depth = reminder_depth.saturating_sub(1),
+            '.' if !quoted && reminder_depth == 0 => {
+                let rest = &line[index + 1..];
+                if [" When this ", " Whenever this "]
+                    .iter()
+                    .any(|introducer| rest.starts_with(introducer))
+                {
+                    parts.push(&line[start..=index]);
+                    start = index + 2;
+                }
+            }
+            _ => {}
+        }
+    }
+    parts.push(&line[start..]);
+    parts
 }

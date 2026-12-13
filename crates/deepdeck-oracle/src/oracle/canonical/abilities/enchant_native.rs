@@ -22,6 +22,10 @@ pub(in crate::oracle::canonical) fn parse_promoted_enchant(
     let mut cursor = OracleTokenCursor::new("keyword-enchant", input.tokens);
     let enchant = recognize_enchant_keyword(&mut cursor, face_is_aura(input.face_type_line))?;
     if let Some((owner, zone)) = enchant.zone {
+        cursor.require(
+            !enchant.linked_to_source,
+            "a linked Aura restriction on the battlefield",
+        )?;
         return lower_card_zone_enchant(&mut cursor, &enchant.object, owner, zone);
     }
     let (_, candidates) = lower_target_selector_candidates(&enchant.object)
@@ -48,6 +52,11 @@ pub(in crate::oracle::canonical) fn parse_promoted_enchant(
     let mut ability = json!({"kind": "enchant", "where": candidates["where"]});
     if let Some(controller) = candidates.get("controller") {
         ability["controller"] = controller.clone();
+    }
+    if enchant.linked_to_source {
+        // CR 607.2a: the engine checks the attachment against the object the
+        // source's own linked ability recorded.
+        ability["linkedToSource"] = json!(true);
     }
     Ok(draft(
         json!({"kind": "keywordAbility", "source": self_ref(), "ability": ability}),

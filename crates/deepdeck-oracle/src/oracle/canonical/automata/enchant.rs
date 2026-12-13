@@ -16,6 +16,9 @@ pub(in crate::oracle::canonical) struct EnchantKeywordNode {
     /// `in a graveyard`: the restriction names cards in that zone instead of
     /// permanents (CR 303.4a, 303.4f).
     pub zone: Option<(CardTargetZoneOwner, CardZoneName)>,
+    /// `put onto the battlefield with this Aura`: only the object linked to
+    /// the Aura by the ability that put it onto the battlefield (CR 607.2a).
+    pub linked_to_source: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +41,7 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
     let mut object = None;
     let mut object_span = (0, 0);
     let mut zone = None;
+    let mut linked_to_source = false;
     loop {
         state = match state {
             EnchantState::Keyword => {
@@ -95,6 +99,26 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
                         ),
                         "a permanent object restriction, or a card restriction in a named zone",
                     )?;
+                    if cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("put"))
+                    {
+                        // `creature put onto the battlefield with this Aura`:
+                        // the object the source's linked ability moved
+                        // (CR 607.2a), named by the Aura itself.
+                        cursor.enter("keyword.enchant.linked-object");
+                        cursor.consume_phrase(&[
+                            "put",
+                            "onto",
+                            "the",
+                            "battlefield",
+                            "with",
+                            "this",
+                            "aura",
+                        ])?;
+                        linked_to_source = true;
+                        object_span.1 = cursor.position();
+                    }
                     EnchantState::Terminator
                 }
             }
@@ -144,6 +168,7 @@ pub(in crate::oracle::canonical) fn recognize_enchant_keyword(
                 return Ok(EnchantKeywordNode {
                     object: cursor.require_value(object, "an enchantable object")?,
                     zone,
+                    linked_to_source,
                 });
             }
         };

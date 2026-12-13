@@ -228,7 +228,7 @@
    }
   },
   {
-   "id": "exact-animate-dead-remaining-gap",
+   "id": "exact-animate-dead",
    "request": {
     "cardName": "Animate Dead",
     "typeLine": "Enchantment — Aura",
@@ -238,15 +238,8 @@
     "faces": []
    },
    "expect": {
-    "outcome": "failure",
-    "cardStatus": "unsupported",
-    "diagnostics": [
-     {
-      "abilityIndex": 1,
-      "code": "oracle_machine_failure",
-      "state": "clause.verb.unsupported"
-     }
-    ]
+    "outcome": "success",
+    "cardStatus": "canonical"
    }
   }
  ]

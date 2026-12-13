@@ -201,6 +201,10 @@ pub(in crate::oracle::canonical) fn lower_continuous_characteristic_complement(
         // CR 613.1f: layer 6, on the same objects.
         modifiers.push(json!({ "kind": "loseAllAbilities", "objects": objects.clone() }));
     }
+    if !node.characteristics.lost_abilities.is_empty() {
+        // A static loss of one stated ability has no layer-6 modifier.
+        return Err("a static loss of a stated ability");
+    }
     if !node.characteristics.lost_keywords.is_empty() {
         modifiers.push(json!({
             "kind": "loseKeywords",

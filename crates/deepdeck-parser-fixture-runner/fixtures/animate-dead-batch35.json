@@ -1,0 +1,167 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch35/animate-dead",
+  "cases": [
+    {
+      "id": "exact-animate-dead",
+      "request": {
+        "cardName": "Animate Dead",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/condition/kind",
+                "equals": "sourceOnBattlefield"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "removeAbility"
+              },
+              {
+                "pointer": "/effects/0/ability/ability/zone/kind",
+                "equals": "anyGraveyard"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "permanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/kind",
+                "equals": "enchant"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/linkedToSource",
+                "equals": true
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-aura-swaps-its-enchant-restriction",
+      "request": {
+        "cardName": "Test Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, it loses \"enchant creature\" and gains \"enchant artifact.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "removeAbility"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/1/ability/ability/where/value",
+                "equals": "Artifact"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-temporary-loss-of-a-stated-ability",
+      "request": {
+        "cardName": "Test Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature\nWhen this Aura enters, it loses \"enchant creature\" until end of turn and gains flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-linked-restriction-in-a-graveyard",
+      "request": {
+        "cardName": "Test Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{1}{B}",
+        "oracleText": "Enchant creature card in a graveyard put onto the battlefield with this Aura",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reminder-trigger-stays-in-its-paragraph",
+      "request": {
+        "cardName": "Lord Skitter's Blessing",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this enchantment enters, create a Wicked Role token attached to target creature you control. (Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)\nAt the beginning of your draw step, if you control an enchanted creature, you lose 1 life and you draw an additional card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

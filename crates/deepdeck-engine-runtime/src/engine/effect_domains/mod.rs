@@ -248,6 +248,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "installLoseAllAbilities"
             | "grantAbility"
             | "replaceAbility"
+            | "removeAbility"
             | "grantProtection"
             | "grantPlayerProtection"
             | "loseAllAbilitiesPermanently"

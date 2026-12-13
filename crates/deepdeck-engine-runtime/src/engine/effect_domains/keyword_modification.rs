@@ -297,6 +297,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                 || temporary_collection_supported
                 || temporary_single_supported
         }
+        // CR 613.1f: the source loses one stated ability indefinitely.
+        Some("removeAbility") => {
+            matches!(
+                value_kind(&effect["object"]),
+                Some("self" | "abilitySource")
+            ) && value_kind(&effect["duration"]) == Some("permanent")
+                && rule_supported(&effect["ability"])
+        }
         Some("replaceAbility") => {
             matches!(
                 value_kind(&effect["object"]),
@@ -696,6 +704,32 @@ impl GameEngine {
                         Some(stack_object.card.instance_id.clone()),
                         json!({ "ability": ability, "duration": effect["duration"] }),
                     );
+                }
+            }
+            Some("removeAbility") => {
+                // The rule the object has (CR 613.1f); an object that no
+                // longer has it loses nothing.
+                if let Some((player_index, card_index)) =
+                    self.permanent_position(&stack_object.card.instance_id)
+                {
+                    let permanent = &mut self.state.players[player_index].battlefield[card_index];
+                    if let Some(rule_index) = permanent
+                        .definition
+                        .printed_rules()
+                        .iter()
+                        .position(|rule| rule == &effect["ability"])
+                    {
+                        permanent.definition.printed_rules_mut().remove(rule_index);
+                        self.record_event(
+                            "abilityRemoved",
+                            Some(stack_object.controller.clone()),
+                            Some(stack_object.card.instance_id.clone()),
+                            json!({
+                                "ability": effect["ability"],
+                                "duration": effect["duration"],
+                            }),
+                        );
+                    }
                 }
             }
             Some("replaceAbility") => {

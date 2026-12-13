@@ -42,15 +42,14 @@ use crate::oracle::characteristic_vocabulary::{
 
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    BasePowerToughnessNode, CardSupertype, ColorComplementNode, EffectDurationNode,
-    GRANTED_OBJECT_TYPE_LINE, GrantedKeyword, NumericExpression, ObjectCardType, QuotedAbilityNode,
-    RecognizedEffectFragment, TargetListNode, TokenCopyExceptionsNode, TypeChangeNumber,
-    TypeChangeSubtype, color_complement_starts, numeric_power_toughness_starts,
-    recognize_card_color_set, recognize_clause_subject_equal_amount, recognize_color_complement,
-    recognize_copy_exceptions, recognize_effect_owned_granted_ability_list,
-    recognize_effect_owned_keyword_list, recognize_numeric_power_toughness,
-    recognize_single_stat_component, recognize_trailing_or_supplied_duration,
-    recognize_type_change_nouns, type_change_noun_at,
+    BasePowerToughnessNode, CardSupertype, ColorComplementNode, EffectDurationNode, GrantedKeyword,
+    NumericExpression, ObjectCardType, QuotedAbilityNode, RecognizedEffectFragment, TargetListNode,
+    TokenCopyExceptionsNode, TypeChangeNumber, TypeChangeSubtype, color_complement_starts,
+    numeric_power_toughness_starts, recognize_card_color_set,
+    recognize_clause_subject_equal_amount, recognize_color_complement, recognize_copy_exceptions,
+    recognize_effect_owned_granted_ability_list, recognize_effect_owned_keyword_list,
+    recognize_numeric_power_toughness, recognize_single_stat_component,
+    recognize_trailing_or_supplied_duration, recognize_type_change_nouns, type_change_noun_at,
 };
 
 /// Whether the new types supplement or replace the object's existing ones.
@@ -105,6 +104,9 @@ pub(in crate::oracle::canonical) struct BecomeCharacteristicsNode {
     pub loses_all_abilities: bool,
     /// `loses flying and trample` (CR 613.1f): the keywords removed.
     pub lost_keywords: Vec<GrantedKeyword>,
+    /// `loses "ABILITY"` (CR 613.1f): one stated ability of the object,
+    /// compiled in the grantee's face like a granted quote, removed.
+    pub lost_abilities: Vec<QuotedAbilityNode>,
     /// `has base power N` (CR 613.4b): the base power alone, set in layer
     /// 7b; the toughness keeps its own value.
     pub base_power: Option<NumericExpression>,
@@ -321,7 +323,8 @@ fn loss_complement_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool
     }
     let mut trial = cursor.clone();
     trial.advance_to(trial.position() + offset).is_ok()
-        && recognize_effect_owned_keyword_list(&mut trial).is_ok()
+        && (super::quoted_ability_starts(&trial)
+            || recognize_effect_owned_keyword_list(&mut trial).is_ok())
 }
 
 /// `all creature types` at `offset` (CR 205.3m): the whole creature subtype
@@ -1316,6 +1319,19 @@ fn recognize_loss_into(
         characteristics.loses_all_abilities = true;
         return Ok(());
     }
+    if super::quoted_ability_starts(cursor) {
+        // CR 613.1f: the quote names one ability the object has; it is read
+        // in the grantee's face so it denotes the same rule as printed.
+        cursor.enter("effect.become-types.loss.quoted-ability");
+        let lost =
+            super::recognize_quoted_ability(cursor, &super::quoted_ability_grantee_type_line())?;
+        cursor.require(
+            !characteristics.lost_abilities.contains(&lost),
+            "distinct lost abilities",
+        )?;
+        characteristics.lost_abilities.push(lost);
+        return Ok(());
+    }
     for keyword in recognize_effect_owned_keyword_list(cursor)? {
         cursor.require(
             !characteristics.lost_keywords.contains(&keyword),
@@ -1363,7 +1379,10 @@ fn recognize_granted_into(
         characteristics.all_creature_types = true;
         return Ok(());
     }
-    let list = recognize_effect_owned_granted_ability_list(cursor, GRANTED_OBJECT_TYPE_LINE)?;
+    let list = recognize_effect_owned_granted_ability_list(
+        cursor,
+        &super::quoted_ability_grantee_type_line(),
+    )?;
     for keyword in list.keywords {
         cursor.require(
             !characteristics.keywords.contains(&keyword),
