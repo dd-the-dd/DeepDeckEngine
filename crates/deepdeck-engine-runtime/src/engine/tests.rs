@@ -4276,6 +4276,7 @@ fn zone_enchant_reanimates_its_linked_card_and_sacrifices_it_when_the_aura_leave
                     "player": { "kind": "controllerOf", "object": { "kind": "self" } },
                     "tapped": false,
                 },
+                "linkToSource": true,
             },
             {
                 "kind": "grantAbility",
