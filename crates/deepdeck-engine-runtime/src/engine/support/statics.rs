@@ -689,6 +689,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("prohibitActivation") => {
             value_kind(&modifier["abilities"]) == Some("activatedAbilities")
                 && static_card_filter_supported(&modifier["abilities"]["sourceWhere"])
+                && modifier["abilities"]
+                    .get("sourceController")
+                    .is_none_or(static_controller_relation_supported)
                 && (modifier["abilities"]["where"].is_null()
                     || value_kind(&modifier["abilities"]["where"]) == Some("not")
                         && value_kind(&modifier["abilities"]["where"]["operand"])
@@ -863,4 +866,18 @@ pub(in crate::engine) fn eminence_static_rule_supported(rule: &Value) -> bool {
                         && battlefield_static_modifier_supported(modifier)
                 })
         })
+}
+
+/// A controller relation the runtime reads relative to the static's own
+/// controller (`GameEngine::controller_relation_matches`): that player, or
+/// every other player.
+fn static_controller_relation_supported(relation: &Value) -> bool {
+    let is_static_controller = |player: &Value| {
+        value_kind(player) == Some("controllerOf") && value_kind(&player["object"]) == Some("self")
+    };
+    match value_kind(relation) {
+        Some("controllerOf") => is_static_controller(relation),
+        Some("opponentsOf" | "playersExcept") => is_static_controller(&relation["player"]),
+        _ => false,
+    }
 }

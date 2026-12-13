@@ -54,13 +54,15 @@ enum FixedProduction {
     /// adds that mana, so two such activations of different sources commute.
     Commuting,
     /// Its costs tap and/or sacrifice the source itself and may pay a fixed
-    /// amount of life, and after adding its mana it may deal a fixed amount
-    /// of damage to its controller (Lotus Petal, Eldrazi Spawn, Ancient
-    /// Tomb, Mana Confluence). It can be activated at most once, adds no
-    /// producer and changes no output, but it changes the world, so it does
-    /// not commute. Paying life can only leave a later producer unable to
-    /// pay its own life cost, so counting every such producer stays an
-    /// upper bound of what the sources can make.
+    /// amount of life or remove counters from the source, and after adding
+    /// its mana it may deal a fixed amount of damage to its controller or
+    /// sacrifice the source on a condition of its own (Lotus Petal, Eldrazi
+    /// Spawn, Ancient Tomb, Mana Confluence, Sandstone Needle). It can be
+    /// activated at most once, adds no producer and changes no output, but
+    /// it changes the world, so it does not commute. Paying life or removing
+    /// the source's own counters can only leave a producer unable to pay
+    /// its own cost, so counting every such producer stays an upper bound of
+    /// what the sources can make.
     OncePerSource,
 }
 
@@ -122,23 +124,51 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                 value_kind(player) == Some("abilityController") || controller_of_self(player)
             })
     };
+    let remove_own_counters = |cost: &Value| {
+        value_kind(cost) == Some("removeCounters")
+            && only_keys(cost, &["kind", "count", "counter", "permanent"])
+            && integer_value(&cost["count"]).is_some()
+            && cost["counter"].is_string()
+            && self_object(&cost["permanent"])
+    };
+    // Sandstone Needle: "If there are no depletion counters on this land,
+    // sacrifice it." It reads and changes only the source itself.
+    let sacrifice_self_if_own = |effect: &Value| {
+        let only_sacrifice_self = |branch: &Value| {
+            branch
+                .as_array()
+                .is_some_and(|effects| effects.iter().all(sacrifice_self))
+        };
+        value_kind(effect) == Some("conditional")
+            && only_keys(effect, &["kind", "condition", "then", "else"])
+            && value_kind(&effect["condition"]) == Some("objectMatchesFilter")
+            && self_object(&effect["condition"]["object"])
+            && only_sacrifice_self(&effect["then"])
+            && effect.get("else").is_none_or(only_sacrifice_self)
+    };
     let costs_supported = match scope {
         FixedProduction::Commuting => matches!(costs, [cost] if tap_self(cost)),
         // A cost taps or sacrifices the source, so it is paid once; any
-        // other cost is a fixed life payment.
+        // other cost is a fixed life payment or removes counters from the
+        // source itself.
         FixedProduction::OncePerSource => {
             matches!(costs.len(), 1..=3)
                 && costs
                     .iter()
                     .any(|cost| tap_self(cost) || sacrifice_self(cost))
-                && costs
-                    .iter()
-                    .all(|cost| tap_self(cost) || sacrifice_self(cost) || pay_life(cost))
+                && costs.iter().all(|cost| {
+                    tap_self(cost)
+                        || sacrifice_self(cost)
+                        || pay_life(cost)
+                        || remove_own_counters(cost)
+                })
         }
     };
     let followups_supported = match scope {
         FixedProduction::Commuting => followups.is_empty(),
-        FixedProduction::OncePerSource => followups.iter().all(damage_to_controller),
+        FixedProduction::OncePerSource => followups
+            .iter()
+            .all(|effect| damage_to_controller(effect) || sacrifice_self_if_own(effect)),
     };
     value_kind(rule) == Some("manaAbility")
         && only_keys(rule, &["kind", "source", "costs", "effects"])
@@ -768,7 +798,7 @@ pub(super) struct OrderedProjectionMemo {
     /// Each source's producer plan in the state itself (`None` when it
     /// fails), keyed by player and source.
     root_plans: BTreeMap<(usize, String), Option<Vec<ManaChoice>>>,
-    /// Each ordered payment searched in the state itself.
+    /// Each payment (ordered or not) searched in the state itself.
     payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
 }
 
@@ -789,7 +819,7 @@ impl OrderedProjectionMemo {
     }
 }
 
-/// Everything an ordered payment search reads besides the state: the
+/// Everything a payment search reads besides the state: the
 /// player, the requirement, the excluded sources, and the spell, ability
 /// and zone the mana is spent for (cards by content, never by address).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -220,6 +220,45 @@ fn attached_activation_prohibition_spares_mana_abilities_when_excepted() {
 }
 
 #[test]
+fn activation_prohibition_reads_the_source_controller_relation() {
+    // `Activated abilities of artifacts your opponents control can't be
+    // activated.` (Karn, the Great Creator): mana abilities included.
+    let rule = static_rule(json!([{
+        "kind": "prohibitActivation",
+        "abilities": {
+            "kind": "activatedAbilities",
+            "sourceWhere": { "kind": "cardTypeContains", "value": "Artifact" },
+            "sourceController": opponents(),
+            "where": null,
+        },
+    }]));
+    let mut engine = engine_with_source(rule);
+    engine.state.players[1].battlefield.push(instance(
+        "their-rock",
+        definition("their-rock", "Artifact"),
+        "player-1",
+    ));
+    engine.state.players[1].battlefield.push(instance(
+        "their-land",
+        definition("their-land", "Land"),
+        "player-1",
+    ));
+    engine.state.players[0].battlefield.push(instance(
+        "my-rock",
+        definition("my-rock", "Artifact"),
+        "player-0",
+    ));
+    let theirs = engine.state.players[1].battlefield[0].clone();
+    let their_land = engine.state.players[1].battlefield[1].clone();
+    let mine = engine.state.players[0].battlefield[1].clone();
+    assert!(engine.activation_prohibited(&theirs, false));
+    assert!(engine.activation_prohibited(&theirs, true));
+    assert!(!engine.activation_prohibited(&their_land, true));
+    assert!(!engine.activation_prohibited(&mine, false));
+    assert!(!engine.activation_prohibited(&mine, true));
+}
+
+#[test]
 fn untap_limit_lets_the_active_player_untap_only_the_limit() {
     // `Players can't untap more than one creature during their untap steps.`
     let mut engine = engine_with_source(static_rule(json!([{

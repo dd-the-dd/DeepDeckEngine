@@ -56,7 +56,98 @@ impl<'a> CastingQueryContext<'a> {
     }
 }
 
+/// A source-relative leaf's key: the leaf, the actor and the source (by
+/// content, never by address).
+type SourceNumericKey = (String, String, Option<String>);
+
+thread_local! {
+    /// The source-relative leaf values read during one legal-priority
+    /// computation, with the address of the engine it reads.
+    static SOURCE_NUMERIC_FRAME: std::cell::RefCell<
+        Option<(usize, BTreeMap<SourceNumericKey, Option<i32>>)>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+/// Shares source-relative cost-query leaves across one legal-priority
+/// computation. The computation borrows its engine immutably for the
+/// guard's whole life, so no other engine can sit at that address and the
+/// state cannot change; engines cloned meanwhile (projected worlds) have
+/// other addresses and read nothing from the frame. A spell's target
+/// declarations each evaluate its cost: `the total power of creatures you
+/// control` (Volcanic Salvo) reads only the state, the actor and the
+/// source, never the declaration, so one frame reads it once.
+pub(super) struct SourceNumericFrame {
+    installed: bool,
+}
+
+impl SourceNumericFrame {
+    pub(super) fn enter(engine: &GameEngine) -> Self {
+        let address = std::ptr::from_ref(engine) as usize;
+        let installed = SOURCE_NUMERIC_FRAME.with(|frame| {
+            let mut frame = frame.borrow_mut();
+            let free = frame.is_none();
+            if free {
+                *frame = Some((address, BTreeMap::new()));
+            }
+            free
+        });
+        Self { installed }
+    }
+}
+
+impl Drop for SourceNumericFrame {
+    fn drop(&mut self) {
+        if self.installed {
+            SOURCE_NUMERIC_FRAME.with(|frame| *frame.borrow_mut() = None);
+        }
+    }
+}
+
 impl GameEngine {
+    /// `numeric_expression_with_source`, read once per legal-priority
+    /// frame of this engine (see `SourceNumericFrame`).
+    fn frame_numeric_expression_with_source(
+        &self,
+        leaf: &Value,
+        actor: &str,
+        source: Option<&CardInstance>,
+    ) -> Option<i32> {
+        let address = std::ptr::from_ref(self) as usize;
+        let active = SOURCE_NUMERIC_FRAME.with(|frame| {
+            frame
+                .borrow()
+                .as_ref()
+                .is_some_and(|(engine, _)| *engine == address)
+        });
+        let key = active
+            .then(|| {
+                let source = source.map(serde_json::to_string).transpose().ok()?;
+                Some((leaf.to_string(), actor.to_string(), source))
+            })
+            .flatten();
+        if let Some(key) = &key
+            && let Some(value) = SOURCE_NUMERIC_FRAME.with(|frame| {
+                frame
+                    .borrow()
+                    .as_ref()
+                    .and_then(|(_, values)| values.get(key).copied())
+            })
+        {
+            return value;
+        }
+        let value = self.numeric_expression_with_source(leaf, actor, source);
+        if let Some(key) = key {
+            SOURCE_NUMERIC_FRAME.with(|frame| {
+                if let Some((engine, values)) = frame.borrow_mut().as_mut()
+                    && *engine == address
+                {
+                    values.insert(key, value);
+                }
+            });
+        }
+        value
+    }
+
     pub(super) fn checked_cost_query_numeric(
         &self,
         expression: &Value,
@@ -96,7 +187,7 @@ impl GameEngine {
                     }
                     // Existing noncollection leaves retain their established
                     // Option resolver, whose failure is an explicit error.
-                    _ if numeric_expression_supported(leaf)=>self.numeric_expression_with_source(leaf,context.actor,context.source)
+                    _ if numeric_expression_supported(leaf)=>self.frame_numeric_expression_with_source(leaf,context.actor,context.source)
                         .ok_or_else(||EngineError::new(format!("unsupported cost query numeric expression for {field}: unresolved ordinary leaf"))),
                     _=>Err(EngineError::new(format!("unsupported cost query numeric expression for {field}"))),
                 }

@@ -216,21 +216,33 @@ pub(in crate::oracle::canonical) fn parse_promoted_activation_prohibition(
     let mut cursor = OracleTokenCursor::new("activation-prohibition", input.tokens);
     let node = recognize_activation_prohibition(&mut cursor)?;
     cursor.enter("activation-prohibition.sources");
-    let source_where = match &node.sources {
+    let (source_where, source_controller) = match &node.sources {
         ActivationSourcesNode::ChosenName(predicate) => {
             cursor.require(
                 predicate.binding == ChoiceBinding::CardName,
                 "the stored card-name choice",
             )?;
-            lower_stored_card_name(*predicate)
+            (lower_stored_card_name(*predicate), None)
         }
         ActivationSourcesNode::Permanents(objects) => {
-            // The prohibition's source filter has no player relation slot.
+            // The shared collection's controller relation (`your opponents
+            // control`, `you control`) is relative to the static's
+            // controller; another player reference has no static binding.
             cursor.require(
-                objects.controller.is_none(),
-                "a source collection without a controller relation",
+                objects.controller.is_none_or(|scope| {
+                    matches!(
+                        scope,
+                        ObjectControllerScope::AbilityController
+                            | ObjectControllerScope::NotAbilityController
+                            | ObjectControllerScope::OpponentOfAbilityController
+                    )
+                }),
+                "a source controller relation relative to the static's controller",
             )?;
-            lower_permanent_object_predicate(&objects.predicate)
+            (
+                lower_permanent_object_predicate(&objects.predicate),
+                objects.controller.map(lower_object_controller_scope),
+            )
         }
     };
     let ability_predicate = if node.excludes_mana_abilities {
@@ -238,6 +250,14 @@ pub(in crate::oracle::canonical) fn parse_promoted_activation_prohibition(
     } else {
         Value::Null
     };
+    let mut abilities = json!({
+        "kind": "activatedAbilities",
+        "sourceWhere": source_where,
+        "where": ability_predicate,
+    });
+    if let Some(controller) = source_controller {
+        abilities["sourceController"] = controller;
+    }
     let transition_trace = trace(&cursor);
     Ok(draft(
         json!({
@@ -246,11 +266,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_activation_prohibition(
             "activeWhile": active_while_battlefield(),
             "modifiers": [{
                 "kind": "prohibitActivation",
-                "abilities": {
-                    "kind": "activatedAbilities",
-                    "sourceWhere": source_where,
-                    "where": ability_predicate,
-                },
+                "abilities": abilities,
             }],
         }),
         &[

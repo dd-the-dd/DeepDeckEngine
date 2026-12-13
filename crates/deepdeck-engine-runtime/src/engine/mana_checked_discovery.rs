@@ -293,37 +293,21 @@ impl GameEngine {
         spending_source_zone: Option<&str>,
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
-        if self.requires_ordered_mana_payment(player_index) {
-            let mut requirement = ManaRequirement::default();
-            for cost in mana_costs {
-                let Some(parsed) = parse_mana_requirement(cost) else {
-                    return Ok(None);
-                };
-                requirement.add(&parsed);
-            }
-            return self.checked_ordered_payment(
-                player_index,
-                &requirement,
-                excluded_sources,
-                spending_card,
-                ability_source,
-                spending_source_zone,
-                context,
-            );
+        let mut requirement = ManaRequirement::default();
+        for cost in mana_costs {
+            let Some(parsed) = parse_mana_requirement(cost) else {
+                return Ok(None);
+            };
+            requirement.add(&parsed);
         }
-        self.try_plan_mana_payment(
+        self.checked_payment_requirement_in_context(
             player_index,
-            mana_costs,
+            requirement,
             excluded_sources,
             spending_card,
             ability_source,
             spending_source_zone,
-            &mut |source, spending| {
-                self.checked_mana_activation_plan_in_context(
-                    source, spending, false, false, context,
-                )
-                .map(CheckedManaActivationPlan::into_payment_sources)
-            },
+            context,
         )
     }
     pub(super) fn checked_payment_requirement_in_context(
@@ -347,7 +331,27 @@ impl GameEngine {
                 context,
             );
         }
-        self.try_plan_mana_requirement(
+        // The search reads only this immutable state and its arguments, so
+        // one discovery frame answers each distinct payment once (a spell's
+        // target declarations all ask for the same payment).
+        let memo = context.ordered_projections_for(self);
+        let key = match memo {
+            Some(_) => Some(mana_postcost_ordered::OrderedPaymentKey::new(
+                player_index,
+                &requirement,
+                excluded_sources,
+                spending_card,
+                ability_source,
+                spending_source_zone,
+            )?),
+            None => None,
+        };
+        if let (Some(memo), Some(key)) = (memo, key.as_ref())
+            && let Some(payment) = memo.borrow().payment(key)
+        {
+            return payment;
+        }
+        let payment = self.try_plan_mana_requirement(
             player_index,
             requirement,
             excluded_sources,
@@ -361,7 +365,11 @@ impl GameEngine {
                 .map(CheckedManaActivationPlan::into_payment_sources)
             },
             Instant::now(),
-        )
+        );
+        if let (Some(memo), Some(key)) = (memo, key) {
+            memo.borrow_mut().record_payment(key, payment.clone());
+        }
+        payment
     }
 
     /// The ordered payment of `requirement` (see
