@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "karn/activation-lock",
+  "cases": [
+    {
+      "id": "exact-karn-static",
+      "request": {
+        "cardName": "Karn, the Great Creator",
+        "typeLine": "Legendary Planeswalker — Karn",
+        "manaCost": "{4}",
+        "oracleText": "Activated abilities of artifacts your opponents control can't be activated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "prohibitActivation"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceWhere/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceController/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceController/player/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-linvala-keeper-of-silence",
+      "request": {
+        "cardName": "Linvala, Keeper of Silence",
+        "typeLine": "Legendary Creature — Angel",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Flying\nActivated abilities of creatures your opponents control can't be activated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "prohibitActivation"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceWhere/kind",
+                "equals": "cardTypeContains"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceController/kind",
+                "equals": "opponentsOf"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceController/player/kind",
+                "equals": "controllerOf"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-collector-ouphe",
+      "request": {
+        "cardName": "Collector Ouphe",
+        "typeLine": "Creature — Ouphe",
+        "manaCost": "{1}{G}",
+        "oracleText": "Activated abilities of artifacts can't be activated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "prohibitActivation"
+              },
+              {
+                "pointer": "/modifiers/0/abilities/sourceWhere/kind",
+                "equals": "cardTypeContains"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-target-opponent-source-controller",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Activated abilities of artifacts target opponent controls can't be activated.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.controller-qualifier.declared-player.binding"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-karn-the-great-creator",
+      "request": {
+        "cardName": "Karn, the Great Creator",
+        "typeLine": "Legendary Planeswalker — Karn",
+        "manaCost": "{4}",
+        "oracleText": "Activated abilities of artifacts your opponents control can't be activated.\n+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.\n−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_machine_failure",
+            "state": "choose.domain.object.zone"
+          }
+        ],
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/abilities/sourceController/kind",
+                "equals": "opponentsOf"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-coax-from-the-blind-eternities",
+      "request": {
+        "cardName": "Coax from the Blind Eternities",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "You may reveal an Eldrazi card you own from outside the game or choose a face-up Eldrazi card you own in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "choose.domain.object.zone"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -263,10 +263,26 @@ fn activation_prohibition_reads_shared_permanent_collections() {
         json!({ "kind": "not", "operand": { "kind": "isManaAbility" } })
     );
 
-    // Near miss: the runtime source filter has no controller relation slot.
+    // Linvala, Keeper of Silence: the shared collection's controller relation
+    // is relative to the static's controller.
+    let linvala = rule(
+        "Linvala, Keeper of Silence",
+        "Legendary Creature",
+        "Activated abilities of creatures your opponents control can't be activated.",
+    );
+    let abilities = &static_modifiers(&linvala)[0]["abilities"];
+    assert_eq!(
+        abilities["sourceController"],
+        json!({
+            "kind": "opponentsOf",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        })
+    );
+
+    // Near miss: a player reference with no static binding.
     rejected(
         "Enchantment",
-        "Activated abilities of creatures your opponents control can't be activated.",
+        "Activated abilities of artifacts target opponent controls can't be activated.",
     );
 }
 
