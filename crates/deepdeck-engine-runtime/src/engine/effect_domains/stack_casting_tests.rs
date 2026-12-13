@@ -849,3 +849,178 @@ fn an_attacking_entry_naming_an_unattackable_player_enters_without_attacking() {
     assert_eq!(permanent.flags.get("attacking"), None);
     assert!(engine.state.combat.attackers.is_empty());
 }
+
+/// Takes, at each request, the option whose label or card names the next
+/// scripted key; records every request's options as `label|card`.
+struct ScriptedChoices {
+    keys: Vec<&'static str>,
+    seen: Vec<Vec<String>>,
+}
+
+impl DecisionProvider for ScriptedChoices {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let described = request
+            .options
+            .iter()
+            .map(|option| {
+                format!(
+                    "{}|{}",
+                    option.label.to_lowercase(),
+                    option.card_instance_id.clone().unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>();
+        self.seen.push(described.clone());
+        if self.keys.is_empty() {
+            return Err(EngineError::new(format!(
+                "{} is not scripted: {described:?}",
+                request.id
+            )));
+        }
+        let key = self.keys.remove(0);
+        described
+            .iter()
+            .position(|option| option.contains(key))
+            .ok_or_else(|| {
+                EngineError::new(format!("{} offers no {key}: {described:?}", request.id))
+            })
+    }
+}
+
+/// Karn, the Great Creator's −2 as the parser lowers it: `You may reveal an
+/// artifact card you own from outside the game or choose a face-up artifact
+/// card you own in exile. Put that card into your hand.` Both alternatives
+/// produce the one card choice `that card` reads (CR 608.2c, 608.2d).
+fn either_or_card_source_program() -> Value {
+    let you = json!({ "kind": "controllerOf", "object": { "kind": "self" } });
+    let choice = |zone: &str, face_up: bool| {
+        let artifact = json!({ "kind": "cardTypeContains", "value": "Artifact" });
+        let predicate = if face_up {
+            json!({ "kind": "and", "operands": [{ "kind": "isFaceUp" }, artifact] })
+        } else {
+            artifact
+        };
+        json!({
+            "kind": "chooseCards", "id": "chosenHiddenCards2", "player": you,
+            "candidates": { "kind": "cards", "zone": { "kind": zone, "player": you }, "where": predicate },
+            "minimum": { "kind": "integer", "value": 1 },
+            "maximum": { "kind": "integer", "value": 1 },
+        })
+    };
+    let chosen = json!({ "kind": "decisionResult", "decisionId": "chosenHiddenCards2" });
+    json!([{
+        "kind": "optionalEffects", "player": you,
+        "effects": [
+            {
+                "kind": "chooseOneEffect", "player": you,
+                "options": [
+                    { "label": "alternative 1", "effects": [
+                        choice("outsideGame", false),
+                        { "kind": "revealCards", "cards": chosen },
+                    ] },
+                    { "label": "alternative 2", "effects": [choice("exile", true)] },
+                ],
+            },
+            { "kind": "moveCards", "cards": chosen, "to": { "kind": "hand", "player": you } },
+        ],
+    }])
+}
+
+/// The sideboard holds an artifact and a creature; exile holds the
+/// controller's face-up artifact, face-down artifact and creature, and an
+/// opponent's face-up artifact.
+fn either_or_card_source_run(keys: Vec<&'static str>) -> (GameEngine, Vec<Vec<String>>) {
+    let mut engine = engine(71);
+    let owned = |id: &str, type_line: &str| instance(id, definition(id, type_line));
+    engine.state.players[0].sideboard = vec![
+        owned("sideboard-artifact", "Artifact"),
+        owned("sideboard-creature", "Creature"),
+    ];
+    let mut face_down = owned("face-down-artifact", "Artifact");
+    face_down.flags.insert("faceDown".to_string(), true);
+    engine.state.players[0].exile = vec![
+        owned("exiled-artifact", "Artifact"),
+        face_down,
+        owned("exiled-creature", "Creature"),
+    ];
+    let mut opponents = card_instance("player-1", &definition("opponent-artifact", "Artifact"), 0);
+    opponents.instance_id = "opponent-artifact".to_string();
+    engine.state.players[1].exile = vec![opponents];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let effects = either_or_card_source_program();
+    assert!(effect_supported(&effects[0]), "{effects}");
+    let stack = source_stack(&engine);
+    let mut provider = ScriptedChoices {
+        keys,
+        seen: Vec::new(),
+    };
+    engine
+        .execute_effects(
+            &effects,
+            &stack,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut provider,
+        )
+        .expect("the either-or card choice resolves");
+    (engine, provider.seen)
+}
+
+fn in_hand(engine: &GameEngine, id: &str) -> bool {
+    engine.state.players[0]
+        .hand
+        .iter()
+        .any(|card| card.instance_id == id)
+}
+
+#[test]
+fn either_or_card_source_puts_a_face_up_owned_exiled_card_into_hand() {
+    let (engine, seen) = either_or_card_source_run(vec![YES, "alternative 2", "exiled-artifact"]);
+    assert!(in_hand(&engine, "exiled-artifact"), "{seen:?}");
+    let candidates = seen.last().expect("the card choice was asked");
+    for excluded in [
+        "face-down-artifact",
+        "opponent-artifact",
+        "exiled-creature",
+        "sideboard-artifact",
+    ] {
+        assert!(
+            candidates.iter().all(|option| !option.contains(excluded)),
+            "{excluded} is not a face-up artifact the controller owns in exile: {candidates:?}"
+        );
+    }
+    assert_eq!(engine.state.players[0].exile.len(), 2);
+    assert_eq!(engine.state.players[0].sideboard.len(), 2);
+}
+
+#[test]
+fn either_or_card_source_puts_an_owned_card_from_outside_the_game_into_hand() {
+    let (engine, seen) =
+        either_or_card_source_run(vec![YES, "alternative 1", "sideboard-artifact"]);
+    assert!(in_hand(&engine, "sideboard-artifact"), "{seen:?}");
+    let candidates = seen.last().expect("the card choice was asked");
+    assert!(
+        candidates
+            .iter()
+            .all(|option| !option.contains("sideboard-creature"))
+    );
+    assert_eq!(engine.state.players[0].sideboard.len(), 1);
+    assert_eq!(engine.state.players[0].exile.len(), 3);
+}
+
+#[test]
+fn either_or_card_source_may_choose_nothing() {
+    let (engine, seen) = either_or_card_source_run(vec![NO]);
+    assert!(engine.state.players[0].hand.is_empty(), "{seen:?}");
+    assert_eq!(engine.state.players[0].sideboard.len(), 2);
+    assert_eq!(engine.state.players[0].exile.len(), 3);
+}
+
+const YES: &str = "perform the optional effects";
+const NO: &str = "choose decline";

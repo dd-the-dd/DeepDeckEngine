@@ -1,0 +1,291 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch31/either-or-card-source",
+  "cases": [
+    {
+      "id": "exact-karn-the-great-creator-minus-two",
+      "request": {
+        "cardName": "Karn, the Great Creator",
+        "typeLine": "Legendary Planeswalker — Karn",
+        "manaCost": "{4}",
+        "oracleText": "−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "chooseOneEffect"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/candidates/zone/kind",
+                "equals": "outsideGame"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/1/kind",
+                "equals": "revealCards"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/candidates/zone/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/effects/1/cards/decisionId",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/to/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/candidates/where/operands/0/kind",
+                "equals": "isFaceUp"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-coax-from-the-blind-eternities",
+      "request": {
+        "cardName": "Coax from the Blind Eternities",
+        "typeLine": "Sorcery — Eldrazi",
+        "manaCost": "{2}{U}",
+        "oracleText": "You may reveal an Eldrazi card you own from outside the game or choose a face-up Eldrazi card you own in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "chooseOneEffect"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/candidates/zone/kind",
+                "equals": "outsideGame"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/1/kind",
+                "equals": "revealCards"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/candidates/zone/kind",
+                "equals": "exile"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/effects/1/cards/decisionId",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/to/kind",
+                "equals": "hand"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/candidates/where/operands/0/kind",
+                "equals": "isFaceUp"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-outside-game-or-graveyard",
+      "request": {
+        "cardName": "Probe Either Graveyard",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may reveal a creature card you own from outside the game or choose a creature card in your graveyard. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/kind",
+                "equals": "chooseOneEffect"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/candidates/zone/kind",
+                "equals": "outsideGame"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/0/effects/1/kind",
+                "equals": "revealCards"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/candidates/zone/kind",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/effects/0/effects/0/options/1/effects/0/id",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/kind",
+                "equals": "moveCards"
+              },
+              {
+                "pointer": "/effects/0/effects/1/cards/decisionId",
+                "equals": "chosenHiddenCards2"
+              },
+              {
+                "pointer": "/effects/0/effects/1/to/kind",
+                "equals": "hand"
+              }
+            ]
+          }
+        ],
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-target-branch",
+      "request": {
+        "cardName": "Probe Either Target",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may reveal a creature card you own from outside the game or choose target creature card in your graveyard. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.alternatives.options"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-owned-exile",
+      "request": {
+        "cardName": "Probe Either Opponent Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may reveal an artifact card you own from outside the game or choose a face-up artifact card an opponent owns in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.controller-qualifier.relation-or-negation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-cards-that-card",
+      "request": {
+        "cardName": "Probe Either Count",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may reveal two artifact cards you own from outside the game or choose an artifact card you own in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.alternatives.shared-result"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-without-owner",
+      "request": {
+        "cardName": "Probe Either Unowned Exile",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may reveal an artifact card you own from outside the game or choose a face-up artifact card in exile. Put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "choose.domain.object.zone.card-location"
+          }
+        ]
+      }
+    }
+  ]
+}

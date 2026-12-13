@@ -860,6 +860,19 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
             CollectionOperandAttempt::NotClaimed
             | CollectionOperandAttempt::RejectedCandidate(_) => {}
         }
+        // `choose a face-up artifact card you own in exile`, `choose a
+        // creature card in your graveyard`: the controller's choice among
+        // the cards of one public zone (CR 400.2).
+        trial.enter("card-action.choose.public-zone");
+        match try_recognize_public_zone_card_choice(&mut trial) {
+            CollectionOperandAttempt::Recognized(fragment) => {
+                *cursor = trial;
+                return Ok(Some(CardActionNode::ChooseHidden(fragment.node)));
+            }
+            CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+            CollectionOperandAttempt::NotClaimed
+            | CollectionOperandAttempt::RejectedCandidate(_) => {}
+        }
         // `choose target artifact card in your graveyard`: a card target
         // declaration; a permanent target stays with the choose frame.
         trial.enter("card-action.choose.target-cards");
@@ -1762,6 +1775,120 @@ fn try_recognize_hidden_card_choice(
     match result {
         Ok(node) => {
             trial.enter("card-action.hidden-choice.complete");
+            let end_position = trial.position();
+            *cursor = trial;
+            CollectionOperandAttempt::Recognized(RecognizedEffectFragment { node, end_position })
+        }
+        Err(failure) if committed => CollectionOperandAttempt::FailedCommitted(failure),
+        Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
+    }
+}
+
+/// `in exile` or `in OWNER graveyard` at the cursor, read by the shared
+/// owned-zone reader. Pure lookahead.
+fn public_choice_zone_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !peek_word(cursor, 0, "in") {
+        return false;
+    }
+    if peek_word(cursor, 1, "exile") {
+        return true;
+    }
+    let mut probe = cursor.clone();
+    probe.consume("in").is_ok()
+        && recognize_owned_zone_union(&mut probe).is_ok_and(|(owner, zone, additional)| {
+            zone == CardZoneName::Graveyard
+                && additional.is_empty()
+                && !matches!(owner, CardZoneOwnerNode::Players(_))
+        })
+}
+
+/// `QUANTITY PREDICATE card(s) you own in exile` or `QUANTITY PREDICATE
+/// card(s) in OWNER graveyard`: the choosing player's own pick among the
+/// cards of one public zone (CR 400.2). Exile is one shared zone (CR
+/// 406.1), so its cards are narrowed by the owner relation `you own`; a
+/// graveyard names its owner. The shared object noun phrase keeps every
+/// characteristic, including `face-up` (CR 406.3). Committed at `in`.
+fn try_recognize_public_zone_card_choice(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> CollectionOperandAttempt<HiddenCardChoiceNode> {
+    let mut trial = cursor.clone();
+    let mut committed = false;
+    let result = (|| -> MachineResult<HiddenCardChoiceNode> {
+        trial.enter("card-action.public-zone-choice.cards");
+        let phrase = recognize_object_noun_phrase(
+            &mut trial,
+            ObjectNounPhraseExpectation::in_domains(&[ObjectKind::Card]),
+        )?;
+        let quantity = match &phrase.determiner {
+            Some(ObjectDeterminer::Chosen {
+                quantity,
+                another: false,
+            }) => match quantity {
+                ChosenObjectQuantity::Exactly(count) => {
+                    CardSelectionQuantityNode::Exactly(count.clone())
+                }
+                ChosenObjectQuantity::UpTo(count) => CardSelectionQuantityNode::UpTo(count.clone()),
+                ChosenObjectQuantity::AnyNumber => CardSelectionQuantityNode::AnyNumber,
+            },
+            _ => {
+                return Err(trial
+                    .fail("a chosen quantity of cards (`a`, `N`, `up to N` or `any number of`)"));
+            }
+        };
+        trial.require(
+            !phrase.exclude_source && !phrase.random && phrase.domain == Some(ObjectKind::Card),
+            "a card-domain query without a source exclusion or random pick",
+        )?;
+        // Committed only at a public zone this frame reads: a choice in a
+        // hand or library stays with the other card-choice readers.
+        trial.require(
+            public_choice_zone_starts(&trial),
+            "`in exile` or `in OWNER graveyard` after the chosen cards",
+        )?;
+        trial.consume("in")?;
+        committed = true;
+        if peek_word(&trial, 0, "exile") {
+            trial.enter("card-action.public-zone-choice.exile");
+            trial.consume("exile")?;
+            let related = phrase.query.into_related_query(&mut trial)?;
+            trial.require(
+                related.objects.controller.is_none()
+                    && related.ownership == Some(ObjectOwnershipScope::AbilityController),
+                "exiled cards `you own`: exile is one shared zone, chosen from by its owner (CR 406.1)",
+            )?;
+            return Ok(HiddenCardChoiceNode {
+                quantity,
+                predicate: related.objects.predicate,
+                source: HiddenCardSourceNode::Zone {
+                    zone: CardZoneName::Exile,
+                    owner: CardZoneOwnerNode::Player(LocalPlayerReference::Controller),
+                },
+                random: false,
+            });
+        }
+        trial.enter("card-action.public-zone-choice.graveyard");
+        trial.require(
+            phrase.query.relations().is_empty(),
+            "no player relation on cards of a named graveyard",
+        )?;
+        let predicate = phrase.query.predicate().clone();
+        let (owner, zone, additional) = recognize_owned_zone_union(&mut trial)?;
+        trial.require(
+            zone == CardZoneName::Graveyard
+                && additional.is_empty()
+                && !matches!(owner, CardZoneOwnerNode::Players(_)),
+            "one player's graveyard, or exile, as the public zone of a chosen card",
+        )?;
+        Ok(HiddenCardChoiceNode {
+            quantity,
+            predicate,
+            source: HiddenCardSourceNode::Zone { zone, owner },
+            random: false,
+        })
+    })();
+    match result {
+        Ok(node) => {
+            trial.enter("card-action.public-zone-choice.complete");
             let end_position = trial.position();
             *cursor = trial;
             CollectionOperandAttempt::Recognized(RecognizedEffectFragment { node, end_position })
