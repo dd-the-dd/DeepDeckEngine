@@ -1,0 +1,277 @@
+{
+ "schemaVersion": "deepdeck-parser-fixture/v1",
+ "id": "batch34/aura-leaves-sacrifice",
+ "cases": [
+  {
+   "id": "probe-leaves-controller-sacrifices-linked",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura leaves the battlefield, that creature's controller sacrifices it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/event/kind",
+        "equals": "permanentLeftBattlefield"
+       },
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "sacrificePermanent"
+       },
+       {
+        "pointer": "/effects/0/permanent",
+        "equals": {
+         "kind": "linkedObject",
+         "source": {
+          "kind": "self"
+         }
+        }
+       },
+       {
+        "pointer": "/effects/0/player",
+        "equals": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "linkedObject",
+          "source": {
+           "kind": "self"
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "unused-leaves-controller-loses-life",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura leaves the battlefield, that creature's controller loses 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/event/kind",
+        "equals": "permanentLeftBattlefield"
+       },
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "loseLife"
+       },
+       {
+        "pointer": "/effects/0/player",
+        "equals": {
+         "kind": "controllerOf",
+         "object": {
+          "kind": "linkedObject",
+          "source": {
+           "kind": "self"
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "unused-leaves-exile-linked",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura leaves the battlefield, exile that creature.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "exilePermanent"
+       },
+       {
+        "pointer": "/effects/0/permanent",
+        "equals": {
+         "kind": "linkedObject",
+         "source": {
+          "kind": "self"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "probe-intervening-on-battlefield",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, return enchanted creature card to the battlefield under your control and attach this Aura to it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/condition",
+        "equals": {
+         "kind": "sourceOnBattlefield"
+        }
+       },
+       {
+        "pointer": "/event/kind",
+        "equals": "enterBattlefield"
+       },
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "moveCards"
+       },
+       {
+        "pointer": "/effects/1/kind",
+        "equals": "attachPermanent"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "sibling-intervening-this-aura-on-battlefield",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura enters, if this Aura is on the battlefield, you gain 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "success",
+    "cardStatus": "canonical",
+    "abilities": [
+     {
+      "index": 1,
+      "status": "canonical",
+      "ruleAssertions": [
+       {
+        "pointer": "/condition",
+        "equals": {
+         "kind": "sourceOnBattlefield"
+        }
+       },
+       {
+        "pointer": "/effects/0/kind",
+        "equals": "gainLife"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-owner-controller",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura leaves the battlefield, that creature's owner's controller sacrifices it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 1,
+      "code": "oracle_machine_failure",
+      "state": "effect.start"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-that-player",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura leaves the battlefield, that player sacrifices it.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 1,
+      "code": "oracle_machine_failure",
+      "state": "effect.start"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-miss-intervening-in-graveyard",
+   "request": {
+    "cardName": "Probe Aura",
+    "typeLine": "Enchantment — Aura",
+    "manaCost": "{1}{B}",
+    "oracleText": "Enchant creature\nWhen this Aura enters, if it's in a graveyard, you gain 2 life.",
+    "layout": "normal",
+    "faces": []
+   },
+   "expect": {
+    "outcome": "failure",
+    "cardStatus": "unsupported",
+    "diagnostics": [
+     {
+      "abilityIndex": 1,
+      "code": "oracle_machine_failure",
+      "state": "engine.gap.event-matcher"
+     }
+    ]
+   }
+  }
+ ]
+}

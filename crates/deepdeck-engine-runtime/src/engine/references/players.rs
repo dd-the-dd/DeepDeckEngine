@@ -84,6 +84,10 @@ impl GameEngine {
                         instance_id: instance_id.clone(),
                     })
             }
+            // The permanent an ability of this source linked to it (CR 607.2a).
+            Some("linkedObject") if value_kind(&reference["source"]) == Some("self") => {
+                self.linked_object_target(&stack_object.card.instance_id)
+            }
             Some("cardExiledWithSource") => self
                 .state
                 .rule_modifiers

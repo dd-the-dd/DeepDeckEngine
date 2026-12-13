@@ -22,20 +22,49 @@ impl GameEngine {
         object_id: &str,
         zone: &str,
     ) -> Result<(), EngineError> {
-        let definition = self
+        let (definition, identity) = self
             .state
             .players
             .iter()
             .flat_map(|player| player.battlefield.iter())
             .find(|card| card.instance_id == object_id)
-            .map(|card| card.definition.clone())
+            .map(|card| {
+                (
+                    card.definition.clone(),
+                    Self::tracked_zone_identity(card).map(str::to_string),
+                )
+            })
             .ok_or_else(|| EngineError::new("a linked object requires the object in its zone"))?;
         self.state.rule_modifiers.push(json!({
             "kind": "linkedWithSource", "sourceCardInstanceId": source.instance_id,
             "cardInstanceId": object_id, "zone": zone,
+            "zoneIdentity": identity,
             "lastKnownDefinition": definition,
         }));
         Ok(())
+    }
+
+    /// `that creature` in an ability of the source linked to the one that
+    /// recorded it (CR 607.2a): the linked battlefield permanent, read by the
+    /// source's card instance so a leaves-the-battlefield ability still finds
+    /// it once the source is gone (CR 603.10a). Only while it is the object
+    /// the link recorded (CR 400.7); otherwise there is no such object.
+    pub(super) fn linked_object_target(&self, source_instance_id: &str) -> Option<TargetRef> {
+        let record = self.state.rule_modifiers.iter().rev().find(|modifier| {
+            value_kind(modifier) == Some("linkedWithSource")
+                && modifier["zone"].as_str() == Some("battlefield")
+                && modifier["sourceCardInstanceId"].as_str() == Some(source_instance_id)
+        })?;
+        let instance_id = record["cardInstanceId"].as_str()?;
+        let (player, index) = self.permanent_position(instance_id)?;
+        let live = &self.state.players[player].battlefield[index];
+        let same_object = match record["zoneIdentity"].as_str() {
+            Some(identity) => Self::tracked_zone_identity(live) == Some(identity),
+            None => true,
+        };
+        same_object.then(|| TargetRef::Permanent {
+            instance_id: instance_id.to_string(),
+        })
     }
 
     /// Whether the exile primitive asks for its cards to be linked.
