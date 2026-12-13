@@ -573,11 +573,17 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             };
             // CR 716.2a: a Class level header is an activated ability of the
             // Class itself, compiled from its typed cost and level.
-            let parse_outcome = match announced_class_level {
-                Some(level) => compile_class_level_up_line(&input, level),
-                None => expand_keyword_template_line(&input, &mut compile_expanded)
-                    .unwrap_or_else(|| parse_canonical_rule_native(&input, promoted_ability_kind)),
-            };
+            let parse_outcome =
+                with_source_face_type_line(
+                    document.face_type_line,
+                    || match announced_class_level {
+                        Some(level) => compile_class_level_up_line(&input, level),
+                        None => expand_keyword_template_line(&input, &mut compile_expanded)
+                            .unwrap_or_else(|| {
+                                parse_canonical_rule_native(&input, promoted_ability_kind)
+                            }),
+                    },
+                );
             // Move candidate evidence out without cloning its message/trace.
             // Normalize the owned primary into the existing failure path.
             let (parse_outcome, candidate_failure) = match parse_outcome {
@@ -882,3 +888,22 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
 #[cfg(test)]
 #[path = "candidate_failure_evidence_tests.rs"]
 mod candidate_failure_evidence_tests;
+
+thread_local! {
+    /// The type line of the face whose ability is being parsed. A grant whose
+    /// subject is the ability source compiles its quoted abilities with it.
+    static SOURCE_FACE_TYPE_LINE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn with_source_face_type_line<T>(type_line: &str, read: impl FnOnce() -> T) -> T {
+    let enclosing = SOURCE_FACE_TYPE_LINE.with(|slot| slot.replace(Some(type_line.to_string())));
+    let result = read();
+    SOURCE_FACE_TYPE_LINE.with(|slot| *slot.borrow_mut() = enclosing);
+    result
+}
+
+/// The type line of the face whose ability is being parsed, if any.
+pub(in crate::oracle) fn source_face_type_line() -> Option<String> {
+    SOURCE_FACE_TYPE_LINE.with(|slot| slot.borrow().clone())
+}

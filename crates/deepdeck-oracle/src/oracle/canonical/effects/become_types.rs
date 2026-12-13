@@ -154,6 +154,7 @@ pub(in crate::oracle::canonical) fn lower_copiable_characteristic_changes<Subjec
         || node.copy_of.is_some()
         || node.characteristics.loses_all_abilities
         || !node.characteristics.lost_keywords.is_empty()
+        || !node.characteristics.lost_abilities.is_empty()
         || node.characteristics.all_creature_types
         || node.characteristics.loses_all_creature_types
         || node.characteristics.base_power.is_some()
@@ -341,6 +342,21 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
                 "installLoseAllAbilities"
             },
             "object": object,
+            "duration": duration,
+        }));
+    }
+    // CR 613.1f: one stated ability removed from the object. Only the source
+    // itself, indefinitely: the runtime removes the rule from that object.
+    for lost in &node.characteristics.lost_abilities {
+        if !matches!(object["kind"].as_str(), Some("self" | "abilitySource"))
+            || duration["kind"] != "permanent"
+        {
+            return Err("a stated ability the source loses indefinitely");
+        }
+        effects.push(json!({
+            "kind": "removeAbility",
+            "object": object,
+            "ability": lost.rule,
             "duration": duration,
         }));
     }

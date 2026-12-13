@@ -333,3 +333,155 @@ fn linked_sacrifice_does_nothing_once_the_creature_is_a_new_object() {
         "a new object is not the linked creature"
     );
 }
+
+const ANIMATE_DEAD_ORACLE: &str = "Enchant creature card in a graveyard\nWhen this Aura enters, if it's on the battlefield, it loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the battlefield under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.\nEnchanted creature gets -1/-0.";
+
+/// Animate Dead compiled from its Oracle text on a large parser stack.
+fn animate_dead_definition() -> CardDefinition {
+    let request = OracleCardParseRequest {
+        card_name: "Animate Dead".to_string(),
+        type_line: "Enchantment \u{2014} Aura".to_string(),
+        mana_cost: Some("{1}{B}".to_string()),
+        oracle_text: Some(ANIMATE_DEAD_ORACLE.to_string()),
+        layout: None,
+        faces: Vec::new(),
+    };
+    let parsed = std::thread::Builder::new()
+        .name("animate-dead-runtime-parser".to_string())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || parse_oracle_card(request))
+        .expect("runtime parser thread starts")
+        .join()
+        .expect("runtime parser thread completes");
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+    let mut definition = test_definition("animate-dead", "Enchantment - Aura");
+    definition.mana_cost = "{B}".to_string();
+    definition.rules = parsed
+        .abilities
+        .into_iter()
+        .map(|ability| ability.rule.expect("canonical rule"))
+        .collect();
+    assert_eq!(definition.rules.len(), 4, "{:#?}", definition.rules);
+    assert!(definition.rules.iter().all(rule_is_executable));
+    definition
+}
+
+/// CR 303.4a, 613.1f, 607.2a, 704.5m: the real Animate Dead, cast on a card
+/// in an opponent's graveyard, swaps its Enchant ability, returns the card
+/// under its controller's control attached to it, and survives the
+/// illegal-attachment check; once the Aura is destroyed, the linked
+/// creature's controller sacrifices it into its owner's graveyard.
+#[test]
+fn parsed_animate_dead_reanimates_keeps_its_new_enchant_and_sacrifices_on_leave() {
+    let mut engine = test_engine(2);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.players[0].hand.clear();
+    engine.state.players[0].mana_pool = vec![FloatingMana {
+        symbol: "B".to_string(),
+        spend_restriction: None,
+    }];
+    engine.state.players[0].hand.push(test_instance(
+        "animate-dead",
+        animate_dead_definition(),
+        "player-0",
+    ));
+    let mut bear = test_definition("their-bear", "Creature - Bear");
+    bear.power = Some("2".to_string());
+    bear.toughness = Some("2".to_string());
+    engine.state.players[1]
+        .graveyard
+        .push(test_instance("their-bear", bear, "player-1"));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let cast = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .find(|action| {
+            action.card_instance_id.as_deref() == Some("animate-dead")
+                && matches!(
+                    action.targets.get("enchantTarget"),
+                    Some(TargetRef::Card { instance_id }) if instance_id == "their-bear"
+                )
+        })
+        .expect("Animate Dead targets a creature card in an opponent's graveyard");
+    engine
+        .apply_priority_action(&cast, &mut EmeritusDecisionProvider)
+        .expect("Animate Dead is cast");
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("Animate Dead enters attached to the graveyard card");
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the enters trigger returns the card");
+    engine.check_state_based_actions();
+    let aura = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == "animate-dead")
+        .expect("the Aura's new Enchant keeps it on the battlefield (CR 704.5m)");
+    assert_eq!(aura.attached_to.as_deref(), Some("their-bear"));
+    let enchant = enchant_ability_of(&aura.definition).expect("one Enchant ability");
+    assert_eq!(enchant["linkedToSource"], json!(true));
+    assert!(enchant.get("zone").is_none());
+    let creature = engine.state.players[0]
+        .battlefield
+        .iter()
+        .find(|card| card.instance_id == "their-bear")
+        .expect("the card returned under the caster's control");
+    assert_eq!(creature.controller, "player-0");
+    assert_eq!(engine.current_power(creature), 1);
+
+    engine
+        .move_permanent_to_graveyard("animate-dead", "destroyed")
+        .expect("the Aura is destroyed");
+    engine
+        .resolve_top_stack(&mut EmeritusDecisionProvider)
+        .expect("the leaves trigger resolves");
+    assert!(
+        engine.state.players[1]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "their-bear"),
+        "the creature's controller sacrificed it into its owner's graveyard"
+    );
+    assert!(engine.state.players.iter().all(|player| {
+        player
+            .battlefield
+            .iter()
+            .all(|card| card.instance_id != "their-bear")
+    }));
+}
+
+/// CR 607.2a, 704.5m: an Aura whose Enchant names the object linked to it is
+/// illegally attached to any other creature.
+#[test]
+fn linked_enchant_restriction_rejects_an_unlinked_host() {
+    let mut engine = test_engine(2);
+    let host = admitted(
+        &mut engine,
+        test_instance(
+            "bear",
+            test_definition("bear", "Creature - Bear"),
+            "player-0",
+        ),
+    );
+    engine.state.players[0].battlefield.push(host);
+    let mut definition = test_definition("aura", "Enchantment - Aura");
+    definition.rules.push(json!({
+        "kind": "keywordAbility",
+        "source": { "kind": "self" },
+        "ability": {
+            "kind": "enchant",
+            "where": { "kind": "cardTypeContains", "value": "Creature" },
+            "linkedToSource": true
+        }
+    }));
+    let mut aura = test_instance("aura", definition, "player-0");
+    aura.attached_to = Some("bear".to_string());
+    let aura = admitted(&mut engine, aura);
+    engine.state.players[0].battlefield.push(aura);
+    assert_eq!(engine.illegally_attached_auras(), vec!["aura".to_string()]);
+}

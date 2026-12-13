@@ -472,6 +472,17 @@ impl GameEngine {
                     return (!legal).then(|| aura.instance_id.clone());
                 }
                 let legal = aura.attached_to.as_deref().is_some_and(|attached_id| {
+                    // CR 607.2a: `enchant creature put onto the battlefield
+                    // with this Aura` permits only the object its linked
+                    // ability recorded.
+                    if enchant_ability["linkedToSource"].as_bool() == Some(true)
+                        && self.linked_object_target(&aura.instance_id)
+                            != Some(TargetRef::Permanent {
+                                instance_id: attached_id.to_string(),
+                            })
+                    {
+                        return false;
+                    }
                     let Some((player_index, card_index)) = self.permanent_position(attached_id)
                     else {
                         return false;

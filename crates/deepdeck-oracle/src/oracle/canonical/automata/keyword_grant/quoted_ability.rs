@@ -42,6 +42,37 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+thread_local! {
+    /// The type line of the object a quote is granted to when the grant's
+    /// subject is the ability source itself (`it loses "enchant ..." and
+    /// gains "enchant ..."` on an Aura): the quote is a rule of that face, so
+    /// its keyword envelopes (Enchant on an Aura, CR 702.5a) are checked
+    /// against the source's own type line. Empty for any other grantee, which
+    /// keeps `GRANTED_OBJECT_TYPE_LINE`. One quote level only, like the name.
+    static QUOTED_ABILITY_GRANTEE_TYPE_LINE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Reads `read` with the ability source's face as the holder of every quoted
+/// ability read directly inside it. `None` (no face known) keeps the default.
+pub(in crate::oracle::canonical) fn with_source_as_quoted_ability_grantee<T>(
+    read: impl FnOnce() -> T,
+) -> T {
+    let face = crate::oracle::pipeline::source_face_type_line();
+    let enclosing = QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| slot.replace(face));
+    let result = read();
+    QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| *slot.borrow_mut() = enclosing);
+    result
+}
+
+/// The type line a characteristic-change grant compiles its quotes with: the
+/// source face when the grantee is the source, otherwise the default.
+pub(in crate::oracle::canonical) fn quoted_ability_grantee_type_line() -> String {
+    QUOTED_ABILITY_GRANTEE_TYPE_LINE
+        .with(|slot| slot.borrow().clone())
+        .unwrap_or_else(|| GRANTED_OBJECT_TYPE_LINE.to_string())
+}
+
 /// Reads `read` with `name` as the name of the object every quoted ability
 /// read directly inside it belongs to; restores the enclosing slot after.
 pub(in crate::oracle::canonical) fn with_quoted_ability_holder_name<T>(
@@ -191,6 +222,7 @@ fn recognize_quoted_ability_body(
     }
     // The holder's given name answers this level only (see the slot).
     let holder = QUOTED_ABILITY_HOLDER_NAME.with(|slot| slot.take());
+    let grantee = QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| slot.take());
     let result = crate::oracle::parse_oracle_card(crate::oracle::OracleCardParseRequest {
         card_name: holder
             .clone()
@@ -202,6 +234,7 @@ fn recognize_quoted_ability_body(
         faces: Vec::new(),
     });
     QUOTED_ABILITY_HOLDER_NAME.with(|slot| *slot.borrow_mut() = holder);
+    QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| *slot.borrow_mut() = grantee);
     let rules = match result.abilities.as_slice() {
         [ability] if ability.status == "canonical" && ability.rule.is_some() => {
             vec![ability.rule.clone().expect("checked canonical rule")]
