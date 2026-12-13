@@ -1,0 +1,313 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "ordered-payment-never-taps-an-unimprinted-chrome-mox",
+  "seed": 155,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 1
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Chrome Mox pilot",
+        "hand": [
+          {
+            "id": "blue-spell",
+            "name": "Blue Spell",
+            "typeLine": "Sorcery",
+            "manaCost": "{U}",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": [
+                  {
+                    "kind": "gainLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "amount": {
+                      "kind": "integer",
+                      "value": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "chrome-mox",
+            "name": "Chrome Mox",
+            "typeLine": "Artifact",
+            "manaCost": "{0}",
+            "rules": [
+              {
+                "effects": [
+                  {
+                    "effects": [
+                      {
+                        "count": {
+                          "kind": "minimum",
+                          "operands": [
+                            {
+                              "kind": "integer",
+                              "value": 1
+                            },
+                            {
+                              "kind": "countObjects",
+                              "objects": {
+                                "kind": "cardsInZone",
+                                "where": {
+                                  "kind": "and",
+                                  "operands": [
+                                    {
+                                      "kind": "not",
+                                      "operand": {
+                                        "kind": "cardTypeContains",
+                                        "value": "Artifact"
+                                      }
+                                    },
+                                    {
+                                      "kind": "not",
+                                      "operand": {
+                                        "kind": "cardTypeContains",
+                                        "value": "Land"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "zone": {
+                                  "kind": "hand",
+                                  "player": {
+                                    "kind": "controllerOf",
+                                    "object": {
+                                      "kind": "self"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "from": {
+                          "kind": "cardsInZone",
+                          "where": {
+                            "kind": "and",
+                            "operands": [
+                              {
+                                "kind": "not",
+                                "operand": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Artifact"
+                                }
+                              },
+                              {
+                                "kind": "not",
+                                "operand": {
+                                  "kind": "cardTypeContains",
+                                  "value": "Land"
+                                }
+                              }
+                            ]
+                          },
+                          "zone": {
+                            "kind": "hand",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        },
+                        "id": "chosenZoneCards",
+                        "kind": "chooseCards",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      {
+                        "cards": {
+                          "decisionId": "chosenZoneCards",
+                          "kind": "decisionResult"
+                        },
+                        "kind": "moveCards",
+                        "linkToSource": true,
+                        "to": {
+                          "faceDown": false,
+                          "kind": "exile",
+                          "player": {
+                            "kind": "ownerOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "kind": "optionalEffects",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "event": {
+                  "kind": "enterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "kind": "triggeredAbility",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              {
+                "costs": [
+                  {
+                    "kind": "tap",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "addMana",
+                    "mana": {
+                      "amount": 1,
+                      "kind": "linkedExiledCardColors",
+                      "object": {
+                        "kind": "cardExiledWithSource",
+                        "link": "pair"
+                      }
+                    },
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "kind": "manaAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          },
+          {
+            "id": "island",
+            "name": "Island",
+            "typeLine": "Basic Land — Island",
+            "rules": [
+              {
+                "kind": "manaAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "costs": [
+                  {
+                    "kind": "tap",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "addMana",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "mana": "{U}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "blue-spell"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "chrome-mox",
+      "equals": false
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "island",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "blue-spell",
+      "equals": true
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 21
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

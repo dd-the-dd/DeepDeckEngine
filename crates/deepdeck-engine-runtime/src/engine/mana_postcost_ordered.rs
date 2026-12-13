@@ -733,6 +733,12 @@ impl GameEngine {
         };
         let mut entries = Vec::new();
         for result in postcost {
+            // An activation that adds no mana (Chrome Mox with nothing
+            // imprinted, CR 106.5) pays nothing, and an ordered receipt
+            // without mana is rejected on execution: never plan one.
+            if result.symbols.is_empty() {
+                continue;
+            }
             let mut declaration = action.clone();
             declaration
                 .decisions
