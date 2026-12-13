@@ -14605,6 +14605,109 @@ fn lotus_petal_makes_a_colored_spell_playable_and_is_sacrificed_for_payment() {
     assert_eq!(engine.state.stack[0].card.instance_id, "black-spell");
 }
 
+/// Replays batch-af01000576034cb1 / batch-06eb594845054354: an unimprinted
+/// Chrome Mox produces no mana, yet ordered payments listed its empty
+/// activation, whose receipt the executor rejects. Every offered payment
+/// must execute, and none taps the Mox for nothing.
+#[test]
+fn an_unimprinted_chrome_mox_is_never_part_of_an_ordered_payment() {
+    let card = |id: &str, name: &str, type_line: &str, cost: Option<&str>, text: &str| {
+        let mut definition = test_definition(id, type_line);
+        definition.name = name.to_string();
+        definition.rules = no_lands_rules(name, type_line, cost, text);
+        definition
+    };
+    let mox = || {
+        card(
+            "chrome-mox",
+            "Chrome Mox",
+            "Artifact",
+            Some("{0}"),
+            "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+        )
+    };
+    let island = || {
+        card(
+            "island",
+            "Island",
+            "Basic Land — Island",
+            None,
+            "({T}: Add {U}.)",
+        )
+    };
+    let petal = || {
+        card(
+            "lotus-petal",
+            "Lotus Petal",
+            "Artifact",
+            Some("{0}"),
+            "{T}, Sacrifice this artifact: Add one mana of any color.",
+        )
+    };
+    let city = || {
+        card(
+            "city-of-traitors",
+            "City of Traitors",
+            "Land",
+            None,
+            "When you play another land, sacrifice this land.\n{T}: Add {C}{C}.",
+        )
+    };
+    let boards: [Vec<CardDefinition>; 2] = [vec![mox(), island()], vec![city(), mox(), petal()]];
+    for board in boards {
+        let mut spell = test_definition("blue-spell", "Sorcery");
+        spell.mana_cost = "{U}".to_string();
+        spell.rules = vec![json!({
+            "kind": "spellAbility",
+            "source": { "kind": "self" },
+            "effects": [{
+                "kind": "gainLife",
+                "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                "amount": { "kind": "integer", "value": 1 },
+            }],
+        })];
+        let mut engine = test_engine(2);
+        engine.state.step = GameStep::PrecombatMain;
+        engine.state.active_player = 0;
+        engine.state.priority_player = Some(0);
+        engine.state.players[0].battlefield = board
+            .into_iter()
+            .map(|definition| {
+                let id = definition.id.clone();
+                test_instance(&id, definition, "player-0")
+            })
+            .collect();
+        engine.state.players[0].hand = vec![test_instance("blue-spell", spell, "player-0")];
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+
+        let casts = engine
+            .legal_priority_actions(0)
+            .into_iter()
+            .filter(|action| {
+                action.kind == ActionKind::CastSpell
+                    && action.card_instance_id.as_deref() == Some("blue-spell")
+            })
+            .collect::<Vec<_>>();
+        assert!(!casts.is_empty(), "the blue spell is castable");
+        for cast in casts {
+            assert!(
+                !cast
+                    .payment_sources
+                    .iter()
+                    .any(|source| source == "chrome-mox"),
+                "an empty Chrome Mox pays nothing: {:?}",
+                cast.decisions["manaPayment"]
+            );
+            let mut copy = engine.clone();
+            copy.apply_priority_action(&cast, &mut RandomAi::seeded(1))
+                .unwrap_or_else(|error| panic!("{}: {error}", cast.label));
+            assert_eq!(copy.state.stack.len(), 1);
+        }
+    }
+}
+
 #[test]
 fn automatic_payment_taps_one_land_and_keeps_lotus_petal() {
     for land_type in ["Basic Land - Forest", "Land"] {
