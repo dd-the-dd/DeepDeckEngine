@@ -118,6 +118,10 @@ fn fatal_push_runtime_discriminates_base_and_revolt_thresholds() {
         "the event-history condition enables the amended mana-value-4 threshold"
     );
     assert!(
+        target_was_destroyed(&resolve_fatal_push(2, true)),
+        "with revolt, the base effect destroys a mana value 2 creature and the          amended threshold reads it as it last existed (CR 608.2h)"
+    );
+    assert!(
         !target_was_destroyed(&resolve_fatal_push(5, true)),
         "revolt does not destroy a creature above the amended threshold"
     );

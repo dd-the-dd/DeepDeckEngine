@@ -1131,6 +1131,10 @@
           "fixture_path": "crates/deepdeck-runtime-fixture-runner/fixtures/fatal-push-base-mv3.json"
         },
         {
+          "fixture_id": "fatal-push-with-revolt-destroys-mana-value-two-once",
+          "fixture_path": "crates/deepdeck-runtime-fixture-runner/fixtures/fatal-push-revolt-mv2.json"
+        },
+        {
           "fixture_id": "fatal-push-with-revolt-destroys-mana-value-four",
           "fixture_path": "crates/deepdeck-runtime-fixture-runner/fixtures/fatal-push-revolt-mv4.json"
         },
