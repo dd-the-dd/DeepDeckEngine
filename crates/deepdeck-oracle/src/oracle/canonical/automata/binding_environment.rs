@@ -51,7 +51,12 @@ impl EventObjectSlot {
     /// an attached object itself (`enchanted land becomes tapped`, `the
     /// upkeep of enchanted creature's controller`), as a lexical antecedent.
     pub(in crate::oracle::canonical) fn names(&self, nominals: &[TargetNominal]) -> bool {
-        predicate_names_nominals(&self.predicate, nominals)
+        // The linking ability, not this one, wrote the noun of a linked
+        // permanent (CR 607.2a): its nominal restates it, as `enchanted
+        // Mountain` restates an enchant restriction.
+        self.reference
+            == PermanentEffectReference::Observed(TypedObservedEventObject::SourceLinkedPermanent)
+            || predicate_names_nominals(&self.predicate, nominals)
     }
 }
 
@@ -2079,8 +2084,10 @@ pub(in crate::oracle::canonical) fn bind_created_rule_subject(
 /// owner`, `enchanted creature's controller`) as the antecedent of the
 /// performer's predicate (`... shuffles it into their library`, CR 108.3,
 /// 109.4): the source or the permanent it is attached to, which a pronoun of
-/// the predicate names. A declared target already is the program's own
-/// antecedent, and any other object publishes nothing.
+/// the predicate names, or the permanent linked to the source (`that
+/// creature's controller sacrifices it`, CR 607.2a). A declared target
+/// already is the program's own antecedent, and any other object publishes
+/// nothing.
 pub(in crate::oracle::canonical) fn publish_performer_possessor(
     cursor: &mut OracleTokenCursor<'_>,
     performer: &PlayerEffectSubject,
@@ -2090,7 +2097,9 @@ pub(in crate::oracle::canonical) fn publish_performer_possessor(
     };
     if !matches!(
         object,
-        PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_)
+        PermanentEffectReference::Source(_)
+            | PermanentEffectReference::Attached(_)
+            | PermanentEffectReference::Observed(TypedObservedEventObject::SourceLinkedPermanent)
     ) {
         return;
     }
@@ -3523,6 +3532,21 @@ pub(in crate::oracle::canonical) fn recognize_object_related_player(
         && let Some(slot) = event_object.filter(|slot| slot.implies(nominal))
         && relation_supported(slot.reference)
     {
+        // `that creature's controller sacrifices it`: the linked permanent
+        // the possessive names is the antecedent of the predicate's pronoun,
+        // not the leaving source (CR 607.2a).
+        if slot.reference
+            == PermanentEffectReference::Observed(TypedObservedEventObject::SourceLinkedPermanent)
+        {
+            publish_produced_antecedent(
+                cursor,
+                ObjectSubjectAntecedent {
+                    reference: slot.reference,
+                    selector: None,
+                },
+                ObjectProducer::PerformerPossessor,
+            );
+        }
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::ObjectRelation {
             relation,
@@ -3592,6 +3616,7 @@ fn relation_supported(reference: PermanentEffectReference) -> bool {
                 // after `blocks a creature`): its player relations are read
                 // like the event permanent's (`player_subject::relation_readable`).
                 | TypedObservedEventObject::CombatCounterpart
+                | TypedObservedEventObject::SourceLinkedPermanent
         ),
         // A set of declared targets has no single controller or owner.
         PermanentEffectReference::TargetSet(_) => false,

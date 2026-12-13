@@ -169,6 +169,9 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
         PermanentEffectReference::Observed(TypedObservedEventObject::EventPermanent) => {
             Some(json!({"kind":"triggeringPermanent"}))
         }
+        PermanentEffectReference::Observed(TypedObservedEventObject::SourceLinkedPermanent) => {
+            Some(json!({"kind":"linkedObject","source":self_ref()}))
+        }
         PermanentEffectReference::Attached(_) => {
             Some(json!({"kind":"attachedPermanent","attachment":self_ref()}))
         }
