@@ -84,33 +84,127 @@ fn reads_binding(values: &[Value], binding: &str) -> bool {
     values.iter().any(|value| walk(value, binding))
 }
 
+/// The result name a lowered producer gives a later reader: the object
+/// binding it installs (`bind`), read as a collection `binding` or a
+/// `boundValue`, or the id of a card choice (`chooseCards`), read as its
+/// `decisionResult`. Each is returned with whether `values` reads it.
+fn produced_result(effect: &Value) -> Option<ProducedResult> {
+    if let Some(binding) = effect.get("bind").and_then(Value::as_str) {
+        return Some(ProducedResult::Binding(binding.to_owned()));
+    }
+    (effect["kind"] == "chooseCards")
+        .then(|| effect.get("id").and_then(Value::as_str))
+        .flatten()
+        .map(|id| ProducedResult::Decision(id.to_owned()))
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum ProducedResult {
+    Binding(String),
+    Decision(String),
+}
+
+impl ProducedResult {
+    fn read_by(&self, values: &[Value]) -> bool {
+        match self {
+            Self::Binding(binding) => reads_binding(values, binding),
+            Self::Decision(id) => reads_decision(values, id),
+        }
+    }
+}
+
+/// Whether some reader of `values` names the decision `id` through its
+/// `decisionResult`.
+fn reads_decision(values: &[Value], id: &str) -> bool {
+    fn walk(value: &Value, id: &str) -> bool {
+        match value {
+            Value::Array(values) => values.iter().any(|value| walk(value, id)),
+            Value::Object(object) => {
+                (object.get("kind").and_then(Value::as_str) == Some("decisionResult")
+                    && object.get("decisionId").and_then(Value::as_str) == Some(id))
+                    || object.values().any(|value| walk(value, id))
+            }
+            _ => false,
+        }
+    }
+    values.iter().any(|value| walk(value, id))
+}
+
+/// Renames the decision `from` to `to` in one alternative: its producer and
+/// every `decisionResult` of it the alternative reads.
+fn rename_decision(value: &mut Value, from: &str, to: &str) {
+    match value {
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|value| rename_decision(value, from, to)),
+        Value::Object(object) => {
+            let kind = object
+                .get("kind")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let field = match kind.as_deref() {
+                Some("decisionResult") => Some("decisionId"),
+                Some("chooseCards") => Some("id"),
+                _ => None,
+            };
+            if let Some(field) = field
+                && object.get(field).and_then(Value::as_str) == Some(from)
+            {
+                object.insert(field.to_owned(), json!(to));
+            }
+            object
+                .values_mut()
+                .for_each(|value| rename_decision(value, from, to));
+        }
+        _ => {}
+    }
+}
+
 /// `Destroy all green creatures or all white creatures. ... You lose 2 life
-/// for each creature that died this way.` (CR 608.2c, 608.2d): an
+/// for each creature that died this way.`, `You may reveal an artifact card
+/// you own from outside the game or choose a face-up artifact card you own
+/// in exile. Put that card into your hand.` (CR 608.2c, 608.2d): an
 /// instruction after the choice reads the result of whichever alternative
-/// was chosen. The result binding the sequence installed on one
-/// alternative's producer is given to the producer at the same position of
-/// every other alternative when it is the same primitive; an alternative
-/// without such a producer leaves the read without a result, so the frame is
-/// refused (`false`) rather than read as nothing.
+/// was chosen. The result the sequence gave one alternative's producer (an
+/// object binding or a card choice) is given to the producer at the same
+/// position of every other alternative when it is the same primitive (a card
+/// choice of the same number of cards); only
+/// the chosen alternative runs, so the one name holds its result. An
+/// alternative without such a producer leaves the read without a result, so
+/// the frame is refused (`false`) rather than read as nothing.
 fn share_results_read_outside(options: &mut [Vec<Value>], outside: &[Value]) -> bool {
     let mut shared = Vec::new();
     for option in options.iter() {
         for (position, effect) in option.iter().enumerate() {
-            if let Some(binding) = effect.get("bind").and_then(Value::as_str)
-                && reads_binding(outside, binding)
+            if let Some(result) = produced_result(effect)
+                && result.read_by(outside)
             {
-                shared.push((position, effect["kind"].clone(), binding.to_owned()));
+                shared.push((position, effect.clone(), result));
             }
         }
     }
-    for (position, kind, binding) in shared {
+    for (position, producer, result) in shared {
         for option in options.iter_mut() {
-            let Some(effect) = option.get_mut(position) else {
+            let Some(effect) = option.get(position) else {
                 return false;
             };
-            match effect.get("bind").and_then(Value::as_str) {
-                Some(existing) if existing == binding => {}
-                None if effect["kind"] == kind => effect["bind"] = json!(binding),
+            let same_primitive = effect["kind"] == producer["kind"];
+            match (&result, produced_result(effect)) {
+                (_, Some(existing)) if existing == result => {}
+                _ if !same_primitive => return false,
+                (ProducedResult::Binding(binding), None) => {
+                    option[position]["bind"] = json!(binding);
+                }
+                // The same cards in the same number: a singular reader of
+                // one alternative's card is never handed another's set.
+                (ProducedResult::Decision(id), Some(ProducedResult::Decision(local)))
+                    if effect.get("minimum") == producer.get("minimum")
+                        && effect.get("maximum") == producer.get("maximum") =>
+                {
+                    for effect in option.iter_mut() {
+                        rename_decision(effect, &local, id);
+                    }
+                }
                 _ => return false,
             }
         }

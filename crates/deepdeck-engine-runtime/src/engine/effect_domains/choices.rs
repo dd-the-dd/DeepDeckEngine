@@ -852,9 +852,14 @@ impl GameEngine {
                                     where_filter,
                                     decisions,
                                 ),
+                            // Instance status (`face-up` in exile, CR
+                            // 406.3) is a fact of the candidate card itself.
                             _ => matches_card_filter_with_decisions(
                                 &card.definition,
-                                where_filter,
+                                &self.bind_card_instance_status_leaves(
+                                    &card.instance_id,
+                                    where_filter,
+                                ),
                                 decisions,
                             ),
                         })

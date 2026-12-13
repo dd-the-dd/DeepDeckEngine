@@ -127,6 +127,11 @@ pub(in crate::engine) fn card_choice_candidates_supported(candidates: &Value) ->
                 || object_predicate_eval::resolution_card_share_filter_supported(
                     &candidates["where"],
                 )
+                // `a face-up artifact card you own in exile` (CR 406.3): the
+                // candidate enumeration binds each card's instance status.
+                || object_predicate_eval::card_filter_with_instance_status_supported(
+                    &candidates["where"],
+                )
         }
     };
     zone_supported && filter_supported

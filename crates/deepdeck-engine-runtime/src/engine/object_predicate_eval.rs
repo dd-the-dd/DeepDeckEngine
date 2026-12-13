@@ -110,6 +110,23 @@ pub(super) fn card_instance_status_kind(kind: &str) -> bool {
     matches!(kind, IS_SUSPENDED | IS_FACE_UP)
 }
 
+/// A card filter whose leaves are definition atoms or card-instance status
+/// atoms (`face-up` in exile, `suspended`): a consumer that knows each
+/// candidate card instance binds the status leaves before matching
+/// (`bind_card_instance_status_leaves`).
+pub(super) fn card_filter_with_instance_status_supported(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some(kind) if card_instance_status_kind(kind) => true,
+        Some("and" | "or") => filter["operands"].as_array().is_some_and(|operands| {
+            operands
+                .iter()
+                .all(card_filter_with_instance_status_supported)
+        }),
+        Some("not") => card_filter_with_instance_status_supported(&filter["operand"]),
+        _ => super::support::card_filter_supported(filter),
+    }
+}
+
 /// A printed double-faced card (CR 712.1): its printed rules carry the faces
 /// of a transforming card.
 pub(super) fn definition_is_double_faced(definition: &super::CardDefinition) -> bool {
