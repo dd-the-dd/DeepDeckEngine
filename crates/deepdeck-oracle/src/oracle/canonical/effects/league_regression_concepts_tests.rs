@@ -109,7 +109,8 @@ fn cycling_reminder_and_cost_contradictions_fail_explicitly() {
             "Cycling {3} ({3}, Discard this card: Draw two cards.)",
             "Cycling {3} ({2}, Discard this card: Draw a card.)",
             "Cycling {3} ({3}: Draw a card.)",
-            "Cycling—Pay 2 life.",
+            // Nonmana cycling is supported; its reminder must restate its cost.
+            "Cycling—Pay 2 life. (Pay 3 life, Discard this card: Draw a card.)",
             "Cycling {3}. Draw a card.",
             "Land",
         ),

@@ -65,7 +65,11 @@ impl GameEngine {
                     .card_instance_id
                     .as_deref()
                     .ok_or_else(|| EngineError::new("activated discard source is missing"))?;
-                self.discard_card_as_cost(&action.player_id, instance_id)?;
+                if cycling_activation(rule) {
+                    self.discard_card_as_cost_unpublished(&action.player_id, instance_id)?;
+                } else {
+                    self.discard_card_as_cost(&action.player_id, instance_id)?;
+                }
                 continue;
             }
             let target_id = cost["card"]["id"]
