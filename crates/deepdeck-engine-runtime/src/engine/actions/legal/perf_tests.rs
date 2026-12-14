@@ -1322,7 +1322,8 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // digest equals the one d4f879fb gives the same board without The Great
 // Henge. The salvo board's was recorded with ed949c28, the cloudpost and
 // filters boards' with 6b80c0ab, the eldrazi_confluence board's with
-// 77239b51 (whose change leaves its payable costs alone), the ugin
+// 9f17dabc (main after #168-#172, where Eldrazi Confluence became
+// payable there), the ugin
 // board's with e727b109, where its root bound did not apply, and the
 // commander_signet board's before Glacial Fortress, Arcane Signet and
 // Exotic Orchard joined that bound.
@@ -1337,7 +1338,7 @@ const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "fc67c1bd290b35d5");
-const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (9, "35ecfa6ae8a4639b");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
