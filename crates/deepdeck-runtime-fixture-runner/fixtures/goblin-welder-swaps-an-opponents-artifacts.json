@@ -1,0 +1,340 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "goblin-welder-swaps-an-opponents-artifacts",
+  "seed": 777,
+  "rule": {
+    "costs": [
+      {
+        "kind": "tap",
+        "object": {
+          "kind": "self"
+        }
+      }
+    ],
+    "declaration": {
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Artifact"
+            }
+          },
+          "id": "swapPermanent",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        },
+        {
+          "candidates": {
+            "kind": "cards",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Artifact"
+            },
+            "zone": {
+              "kind": "graveyard",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "id": "swapPermanent",
+                  "kind": "chosenTarget"
+                }
+              }
+            }
+          },
+          "id": "swapCard",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        }
+      ],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "condition": {
+          "kind": "and",
+          "operands": [
+            {
+              "kind": "targetLegal",
+              "target": "swapPermanent"
+            },
+            {
+              "kind": "targetLegal",
+              "target": "swapCard"
+            }
+          ]
+        },
+        "kind": "conditional",
+        "then": [
+          {
+            "effects": [
+              {
+                "cards": {
+                  "id": "swapCard",
+                  "kind": "chosenTargets"
+                },
+                "kind": "moveCards",
+                "to": {
+                  "kind": "battlefield",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "id": "swapPermanent",
+                      "kind": "chosenTarget"
+                    }
+                  },
+                  "tapped": false
+                }
+              },
+              {
+                "kind": "sacrificePermanent",
+                "performer": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "id": "swapPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                "permanent": {
+                  "id": "swapPermanent",
+                  "kind": "chosenTarget"
+                }
+              }
+            ],
+            "kind": "simultaneous"
+          }
+        ]
+      }
+    ],
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Welder",
+        "library": [
+          {
+            "id": "p0-library",
+            "name": "Library Card",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "goblin-welder",
+            "name": "Goblin Welder",
+            "typeLine": "Creature — Goblin Artificer",
+            "manaCost": "{R}",
+            "power": "1",
+            "toughness": "1",
+            "rules": [
+              {
+                "costs": [
+                  {
+                    "kind": "tap",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                ],
+                "declaration": {
+                  "decisions": [
+                    {
+                      "candidates": {
+                        "kind": "permanents",
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        }
+                      },
+                      "id": "swapPermanent",
+                      "kind": "chooseTargets",
+                      "maximum": 1,
+                      "minimum": 1
+                    },
+                    {
+                      "candidates": {
+                        "kind": "cards",
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        },
+                        "zone": {
+                          "kind": "graveyard",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "id": "swapPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          }
+                        }
+                      },
+                      "id": "swapCard",
+                      "kind": "chooseTargets",
+                      "maximum": 1,
+                      "minimum": 1
+                    }
+                  ],
+                  "kind": "castingDeclaration"
+                },
+                "effects": [
+                  {
+                    "condition": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "targetLegal",
+                          "target": "swapPermanent"
+                        },
+                        {
+                          "kind": "targetLegal",
+                          "target": "swapCard"
+                        }
+                      ]
+                    },
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "effects": [
+                          {
+                            "cards": {
+                              "id": "swapCard",
+                              "kind": "chosenTargets"
+                            },
+                            "kind": "moveCards",
+                            "to": {
+                              "kind": "battlefield",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "id": "swapPermanent",
+                                  "kind": "chosenTarget"
+                                }
+                              },
+                              "tapped": false
+                            }
+                          },
+                          {
+                            "kind": "sacrificePermanent",
+                            "performer": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "id": "swapPermanent",
+                                "kind": "chosenTarget"
+                              }
+                            },
+                            "permanent": {
+                              "id": "swapPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          }
+                        ],
+                        "kind": "simultaneous"
+                      }
+                    ]
+                  }
+                ],
+                "kind": "activatedAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "p1-library",
+            "name": "Library Card",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "opponent-bauble",
+            "name": "Opponent Bauble",
+            "typeLine": "Artifact",
+            "manaCost": "{1}",
+            "rules": []
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "opponent-wurm",
+            "name": "Opponent Wurm",
+            "typeLine": "Artifact",
+            "manaCost": "{1}",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "goblin-welder",
+      "abilityRuleIndex": 0,
+      "targets": {
+        "swapPermanent": {
+          "kind": "permanentDefinition",
+          "definitionId": "opponent-bauble"
+        },
+        "swapCard": {
+          "kind": "cardDefinition",
+          "definitionId": "opponent-wurm"
+        }
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "opponent-wurm",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "opponent-bauble",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "permanentSacrificed",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -132,7 +132,7 @@ fn domain(effect: &Value) -> Option<Domain> {
         Some(
             "forEachObject" | "repeatEffects" | "chooseOneEffect" | "optionalEffects"
             | "optionalAction" | "performAction" | "bind" | "conditional" | "conditionalEffect"
-            | "ifTargetWasChosen" | "chooseUnusedMode",
+            | "ifTargetWasChosen" | "chooseUnusedMode" | "simultaneous",
         ) => Some(Domain::Control),
         Some("optionalPayLife" | "payCost") => Some(Domain::Payments),
 

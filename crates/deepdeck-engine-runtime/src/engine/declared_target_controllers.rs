@@ -9,18 +9,25 @@
 //! enumerated the earlier target is a committed decision, and this module
 //! resolves it to the player it names. A query that reads an undeclared or
 //! ambiguous slot has no candidates: it is never read as "you control".
+//!
+//! A card slot of one player's zone reads the same relation as its zone's
+//! player (`target artifact card in that player's graveyard`): the zone is
+//! the one player the earlier single target names.
 use super::*;
 use std::borrow::Cow;
 
 /// The earlier target slot a candidate controller reads, if it reads one:
 /// the relation, the slot, and whether the slot is a set (`chosenTargets`).
 fn declared_target_relation(candidates: &Value) -> Option<(&str, &str, bool)> {
-    if value_kind(candidates) != Some("permanents")
-        || candidates.get("resolvedControllerIds").is_some()
-    {
-        return None;
-    }
-    let controller = candidates.get("controller")?;
+    let controller = match value_kind(candidates) {
+        Some("permanents") if candidates.get("resolvedControllerIds").is_none() => {
+            candidates.get("controller")?
+        }
+        Some("cards") if candidates.get("resolvedZonePlayerId").is_none() => {
+            candidates["zone"].get("player")?
+        }
+        _ => return None,
+    };
     let relation = match value_kind(controller) {
         Some(relation @ ("controllerOf" | "ownerOf")) => relation,
         _ => return None,
@@ -83,7 +90,16 @@ impl GameEngine {
             }
         }
         let mut bound = candidates.into_owned();
-        bound["resolvedControllerIds"] = json!(players);
+        if value_kind(&bound) == Some("cards") {
+            // One zone of one player: a set naming several players names
+            // no single zone.
+            let [player] = players.as_slice() else {
+                return None;
+            };
+            bound["resolvedZonePlayerId"] = json!(player);
+        } else {
+            bound["resolvedControllerIds"] = json!(players);
+        }
         Some(Cow::Owned(bound))
     }
 

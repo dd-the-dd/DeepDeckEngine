@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/activated_target_swap",
+  "cases": [
+    {
+      "id": "goblin-welder-swaps-an-artifact-with-an-artifact-card-of-its-controllers-graveyard",
+      "request": {
+        "cardName": "Goblin Welder",
+        "typeLine": "Creature — Goblin Artificer",
+        "manaCost": "{R}",
+        "oracleText": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      }
+                    },
+                    "id": "swapPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Artifact"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "id": "swapPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    },
+                    "id": "swapCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "targetLegal",
+                        "target": "swapPermanent"
+                      },
+                      {
+                        "kind": "targetLegal",
+                        "target": "swapCard"
+                      }
+                    ]
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "effects": [
+                        {
+                          "cards": {
+                            "id": "swapCard",
+                            "kind": "chosenTargets"
+                          },
+                          "kind": "moveCards",
+                          "to": {
+                            "kind": "battlefield",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "id": "swapPermanent",
+                                "kind": "chosenTarget"
+                              }
+                            },
+                            "tapped": false
+                          }
+                        },
+                        {
+                          "kind": "sacrificePermanent",
+                          "performer": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "id": "swapPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          },
+                          "permanent": {
+                            "id": "swapPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ],
+                      "kind": "simultaneous"
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-creature-swap-reads-its-own-card-kind",
+      "request": {
+        "cardName": "Creature Swapper",
+        "typeLine": "Creature — Goblin Artificer",
+        "manaCost": "{R}",
+        "oracleText": "{T}: Choose target creature a player controls and target creature card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the creature and returns the creature card to the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "swapPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  },
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "id": "swapPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      }
+                    },
+                    "id": "swapCard",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "condition": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "targetLegal",
+                        "target": "swapPermanent"
+                      },
+                      {
+                        "kind": "targetLegal",
+                        "target": "swapCard"
+                      }
+                    ]
+                  },
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "effects": [
+                        {
+                          "cards": {
+                            "id": "swapCard",
+                            "kind": "chosenTargets"
+                          },
+                          "kind": "moveCards",
+                          "to": {
+                            "kind": "battlefield",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "id": "swapPermanent",
+                                "kind": "chosenTarget"
+                              }
+                            },
+                            "tapped": false
+                          }
+                        },
+                        {
+                          "kind": "sacrificePermanent",
+                          "performer": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "id": "swapPermanent",
+                              "kind": "chosenTarget"
+                            }
+                          },
+                          "permanent": {
+                            "id": "swapPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ],
+                      "kind": "simultaneous"
+                    }
+                  ]
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-restatement-naming-another-kind-is-refused",
+      "request": {
+        "cardName": "Swap Probe",
+        "typeLine": "Creature — Goblin Artificer",
+        "manaCost": "{R}",
+        "oracleText": "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the creature and returns the artifact card to the battlefield.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "activated-target-swap",
+            "state": "activation.target-swap.sacrificed",
+            "expected": "artifact",
+            "tokenIndex": 33,
+            "abilityIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

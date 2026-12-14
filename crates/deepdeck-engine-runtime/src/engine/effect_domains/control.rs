@@ -19,6 +19,7 @@ pub(super) fn movement_is_owned_by_child_frames(effect: &Value) -> bool {
                 | "conditionalEffect"
                 | "ifTargetWasChosen"
                 | "chooseUnusedMode"
+                | "simultaneous"
         )
     )
 }
@@ -135,6 +136,18 @@ fn supports_known_effect(effect: &Value) -> bool {
                     .flatten()
                     .all(effect_supported)
         }
+        // `that player simultaneously sacrifices the artifact and returns the
+        // artifact card to the battlefield`: zone changes of one instruction
+        // performed in one step (CR 608.2c). They run back to back with no
+        // state-based action check or trigger placement between them, so
+        // every trigger they cause sees both moves.
+        Some("simultaneous") => effect["effects"].as_array().is_some_and(|effects| {
+            effects.len() >= 2
+                && effects.iter().all(|child| {
+                    matches!(value_kind(child), Some("sacrificePermanent" | "moveCards"))
+                        && effect_supported(child)
+                })
+        }),
         Some("ifTargetWasChosen") => {
             target_reference_supported(&effect["target"])
                 && effect["then"]
@@ -424,6 +437,15 @@ impl GameEngine {
                     &effect["else"]
                 };
                 self.execute_effects(branch, stack_object, bindings, decisions, provider)?;
+            }
+            Some("simultaneous") => {
+                self.execute_effects(
+                    &effect["effects"],
+                    stack_object,
+                    bindings,
+                    decisions,
+                    provider,
+                )?;
             }
             Some("ifTargetWasChosen") => {
                 let branch = if self

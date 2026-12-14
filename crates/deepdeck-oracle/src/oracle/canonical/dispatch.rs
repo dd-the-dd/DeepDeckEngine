@@ -782,6 +782,19 @@ fn parse_existing_native_rule(
         };
     }
 
+    if ability_kind == "activatedAbility" && claims_promoted_activated_target_swap_family(input) {
+        return match parse_promoted_activated_target_swap(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
+
     if ability_kind == "activatedAbility"
         && claims_promoted_activated_top_card_delayed_draw_family(input)
     {
