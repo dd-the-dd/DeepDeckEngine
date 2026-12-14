@@ -73,7 +73,13 @@ enum FixedProduction {
     /// which reads every source's plan: inside the search a filter is not
     /// among the declared activations until mana can pay its cost, so a
     /// world with an untapped filter stays open there.
-    OncePerSource { mana_costs: bool },
+    ///
+    /// `root` marks the root bound, which also admits one mana of a color the
+    /// state fixes for the whole payment: the commander's color identity
+    /// (Arcane Signet, CR 903.4) or a color an opponent's land could produce
+    /// (Exotic Orchard). No ability activated while paying changes either.
+    /// It also admits a choice among literal outputs (Glacial Fortress).
+    OncePerSource { mana_costs: bool, root: bool },
 }
 
 /// A mana ability whose output is fixed by its own program: a literal mana
@@ -84,7 +90,13 @@ fn fixed_production(choice: &ManaChoice, source: &CardInstance, scope: FixedProd
     if (choice.life_cost != 0 && scope == FixedProduction::Commuting)
         || (choice.sacrifices_source && scope == FixedProduction::Commuting)
         || (!choice.activation_requirement.is_empty()
-            && scope != (FixedProduction::OncePerSource { mana_costs: true }))
+            && !matches!(
+                scope,
+                FixedProduction::OncePerSource {
+                    mana_costs: true,
+                    ..
+                }
+            ))
     {
         return false;
     }
@@ -170,7 +182,7 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
         // A cost taps or sacrifices the source, so it is paid once; any
         // other cost is a fixed life payment or removes counters from the
         // source itself.
-        FixedProduction::OncePerSource { mana_costs } => {
+        FixedProduction::OncePerSource { mana_costs, .. } => {
             matches!(costs.len(), 1..=3)
                 && costs
                     .iter()
@@ -202,7 +214,24 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
         && (mana.is_string()
             || (value_kind(mana) == Some("chooseColor")
                 && mana["amount"].as_u64().is_some()
-                && only_keys(mana, &["kind", "amount", "spendRestriction"])))
+                && only_keys(mana, &["kind", "amount", "spendRestriction"]))
+            || (matches!(scope, FixedProduction::OncePerSource { root: true, .. })
+                && matches!(
+                    value_kind(mana),
+                    Some("chooseCommanderColor" | "manaColorsLandsOpponentsControlCouldProduce")
+                )
+                && mana["amount"].as_u64().is_some()
+                && only_keys(mana, &["kind", "amount"]))
+            // Glacial Fortress: "{T}: Add {W} or {U}."
+            || (matches!(scope, FixedProduction::OncePerSource { root: true, .. })
+                && value_kind(mana) == Some("chooseOne")
+                && only_keys(mana, &["kind", "options"])
+                && mana["options"].as_array().is_some_and(|options| {
+                    !options.is_empty()
+                        && options.iter().all(|option| {
+                            option.as_str().and_then(parse_mana_requirement).is_some()
+                        })
+                })))
 }
 
 /// Whether activating `choice` taps its source: a program with a tap cost,
@@ -219,10 +248,14 @@ fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
 }
 
 /// `mana_abilities_are_once_per_source` for one permanent.
-fn mana_abilities_are_once_per_source_of(permanent: &CardInstance, mana_costs: bool) -> bool {
+fn mana_abilities_are_once_per_source_of(
+    permanent: &CardInstance,
+    mana_costs: bool,
+    root: bool,
+) -> bool {
     permanent.definition.printed_rules().iter().all(|rule| {
         value_kind(rule) != Some("manaAbility")
-            || fixed_production_rule(rule, FixedProduction::OncePerSource { mana_costs })
+            || fixed_production_rule(rule, FixedProduction::OncePerSource { mana_costs, root })
             || (permanent.tapped
                 && rule["costs"]
                     .as_array()
@@ -366,7 +399,7 @@ impl GameEngine {
             .battlefield
             .iter()
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
-            .all(|permanent| mana_abilities_are_once_per_source_of(permanent, mana_costs))
+            .all(|permanent| mana_abilities_are_once_per_source_of(permanent, mana_costs, true))
     }
 
     /// Whether every activation cost is the printed one: no static ability
@@ -493,7 +526,10 @@ impl GameEngine {
                 if !fixed_production(
                     &choice,
                     permanent,
-                    FixedProduction::OncePerSource { mana_costs },
+                    FixedProduction::OncePerSource {
+                        mana_costs,
+                        root: true,
+                    },
                 ) {
                     return false;
                 }
@@ -737,7 +773,7 @@ impl GameEngine {
         let open_producers = player
             .battlefield
             .iter()
-            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent, false))
+            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent, false, false))
             .map(|permanent| permanent.instance_id.clone())
             .collect();
         Ok(OrderedWorldProjection {
@@ -841,7 +877,10 @@ impl GameEngine {
                     && fixed_production(
                         &result,
                         source,
-                        FixedProduction::OncePerSource { mana_costs: false },
+                        FixedProduction::OncePerSource {
+                            mana_costs: false,
+                            root: false,
+                        },
                     );
                 let pure = origin
                     .as_ref()

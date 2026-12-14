@@ -219,6 +219,16 @@ impl GameEngine {
                     }),
                 );
             }
+            // A modal spell's declarations (Eldrazi Confluence: 774) mostly
+            // differ only in targets. The cost query reads the decisions, the
+            // caller's adjustments and this card; the payment query reads its
+            // arguments and this unchanged state. Each distinct input is asked
+            // once per card.
+            let mut cost_memo = BTreeMap::<(String, Vec<String>, i32), Vec<String>>::new();
+            let mut payment_memo = BTreeMap::<
+                (Vec<String>, BTreeSet<String>, usize, String),
+                Option<(crate::engine::mana_payment::ManaPayment, Vec<String>)>,
+            >::new();
             for (declaration_index, (mut declaration, route_permission, is_miracle)) in
                 prepared_declarations.into_iter().enumerate()
             {
@@ -444,16 +454,28 @@ impl GameEngine {
                     &card.definition,
                     &declaration.targets,
                 ));
-                let mut mana_costs = super::legal_priority_phase("castingManaCosts", || {
-                    self.checked_casting_mana_costs_with_adjustments(
-                        &card.definition,
-                        &player.id,
-                        &declaration.decisions,
-                        Some(card),
-                        commander_increases.clone(),
-                        targeting_reduction,
-                    )
-                })?;
+                let cost_key = (
+                    serde_json::to_string(&declaration.decisions).unwrap_or_default(),
+                    commander_increases.clone(),
+                    targeting_reduction,
+                );
+                let mut mana_costs = match cost_memo.get(&cost_key) {
+                    Some(costs) => costs.clone(),
+                    None => {
+                        let costs = super::legal_priority_phase("castingManaCosts", || {
+                            self.checked_casting_mana_costs_with_adjustments(
+                                &card.definition,
+                                &player.id,
+                                &declaration.decisions,
+                                Some(card),
+                                commander_increases.clone(),
+                                targeting_reduction,
+                            )
+                        })?;
+                        cost_memo.insert(cost_key, costs.clone());
+                        costs
+                    }
+                };
                 if top_library_cast {
                     declaration
                         .decisions
@@ -643,18 +665,30 @@ impl GameEngine {
                     self.card_zone_owner_id(&card.instance_id, source_zone)
                         .is_none_or(|owner| owner == player.id),
                 );
-                let Some((payment, convoke_sources)) =
-                    super::legal_priority_phase("payment", || {
-                        session.convoke_payment_for_mana_costs(
-                            player_index,
-                            &mana_costs,
-                            &reserved,
-                            Some(&card.definition),
-                            Some(payment_zone),
-                            convoke_count,
-                        )
-                    })?
-                else {
+                let payment_key = (
+                    mana_costs.clone(),
+                    reserved.clone(),
+                    convoke_count,
+                    payment_zone.to_string(),
+                );
+                let paid = match payment_memo.get(&payment_key) {
+                    Some(paid) => paid.clone(),
+                    None => {
+                        let paid = super::legal_priority_phase("payment", || {
+                            session.convoke_payment_for_mana_costs(
+                                player_index,
+                                &mana_costs,
+                                &reserved,
+                                Some(&card.definition),
+                                Some(payment_zone),
+                                convoke_count,
+                            )
+                        })?;
+                        payment_memo.insert(payment_key, paid.clone());
+                        paid
+                    }
+                };
+                let Some((payment, convoke_sources)) = paid else {
                     continue;
                 };
                 let selected_modes = declaration

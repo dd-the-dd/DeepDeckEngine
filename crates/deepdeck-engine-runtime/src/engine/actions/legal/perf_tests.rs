@@ -39,10 +39,14 @@ fn compiled(
 }
 
 fn empty_engine() -> GameEngine {
+    empty_engine_for(2)
+}
+
+fn empty_engine_for(players: usize) -> GameEngine {
     let filler = compiled("Wastes", "Basic Land", "", "({T}: Add {C}.)", None);
     let mut engine = GameEngine::new(
         GameSetup {
-            players: (0..2)
+            players: (0..players)
                 .map(|n| PlayerDeck {
                     id: format!("player-{n}"),
                     name: format!("Player {n}"),
@@ -1053,6 +1057,257 @@ fn ugin_board() -> GameEngine {
     engine
 }
 
+/// A four-player Commander board (replay batch-1104445c68b046e7-0001,
+/// frame 59, turn 21): Exotic Orchard, Sunken Hollow, Arcane Signet and
+/// Glacial Fortress make four mana, so Reveillark, Final Parting and
+/// Unburial Rites (five) are unpayable. The live engine spent 233 s in
+/// their payment searches.
+fn commander_signet_board() -> GameEngine {
+    let mut engine = empty_engine_for(4);
+    let d_acererak_the_archlich = compiled(
+        "Acererak the Archlich",
+        "Legendary Creature — Zombie Wizard",
+        "{2}{B}",
+        "When Acererak enters, if you haven't completed Tomb of Annihilation, return Acererak to its owner's hand and venture into the dungeon.\nWhenever Acererak attacks, for each opponent, you create a 2/2 black Zombie creature token unless that player sacrifices a creature of their choice.",
+        Some("5/5"),
+    );
+    let d_arcane_signet = compiled(
+        "Arcane Signet",
+        "Artifact",
+        "{2}",
+        "{T}: Add one mana of any color in your commander's color identity.",
+        None,
+    );
+    let d_birds_of_paradise = compiled(
+        "Birds of Paradise",
+        "Creature — Bird",
+        "{G}",
+        "Flying\n{T}: Add one mana of any color.",
+        Some("0/1"),
+    );
+    let d_breeding_pool = compiled(
+        "Breeding Pool",
+        "Land — Forest Island",
+        "",
+        "({T}: Add {G} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+        None,
+    );
+    let d_carrion_feeder = compiled(
+        "Carrion Feeder",
+        "Creature — Zombie",
+        "{B}",
+        "This creature can't block.\nSacrifice a creature: Put a +1/+1 counter on this creature.",
+        Some("1/1"),
+    );
+    let d_emeria_the_sky_ruin = compiled(
+        "Emeria, the Sky Ruin",
+        "Land",
+        "",
+        "This land enters tapped.\nAt the beginning of your upkeep, if you control seven or more Plains, you may return target creature card from your graveyard to the battlefield.\n{T}: Add {W}.",
+        None,
+    );
+    let d_exotic_orchard = compiled(
+        "Exotic Orchard",
+        "Land",
+        "",
+        "{T}: Add one mana of any color that a land an opponent controls could produce.",
+        None,
+    );
+    let d_final_parting = compiled(
+        "Final Parting",
+        "Sorcery",
+        "{3}{B}{B}",
+        "Search your library for two cards. Put one into your hand and the other into your graveyard. Then shuffle.",
+        None,
+    );
+    let d_forest = compiled("Forest", "Basic Land — Forest", "", "({T}: Add {G}.)", None);
+    let d_glacial_fortress = compiled(
+        "Glacial Fortress",
+        "Land",
+        "",
+        "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+        None,
+    );
+    let d_island = compiled("Island", "Basic Land — Island", "", "({T}: Add {U}.)", None);
+    let d_karmic_justice = compiled(
+        "Karmic Justice",
+        "Enchantment",
+        "{2}{W}",
+        "Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls.",
+        None,
+    );
+    let d_lim_dul_s_vault = compiled(
+        "Lim-Dûl's Vault",
+        "Instant",
+        "{U}{B}",
+        "Look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order.",
+        None,
+    );
+    let d_minas_tirith = compiled(
+        "Minas Tirith",
+        "Legendary Land",
+        "",
+        "Minas Tirith enters tapped unless you control a legendary creature.\n{T}: Add {W}.\n{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn.",
+        None,
+    );
+    let d_pearl_medallion = compiled(
+        "Pearl Medallion",
+        "Artifact",
+        "{2}",
+        "White spells you cast cost {1} less to cast.",
+        None,
+    );
+    let d_plains = compiled("Plains", "Basic Land — Plains", "", "({T}: Add {W}.)", None);
+    let d_reveillark = compiled(
+        "Reveillark",
+        "Creature — Elemental",
+        "{4}{W}",
+        "Flying\nWhen this creature leaves the battlefield, return up to two target creature cards with power 2 or less from your graveyard to the battlefield.\nEvoke {5}{W} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+        Some("4/3"),
+    );
+    let d_sea_gate_wreckage = compiled(
+        "Sea Gate Wreckage",
+        "Land",
+        "",
+        "{T}: Add {C}. ({C} represents colorless mana.)\n{2}{C}, {T}: Draw a card. Activate only if you have no cards in hand.",
+        None,
+    );
+    let d_sefris_of_the_hidden_ways = compiled(
+        "Sefris of the Hidden Ways",
+        "Legendary Creature — Human Wizard",
+        "{W}{U}{B}",
+        "Whenever one or more creature cards are put into your graveyard from anywhere, venture into the dungeon. This ability triggers only once each turn. (To venture into the dungeon, enter the first room or advance to the next room.)\nCreate Undead — Whenever you complete a dungeon, return target creature card from your graveyard to the battlefield.",
+        Some("3/3"),
+    );
+    let d_shriekmaw = compiled(
+        "Shriekmaw",
+        "Creature — Elemental",
+        "{4}{B}",
+        "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nWhen this creature enters, destroy target nonartifact, nonblack creature.\nEvoke {1}{B} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+        Some("2/2"),
+    );
+    let d_sunken_hollow = compiled(
+        "Sunken Hollow",
+        "Land — Island Swamp",
+        "",
+        "({T}: Add {U} or {B}.)\nThis land enters tapped unless you control two or more basic lands.",
+        None,
+    );
+    let d_swamp = compiled("Swamp", "Basic Land — Swamp", "", "({T}: Add {B}.)", None);
+    let d_unburial_rites = compiled(
+        "Unburial Rites",
+        "Sorcery",
+        "{4}{B}",
+        "Return target creature card from your graveyard to the battlefield.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        None,
+    );
+    let d_victimize = compiled(
+        "Victimize",
+        "Sorcery",
+        "{2}{B}",
+        "Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped.",
+        None,
+    );
+    let mut d_goblin = compiled(
+        "Goblin Token",
+        "Token Creature — Goblin",
+        "",
+        "",
+        Some("1/1"),
+    );
+    d_goblin.is_token = true;
+    let mut d_commander = d_sefris_of_the_hidden_ways.clone();
+    d_commander.is_commander = true;
+    d_commander
+        .rules
+        .push(deepdeck_engine_state::color_identity_marker([
+            "W", "U", "B",
+        ]));
+    let mut serial = 1500;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        let mut card = card_instance(owner, definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    engine.state.turn_number = 21;
+    engine.state.players[0].life = 37;
+    engine.state.players[0].battlefield = [
+        &d_exotic_orchard,
+        &d_sunken_hollow,
+        &d_arcane_signet,
+        &d_goblin,
+        &d_glacial_fortress,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-0"))
+    .collect();
+    engine.state.players[0].hand = [
+        &d_victimize,
+        &d_lim_dul_s_vault,
+        &d_unburial_rites,
+        &d_reveillark,
+        &d_final_parting,
+        &d_acererak_the_archlich,
+        &d_swamp,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-0"))
+    .collect();
+    engine.state.players[0].graveyard = [&d_carrion_feeder, &d_shriekmaw]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect();
+    engine.state.players[0].command_zone = vec![put(&d_commander, "player-0")];
+    let mut cards = [
+        &d_plains,
+        &d_sea_gate_wreckage,
+        &d_plains,
+        &d_plains,
+        &d_emeria_the_sky_ruin,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-1"))
+    .collect::<Vec<_>>();
+    cards[4].tapped = true;
+    engine.state.players[1].battlefield = cards;
+    engine.state.players[1].life = 40;
+    let mut cards = [
+        &d_breeding_pool,
+        &d_island,
+        &d_plains,
+        &d_birds_of_paradise,
+        &d_forest,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-2"))
+    .collect::<Vec<_>>();
+    cards[0].tapped = true;
+    cards[1].tapped = true;
+    cards[2].tapped = true;
+    cards[3].tapped = true;
+    engine.state.players[2].battlefield = cards;
+    engine.state.players[2].life = 41;
+    let mut cards = [
+        &d_plains,
+        &d_plains,
+        &d_pearl_medallion,
+        &d_karmic_justice,
+        &d_minas_tirith,
+        &d_arcane_signet,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-3"))
+    .collect::<Vec<_>>();
+    cards[0].tapped = true;
+    cards[1].tapped = true;
+    cards[4].tapped = true;
+    engine.state.players[3].battlefield = cards;
+    engine.state.players[3].life = 40;
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -1068,7 +1323,9 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // Henge. The salvo board's was recorded with ed949c28, the cloudpost and
 // filters boards' with 6b80c0ab, the eldrazi_confluence board's with
 // 77239b51 (whose change leaves its payable costs alone), the ugin
-// board's with e727b109, where its root bound did not apply.
+// board's with e727b109, where its root bound did not apply, and the
+// commander_signet board's before Glacial Fortress, Arcane Signet and
+// Exotic Orchard joined that bound.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -1078,6 +1335,7 @@ const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
+const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "fc67c1bd290b35d5");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (9, "35ecfa6ae8a4639b");
 
@@ -1119,6 +1377,10 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&eldrazi, ELDRAZI_CONFLUENCE_DIGEST, "eldrazi_confluence");
     let ugin = ugin_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&ugin, UGIN_DIGEST, "ugin");
+    let commander = commander_signet_board()
+        .try_legal_priority_actions(0)
+        .unwrap();
+    assert_digest(&commander, COMMANDER_SIGNET_DIGEST, "commander_signet");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -1167,6 +1429,11 @@ fn legal_priority_benchmark() {
         ("cloudpost", cloudpost_board(), CLOUDPOST_DIGEST),
         ("filters", filters_board(), FILTERS_DIGEST),
         ("ugin", ugin_board(), UGIN_DIGEST),
+        (
+            "commander_signet",
+            commander_signet_board(),
+            COMMANDER_SIGNET_DIGEST,
+        ),
         (
             "eldrazi_confluence",
             eldrazi_confluence_board(),
