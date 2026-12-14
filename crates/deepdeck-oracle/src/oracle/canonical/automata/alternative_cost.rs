@@ -29,6 +29,29 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
     cursor: &mut OracleTokenCursor<'_>,
     payer: super::ActingSubject,
 ) -> MachineResult<PayLifeCostNode> {
+    recognize_pay_life(cursor, payer, false)
+}
+
+/// `pay X life` paid while casting a spell (CR 601.2b, 107.3a): the X is
+/// the value its caster announces. Only a parent that owns the spell's X
+/// announcement reads it; every other parent keeps X an explicit failure.
+pub(in crate::oracle::canonical) fn recognize_announced_x_pay_life_cost(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<PayLifeCostNode> {
+    let life = recognize_pay_life(cursor, super::ActingSubject::CONTROLLER, true)?;
+    cursor.enter("cost.pay-life.announced-x");
+    cursor.require(
+        life.amount == NumericExpression::Atom(NumericAtom::VariableX),
+        "an announced X life payment",
+    )?;
+    Ok(life)
+}
+
+fn recognize_pay_life(
+    cursor: &mut OracleTokenCursor<'_>,
+    payer: super::ActingSubject,
+    announced_x: bool,
+) -> MachineResult<PayLifeCostNode> {
     let mut state = PayLifeCostState::Action;
     let mut amount = None;
     let mut amount_token = None;
@@ -77,6 +100,7 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
                 cursor.enter("cost.pay-life.amount-supported");
                 match amount {
                     Some(NumericAtom::Integer(_)) => PayLifeCostState::Resource,
+                    Some(NumericAtom::VariableX) if announced_x => PayLifeCostState::Resource,
                     Some(NumericAtom::VariableX) => {
                         let token = amount_token
                             .as_ref()
@@ -99,12 +123,13 @@ pub(in crate::oracle::canonical) fn recognize_pay_life_cost_with_verb(
             }
             PayLifeCostState::Complete => {
                 cursor.enter("cost.pay-life.complete");
-                let NumericAtom::Integer(amount) =
-                    cursor.require_value(amount, "a populated life payment")?
-                else {
-                    return Err(cursor.fail("a fixed integer life payment"));
+                return match cursor.require_value(amount, "a populated life payment")? {
+                    NumericAtom::Integer(amount) => Ok(PayLifeCostNode::fixed(amount)),
+                    NumericAtom::VariableX if announced_x => Ok(PayLifeCostNode {
+                        amount: NumericExpression::Atom(NumericAtom::VariableX),
+                    }),
+                    _ => Err(cursor.fail("a fixed integer life payment")),
                 };
-                return Ok(PayLifeCostNode::fixed(amount));
             }
         };
     }

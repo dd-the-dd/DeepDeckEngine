@@ -59,6 +59,9 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     /// `pay N life`.
     /// A fixed amount of life (CR 119.4).
     PayLife(i64),
+    /// `pay X life` (CR 601.2b, 107.3a): life equal to the X the caster
+    /// announces while casting.
+    PayAnnouncedXLife,
     /// `sacrifice N QUERY` (permanents the caster controls, CR 701.17a).
     Sacrifice { count: i64, object: ObjectQueryNode },
     /// `discard N CARDS` (cards in the caster's hand).
@@ -194,7 +197,7 @@ impl AdditionalCostActionNode {
     pub(in crate::oracle::canonical) fn mode_name(&self) -> &'static str {
         match self {
             Self::PayMana(_) => "payMana",
-            Self::PayLife(_) => "payLife",
+            Self::PayLife(_) | Self::PayAnnouncedXLife => "payLife",
             Self::Sacrifice { .. } => "sacrifice",
             Self::Discard { .. } => "discard",
             Self::ExileCards { .. } => "exile",
@@ -333,7 +336,13 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
         .branches
         .iter()
         .flat_map(|branch| &branch.actions)
-        .filter(|action| matches!(action, AdditionalCostActionNode::VariableObjects { .. }))
+        .filter(|action| {
+            matches!(
+                action,
+                AdditionalCostActionNode::VariableObjects { .. }
+                    | AdditionalCostActionNode::PayAnnouncedXLife
+            )
+        })
         .count();
     if announced_numbers > 1
         || (announced_numbers == 1
@@ -413,8 +422,14 @@ fn recognize_branch(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Additio
     let mut actions = Vec::new();
     loop {
         cursor.enter("additional-cost.action");
-        let payment = recognize_payment_action(cursor)?;
-        actions.push(project_payment_action(cursor, payment)?);
+        // `pay X life`: this frame owns the spell's X announcement.
+        if word_at(cursor, 0, "pay") && word_at(cursor, 1, "x") && word_at(cursor, 2, "life") {
+            super::recognize_announced_x_pay_life_cost(cursor)?;
+            actions.push(AdditionalCostActionNode::PayAnnouncedXLife);
+        } else {
+            let payment = recognize_payment_action(cursor)?;
+            actions.push(project_payment_action(cursor, payment)?);
+        }
         if word_at(cursor, 0, "and") {
             cursor.enter("additional-cost.action.conjunction");
             cursor.consume("and")?;

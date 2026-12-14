@@ -402,18 +402,9 @@
             "abilityIndex": 0,
             "code": "oracle_machine_failure",
             "automaton": "additional-cost",
-            "state": "cost.pay-life.amount-supported",
-            "expected": "a fixed integer life payment",
-            "found": "X",
-            "tokenIndex": 14
-          },
-          {
-            "code": "oracle_machine_failure",
-            "automaton": "additional-cost",
-            "state": "cost.pay-life.amount-supported",
-            "expected": "a fixed integer life payment",
-            "found": "X",
-            "tokenIndex": 14
+            "state": "engine.gap.additional-cost-action",
+            "expected": "one announced number of objects, in a mandatory cost without alternatives",
+            "tokenIndex": 17
           }
         ],
         "resultAssertions": [
