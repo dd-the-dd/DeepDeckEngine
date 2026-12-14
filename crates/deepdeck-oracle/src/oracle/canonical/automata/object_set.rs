@@ -418,6 +418,17 @@ pub(in crate::oracle::canonical) fn recognize_spell_cast_collection(
     validate_spell_cast_collection(cursor, set.exclude_source, query)
 }
 
+/// The spell collection of a static cast prohibition (CR 101.2): its
+/// comparisons may read an amount of the player who would cast the spell
+/// (`ObjectQueryContext::CAST_PROHIBITION`).
+pub(in crate::oracle::canonical) fn recognize_prohibited_spell_collection(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<SpellCastQueryNode> {
+    let set = recognize_object_set_query_in_context(cursor, ObjectQueryContext::CAST_PROHIBITION)?;
+    let query = set.query.into_spell_cast_query(cursor)?;
+    validate_spell_cast_collection(cursor, set.exclude_source, query)
+}
+
 /// The same spell collection for a parent that records the zone a spell is
 /// cast from (CR 601.2a): a cast origin (`spells you cast from your
 /// graveyard`) is kept as a `CastFrom` member of the spell predicate's

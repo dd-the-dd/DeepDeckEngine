@@ -131,7 +131,13 @@ fn lower_prohibited_player_action(
         ProhibitedPlayerActionNode::CastSpells { spells, window } => {
             let mut modifier = json!({ "kind": "prohibitCast", "players": players.clone() });
             // A bare `spells` lowers to no filter (the whole spell domain).
-            if let Some(filter) = lower_spell_object_predicate(&spells.predicate) {
+            if let Some(mut filter) = lower_spell_object_predicate(&spells.predicate) {
+                // The acting player of the prohibition is the player who
+                // would cast the spell (CR 101.2, 601.2).
+                super::numeric::bind_acting_player(
+                    &mut filter,
+                    &json!({ "kind": "castingPlayer" }),
+                );
                 modifier["where"] = filter;
             }
             match window {
