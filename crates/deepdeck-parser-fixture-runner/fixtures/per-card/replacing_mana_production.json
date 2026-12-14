@@ -1,0 +1,532 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/replacing_mana_production",
+  "cases": [
+    {
+      "id": "urzas-tower-replaces-colorless-production-when-mine-and-power-plant-are-controlled",
+      "request": {
+        "cardName": "Urza's Tower",
+        "typeLine": "Land — Urza's Tower",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}. If you control an Urza's Mine and an Urza's Power-Plant, add {C}{C}{C} instead.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "condition": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "excludeSource": false,
+                            "kind": "countPermanents",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            },
+                            "where": {
+                              "kind": "and",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Urza's"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Mine"
+                                }
+                              ]
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "excludeSource": false,
+                            "kind": "countPermanents",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            },
+                            "where": {
+                              "kind": "and",
+                              "operands": [
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Urza's"
+                                },
+                                {
+                                  "kind": "subtypeContains",
+                                  "value": "Power-Plant"
+                                }
+                              ]
+                            }
+                          },
+                          "operator": ">=",
+                          "right": {
+                            "kind": "integer",
+                            "value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "else": "{C}",
+                    "kind": "conditionalMana",
+                    "then": "{C}{C}{C}"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "postposed-instead-replaces-fixed-production-with-a-counted-amount",
+      "request": {
+        "cardName": "Replacing Mana Probe",
+        "typeLine": "Creature — Elf",
+        "manaCost": "",
+        "oracleText": "{T}: Add {G}{G}. If you've completed a dungeon, add six {G} instead.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "condition": {
+                      "kind": "completedDungeon",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "else": "{G}{G}",
+                    "kind": "conditionalMana",
+                    "then": {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 6
+                      },
+                      "kind": "fixedMana",
+                      "symbol": "G"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "medial-instead-replaces-colorless-with-any-color-on-a-source-counter-condition",
+      "request": {
+        "cardName": "Gemstone Caverns",
+        "typeLine": "Legendary Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "condition": {
+                      "kind": "objectMatchesFilter",
+                      "object": {
+                        "kind": "self"
+                      },
+                      "where": {
+                        "counter": "luck",
+                        "kind": "hasCounter"
+                      }
+                    },
+                    "else": "{C}",
+                    "kind": "conditionalMana",
+                    "then": {
+                      "amount": 1,
+                      "kind": "chooseColor"
+                    }
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "replacing-production-keeps-a-later-non-mana-followup",
+      "request": {
+        "cardName": "Replacing Mana Probe",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}. If you control an artifact, add {R} instead. You lose 1 life.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Artifact"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    },
+                    "else": "{C}",
+                    "kind": "conditionalMana",
+                    "then": "{R}"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "loseLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-second-replacing-sentence-is-not-a-replacement-of-the-first",
+      "request": {
+        "cardName": "Replacing Mana Probe",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C}. If you control an artifact, add {C}{C} instead. If you control an enchantment, add {C}{C}{C} instead.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "activation.mana.replacing-production",
+            "expected": "one replacing sentence directly after the mana production it replaces",
+            "found": "If",
+            "tokenIndex": 16
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "possessive-land-subtype-qualifies-the-land-noun-in-a-counted-production",
+      "request": {
+        "cardName": "Urza's Workshop",
+        "typeLine": "Land — Urza's",
+        "manaCost": "",
+        "oracleText": "Metalcraft — {T}: Add {C} for each Urza's land you control. Activate only if you control three or more artifacts.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "activationCondition": {
+                "kind": "compare",
+                "left": {
+                  "excludeSource": false,
+                  "kind": "countPermanents",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Artifact"
+                  }
+                },
+                "operator": ">=",
+                "right": {
+                  "kind": "integer",
+                  "value": 3
+                }
+              },
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "amount": {
+                      "kind": "countPermanents",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      },
+                      "where": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "subtypeContains",
+                            "value": "Urza's"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        ]
+                      }
+                    },
+                    "kind": "fixedMana",
+                    "symbol": "C"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            },
+            "noUnknownTokens": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "possessive-land-subtype-does-not-qualify-a-creature-noun",
+      "request": {
+        "cardName": "Possessive Probe",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{T}: Add {C} for each Urza's creature you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "noUnknownTokens": false
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "automaton": "activated-mana-ability",
+            "state": "selector.predicate.start",
+            "expected": "an object predicate",
+            "found": "Urza's",
+            "tokenIndex": 6
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2224,6 +2224,21 @@ pub(super) enum AddManaEffectNode {
     EachColor(AddEachColorManaNode),
     StoredColor(AddStoredColorManaEffectNode),
     Constrained(ConstrainedManaNode),
+    /// `ADD. If COND, add M instead.` (CR 608.2c): a replacing conditional
+    /// sentence selects which production the one mana instruction performs.
+    Conditional(ConditionalManaNode),
+}
+
+/// The production a replacing conditional sentence selects. The condition
+/// is checked as the ability resolves, where the replaced production begins;
+/// exactly one of the two productions is performed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ConditionalManaNode {
+    pub condition: ConditionNode,
+    /// Performed when the condition holds (the `instead` sentence).
+    pub replacement: Box<AddManaEffectNode>,
+    /// Performed otherwise (the sentence the conditional replaces).
+    pub replaced: Box<AddManaEffectNode>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

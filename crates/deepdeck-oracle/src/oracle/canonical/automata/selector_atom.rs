@@ -351,7 +351,9 @@ fn recognize_positive_atom(
 /// A possessive land subtype and the land subtype it qualifies (`Urza's
 /// Mine`, `Urza's Power-Plant`, CR 205.3i): an object with both subtypes,
 /// width 2. The possessive subtype is never a head noun of its own, so it
-/// is read only before another land subtype; either apostrophe spells it.
+/// is read only before another land subtype, or alone (width 1) before the
+/// `land` card-type noun the next atom reads (`Urza's land`); either
+/// apostrophe spells it.
 fn possessive_land_subtype_pair(
     first: &str,
     second: Option<&str>,
@@ -369,7 +371,13 @@ fn possessive_land_subtype_pair(
                 .replace('\u{2019}', "'")
                 .eq_ignore_ascii_case(&normalized)
         })?;
-    let qualified = lookup_noncreature_subtype_forms(second?, forms)?;
+    let second = second?;
+    let land_noun = second.eq_ignore_ascii_case("land")
+        || (forms == AcceptedForms::SingularOrPlural && second.eq_ignore_ascii_case("lands"));
+    if land_noun {
+        return Some((ObjectPredicate::Subtype(possessive.to_string()), 1));
+    }
+    let qualified = lookup_noncreature_subtype_forms(second, forms)?;
     crate::oracle::characteristic_vocabulary::land_subtype_ir_names()
         .contains(&qualified)
         .then(|| {
