@@ -365,6 +365,44 @@ impl GameEngine {
             stored_decisions,
         )?;
         let candidates: &Value = &candidates;
+        // The permanents a decision-free slot admits depend only on the
+        // state, the controller and the bound slot: one legal-priority
+        // frame reads them once for all of a spell's declarations.
+        let key = (value_kind(candidates) == Some("permanents")
+            && !permanent_filter_reads_decisions(&candidates["where"]))
+        .then(|| {
+            TargetCandidateFrame::key(
+                self,
+                controller_id,
+                candidates,
+                respect_targeting_restrictions,
+            )
+        })
+        .flatten();
+        if let Some(key) = &key
+            && let Some(cached) = TargetCandidateFrame::get(key)
+        {
+            return cached;
+        }
+        let selected = self.uncached_selection_candidates(
+            controller_id,
+            candidates,
+            stored_decisions,
+            respect_targeting_restrictions,
+        );
+        if let Some(key) = key {
+            TargetCandidateFrame::insert(self, key, selected.clone());
+        }
+        selected
+    }
+
+    fn uncached_selection_candidates(
+        &self,
+        controller_id: &str,
+        candidates: &Value,
+        stored_decisions: &BTreeMap<String, Value>,
+        respect_targeting_restrictions: bool,
+    ) -> Option<Vec<TargetRef>> {
         let can_select_permanent = |card: &CardInstance| {
             !card.flags.get("phasedOut").copied().unwrap_or(false)
                 && (!respect_targeting_restrictions
@@ -690,6 +728,112 @@ impl GameEngine {
                 Some(targets)
             }
             _ => None,
+        }
+    }
+}
+
+/// Whether a `permanents` slot's filter reads committed decisions: the
+/// nodes `permanent_matches_target_filter_with_decisions` reads them for
+/// (a decision or cast-X threshold, a mana-value parity or chosen creature
+/// type), under any `and`, `or` or `not`. Every other node is read without
+/// the decisions.
+fn permanent_filter_reads_decisions(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("and" | "or") => filter["operands"]
+            .as_array()
+            .is_none_or(|operands| operands.iter().any(permanent_filter_reads_decisions)),
+        Some("not") => permanent_filter_reads_decisions(&filter["operand"]),
+        Some("compare" | "manaValueParity" | "chosenCreatureType") => true,
+        _ => false,
+    }
+}
+
+/// A decision-free slot's key: controller, bound slot and whether
+/// targeting restrictions apply.
+type TargetCandidateKey = (String, String, bool);
+
+thread_local! {
+    /// The decision-free `permanents` candidates read during one
+    /// legal-priority computation, with the address of the engine read.
+    static TARGET_CANDIDATE_FRAME: std::cell::RefCell<
+        Option<(usize, BTreeMap<TargetCandidateKey, Option<Vec<TargetRef>>>)>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+/// Shares decision-free target candidates across one legal-priority
+/// computation, as `cost_query::SourceNumericFrame` shares cost leaves: the
+/// computation borrows its engine immutably for the guard's whole life, so
+/// the state at that address cannot change, and engines cloned meanwhile
+/// (projected worlds) have other addresses and read nothing from it. A
+/// modal spell (Eldrazi Confluence: choose three, modes may repeat) asks
+/// for the same slot's candidates once per partial declaration.
+pub(super) struct TargetCandidateFrame {
+    installed: bool,
+}
+
+impl TargetCandidateFrame {
+    pub(super) fn enter(engine: &GameEngine) -> Self {
+        let address = std::ptr::from_ref(engine) as usize;
+        let installed = TARGET_CANDIDATE_FRAME.with(|frame| {
+            let mut frame = frame.borrow_mut();
+            let free = frame.is_none();
+            if free {
+                *frame = Some((address, BTreeMap::new()));
+            }
+            free
+        });
+        Self { installed }
+    }
+
+    /// The key of a read by `engine`, when the frame is its own.
+    fn key(
+        engine: &GameEngine,
+        controller_id: &str,
+        candidates: &Value,
+        respect_targeting_restrictions: bool,
+    ) -> Option<TargetCandidateKey> {
+        let address = std::ptr::from_ref(engine) as usize;
+        TARGET_CANDIDATE_FRAME
+            .with(|frame| {
+                frame
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(owner, _)| *owner == address)
+            })
+            .then(|| {
+                (
+                    controller_id.to_string(),
+                    candidates.to_string(),
+                    respect_targeting_restrictions,
+                )
+            })
+    }
+
+    fn get(key: &TargetCandidateKey) -> Option<Option<Vec<TargetRef>>> {
+        TARGET_CANDIDATE_FRAME.with(|frame| {
+            frame
+                .borrow()
+                .as_ref()
+                .and_then(|(_, values)| values.get(key).cloned())
+        })
+    }
+
+    fn insert(engine: &GameEngine, key: TargetCandidateKey, value: Option<Vec<TargetRef>>) {
+        let address = std::ptr::from_ref(engine) as usize;
+        TARGET_CANDIDATE_FRAME.with(|frame| {
+            if let Some((owner, values)) = frame.borrow_mut().as_mut()
+                && *owner == address
+            {
+                values.insert(key, value);
+            }
+        });
+    }
+}
+
+impl Drop for TargetCandidateFrame {
+    fn drop(&mut self) {
+        if self.installed {
+            TARGET_CANDIDATE_FRAME.with(|frame| *frame.borrow_mut() = None);
         }
     }
 }
