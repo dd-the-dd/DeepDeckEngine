@@ -656,7 +656,16 @@ fn recognize_prohibited_player_action(
             return Ok(ProhibitedPlayerActionNode::CastMoreThan { maximum, spells });
         }
         cursor.enter("static.player.prohibition.cast-spells");
-        let spells = recognize_spell_cast_collection(cursor)?;
+        // `that player` inside the spell collection of a population
+        // (`Each opponent can't cast ... the number of lands that player
+        // controls`) names the member who would cast the spell (CR 101.2):
+        // the acting player of this prohibition. A single subject (`you`)
+        // distributes over no one, so `that player` keeps no antecedent.
+        let spells = if matches!(subject, StaticPlayerSubjectNode::Players(_)) {
+            super::read_with_acting_player(cursor, super::recognize_prohibited_spell_collection)?
+        } else {
+            recognize_spell_cast_collection(cursor)?
+        };
         cursor.require(
             spells.caster.is_none(),
             "an unqualified spell collection; the prohibited players are its casters",

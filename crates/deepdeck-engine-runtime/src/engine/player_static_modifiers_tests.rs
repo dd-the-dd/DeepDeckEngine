@@ -101,6 +101,84 @@ fn spell_filtered_cast_prohibition_reads_the_card_and_its_population() {
 }
 
 #[test]
+fn casting_player_amount_is_read_for_each_prospective_caster() {
+    // `Each opponent can't cast noncreature spells with mana value greater
+    // than the number of lands that player controls.` (CR 101.2)
+    let modifier = json!({
+        "kind": "prohibitCast",
+        "players": opponents(),
+        "where": { "kind": "and", "operands": [
+            { "kind": "not", "operand": { "kind": "cardTypeContains", "value": "Creature" } },
+            {
+                "kind": "compare",
+                "left": { "kind": "manaValueOf", "object": { "kind": "candidate" } },
+                "operator": ">",
+                "right": {
+                    "kind": "countPermanents",
+                    "player": { "kind": "castingPlayer" },
+                    "where": { "kind": "cardTypeContains", "value": "Land" },
+                },
+            },
+        ] },
+    });
+    assert_eq!(
+        crate::engine::player_static_modifiers::modifier_supported(&modifier),
+        Some(true)
+    );
+    let mut engine = engine_with_source(static_rule(json!([modifier])));
+    for index in 0..2 {
+        engine.state.players[1].battlefield.push(instance(
+            &format!("land-{index}"),
+            definition("plains", "Basic Land - Plains"),
+            "player-1",
+        ));
+    }
+    let spell = |id: &str, cost: &str| {
+        let mut card = definition(id, "Sorcery");
+        card.mana_cost = cost.into();
+        card
+    };
+    // Two lands: a three-mana spell is prohibited, a two-mana one is not.
+    assert!(engine.card_casting_prohibited("player-1", &spell("big", "{2}{R}")));
+    assert!(!engine.card_casting_prohibited("player-1", &spell("small", "{1}{R}")));
+    // The count is the caster's own: the controller is never affected.
+    assert!(!engine.card_casting_prohibited("player-0", &spell("big", "{2}{R}")));
+    // A third land lifts the prohibition for that spell.
+    engine.state.players[1].battlefield.push(instance(
+        "land-2",
+        definition("plains", "Basic Land - Plains"),
+        "player-1",
+    ));
+    assert!(!engine.card_casting_prohibited("player-1", &spell("big", "{2}{R}")));
+}
+
+#[test]
+fn casting_player_amount_never_mixes_with_the_source_controller() {
+    let modifier = json!({
+        "kind": "prohibitCast",
+        "players": opponents(),
+        "where": {
+            "kind": "compare",
+            "left": { "kind": "manaValueOf", "object": { "kind": "candidate" } },
+            "operator": ">",
+            "right": {
+                "kind": "add",
+                "left": {
+                    "kind": "countPermanents",
+                    "player": { "kind": "castingPlayer" },
+                    "where": { "kind": "cardTypeContains", "value": "Land" },
+                },
+                "right": { "kind": "countPermanents", "player": controller(), "where": { "kind": "cardTypeContains", "value": "Land" } },
+            },
+        },
+    });
+    assert_eq!(
+        crate::engine::player_static_modifiers::modifier_supported(&modifier),
+        Some(false)
+    );
+}
+
+#[test]
 fn sorcery_timing_restriction_allows_only_the_affected_players_own_empty_stack_main_phase() {
     // `Each opponent can cast spells only any time they could cast a
     // sorcery.` (CR 307.1)

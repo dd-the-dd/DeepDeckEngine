@@ -384,6 +384,10 @@ pub(in crate::oracle::canonical) struct ObjectQueryContext {
     /// (a library search, CR 701.23): its comparisons are prepared with the
     /// resolving ability and read printed characteristics (CR 109.3).
     card_resolution: bool,
+    /// The spells a static cast prohibition names, checked for each player
+    /// who would cast one (CR 101.2): a comparison may read an amount of
+    /// that prospective caster (`the number of lands that player controls`).
+    casting_player: bool,
 }
 
 impl ObjectQueryContext {
@@ -394,6 +398,7 @@ impl ObjectQueryContext {
         stack_targets: false,
         source_bound: false,
         card_resolution: false,
+        casting_player: false,
     };
 
     /// The continuation of a card phrase chosen at resolution from a zone
@@ -406,6 +411,7 @@ impl ObjectQueryContext {
         stack_targets: false,
         source_bound: false,
         card_resolution: true,
+        casting_player: false,
     };
 
     /// The objects of a trigger event, matched for the ability's source each
@@ -419,6 +425,19 @@ impl ObjectQueryContext {
         stack_targets: false,
         source_bound: true,
         card_resolution: false,
+        casting_player: false,
+    };
+
+    /// The spells of a static cast prohibition (CR 101.2), matched for each
+    /// player who would cast one: a comparison may read an amount of that
+    /// player, the prohibition's acting player.
+    pub(in crate::oracle::canonical) const CAST_PROHIBITION: Self = Self {
+        quota: QueryQuota::ExistingQuery,
+        source_available: None,
+        stack_targets: false,
+        source_bound: false,
+        card_resolution: false,
+        casting_player: true,
     };
 
     /// The candidates of a declared target slot (CR 115.1): an ordinary
@@ -429,6 +448,7 @@ impl ObjectQueryContext {
         stack_targets: true,
         source_bound: false,
         card_resolution: false,
+        casting_player: false,
     };
 
     /// A resolution-owned query. Source proof is distinct from implicit
@@ -440,6 +460,7 @@ impl ObjectQueryContext {
             stack_targets: false,
             source_bound: false,
             card_resolution: false,
+            casting_player: false,
         }
     }
 
@@ -457,6 +478,7 @@ impl ObjectQueryContext {
             stack_targets: false,
             source_bound: false,
             card_resolution: false,
+            casting_player: false,
         }
     }
 }
@@ -1547,6 +1569,7 @@ fn recognize_object_query_frame_from(
                                     stack_targets: context.stack_targets,
                                     source_bound: context.source_bound,
                                     card_resolution: context.card_resolution,
+                                    casting_player: context.casting_player,
                                 },
                                 true,
                             )?
@@ -1681,6 +1704,7 @@ fn recognize_object_query_frame_from(
                             stack_targets: context.stack_targets,
                             source_bound: context.source_bound,
                             card_resolution: context.card_resolution,
+                            casting_player: context.casting_player,
                         },
                         true,
                     )?
@@ -3334,6 +3358,7 @@ fn recognize_except_for_list(
                 stack_targets: false,
                 source_bound: context.source_bound,
                 card_resolution: context.card_resolution,
+                casting_player: context.casting_player,
             },
             false,
         )?;
@@ -3753,6 +3778,10 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     /// property is a printed characteristic of a card outside the
     /// battlefield (CR 109.3), so power and toughness are readable too.
     CardResolution,
+    /// The spells of a static cast prohibition, matched for each player who
+    /// would cast one (CR 101.2): a count of that player's permanents, which
+    /// the engine evaluates for the prospective caster.
+    CastingPlayer,
 }
 
 impl ObjectQueryContext {
@@ -3766,6 +3795,7 @@ impl ObjectQueryContext {
             None if self.stack_targets => ComparisonRhsAdmission::DeclaredTarget,
 
             None if self.source_bound => ComparisonRhsAdmission::SourceBound,
+            None if self.casting_player => ComparisonRhsAdmission::CastingPlayer,
             None => ComparisonRhsAdmission::Literal,
         }
     }
@@ -3901,6 +3931,22 @@ fn operand_moment(expression: &super::NumericExpression) -> Option<OperandMoment
     })
 }
 
+/// A count of the prospective caster's permanents (`the number of lands that
+/// player controls` after `Each opponent can't cast ...`): the acting
+/// player of the prohibition controls the counted permanents.
+fn casting_player_amount(expression: &super::NumericExpression) -> bool {
+    let super::NumericExpression::PermanentCount(count) = expression else {
+        return false;
+    };
+    !count.exclude_source
+        && count.measure != super::PermanentCountMeasure::DistinctColors
+        && count.controller
+            == Some(ObjectControllerScope::Player(RelatedPlayer::Bound(
+                super::BoundPlayerReference::ActingPlayer,
+            )))
+        && crate::oracle::canonical::effects::lower_permanent_count(count).is_some()
+}
+
 /// Whether `expression` reads the ability source's own state (its power,
 /// toughness or counters), which only a consumer that proves its source,
 /// or the source binder of a target or event consumer, evaluates.
@@ -3978,6 +4024,7 @@ impl ComparisonRhsAdmission {
             // Cards chosen at resolution from a zone, whose source is the
             // resolving ability's (CR 701.23).
             Self::CardResolution => true,
+            Self::CastingPlayer => casting_player_amount(expression),
         }
     }
 
@@ -3990,7 +4037,11 @@ impl ComparisonRhsAdmission {
             Self::Resolution { permanents, .. } => {
                 permanents || property == SelectorNumericProperty::ManaValue
             }
-            Self::Literal | Self::DeclaredTarget | Self::SourceBound | Self::CardResolution => true,
+            Self::Literal
+            | Self::DeclaredTarget
+            | Self::SourceBound
+            | Self::CardResolution
+            | Self::CastingPlayer => true,
         }
     }
 
