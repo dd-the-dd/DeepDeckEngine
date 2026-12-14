@@ -424,12 +424,42 @@ pub(in crate::oracle::canonical) fn observe_bound_library_search(
     } else {
         later.any || later_steps.any
     };
+    // The controller's own search whose `the rest` the searcher moves out
+    // of the library leaves no unfound card there to shuffle.
+    let own_search = matches!(search.origin.holder, SearchedPlayer::Searcher)
+        && search.player == LocalPlayerReference::Controller
+        && !performed;
+    let emptied = own_search && later.rest_leaves_library;
     cursor.require(
-        !search.origin.zones.contains(&CardZoneName::Library) || shuffled,
+        !search.origin.zones.contains(&CardZoneName::Library) || shuffled || emptied,
         "a later instruction that shuffles the searched library (CR 701.23a)",
     )?;
-    collections.observe_searched_cards(search_found_cards(search), search_found_maximum(search));
+    if own_search && search.slots.is_empty() && !search.exhaustive {
+        collections.observe_searched_cards_in_pool(
+            search_found_cards(search),
+            search_found_maximum(search),
+            searched_zone_cards(&controller(), &search.origin.zones, &Value::Null),
+        );
+    } else {
+        collections
+            .observe_searched_cards(search_found_cards(search), search_found_maximum(search));
+    }
     Ok(())
+}
+
+/// Whether an action moves `the rest` of the observed collection to a zone
+/// other than a library (`exile the rest`, `put the rest into your
+/// graveyard`).
+pub(in crate::oracle::canonical) fn effect_moves_rest_out_of_library(
+    effect: &LocalEffectNode,
+) -> bool {
+    matches!(
+        effect,
+        LocalEffectNode::CardAction(CardActionNode::Move {
+            cards: CardOperandNode::Reference(CardCollectionReferenceNode::Remainder),
+            destination,
+        }) if destination.zone != CardZoneName::Library
+    )
 }
 
 /// Whether an action of the program shuffles a library: `shuffle`, a

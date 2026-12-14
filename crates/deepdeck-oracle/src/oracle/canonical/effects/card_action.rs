@@ -9,6 +9,11 @@ use super::super::*;
 pub(in crate::oracle::canonical) struct LaterLibraryShuffles {
     pub any: bool,
     pub controller: bool,
+    /// A later action of the searcher moves `the rest` of its search out of
+    /// the library (`Search your library and graveyard for five cards and
+    /// exile the rest.`): no unfound card is left in the searched library,
+    /// so nothing remains to shuffle (CR 701.23a).
+    pub rest_leaves_library: bool,
 }
 
 impl LaterLibraryShuffles {
@@ -16,6 +21,7 @@ impl LaterLibraryShuffles {
         Self {
             any: self.any || other.any,
             controller: self.controller || other.controller,
+            rest_leaves_library: self.rest_leaves_library || other.rest_leaves_library,
         }
     }
 
@@ -47,6 +53,8 @@ impl LaterLibraryShuffles {
                             super::library_search_move::performer_is_every_performing_player,
                         ))
                         && super::library_search_move::effect_shuffles_controller_library(effect),
+                    rest_leaves_library: performer == searcher
+                        && super::library_search_move::effect_moves_rest_out_of_library(effect),
                 }
             })
             .fold(Self::default(), Self::or)
@@ -61,6 +69,9 @@ impl LaterLibraryShuffles {
             controller: effects
                 .iter()
                 .any(super::library_search_move::effect_shuffles_controller_library),
+            // Only an action of the search's own sentence empties its
+            // library (`of_performed_effects`).
+            rest_leaves_library: false,
         }
     }
 }
@@ -107,6 +118,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     last_copies: Option<(Value, Option<i64>)>,
     selected: Vec<Value>,
     complement_basis: Option<(Value, Option<i64>)>,
+    /// The complement is the unfound cards of a search's zones
+    /// (`observe_searched_cards_in_pool`): `the rest` moved there is never
+    /// the antecedent of a later `them` / `the chosen cards`, which keep
+    /// naming the found cards (CR 608.2c).
+    searched_pool_complement: bool,
     complement_exclusions: Vec<Value>,
     singular_focus: Option<(Value, Option<i64>)>,
     plural_focus: Option<(Value, Option<i64>)>,
@@ -1074,6 +1090,7 @@ impl CardCollectionMemory {
         self.selected = snapshot.selected.clone();
         self.complement_basis = snapshot.complement_basis.clone();
         self.complement_exclusions = snapshot.complement_exclusions.clone();
+        self.searched_pool_complement = snapshot.searched_pool_complement;
         self.singular_focus = snapshot.singular_focus.clone();
         self.plural_focus = snapshot.plural_focus.clone();
         self.removed_up_to_size = snapshot.removed_up_to_size;
@@ -1223,6 +1240,8 @@ impl CardCollectionMemory {
         merged.last_revealed = common(&first.last_revealed, &renamed.last_revealed);
         merged.last_exiled = common(&first.last_exiled, &renamed.last_exiled);
         merged.complement_basis = common(&first.complement_basis, &renamed.complement_basis);
+        merged.searched_pool_complement =
+            first.searched_pool_complement && renamed.searched_pool_complement;
         merged.singular_focus = common(&first.singular_focus, &renamed.singular_focus);
         merged.plural_focus = common(&first.plural_focus, &renamed.plural_focus);
         if renamed.restated != first.restated {
@@ -1335,6 +1354,7 @@ impl CardCollectionMemory {
         self.selected.clear();
         self.complement_basis = None;
         self.complement_exclusions.clear();
+        self.searched_pool_complement = false;
         self.view_maximum = None;
         self.view_verb = None;
         self.view_zone = None;
@@ -1348,6 +1368,21 @@ impl CardCollectionMemory {
         self.singular_focus = None;
         self.plural_focus = None;
         self.removed_up_to_size = 0;
+    }
+
+    /// The cards a search of the controller's own zones found, whose
+    /// complement `the rest` is every other card of the searched zones
+    /// (`pool`), read when the later action moves them (CR 701.23a).
+    pub(in crate::oracle::canonical) fn observe_searched_cards_in_pool(
+        &mut self,
+        found: Value,
+        maximum: Option<i64>,
+        pool: Value,
+    ) {
+        self.observe_searched_cards(found.clone(), maximum);
+        self.complement_basis = Some((pool, None));
+        self.complement_exclusions = vec![found];
+        self.searched_pool_complement = true;
     }
 
     /// Cards chosen on resolution from a named zone or a linked exile (CR
@@ -2280,7 +2315,11 @@ impl CardCollectionMemory {
                 unreachable!()
             };
             let value = self.reference(cursor, *reference)?;
-            if *reference == CardCollectionReferenceNode::Remainder
+            if *reference == CardCollectionReferenceNode::Remainder && self.searched_pool_complement
+            {
+                // The unfound cards of a search leave the focus on the found
+                // cards (`exile the rest. Put the chosen cards on top`).
+            } else if *reference == CardCollectionReferenceNode::Remainder
                 && !value.1.is_some_and(|maximum| maximum <= 1)
             {
                 // `exile one of them, then put the rest into their graveyard.

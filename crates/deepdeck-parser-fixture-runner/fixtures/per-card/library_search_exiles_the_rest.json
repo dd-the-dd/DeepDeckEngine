@@ -1,0 +1,242 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/library_search_exiles_the_rest",
+  "cases": [
+    {
+      "id": "doomsday-exiles-the-unfound-cards-without-a-shuffle",
+      "request": {
+        "cardName": "Doomsday",
+        "typeLine": "Instant",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "from": {
+                    "kind": "union",
+                    "sets": [
+                      {
+                        "kind": "cardsInZone",
+                        "where": null,
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "kind": "cardsInZone",
+                        "where": null,
+                        "zone": {
+                          "kind": "graveyard",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "id": "searchedCards",
+                  "kind": "chooseCards",
+                  "maximum": 5,
+                  "minimum": 5,
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "recordLibrarySearch",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "kind": "union",
+                      "sets": [
+                        {
+                          "kind": "cardsInZone",
+                          "zone": {
+                            "kind": "library",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "kind": "cardsInZone",
+                          "zone": {
+                            "kind": "graveyard",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "right": {
+                      "decisionId": "searchedCards",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "faceDown": false,
+                    "kind": "exile",
+                    "player": {
+                      "kind": "ownerOf",
+                      "object": {
+                        "kind": "candidate"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "remainderOrder",
+                  "kind": "chooseOrder",
+                  "objects": {
+                    "decisionId": "searchedCards",
+                    "kind": "decisionResult"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "decisionId": "remainderOrder",
+                    "kind": "decisionOrder"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "amount": {
+                    "kind": "divide",
+                    "left": {
+                      "kind": "lifeTotal",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "right": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "round": "up"
+                  },
+                  "kind": "loseLife",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-library-search-that-leaves-its-unfound-cards-still-requires-a-shuffle",
+      "request": {
+        "cardName": "Search Probe",
+        "typeLine": "Instant",
+        "manaCost": "{B}{B}{B}",
+        "oracleText": "Search your library for five cards. Put the chosen cards on top of your library in any order.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "contextual-effect-program",
+            "state": "lower.library-search.bound-result.shuffle",
+            "expected": "a later instruction that shuffles the searched library (CR 701.23a)",
+            "tokenIndex": 20,
+            "abilityIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

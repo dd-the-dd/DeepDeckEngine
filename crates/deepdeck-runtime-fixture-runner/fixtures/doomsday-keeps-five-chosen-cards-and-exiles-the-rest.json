@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "doomsday-keeps-five-chosen-cards-and-exiles-the-rest",
+  "seed": 777,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "from": {
+          "kind": "union",
+          "sets": [
+            {
+              "kind": "cardsInZone",
+              "where": null,
+              "zone": {
+                "kind": "library",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "cardsInZone",
+              "where": null,
+              "zone": {
+                "kind": "graveyard",
+                "player": {
+                  "kind": "controllerOf",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "id": "searchedCards",
+        "kind": "chooseCards",
+        "maximum": 5,
+        "minimum": 5,
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "cards": {
+          "decisionId": "searchedCards",
+          "kind": "decisionResult"
+        },
+        "kind": "recordLibrarySearch",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "cards": {
+          "kind": "setDifference",
+          "left": {
+            "kind": "union",
+            "sets": [
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "library",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "cardsInZone",
+                "zone": {
+                  "kind": "graveyard",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "right": {
+            "decisionId": "searchedCards",
+            "kind": "decisionResult"
+          }
+        },
+        "kind": "moveCards",
+        "to": {
+          "faceDown": false,
+          "kind": "exile",
+          "player": {
+            "kind": "ownerOf",
+            "object": {
+              "kind": "candidate"
+            }
+          }
+        }
+      },
+      {
+        "id": "remainderOrder",
+        "kind": "chooseOrder",
+        "objects": {
+          "decisionId": "searchedCards",
+          "kind": "decisionResult"
+        },
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "cards": {
+          "decisionId": "remainderOrder",
+          "kind": "decisionResult"
+        },
+        "kind": "moveCards",
+        "order": {
+          "decisionId": "remainderOrder",
+          "kind": "decisionOrder"
+        },
+        "to": {
+          "kind": "library",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "position": "top"
+        }
+      },
+      {
+        "amount": {
+          "kind": "divide",
+          "left": {
+            "kind": "lifeTotal",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          },
+          "right": {
+            "kind": "integer",
+            "value": 2
+          },
+          "round": "up"
+        },
+        "kind": "loseLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Doomsday caster",
+        "life": 19,
+        "hand": [
+          {
+            "id": "doomsday",
+            "name": "Doomsday",
+            "typeLine": "Instant",
+            "manaCost": "{0}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-0",
+            "name": "Library 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-1",
+            "name": "Library 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-2",
+            "name": "Library 2",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-3",
+            "name": "Library 3",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-4",
+            "name": "Library 4",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-5",
+            "name": "Library 5",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "graveyard": [
+          {
+            "id": "graveyard-0",
+            "name": "Graveyard 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "graveyard-1",
+            "name": "Graveyard 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "graveyard-2",
+            "name": "Graveyard 2",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "opponent-0",
+            "name": "Opponent 0",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "doomsday"
+  },
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 5,
+      "take": "forward"
+    },
+    {
+      "kind": "orderCards",
+      "order": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 5
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "exile",
+      "equals": 4
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 9
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}
