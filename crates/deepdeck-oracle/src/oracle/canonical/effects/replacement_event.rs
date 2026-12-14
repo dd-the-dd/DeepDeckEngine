@@ -75,6 +75,22 @@ fn lower_event_replacement(
                 "exceptFirstInDrawStep": except_first_in_draw_step,
             })
         }
+        // CR 614.1a: the controller's draw event of one or more cards draws
+        // that many plus N instead, once for the whole event.
+        (
+            ReplacedEventNode::DrawOneOrMore { player },
+            ReplacementProgramNode::DrawThatManyPlus { additional },
+        ) => {
+            cursor.require(
+                *player == ReplacedEventPlayer::Controller,
+                "the ability controller's draws",
+            )?;
+            json!({
+                "kind": "increaseDrawReplacementCount",
+                "player": controller(),
+                "amount": additional,
+            })
+        }
         // CR 500.4: the unspent mana of the controller's pool is kept as
         // one type instead of emptying.
         (
