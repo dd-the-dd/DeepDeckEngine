@@ -806,6 +806,140 @@ fn filters_board() -> GameEngine {
     engine
 }
 
+/// Dimir Cloudpost in the opponent's upkeep (replay
+/// batch-d2a6c40c29b64d33-0001, frame 28, a turn later): Cloudpost and
+/// Planar Nexus make Cloudpost tap for two, so Eldrazi Confluence
+/// (`{2}{C}{C}`, choose three, modes may repeat) is castable at instant
+/// speed with 774 target declarations. The live engine logged 19-48 s per
+/// legal-priority call, at every step.
+fn eldrazi_confluence_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let springs = land(
+        "Soporific Springs",
+        "Land",
+        "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+    );
+    let nexus = land(
+        "Planar Nexus",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    );
+    let tower = land(
+        "Urza's Tower",
+        "Land — Urza's Tower",
+        "{T}: Add {C}. If you control an Urza's Mine and an Urza's Power-Plant, add {C}{C}{C} instead.",
+    );
+    let cloudpost = land(
+        "Cloudpost",
+        "Land — Locus",
+        "This land enters tapped.\n{T}: Add {C} for each Locus on the battlefield.",
+    );
+    // Disruptor Flute's chosen name is not in the replay: a Flash artifact
+    // keeps it a nonland permanent to exile.
+    let flute = compiled("Disruptor Flute", "Artifact", "{2}", "Flash", None);
+    let karn = compiled(
+        "Karn, the Great Creator",
+        "Legendary Planeswalker — Karn",
+        "{4}",
+        "Activated abilities of artifacts your opponents control can't be activated.\n+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.\n−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.",
+        None,
+    );
+    let confluence = compiled(
+        "Eldrazi Confluence",
+        "Instant",
+        "{2}{C}{C}",
+        "Choose three. You may choose the same mode more than once.\n• Target creature gets +3/-3 until end of turn.\n• Exile target nonland permanent, then return it to the battlefield tapped under its owner's control.\n• Create a 1/1 colorless Eldrazi Scion creature token with \"Sacrifice this token: Add {C}.\"",
+        None,
+    );
+    let negation = compiled(
+        "Force of Negation",
+        "Instant",
+        "{1}{U}{U}",
+        "If it's not your turn, you may exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target noncreature spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+        None,
+    );
+    let force = compiled(
+        "Force of Will",
+        "Instant",
+        "{3}{U}{U}",
+        "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+        None,
+    );
+    let dual = |name: &str, types: &str| land(name, types, "");
+    let badlands = dual("Badlands", "Land — Swamp Mountain");
+    let bayou = dual("Bayou", "Land — Swamp Forest");
+    let theater = land(
+        "Raucous Theater",
+        "Land — Swamp Mountain",
+        "This land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    );
+    let manipulator = compiled(
+        "Dark Matter Manipulator",
+        "Creature — Human Warlock",
+        "{B}",
+        "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+        Some("1/2"),
+    );
+    let bloodghast = compiled(
+        "Bloodghast",
+        "Creature — Vampire Spirit",
+        "{B}{B}",
+        "This creature can't block.\nThis creature has haste as long as an opponent has 10 or less life.\nLandfall — Whenever a land you control enters, you may return this card from your graveyard to the battlefield.",
+        Some("2/1"),
+    );
+    let supplier = compiled(
+        "Stitcher's Supplier",
+        "Creature — Zombie",
+        "{B}",
+        "When this creature enters or dies, mill three cards. (Put the top three cards of your library into your graveyard.)",
+        Some("1/1"),
+    );
+    let phoenix = compiled(
+        "Darklight Phoenix",
+        "Creature — Phoenix",
+        "{3}{B}",
+        "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.",
+        Some("3/2"),
+    );
+    let mut serial = 1100;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        let mut card = card_instance(owner, definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    engine.state.turn_number = 10;
+    engine.state.active_player = 1;
+    engine.state.step = GameStep::Upkeep;
+    engine.state.players[0].life = 11;
+    engine.state.players[0].battlefield = [&springs, &nexus, &flute, &tower, &cloudpost]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect();
+    engine.state.players[0].hand = [&karn, &confluence, &negation, &force]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect();
+    engine.state.players[1].life = 19;
+    engine.state.players[1].battlefield = [
+        &badlands,
+        &manipulator,
+        &bayou,
+        &bloodghast,
+        &theater,
+        &supplier,
+        &badlands,
+        &bloodghast,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-1"))
+    .collect();
+    engine.state.players[1].graveyard = vec![put(&phoenix, "player-1"), put(&phoenix, "player-1")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -819,7 +953,8 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // land board's with d4f879fb. The confluence board failed there, and its
 // digest equals the one d4f879fb gives the same board without The Great
 // Henge. The salvo board's was recorded with ed949c28, the cloudpost and
-// filters boards' with 6b80c0ab.
+// filters boards' with 6b80c0ab, the eldrazi_confluence board's with
+// 77239b51 (whose change leaves its payable costs alone).
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -829,6 +964,7 @@ const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (9, "35ecfa6ae8a4639b");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -862,6 +998,10 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&cloudpost, CLOUDPOST_DIGEST, "cloudpost");
     let filters = filters_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&filters, FILTERS_DIGEST, "filters");
+    let eldrazi = eldrazi_confluence_board()
+        .try_legal_priority_actions(0)
+        .unwrap();
+    assert_digest(&eldrazi, ELDRAZI_CONFLUENCE_DIGEST, "eldrazi_confluence");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -909,6 +1049,11 @@ fn legal_priority_benchmark() {
         ("salvo", salvo_board(), SALVO_DIGEST),
         ("cloudpost", cloudpost_board(), CLOUDPOST_DIGEST),
         ("filters", filters_board(), FILTERS_DIGEST),
+        (
+            "eldrazi_confluence",
+            eldrazi_confluence_board(),
+            ELDRAZI_CONFLUENCE_DIGEST,
+        ),
         ("land", land_board(), LAND_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),

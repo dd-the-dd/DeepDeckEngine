@@ -431,6 +431,12 @@ impl GameEngine {
         let context =
             mana_projection_context::ManaProjectionContext::for_value_interpretation(self);
         let mut outputs = Vec::new();
+        // A filter's cost may be paid with mana this payment cannot spend
+        // (a creature-only `{G}` paying a creature's filter): only when
+        // every unit is spendable here does that cost take a counted unit.
+        let mut every_unit_spendable = player.mana_pool.iter().all(|mana| {
+            mana_pool_entry_can_pay(mana, spending_card, ability_source, spending_source_zone)
+        });
         for permanent in player
             .battlefield
             .iter()
@@ -482,6 +488,8 @@ impl GameEngine {
                         mana_payment::mana_units_spent(&choice.activation_requirement),
                         choice.symbols,
                     ));
+                } else {
+                    every_unit_spendable = false;
                 }
             }
         }
@@ -495,9 +503,10 @@ impl GameEngine {
         mana_payment::closed_production_cannot_pay(
             requirement,
             pool,
-            outputs
-                .iter()
-                .map(|(source, spent, symbols)| (*source, symbols.as_slice(), *spent)),
+            outputs.iter().map(|(source, spent, symbols)| {
+                let spent = if every_unit_spendable { *spent } else { 0 };
+                (*source, symbols.as_slice(), spent)
+            }),
         )
     }
 
