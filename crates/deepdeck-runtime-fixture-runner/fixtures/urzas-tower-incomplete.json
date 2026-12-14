@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "urzas-tower-adds-one-colorless-without-power-plant",
+  "seed": 72,
+  "ruleFrom": {
+    "parserFixture": "../../deepdeck-parser-fixture-runner/fixtures/per-card/replacing_mana_production.json",
+    "case": "urzas-tower-replaces-colorless-production-when-mine-and-power-plant-are-controlled",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Tron pilot",
+        "life": 20,
+        "battlefield": [
+          {
+            "id": "urzas-tower",
+            "name": "Urza's Tower",
+            "typeLine": "Land — Urza's Tower"
+          },
+          {
+            "id": "urzas-mine",
+            "name": "Urza's Mine",
+            "typeLine": "Land — Urza's Mine",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateManaAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "urzas-tower"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": [
+        "C"
+      ]
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "urzas-tower",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "manaAbilityActivated",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 0
+    }
+  ]
+}

@@ -109,6 +109,7 @@ pub(in crate::oracle::canonical) fn try_recognize_static_collection_activated_gr
                 | AddManaEffectNode::Counted(_)
                 | AddManaEffectNode::Constrained(_)
                 | AddManaEffectNode::ScopedColor(_)
+                | AddManaEffectNode::Conditional(_)
                 | AddManaEffectNode::Qualified { .. } => false,
             },
             "a closed fixed, alternative, or literal-color-choice mana value",

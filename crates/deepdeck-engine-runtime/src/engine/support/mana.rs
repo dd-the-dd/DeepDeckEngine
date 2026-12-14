@@ -23,6 +23,12 @@ pub(in crate::engine) fn mana_value_supported(value: &Value) -> bool {
         Some("chooseOne") => value["options"]
             .as_array()
             .is_some_and(|options| !options.is_empty() && options.iter().all(mana_value_supported)),
+        // `ADD. If COND, add M instead.` (CR 608.2c).
+        Some("conditionalMana") => {
+            condition_supported(&value["condition"])
+                && mana_value_supported(&value["then"])
+                && mana_value_supported(&value["else"])
+        }
         Some("eachColorAmongPermanents") => {
             player_reference_supported(&value["player"])
                 && value.get("where").is_none_or(card_filter_supported)
