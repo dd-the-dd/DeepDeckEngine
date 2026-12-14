@@ -1189,10 +1189,6 @@ fn legal_priority_benchmark() {
             .collect::<Vec<_>>();
         timings.sort_by(f64::total_cmp);
         let actions = engine.try_legal_priority_actions(0).unwrap();
-        println!(
-            "[legal-priority-bench] board={name} digest={:?}",
-            digest(&actions)
-        );
         assert_digest(&actions, expected, name);
         println!(
             "[legal-priority-bench] board={name} options={} medianMs={:.2} minMs={:.2}",
