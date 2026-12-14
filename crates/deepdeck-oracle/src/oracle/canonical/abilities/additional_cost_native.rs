@@ -137,6 +137,23 @@ fn lower_action(
             "player": controller(),
             "amount": integer(*amount),
         })),
+        // CR 601.2b, 107.3a: X is announced as the spell is cast, at most
+        // the life the caster can pay (CR 119.4); the spell's other rules
+        // read it as the face's explicit X.
+        AdditionalCostActionNode::PayAnnouncedXLife => {
+            decisions.push(json!({
+                "id": "xValue",
+                "kind": "chooseNumber",
+                "minimum": integer(0),
+                "maximum": {"kind": "lifeTotal", "player": controller()},
+            }));
+            costs.push(json!({
+                "kind": "payLife",
+                "player": controller(),
+                // The cast's announced X, as the casting payment reads it.
+                "amount": {"kind": "sourceCastXValue"},
+            }));
+        }
         AdditionalCostActionNode::Sacrifice { count, object } => {
             let id = ids.next("additionalCostPermanent");
             decisions.push(object_choice(

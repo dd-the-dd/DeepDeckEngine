@@ -18,6 +18,14 @@ pub(in crate::oracle::canonical) fn lower_add_mana_effect(effect: &AddManaEffect
                 .expect("counted mana is built only from engine-evaluable counts"),
         }),
         AddManaEffectNode::Constrained(node) => lower_constrained_mana(node),
+        // `{ kind: conditionalMana, condition, then, else }`: the runtime
+        // checks the condition as the production resolves (CR 608.2c).
+        AddManaEffectNode::Conditional(node) => json!({
+            "kind": "conditionalMana",
+            "condition": lower_condition(&node.condition),
+            "then": lower_add_mana_effect(&node.replacement)["mana"].clone(),
+            "else": lower_add_mana_effect(&node.replaced)["mana"].clone(),
+        }),
         AddManaEffectNode::Choice(effect) => json!({
             "kind": "chooseOne",
             "options": effect

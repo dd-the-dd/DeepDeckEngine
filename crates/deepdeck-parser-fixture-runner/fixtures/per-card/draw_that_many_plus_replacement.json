@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/draw_that_many_plus_replacement",
+  "cases": [
+    {
+      "id": "quantum-riddler-draws-that-many-plus-one-with-one-or-fewer-cards",
+      "request": {
+        "cardName": "Quantum Riddler",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "Flying\nWhen this creature enters, draw a card.\nAs long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.\nWarp {1}{U}",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 4,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "kind": "flying"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "condition": {
+                "kind": "compare",
+                "left": {
+                  "kind": "countCards",
+                  "where": null,
+                  "zone": {
+                    "kind": "hand",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                "operator": "<=",
+                "right": {
+                  "kind": "integer",
+                  "value": 1
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "amount": 1,
+                  "kind": "increaseDrawReplacementCount",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "keywordAbility",
+            "rule": {
+              "ability": {
+                "cost": {
+                  "kind": "payMana",
+                  "manaCost": "{1}{U}"
+                },
+                "kind": "warp"
+              },
+              "kind": "keywordAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "an-opponents-draw-of-one-or-more-cards-is-refused",
+      "request": {
+        "cardName": "Draw Probe",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "If an opponent would draw one or more cards, they draw that many cards plus one instead.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "event-replacement",
+            "state": "replacement.program.draw-that-many.subject",
+            "expected": "draw",
+            "tokenIndex": 10,
+            "abilityIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

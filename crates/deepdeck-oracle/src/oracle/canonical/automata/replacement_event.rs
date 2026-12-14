@@ -71,6 +71,9 @@ pub(in crate::oracle::canonical) enum ReplacedEventNode {
         player: ReplacedEventPlayer,
         except_first_in_draw_step: bool,
     },
+    /// `PLAYER would draw one or more cards`: one draw event of any number
+    /// of cards, replaced as a whole (CR 121.2, 614.1a), not card by card.
+    DrawOneOrMore { player: ReplacedEventPlayer },
     /// `PLAYER would lose unspent mana` (CR 500.4): the player's mana pool
     /// empties as a step or phase ends.
     LoseUnspentMana { player: LocalPlayerReference },
@@ -87,6 +90,9 @@ pub(in crate::oracle::canonical) enum ReplacedEventNode {
 pub(in crate::oracle::canonical) enum ReplacementProgramNode {
     /// `draw N cards`: the replaced draw becomes N draws.
     Draw { count: i64 },
+    /// `draw that many cards plus N`: the replaced draw event draws N more
+    /// cards than it would have.
+    DrawThatManyPlus { additional: i64 },
     /// `that mana becomes COLOR`: the mana stays in the pool as that type
     /// (`W`, `U`, `B`, `R`, `G` or `C`, CR 106.4).
     ManaBecomes { symbol: &'static str },
@@ -180,6 +186,11 @@ fn recognize_draw_event(
     player: ReplacedEventPlayer,
 ) -> MachineResult<ReplacedEventNode> {
     cursor.enter("replacement.event.draw.object");
+    if word_at(cursor, 0, "one") && word_at(cursor, 1, "or") && word_at(cursor, 2, "more") {
+        cursor.enter("replacement.event.draw.one-or-more");
+        cursor.consume_phrase(&["one", "or", "more", "cards"])?;
+        return Ok(ReplacedEventNode::DrawOneOrMore { player });
+    }
     cursor.consume_phrase(&["a", "card"])?;
     let except_first_in_draw_step = if word_at(cursor, 0, "except") {
         recognize_first_draw_step_exception(cursor, player)?;
@@ -214,6 +225,29 @@ fn recognize_draw_program(
     };
     cursor.consume("cards")?;
     Ok(ReplacementProgramNode::Draw { count })
+}
+
+/// `[you] draw that many cards plus N instead .` after a replaced draw of one
+/// or more cards: the draw event draws N more cards (CR 614.1a). The
+/// subject, when written, restates the event's player.
+fn recognize_draw_that_many_program(
+    cursor: &mut OracleTokenCursor<'_>,
+    player: ReplacedEventPlayer,
+) -> MachineResult<ReplacementProgramNode> {
+    cursor.enter("replacement.program.draw-that-many.subject");
+    if player == ReplacedEventPlayer::Controller && word_at(cursor, 0, "you") {
+        cursor.consume("you")?;
+    }
+    consume_lemma(cursor, VerbLemma::Draw, VerbAgreement::Base)?;
+    cursor.enter("replacement.program.draw-that-many.count");
+    cursor.consume_phrase(&["that", "many", "cards", "plus"])?;
+    let additional = match recognize_numeric_atom(cursor)? {
+        NumericAtom::Integer(additional) if additional >= 1 => additional,
+        _ => return Err(cursor.fail("a positive literal number of additional cards")),
+    };
+    cursor.enter("replacement.program.draw-that-many.instead");
+    cursor.consume_phrase(&["instead", "."])?;
+    Ok(ReplacementProgramNode::DrawThatManyPlus { additional })
 }
 
 /// `that player skips|they skip|you skip that draw` at the cursor: the
@@ -599,6 +633,11 @@ fn recognize_event_replacement_until(
     cursor.consume(",")?;
     let (program, body, optional) = match &event {
         ReplacedEventNode::Draw { .. } => recognize_draw_replacement_body(cursor, player)?,
+        ReplacedEventNode::DrawOneOrMore { .. } => (
+            recognize_draw_that_many_program(cursor, player)?,
+            DrawReplacementBody::None,
+            false,
+        ),
         ReplacedEventNode::LoseUnspentMana { .. } => {
             let program = recognize_mana_type_program(cursor)?;
             cursor.enter("replacement.event.instead");

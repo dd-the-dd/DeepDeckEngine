@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "thassas-oracle-devotion-two-keeps-playing-with-three-cards",
+  "seed": 777,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "id": "whereX",
+        "kind": "bind",
+        "value": {
+          "colors": [
+            "Blue"
+          ],
+          "kind": "devotion",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        }
+      },
+      {
+        "bind": "lookedCards",
+        "count": {
+          "id": "whereX",
+          "kind": "boundValue"
+        },
+        "kind": "lookAtTopCards",
+        "zone": {
+          "kind": "library",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          }
+        }
+      },
+      {
+        "from": {
+          "binding": "lookedCards",
+          "kind": "boundObjects"
+        },
+        "id": "cardsForHand",
+        "kind": "chooseCards",
+        "maximum": {
+          "kind": "minimum",
+          "operands": [
+            {
+              "kind": "integer",
+              "value": 1
+            },
+            {
+              "kind": "countObjects",
+              "objects": {
+                "binding": "lookedCards",
+                "kind": "boundObjects"
+              }
+            }
+          ]
+        },
+        "minimum": {
+          "kind": "integer",
+          "value": 0
+        },
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "cards": {
+          "decisionId": "cardsForHand",
+          "kind": "decisionResult"
+        },
+        "kind": "moveCards",
+        "to": {
+          "kind": "library",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "position": "top"
+        }
+      },
+      {
+        "cards": {
+          "kind": "setDifference",
+          "left": {
+            "binding": "lookedCards",
+            "kind": "boundObjects"
+          },
+          "right": {
+            "decisionId": "cardsForHand",
+            "kind": "decisionResult"
+          }
+        },
+        "kind": "moveCards",
+        "order": {
+          "kind": "random"
+        },
+        "to": {
+          "kind": "library",
+          "player": {
+            "kind": "controllerOf",
+            "object": {
+              "kind": "self"
+            }
+          },
+          "position": "bottom"
+        }
+      },
+      {
+        "condition": {
+          "kind": "compare",
+          "left": {
+            "id": "whereX",
+            "kind": "boundValue"
+          },
+          "operator": ">=",
+          "right": {
+            "kind": "countCards",
+            "where": null,
+            "zone": {
+              "kind": "library",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          }
+        },
+        "else": [],
+        "kind": "conditional",
+        "then": [
+          {
+            "kind": "winGame",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Oracle controller",
+        "hand": [
+          {
+            "id": "oracle-trigger",
+            "name": "Oracle Trigger",
+            "typeLine": "Sorcery",
+            "manaCost": "{0}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-0",
+            "name": "Library 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-1",
+            "name": "Library 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-2",
+            "name": "Library 2",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "thassas-oracle",
+            "name": "Thassa's Oracle",
+            "typeLine": "Creature — Merfolk Wizard",
+            "manaCost": "{U}{U}",
+            "power": "1",
+            "toughness": "3",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "opp-1",
+            "name": "Opp 1",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "oracle-trigger"
+  },
+  "decisions": [
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "playerWonGame",
+      "playerId": "player-0",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 3
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

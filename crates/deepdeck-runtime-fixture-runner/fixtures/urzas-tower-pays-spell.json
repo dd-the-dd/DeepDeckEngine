@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "assembled-urzas-tower-alone-pays-a-three-mana-spell",
+  "seed": 73,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 1
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Tron pilot",
+        "life": 20,
+        "battlefield": [
+          {
+            "id": "urzas-tower",
+            "name": "Urza's Tower",
+            "typeLine": "Land — Urza's Tower",
+            "rules": [
+              {
+                "costs": [
+                  {
+                    "kind": "tap",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "addMana",
+                    "mana": {
+                      "condition": {
+                        "kind": "and",
+                        "operands": [
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "excludeSource": false,
+                              "kind": "countPermanents",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              },
+                              "where": {
+                                "kind": "and",
+                                "operands": [
+                                  {
+                                    "kind": "subtypeContains",
+                                    "value": "Urza's"
+                                  },
+                                  {
+                                    "kind": "subtypeContains",
+                                    "value": "Mine"
+                                  }
+                                ]
+                              }
+                            },
+                            "operator": ">=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 1
+                            }
+                          },
+                          {
+                            "kind": "compare",
+                            "left": {
+                              "excludeSource": false,
+                              "kind": "countPermanents",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              },
+                              "where": {
+                                "kind": "and",
+                                "operands": [
+                                  {
+                                    "kind": "subtypeContains",
+                                    "value": "Urza's"
+                                  },
+                                  {
+                                    "kind": "subtypeContains",
+                                    "value": "Power-Plant"
+                                  }
+                                ]
+                              }
+                            },
+                            "operator": ">=",
+                            "right": {
+                              "kind": "integer",
+                              "value": 1
+                            }
+                          }
+                        ]
+                      },
+                      "else": "{C}",
+                      "kind": "conditionalMana",
+                      "then": "{C}{C}{C}"
+                    },
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "kind": "manaAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          },
+          {
+            "id": "urzas-mine",
+            "name": "Urza's Mine",
+            "typeLine": "Land — Urza's Mine",
+            "rules": []
+          },
+          {
+            "id": "urzas-power-plant",
+            "name": "Urza's Power Plant",
+            "typeLine": "Land — Urza's Power-Plant",
+            "rules": []
+          }
+        ],
+        "hand": [
+          {
+            "id": "three-drop",
+            "name": "Colorless Payment Spell",
+            "typeLine": "Instant",
+            "manaCost": "{3}"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "three-drop"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "stackDepth",
+      "equals": 1
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "urzas-tower",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "manaAbilityActivated",
+      "equals": 1
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": []
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 0
+    }
+  ]
+}

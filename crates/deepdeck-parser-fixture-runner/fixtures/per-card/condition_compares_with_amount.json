@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/condition_compares_with_amount",
+  "cases": [
+    {
+      "id": "thassas-oracle-wins-when-devotion-covers-the-library",
+      "request": {
+        "cardName": "Thassa's Oracle",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "colors": [
+                      "Blue"
+                    ],
+                    "kind": "devotion",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "id": "whereX",
+                    "kind": "boundValue"
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "from": {
+                    "binding": "lookedCards",
+                    "kind": "boundObjects"
+                  },
+                  "id": "cardsForHand",
+                  "kind": "chooseCards",
+                  "maximum": {
+                    "kind": "minimum",
+                    "operands": [
+                      {
+                        "kind": "integer",
+                        "value": 1
+                      },
+                      {
+                        "kind": "countObjects",
+                        "objects": {
+                          "binding": "lookedCards",
+                          "kind": "boundObjects"
+                        }
+                      }
+                    ]
+                  },
+                  "minimum": {
+                    "kind": "integer",
+                    "value": 0
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cards": {
+                    "decisionId": "cardsForHand",
+                    "kind": "decisionResult"
+                  },
+                  "kind": "moveCards",
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "top"
+                  }
+                },
+                {
+                  "cards": {
+                    "kind": "setDifference",
+                    "left": {
+                      "binding": "lookedCards",
+                      "kind": "boundObjects"
+                    },
+                    "right": {
+                      "decisionId": "cardsForHand",
+                      "kind": "decisionResult"
+                    }
+                  },
+                  "kind": "moveCards",
+                  "order": {
+                    "kind": "random"
+                  },
+                  "to": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "position": "bottom"
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "id": "whereX",
+                      "kind": "boundValue"
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "countCards",
+                      "where": null,
+                      "zone": {
+                        "kind": "library",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "winGame",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-condition-comparing-x-with-a-literal-keeps-the-threshold",
+      "request": {
+        "cardName": "Threshold Probe",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{U}",
+        "oracleText": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. If X is greater than or equal to 3, you win the game.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "effects": [
+                {
+                  "id": "whereX",
+                  "kind": "bind",
+                  "value": {
+                    "colors": [
+                      "Blue"
+                    ],
+                    "kind": "devotion",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "bind": "lookedCards",
+                  "count": {
+                    "id": "whereX",
+                    "kind": "boundValue"
+                  },
+                  "kind": "lookAtTopCards",
+                  "zone": {
+                    "kind": "library",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                {
+                  "condition": {
+                    "kind": "compare",
+                    "left": {
+                      "id": "whereX",
+                      "kind": "boundValue"
+                    },
+                    "operator": ">=",
+                    "right": {
+                      "kind": "integer",
+                      "value": 3
+                    }
+                  },
+                  "else": [],
+                  "kind": "conditional",
+                  "then": [
+                    {
+                      "kind": "winGame",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

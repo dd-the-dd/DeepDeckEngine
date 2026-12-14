@@ -1,0 +1,168 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/casting_player_cast_prohibition",
+  "cases": [
+    {
+      "id": "lavinia-prohibits-spells-above-the-casters-land-count",
+      "request": {
+        "cardName": "Lavinia, Azorius Renegade",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{W}{U}",
+        "oracleText": "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls.\nWhenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "staticAbility",
+            "rule": {
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "kind": "staticAbility",
+              "modifiers": [
+                {
+                  "kind": "prohibitCast",
+                  "players": {
+                    "kind": "opponentsOf",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "not",
+                        "operand": {
+                          "kind": "cardTypeContains",
+                          "value": "Creature"
+                        }
+                      },
+                      {
+                        "kind": "compare",
+                        "left": {
+                          "kind": "manaValueOf",
+                          "object": {
+                            "kind": "candidate"
+                          }
+                        },
+                        "operator": ">",
+                        "right": {
+                          "kind": "countPermanents",
+                          "player": {
+                            "kind": "castingPlayer"
+                          },
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "triggeredAbility",
+            "rule": {
+              "condition": {
+                "kind": "compare",
+                "left": {
+                  "kind": "manaSpentToCast",
+                  "spell": {
+                    "kind": "triggeringSpell"
+                  }
+                },
+                "operator": "==",
+                "right": {
+                  "kind": "integer",
+                  "value": 0
+                }
+              },
+              "effects": [
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "kind": "triggeringStackObject"
+                  }
+                }
+              ],
+              "event": {
+                "kind": "spellCast",
+                "opponentOfSourceController": true,
+                "where": null
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "cast-prohibition-refuses-an-amount-of-the-source-controller",
+      "request": {
+        "cardName": "Prohibition Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{W}{U}",
+        "oracleText": "Each opponent can't cast noncreature spells with mana value greater than the number of lands you control.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "staticAbility"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "automaton": "static-continuous-effect",
+            "state": "selector.numeric-comparison.rhs-context",
+            "expected": "a query expression supported by this consumer's explicit numeric/source context",
+            "tokenIndex": 17,
+            "abilityIndex": 0
+          }
+        ],
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule",
+            "absent": true
+          }
+        ]
+      }
+    }
+  ]
+}

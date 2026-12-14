@@ -519,10 +519,13 @@ impl GameEngine {
                 )
             }
             Some("lifeTotal") => {
-                let player_id = match value_kind(&expression["player"]) {
-                    Some("controller") | None => controller_id,
-                    _ => return None,
-                };
+                // The shared source-relative reader: `controllerOf(self)` is
+                // the ability controller (the caster, while casting).
+                let player_id = numeric_evaluation::source_relative_numeric_player(
+                    &expression["player"],
+                    controller_id,
+                    None,
+                )?;
                 let player_index = self.player_index(player_id).ok()?;
                 Some(self.state.players[player_index].life)
             }

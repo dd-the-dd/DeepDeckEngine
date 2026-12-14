@@ -236,28 +236,6 @@
           }
         ]
       }
-    },
-    {
-      "id": "remaining-lavinia-distributive-static-that-player",
-      "request": {
-        "cardName": "Lavinia, Azorius Renegade",
-        "typeLine": "Legendary Creature — Human Soldier",
-        "manaCost": "{W}{U}",
-        "oracleText": "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls.\nWhenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
-        "layout": "normal",
-        "faces": []
-      },
-      "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "player-subject.bound.resolve"
-          }
-        ]
-      }
     }
   ]
 }

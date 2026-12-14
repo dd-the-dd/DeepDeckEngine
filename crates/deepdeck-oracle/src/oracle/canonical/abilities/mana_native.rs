@@ -117,6 +117,15 @@ pub(in crate::oracle::canonical) fn parse_promoted_activated_mana(
             .any(|cost| matches!(cost, LocalActivationCostNode::TapSelf(_))),
         "a tap-self activation cost",
     )?;
+    // A replacing conditional's condition is lowered without program
+    // bindings; one that needs them is not executable here.
+    if let AddManaEffectNode::Conditional(node) = &ability.effect {
+        cursor.enter("activation.mana.replacing-production.condition");
+        cursor.require(
+            lower_condition(&node.condition)["kind"] != "unsupportedCondition",
+            "a replacing condition that reads no earlier instruction of the ability",
+        )?;
+    }
     match lower_recognized_add_led_activation(&mut cursor, ability) {
         EffectProgramParseAttempt::Parsed(draft) => Ok(draft),
         EffectProgramParseAttempt::Unpromoted(failure)

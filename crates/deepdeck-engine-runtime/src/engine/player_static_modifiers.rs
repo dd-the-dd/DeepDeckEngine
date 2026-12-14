@@ -25,6 +25,111 @@ pub(super) fn static_player_population_supported(reference: &Value) -> bool {
     }
 }
 
+/// The player who would cast a spell a static cast prohibition checks
+/// (CR 101.2): `that player` inside the prohibition's spell filter.
+const CASTING_PLAYER: &str = "castingPlayer";
+
+fn reads_casting_player(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.get("kind").and_then(Value::as_str) == Some(CASTING_PLAYER)
+                || map.values().any(reads_casting_player)
+        }
+        Value::Array(items) => items.iter().any(reads_casting_player),
+        _ => false,
+    }
+}
+
+/// A player reference other than the casting player: such an amount would
+/// read the prohibition's source, not the prospective caster.
+fn reads_other_player(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            matches!(
+                map.get("kind").and_then(Value::as_str),
+                Some(
+                    "controller"
+                        | "abilityController"
+                        | "controllerOf"
+                        | "controllerOfObject"
+                        | "ownerOf"
+                        | "opponentsOf"
+                        | "activePlayer"
+                )
+            ) || map.values().any(reads_other_player)
+        }
+        Value::Array(items) => items.iter().any(reads_other_player),
+        _ => false,
+    }
+}
+
+/// The casting player's amount read as the evaluating controller's.
+fn casting_player_as_controller(value: &Value) -> Value {
+    match value {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some(CASTING_PLAYER) => {
+            serde_json::json!({ "kind": "abilityController" })
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, child)| (key.clone(), casting_player_as_controller(child)))
+                .collect(),
+        ),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(casting_player_as_controller).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// Replaces each comparison operand that reads the casting player by the
+/// value `bind` gives it. `None` when an operand cannot be bound.
+fn bind_casting_player_operands(
+    filter: &Value,
+    bind: &mut impl FnMut(&Value) -> Option<Value>,
+) -> Option<Value> {
+    match filter {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some("compare") => {
+            let mut bound = filter.clone();
+            for side in ["left", "right"] {
+                if reads_casting_player(&filter[side]) {
+                    bound[side] = bind(&filter[side])?;
+                }
+            }
+            Some(bound)
+        }
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, child)| Some((key.clone(), bind_casting_player_operands(child, bind)?)))
+            .collect::<Option<serde_json::Map<_, _>>>()
+            .map(Value::Object),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| bind_casting_player_operands(item, bind))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Array),
+        other => Some(other.clone()),
+    }
+}
+
+/// A prohibition's spell filter whose comparisons may read an amount of the
+/// casting player (`mana value greater than the number of lands that player
+/// controls`): each such operand is an amount of that player alone, and the
+/// rest of the filter is an ordinary static spell filter.
+fn prohibited_spell_filter_supported(filter: &Value) -> bool {
+    if !reads_casting_player(filter) {
+        return super::described_object_anchor::static_spell_filter_supported(filter);
+    }
+    bind_casting_player_operands(filter, &mut |operand| {
+        (!reads_other_player(operand)
+            && super::support::numeric_expression_supported(&casting_player_as_controller(operand)))
+        .then(|| serde_json::json!({ "kind": "integer", "value": 0 }))
+    })
+    .is_some_and(|bound| {
+        !reads_casting_player(&bound)
+            && super::described_object_anchor::static_spell_filter_supported(&bound)
+    })
+}
+
 fn positive_integer(value: &Value) -> bool {
     integer_value(value).is_some_and(|value| value > 0)
 }
@@ -39,7 +144,7 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
             population("players")
                 && modifier
                     .get("where")
-                    .is_none_or(super::described_object_anchor::static_spell_filter_supported)
+                    .is_none_or(prohibited_spell_filter_supported)
                 && modifier
                     .get("duringTurnOf")
                     .is_none_or(|turn| singular_player_reference_supported(turn))
@@ -175,7 +280,18 @@ impl GameEngine {
             && match (modifier.get("where"), card) {
                 (None, _) => true,
                 (Some(filter), Some(card)) => {
-                    self.static_spell_filter_matches(source, card, filter)
+                    // `that player` names the prospective caster: its
+                    // amounts are read for `player_id` now (CR 101.2).
+                    let bound = bind_casting_player_operands(filter, &mut |operand| {
+                        self.numeric_expression_with_source(
+                            &casting_player_as_controller(operand),
+                            player_id,
+                            None,
+                        )
+                        .map(|value| serde_json::json!({ "kind": "integer", "value": value }))
+                    });
+                    bound
+                        .is_some_and(|bound| self.static_spell_filter_matches(source, card, &bound))
                 }
                 (Some(_), None) => false,
             }

@@ -531,7 +531,7 @@
       }
     },
     {
-      "id": "known-gap-exact-ugins-labyrinth-mana-instead",
+      "id": "exact-ugins-labyrinth-mana-instead",
       "request": {
         "cardName": "Ugin's Labyrinth",
         "typeLine": "Land",
@@ -541,12 +541,60 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
           {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure"
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "manaAbility",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "addMana",
+                  "mana": {
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "kind": "countObjects",
+                        "objects": {
+                          "kind": "cardsExiledWithSource",
+                          "link": "face"
+                        }
+                      },
+                      "operator": ">=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 1
+                      }
+                    },
+                    "else": "{C}",
+                    "kind": "conditionalMana",
+                    "then": "{C}{C}"
+                  },
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "manaAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }

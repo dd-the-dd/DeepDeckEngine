@@ -137,6 +137,55 @@ impl ManaProjectionContext<'_> {
             return Ok(ManaValueFacts::Symbols(vec![symbols]));
         }
         match value_kind(value) {
+            // CR 608.2c: an executable production checks its condition in
+            // the world it resolves in. A type witness is what either
+            // production could make: the hypothetical world may differ.
+            Some("conditionalMana") => {
+                if mode == ValueEvaluationMode::Executable {
+                    let holds = self.engine.condition_value_with_source(
+                        &value["condition"],
+                        controller,
+                        &BTreeMap::new(),
+                        Some(source),
+                    );
+                    let branch = if holds {
+                        &value["then"]
+                    } else {
+                        &value["else"]
+                    };
+                    return self.evaluate_value(
+                        branch,
+                        controller,
+                        source,
+                        table,
+                        mode,
+                        runtime_scalar,
+                    );
+                }
+                let mut produced = Vec::new();
+                let mut reason = NoManaReason::ZeroAmount;
+                for branch in [&value["then"], &value["else"]] {
+                    match self.evaluate_value(
+                        branch,
+                        controller,
+                        source,
+                        table,
+                        mode,
+                        runtime_scalar,
+                    )? {
+                        ManaValueFacts::Symbols(symbols) => produced.extend(symbols),
+                        ManaValueFacts::NoMana(NoManaReason::UndefinedType) => {
+                            reason = NoManaReason::UndefinedType;
+                        }
+                        ManaValueFacts::NoMana(_) => {}
+                    }
+                }
+                Ok(if produced.is_empty() {
+                    ManaValueFacts::NoMana(reason)
+                } else {
+                    ManaValueFacts::Symbols(produced)
+                })
+            }
             Some("chooseOne") => {
                 let options = value["options"]
                     .as_array()

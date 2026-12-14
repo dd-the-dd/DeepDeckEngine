@@ -1338,6 +1338,26 @@ fn recognize_numeric_relation_tail(
     }))
 }
 
+/// `greater than|less than or equal to N`, or a `greater than|less than|equal
+/// to` comparison whose operand is not a literal number. Lexical lookahead.
+fn comparison_with_amount_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let relation = (word_is(cursor, 0, "greater") || word_is(cursor, 0, "less"))
+        && word_is(cursor, 1, "than")
+        || word_is(cursor, 0, "equal") && word_is(cursor, 1, "to");
+    if !relation {
+        return false;
+    }
+    // `greater than or equal to N` has no count-threshold reading at all.
+    if word_is(cursor, 2, "or") && word_is(cursor, 3, "equal") && word_is(cursor, 4, "to") {
+        return true;
+    }
+    !cursor.peek_ahead(2).is_some_and(|raw| {
+        raw.parse::<i64>().is_ok()
+            || parse_number_word(raw).is_some()
+            || raw.eq_ignore_ascii_case("zero")
+    })
+}
+
 /// `EXPRESSION is THRESHOLD`: the left operand is read by the shared numeric
 /// expression grammar and the right one by the shared count threshold.
 fn recognize_numeric_comparison_atom(
@@ -1354,6 +1374,24 @@ fn recognize_numeric_comparison_atom(
         !word_is(cursor, 0, "no"),
         "a numeric threshold rather than `no`",
     )?;
+    // `X is greater than or equal to the number of cards in your library`:
+    // a comparison with another amount, not a fixed threshold, is read by
+    // the shared comparison tail (CR 107.1). Literal thresholds keep the
+    // count-threshold reading.
+    if comparison_with_amount_starts(cursor) {
+        let (operator, right, halved) = recognize_comparison_tail(cursor)?;
+        let left = if halved {
+            NumericExpression::multiply(NumericExpression::from(2), left)
+        } else {
+            left
+        };
+        return Ok(ConditionAtom::Compare(ConditionComparison {
+            subject: ConditionPlayerSubject::Controller,
+            left: ConditionNumber::Expression(left),
+            operator,
+            right,
+        }));
+    }
     let threshold = recognize_count_threshold(cursor, false)?;
     let (operator, value) = threshold_comparison(threshold);
     Ok(ConditionAtom::Compare(ConditionComparison {

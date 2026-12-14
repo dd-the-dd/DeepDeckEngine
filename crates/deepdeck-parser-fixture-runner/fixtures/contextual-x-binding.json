@@ -3,7 +3,7 @@
   "id": "card/contextual-x-binding",
   "cases": [
     {
-      "id": "vicious-rivalry-rejects-x-without-a-producer",
+      "id": "vicious-rivalry-announces-x-with-its-life-payment",
       "request": {
         "cardName": "Vicious Rivalry",
         "typeLine": "Sorcery",
@@ -13,39 +13,110 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
+            "abilityType": "spellAbility",
+            "rule": {
+              "declaration": {
+                "additionalCosts": [
+                  {
+                    "amount": {
+                      "kind": "sourceCastXValue"
+                    },
+                    "kind": "payLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "decisions": [
+                  {
+                    "id": "xValue",
+                    "kind": "chooseNumber",
+                    "maximum": {
+                      "kind": "lifeTotal",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    },
+                    "minimum": {
+                      "kind": "integer",
+                      "value": 0
+                    }
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "additional-cost",
-            "state": "cost.pay-life.amount-supported",
-            "expectedContains": "a fixed integer life payment",
-            "found": "X"
-          },
-          {
-            "abilityIndex": 1,
-            "code": "oracle_context_binding_failure",
-            "automaton": "card-context-binding",
-            "state": "binding.x-value.source",
-            "expectedContains": "xValue declaration or {X}",
-            "found": "{2}{B}{G}"
+            "abilityType": "spellAbility",
+            "rule": {
+              "effects": [
+                {
+                  "kind": "destroyPermanent",
+                  "permanent": {
+                    "kind": "eachPermanent",
+                    "where": {
+                      "kind": "and",
+                      "operands": [
+                        {
+                          "kind": "or",
+                          "operands": [
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Artifact"
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "compare",
+                          "left": {
+                            "kind": "manaValueOf",
+                            "object": {
+                              "kind": "candidate"
+                            }
+                          },
+                          "operator": "<=",
+                          "right": {
+                            "decisionId": "xValue",
+                            "kind": "decisionResult"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
           }
         ]
       }
@@ -64,17 +135,28 @@
         "outcome": "success",
         "cardStatus": "canonical",
         "abilityCount": 1,
-        "abilities": [{
-          "index": 0,
-          "status": "canonical",
-          "recognizer": "native",
-          "abilityType": "spellAbility",
-          "ruleAssertions": [
-            { "pointer": "/effects/0/permanent/where/kind", "equals": "and" },
-            { "pointer": "/effects/0/permanent/where/operands/1/right/kind", "equals": "decisionResult" },
-            { "pointer": "/effects/0/permanent/where/operands/1/right/decisionId", "equals": "xValue" }
-          ]
-        }]
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/permanent/where/kind",
+                "equals": "and"
+              },
+              {
+                "pointer": "/effects/0/permanent/where/operands/1/right/kind",
+                "equals": "decisionResult"
+              },
+              {
+                "pointer": "/effects/0/permanent/where/operands/1/right/decisionId",
+                "equals": "xValue"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -189,16 +271,28 @@
         "cardStatus": "unsupported",
         "abilityCount": 2,
         "abilities": [
-          { "index": 0, "status": "unsupported", "recognizer": "native", "abilityType": "spellAbility" },
-          { "index": 1, "status": "canonical", "recognizer": "native", "abilityType": "spellAbility" }
+          {
+            "index": 0,
+            "status": "unsupported",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility"
+          }
         ],
-        "diagnostics": [{
-          "abilityIndex": 0,
-          "code": "oracle_context_binding_failure",
-          "automaton": "card-context-binding",
-          "state": "binding.x-value.source",
-          "found": "{2}{B}"
-        }]
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "automaton": "card-context-binding",
+            "state": "binding.x-value.source",
+            "found": "{2}{B}"
+          }
+        ]
       }
     }
   ]

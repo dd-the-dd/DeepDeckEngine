@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "toxic-deluge-x-two-kills-only-small-creatures",
+  "seed": 92,
+  "rule": {
+    "effects": [
+      {
+        "duration": {
+          "kind": "untilEndOfCurrentTurn"
+        },
+        "kind": "modifyPowerToughness",
+        "object": {
+          "kind": "eachPermanent",
+          "where": {
+            "kind": "cardTypeContains",
+            "value": "Creature"
+          }
+        },
+        "power": {
+          "kind": "subtract",
+          "left": {
+            "kind": "integer",
+            "value": 0
+          },
+          "right": {
+            "decisionId": "xValue",
+            "kind": "decisionResult"
+          }
+        },
+        "toughness": {
+          "kind": "subtract",
+          "left": {
+            "kind": "integer",
+            "value": 0
+          },
+          "right": {
+            "decisionId": "xValue",
+            "kind": "decisionResult"
+          }
+        }
+      }
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 2,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Deluge caster",
+        "life": 20,
+        "manaPool": [
+          "B",
+          "C",
+          "C"
+        ],
+        "hand": [
+          {
+            "id": "toxic-deluge",
+            "name": "Toxic Deluge",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{B}",
+            "rules": [
+              {
+                "declaration": {
+                  "additionalCosts": [
+                    {
+                      "amount": {
+                        "kind": "sourceCastXValue"
+                      },
+                      "kind": "payLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "decisions": [
+                    {
+                      "id": "xValue",
+                      "kind": "chooseNumber",
+                      "maximum": {
+                        "kind": "lifeTotal",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      "minimum": {
+                        "kind": "integer",
+                        "value": 0
+                      }
+                    }
+                  ],
+                  "kind": "castingDeclaration"
+                },
+                "effects": [],
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              {
+                "effects": [
+                  {
+                    "duration": {
+                      "kind": "untilEndOfCurrentTurn"
+                    },
+                    "kind": "modifyPowerToughness",
+                    "object": {
+                      "kind": "eachPermanent",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "power": {
+                      "kind": "subtract",
+                      "left": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "right": {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "toughness": {
+                      "kind": "subtract",
+                      "left": {
+                        "kind": "integer",
+                        "value": 0
+                      },
+                      "right": {
+                        "decisionId": "xValue",
+                        "kind": "decisionResult"
+                      }
+                    }
+                  }
+                ],
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "own-bear",
+            "name": "Own Bear",
+            "typeLine": "Creature — Bear",
+            "power": "2",
+            "toughness": "2",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "big-beast",
+            "name": "Big Beast",
+            "typeLine": "Creature — Beast",
+            "power": "4",
+            "toughness": "4",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "toxic-deluge",
+      "declarationDecisions": {
+        "xValue": 2
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 18
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "own-bear",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "big-beast",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -668,6 +668,21 @@ impl GameEngine {
         if let Some(options) = stored_choice_binding::stored_color_mana_options(value, source) {
             return options;
         }
+        // CR 608.2c: the production a replacing condition selects now.
+        if value_kind(value) == Some("conditionalMana") {
+            let holds = self.condition_value_with_source(
+                &value["condition"],
+                controller_id,
+                &BTreeMap::new(),
+                source,
+            );
+            let branch = if holds {
+                &value["then"]
+            } else {
+                &value["else"]
+            };
+            return self.mana_options_for_value(branch, controller_id, visited_sources, source);
+        }
         if value_kind(value) == Some("chooseOne") {
             return value["options"]
                 .as_array()
