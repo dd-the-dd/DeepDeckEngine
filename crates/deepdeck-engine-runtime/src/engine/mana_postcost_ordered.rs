@@ -63,7 +63,17 @@ enum FixedProduction {
     /// the source's own counters can only leave a producer unable to pay
     /// its own cost, so counting every such producer stays an upper bound of
     /// what the sources can make.
-    OncePerSource,
+    ///
+    /// With `mana_costs`, its costs may also include a fixed mana cost: a
+    /// filter (Giant's Boulder's `{1}, {T}: Add one mana of any color`). The
+    /// bound then counts only what it adds beyond the mana it spends
+    /// (`closed_production_cannot_pay`). Only a world where no static
+    /// ability changes activation costs admits it, since the bound reads the
+    /// printed cost, and only the root bound (`ordered_payment_is_unreachable`),
+    /// which reads every source's plan: inside the search a filter is not
+    /// among the declared activations until mana can pay its cost, so a
+    /// world with an untapped filter stays open there.
+    OncePerSource { mana_costs: bool },
 }
 
 /// A mana ability whose output is fixed by its own program: a literal mana
@@ -73,7 +83,8 @@ enum FixedProduction {
 fn fixed_production(choice: &ManaChoice, source: &CardInstance, scope: FixedProduction) -> bool {
     if (choice.life_cost != 0 && scope == FixedProduction::Commuting)
         || (choice.sacrifices_source && scope == FixedProduction::Commuting)
-        || !choice.activation_requirement.is_empty()
+        || (!choice.activation_requirement.is_empty()
+            && scope != (FixedProduction::OncePerSource { mana_costs: true }))
     {
         return false;
     }
@@ -124,6 +135,14 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                 value_kind(player) == Some("abilityController") || controller_of_self(player)
             })
     };
+    let fixed_mana_cost = |cost: &Value| {
+        value_kind(cost) == Some("payMana")
+            && only_keys(cost, &["kind", "manaCost"])
+            && cost["manaCost"]
+                .as_str()
+                .and_then(parse_mana_requirement)
+                .is_some()
+    };
     let remove_own_counters = |cost: &Value| {
         value_kind(cost) == Some("removeCounters")
             && only_keys(cost, &["kind", "count", "counter", "permanent"])
@@ -151,7 +170,7 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
         // A cost taps or sacrifices the source, so it is paid once; any
         // other cost is a fixed life payment or removes counters from the
         // source itself.
-        FixedProduction::OncePerSource => {
+        FixedProduction::OncePerSource { mana_costs } => {
             matches!(costs.len(), 1..=3)
                 && costs
                     .iter()
@@ -161,12 +180,13 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                         || sacrifice_self(cost)
                         || pay_life(cost)
                         || remove_own_counters(cost)
+                        || (mana_costs && fixed_mana_cost(cost))
                 })
         }
     };
     let followups_supported = match scope {
         FixedProduction::Commuting => followups.is_empty(),
-        FixedProduction::OncePerSource => followups
+        FixedProduction::OncePerSource { .. } => followups
             .iter()
             .all(|effect| damage_to_controller(effect) || sacrifice_self_if_own(effect)),
     };
@@ -186,10 +206,10 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
 }
 
 /// `mana_abilities_are_once_per_source` for one permanent.
-fn mana_abilities_are_once_per_source_of(permanent: &CardInstance) -> bool {
+fn mana_abilities_are_once_per_source_of(permanent: &CardInstance, mana_costs: bool) -> bool {
     permanent.definition.printed_rules().iter().all(|rule| {
         value_kind(rule) != Some("manaAbility")
-            || fixed_production_rule(rule, FixedProduction::OncePerSource)
+            || fixed_production_rule(rule, FixedProduction::OncePerSource { mana_costs })
             || (permanent.tapped
                 && rule["costs"]
                     .as_array()
@@ -327,12 +347,29 @@ impl GameEngine {
         &self,
         player: &EnginePlayer,
         excluded_sources: &BTreeSet<String>,
+        mana_costs: bool,
     ) -> bool {
         player
             .battlefield
             .iter()
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
-            .all(mana_abilities_are_once_per_source_of)
+            .all(|permanent| mana_abilities_are_once_per_source_of(permanent, mana_costs))
+    }
+
+    /// Whether every activation cost is the printed one: no static ability
+    /// on the battlefield reduces or otherwise modifies activation costs
+    /// (CR 602.2b), granted ones included, so a mana ability's printed mana cost is what its
+    /// activation spends. Only then may a filter join the closed bound.
+    fn activation_costs_are_printed(&self) -> bool {
+        !self
+            .battlefield_static_modifiers()
+            .iter()
+            .any(|(_, modifier)| {
+                matches!(
+                    value_kind(modifier),
+                    Some("modifyActivationCost" | "reduceActivationCost")
+                )
+            })
     }
 
     /// The root of the ordered search without its activation previews:
@@ -384,8 +421,9 @@ impl GameEngine {
         let Some(player) = self.state.players.get(player_index) else {
             return false;
         };
+        let mana_costs = self.activation_costs_are_printed();
         if !self.ordered_production_world_is_fixed()
-            || !self.mana_abilities_are_once_per_source(player, excluded_sources)
+            || !self.mana_abilities_are_once_per_source(player, excluded_sources, mana_costs)
         {
             return false;
         }
@@ -426,7 +464,11 @@ impl GameEngine {
                 return false;
             };
             for choice in plan {
-                if !fixed_production(&choice, permanent, FixedProduction::OncePerSource) {
+                if !fixed_production(
+                    &choice,
+                    permanent,
+                    FixedProduction::OncePerSource { mana_costs },
+                ) {
                     return false;
                 }
                 if produced_mana_can_pay(
@@ -435,7 +477,11 @@ impl GameEngine {
                     ability_source,
                     spending_source_zone,
                 ) {
-                    outputs.push((permanent.instance_id.as_str(), choice.symbols));
+                    outputs.push((
+                        permanent.instance_id.as_str(),
+                        mana_payment::mana_units_spent(&choice.activation_requirement),
+                        choice.symbols,
+                    ));
                 }
             }
         }
@@ -451,7 +497,7 @@ impl GameEngine {
             pool,
             outputs
                 .iter()
-                .map(|(source, symbols)| (*source, symbols.as_slice())),
+                .map(|(source, spent, symbols)| (*source, symbols.as_slice(), *spent)),
         )
     }
 
@@ -662,7 +708,7 @@ impl GameEngine {
         let open_producers = player
             .battlefield
             .iter()
-            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent))
+            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent, false))
             .map(|permanent| permanent.instance_id.clone())
             .collect();
         Ok(OrderedWorldProjection {
@@ -763,7 +809,11 @@ impl GameEngine {
                     && fixed_production(&result, source, FixedProduction::Commuting))
                 .then_some(c);
                 let once_per_source = p == player_index
-                    && fixed_production(&result, source, FixedProduction::OncePerSource);
+                    && fixed_production(
+                        &result,
+                        source,
+                        FixedProduction::OncePerSource { mana_costs: false },
+                    );
                 let pure = origin
                     .as_ref()
                     .and_then(|origin| origin.program(source))

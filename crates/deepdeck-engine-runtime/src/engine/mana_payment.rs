@@ -706,7 +706,11 @@ impl GameEngine {
                             option.spendable_symbols > 0 && option.cost_tier <= max_tier
                         })
                         .map(|option| {
-                            (option.source_id.as_str(), option.choice.symbols.as_slice())
+                            (
+                                option.source_id.as_str(),
+                                option.choice.symbols.as_slice(),
+                                mana_units_spent(&option.choice.activation_requirement),
+                            )
                         }),
                 )
             {
@@ -810,17 +814,39 @@ impl GameEngine {
 /// generic, snow and hybrid symbols (Phyrexian symbols can be paid with
 /// life, CR 107.4f), or fewer of one colored symbol than it requires.
 /// `outputs` are the spendable outputs, several per source when it has
-/// alternatives.
+/// alternatives, each with the mana units its own activation cost spends
+/// (a filter such as `{1}, {T}: Add one mana of any color` spends one).
+/// That mana comes from the same pool and producers, so a source adds at
+/// most its output less what it spends to the total; for one set of
+/// colors it may still add its whole output there.
+/// The mana units a mana ability's own cost spends at least: every
+/// symbol but Phyrexian ones, which life can pay (CR 107.4f).
+pub(super) fn mana_units_spent(requirement: &ManaRequirement) -> usize {
+    let positive = |amount: i32| usize::try_from(amount.max(0)).unwrap_or(0);
+    positive(requirement.generic)
+        + positive(requirement.snow)
+        + requirement
+            .colored
+            .values()
+            .copied()
+            .map(positive)
+            .sum::<usize>()
+        + requirement.hybrid.len()
+}
+
 pub(super) fn closed_production_cannot_pay<'a>(
     requirement: &ManaRequirement,
     pool: impl Iterator<Item = &'a str>,
-    outputs: impl Iterator<Item = (&'a str, &'a [String])>,
+    outputs: impl Iterator<Item = (&'a str, &'a [String], usize)>,
 ) -> bool {
     let positive = |amount: i32| usize::try_from(amount.max(0)).unwrap_or(0);
     let pool = pool.collect::<Vec<_>>();
-    let mut choices_by_source = BTreeMap::<&str, Vec<&[String]>>::new();
-    for (source, symbols) in outputs {
-        choices_by_source.entry(source).or_default().push(symbols);
+    let mut choices_by_source = BTreeMap::<&str, Vec<(&[String], usize)>>::new();
+    for (source, symbols, spent) in outputs {
+        choices_by_source
+            .entry(source)
+            .or_default()
+            .push((symbols, spent));
     }
     let total = pool.len()
         + choices_by_source
@@ -828,7 +854,7 @@ pub(super) fn closed_production_cannot_pay<'a>(
             .map(|choices| {
                 choices
                     .iter()
-                    .map(|symbols| symbols.len())
+                    .map(|(symbols, spent)| symbols.len().saturating_sub(*spent))
                     .max()
                     .unwrap_or(0)
             })
@@ -873,7 +899,9 @@ pub(super) fn closed_production_cannot_pay<'a>(
                 .map(|choices| {
                     choices
                         .iter()
-                        .map(|symbols| symbols.iter().filter(|symbol| selected(symbol)).count())
+                        .map(|(symbols, _)| {
+                            symbols.iter().filter(|symbol| selected(symbol)).count()
+                        })
                         .max()
                         .unwrap_or(0)
                 })

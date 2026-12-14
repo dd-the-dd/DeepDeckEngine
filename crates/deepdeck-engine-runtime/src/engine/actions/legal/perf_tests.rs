@@ -607,6 +607,205 @@ Volcanic Salvo deals 6 damage to each of up to two target creatures and/or plane
     engine
 }
 
+/// Dimir Cloudpost against Jund Darklight Hogaak (replay
+/// batch-61d75d6de1b54781-0001, turn 7): five mana permanents, two of
+/// them `{1}, {T}` filters, and the real Kozilek's Command (`{X}{C}{C}`,
+/// "up to X target cards from graveyards") beside eight graveyard cards.
+/// The live engine logged 6.8-10 s per legal-priority call here.
+fn cloudpost_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let glimmerpost = land(
+        "Glimmerpost",
+        "Land — Locus",
+        "When this land enters, you gain 1 life for each Locus on the battlefield.\n{T}: Add {C}.",
+    );
+    let springs = land(
+        "Soporific Springs",
+        "Land",
+        "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+    );
+    let nexus = land(
+        "Planar Nexus",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    );
+    let boulder = compiled(
+        "Giant's Boulder",
+        "Artifact",
+        "{1}",
+        "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+        None,
+    );
+    let karn = compiled(
+        "Karn, the Great Creator",
+        "Legendary Planeswalker — Karn",
+        "{4}",
+        "Activated abilities of artifacts your opponents control can't be activated.\n+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.\n−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.",
+        None,
+    );
+    let command = compiled(
+        "Kozilek's Command",
+        "Kindred Instant — Eldrazi",
+        "{X}{C}{C}",
+        "Choose two —\n• Target player creates X 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\n• Target player scries X, then draws a card.\n• Exile target creature with mana value X or less.\n• Exile up to X target cards from graveyards.",
+        None,
+    );
+    let force = compiled(
+        "Force of Will",
+        "Instant",
+        "{3}{U}{U}",
+        "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+        None,
+    );
+    let dual = |name: &str, types: &str, text: &str| land(name, types, text);
+    let theater = dual(
+        "Raucous Theater",
+        "Land — Swamp Mountain",
+        "({T}: Add {B} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    );
+    let bayou = dual("Bayou", "Land — Swamp Forest", "({T}: Add {B} or {G}.)");
+    let badlands = dual(
+        "Badlands",
+        "Land — Swamp Mountain",
+        "({T}: Add {B} or {R}.)",
+    );
+    let zombie = compiled("Zombie", "Token Creature — Zombie", "", "", Some("2/2"));
+    let catacombs = land(
+        "Verdant Catacombs",
+        "Land",
+        "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle.",
+    );
+    let supplier = compiled(
+        "Stitcher's Supplier",
+        "Creature — Zombie",
+        "{B}",
+        "When this creature enters or dies, mill three cards. (Put the top three cards of your library into your graveyard.)",
+        Some("1/1"),
+    );
+    let bridge = compiled(
+        "Bridge from Below",
+        "Enchantment",
+        "{B}{B}{B}",
+        "Whenever a nontoken creature is put into your graveyard from the battlefield, if this card is in your graveyard, create a 2/2 black Zombie creature token.\nWhen a creature is put into an opponent's graveyard from the battlefield, if this card is in your graveyard, exile this card.",
+        None,
+    );
+    let vengevine = compiled(
+        "Vengevine",
+        "Creature — Elemental",
+        "{2}{G}{G}",
+        "Haste\nWhenever you cast a spell, if it's the second creature spell you cast this turn, you may return this card from your graveyard to the battlefield.",
+        Some("4/3"),
+    );
+    let manipulator = compiled(
+        "Dark Matter Manipulator",
+        "Creature — Human Warlock",
+        "{B}",
+        "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+        Some("1/2"),
+    );
+    let hogaak = compiled(
+        "Hogaak, Arisen Necropolis",
+        "Legendary Creature — Avatar",
+        "{5}{B/G}{B/G}",
+        "You can't spend mana to cast this spell.\nConvoke, delve (Each creature you tap while casting this spell pays for {1} or one mana of that creature's color. Each card you exile from your graveyard pays for {1}.)\nYou may cast this card from your graveyard.\nTrample",
+        Some("8/8"),
+    );
+    let phoenix = compiled(
+        "Darklight Phoenix",
+        "Creature — Phoenix",
+        "{3}{B}",
+        "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.",
+        Some("3/2"),
+    );
+    let mut serial = 900;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        let mut card = card_instance(owner, definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    engine.state.turn_number = 7;
+    engine.state.players[0].life = 14;
+    engine.state.players[0].battlefield = [&glimmerpost, &boulder, &springs, &springs, &nexus]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect();
+    engine.state.players[0].hand = vec![
+        put(&karn, "player-0"),
+        put(&karn, "player-0"),
+        put(&command, "player-0"),
+    ];
+    engine.state.players[0].graveyard = vec![put(&force, "player-0")];
+    engine.state.players[1].life = 18;
+    let mut opponent = [&theater, &bayou, &badlands, &zombie]
+        .into_iter()
+        .map(|definition| put(definition, "player-1"))
+        .collect::<Vec<_>>();
+    opponent[0].tapped = true;
+    engine.state.players[1].battlefield = opponent;
+    engine.state.players[1].hand = vec![
+        put(&hogaak, "player-1"),
+        put(&hogaak, "player-1"),
+        put(&phoenix, "player-1"),
+    ];
+    engine.state.players[1].graveyard = [
+        &catacombs,
+        &catacombs,
+        &supplier,
+        &bridge,
+        &catacombs,
+        &vengevine,
+        &manipulator,
+    ]
+    .into_iter()
+    .map(|definition| put(definition, "player-1"))
+    .collect();
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// The same match later (replay batch-762d2824661b4561-0001, turn 9): three
+/// `{1}, {T}` filters (Planar Nexus, two Giant's Boulders) beside two
+/// colorless sources, with four- and two-mana cards in hand.
+fn filters_board() -> GameEngine {
+    let mut engine = cloudpost_board();
+    let ring = compiled(
+        "The One Ring",
+        "Legendary Artifact",
+        "{4}",
+        "Indestructible\nWhen The One Ring enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.\n{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.",
+        None,
+    );
+    let flow = compiled(
+        "Flow State",
+        "Sorcery",
+        "{1}{U}",
+        "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.",
+        None,
+    );
+    let player = &mut engine.state.players[0];
+    // Glimmerpost, Giant's Boulder, Springs, Springs, Planar Nexus: replace
+    // the Springs with a second Boulder; Karn and Kozilek's Command become
+    // The One Ring and Flow State.
+    let boulder = player.battlefield[1].clone();
+    let mut second = card_instance("player-0", &boulder.definition, 990);
+    second.summoning_sick = false;
+    player
+        .battlefield
+        .retain(|card| card.definition.name != "Soporific Springs");
+    player.battlefield.push(second);
+    let karn = player.hand[0].clone();
+    player.hand = vec![
+        karn.clone(),
+        card_instance("player-0", &ring, 991),
+        card_instance("player-0", &karn.definition, 992),
+        card_instance("player-0", &flow, 993),
+    ];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -619,7 +818,8 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // Digests recorded with the pre-optimization engine (commit a8dd974f); the
 // land board's with d4f879fb. The confluence board failed there, and its
 // digest equals the one d4f879fb gives the same board without The Great
-// Henge. The salvo board's was recorded with ed949c28.
+// Henge. The salvo board's was recorded with ed949c28, the cloudpost and
+// filters boards' with 6b80c0ab.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -627,6 +827,8 @@ const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
 const CONFLUENCE_LANDS_DIGEST: (usize, &str) = CONFLUENCE_DIGEST;
 const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
+const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
+const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -656,6 +858,10 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&land, LAND_DIGEST, "land");
     let salvo = salvo_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&salvo, SALVO_DIGEST, "salvo");
+    let cloudpost = cloudpost_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&cloudpost, CLOUDPOST_DIGEST, "cloudpost");
+    let filters = filters_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&filters, FILTERS_DIGEST, "filters");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -701,11 +907,16 @@ fn legal_priority_benchmark() {
             CONFLUENCE_LANDS_DIGEST,
         ),
         ("salvo", salvo_board(), SALVO_DIGEST),
+        ("cloudpost", cloudpost_board(), CLOUDPOST_DIGEST),
+        ("filters", filters_board(), FILTERS_DIGEST),
         ("land", land_board(), LAND_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),
         ("atraxa", atraxa_board(), ATRAXA_DIGEST),
     ] {
+        if std::env::var("DEEPDECK_PERF_BOARD").is_ok_and(|only| only != name) {
+            continue;
+        }
         let mut timings = (0..samples)
             .map(|_| {
                 let started = Instant::now();

@@ -454,7 +454,7 @@ fn closed_production_bound_counts_each_color_once_per_source() {
             pool.iter().copied(),
             outputs
                 .iter()
-                .map(|(source, output)| (*source, output.as_slice())),
+                .map(|(source, output)| (*source, output.as_slice(), 0)),
         )
     };
     assert!(!cannot_pay("{G}{G}", &[]));
@@ -466,4 +466,35 @@ fn closed_production_bound_counts_each_color_once_per_source() {
     assert!(!cannot_pay("{U}", &["U"]));
     // Phyrexian symbols can be paid with life (CR 107.4f).
     assert!(!cannot_pay("{G/P}{G/P}{G/P}", &[]));
+}
+
+#[test]
+fn closed_production_bound_counts_a_filter_net_of_the_mana_it_spends() {
+    let symbols = |symbols: &[&str]| symbols.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let colorless = symbols(&["C"]);
+    let blue = symbols(&["U"]);
+    let green = symbols(&["G"]);
+    // Two `{T}: Add {C}` lands and a `{1}, {T}: Add {U} or {G}` filter.
+    let outputs = [
+        ("land-a", &colorless, 0),
+        ("land-b", &colorless, 0),
+        ("filter", &blue, 1),
+        ("filter", &green, 1),
+    ];
+    let cannot_pay = |cost: &str| {
+        closed_production_cannot_pay(
+            &requirement(cost),
+            std::iter::empty(),
+            outputs
+                .iter()
+                .map(|(source, output, spent)| (*source, output.as_slice(), *spent)),
+        )
+    };
+    // The filter adds no unit: two mana at most.
+    assert!(!cannot_pay("{1}{U}"));
+    assert!(!cannot_pay("{C}{C}"));
+    assert!(cannot_pay("{3}"));
+    assert!(cannot_pay("{4}"));
+    // It may still turn one unit blue, never two.
+    assert!(cannot_pay("{U}{U}"));
 }
