@@ -940,6 +940,119 @@ fn eldrazi_confluence_board() -> GameEngine {
     engine
 }
 
+/// The same match (replay batch-1cb9606f3a534ab1-0001, frame 99, turn 7):
+/// Ugin, Eye of the Storms costs {7} beside two Giant's Boulder filters,
+/// Petrified Hamlet and a tapped Cloudpost. The live engine spent 23.8 s
+/// on its one payment search.
+fn ugin_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let springs = land(
+        "Soporific Springs",
+        "Land",
+        "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+    );
+    let boulder = compiled(
+        "Giant's Boulder",
+        "Artifact",
+        "{1}",
+        "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+        None,
+    );
+    let hamlet = land(
+        "Petrified Hamlet",
+        "Land",
+        "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}.",
+    );
+    let cloudpost = land(
+        "Cloudpost",
+        "Land — Locus",
+        "This land enters tapped.\n{T}: Add {C} for each Locus on the battlefield.",
+    );
+    let glimmerpost = land(
+        "Glimmerpost",
+        "Land — Locus",
+        "When this land enters, you gain 1 life for each Locus on the battlefield.\n{T}: Add {C}.",
+    );
+    let nexus = land(
+        "Planar Nexus",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    );
+    let ugin = compiled(
+        "Ugin, Eye of the Storms",
+        "Legendary Planeswalker — Ugin",
+        "{7}",
+        "When you cast this spell, exile up to one target permanent that's one or more colors.\nWhenever you cast a colorless spell, exile up to one target permanent that's one or more colors.\n+2: You gain 3 life and draw a card.\n0: Add {C}{C}{C}.\n−11: Search your library for any number of colorless nonland cards, exile them, then shuffle. Until end of turn, you may cast those cards without paying their mana costs.",
+        None,
+    );
+    let force = compiled(
+        "Force of Will",
+        "Instant",
+        "{3}{U}{U}",
+        "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+        None,
+    );
+    let flow = compiled(
+        "Flow State",
+        "Sorcery",
+        "{1}{U}",
+        "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.",
+        None,
+    );
+    let theater = land(
+        "Raucous Theater",
+        "Land — Swamp Mountain",
+        "This land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    );
+    let badlands = land("Badlands", "Land — Swamp Mountain", "");
+    let bayou = land("Bayou", "Land — Swamp Forest", "");
+    let bloodghast = compiled(
+        "Bloodghast",
+        "Creature — Vampire Spirit",
+        "{B}{B}",
+        "This creature can't block.\nThis creature has haste as long as an opponent has 10 or less life.\nLandfall — Whenever a land you control enters, you may return this card from your graveyard to the battlefield.",
+        Some("2/1"),
+    );
+    let manipulator = compiled(
+        "Dark Matter Manipulator",
+        "Creature — Human Warlock",
+        "{B}",
+        "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+        Some("1/2"),
+    );
+    let mut serial = 1300;
+    let mut put = |definition: &CardDefinition, owner: &str| {
+        serial += 1;
+        let mut card = card_instance(owner, definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    engine.state.turn_number = 7;
+    engine.state.players[0].life = 16;
+    let mut battlefield = [&springs, &boulder, &island(), &boulder, &hamlet, &cloudpost]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect::<Vec<_>>();
+    battlefield[5].tapped = true;
+    engine.state.players[0].battlefield = battlefield;
+    engine.state.players[0].hand = [&glimmerpost, &ugin, &force, &nexus, &flow]
+        .into_iter()
+        .map(|definition| put(definition, "player-0"))
+        .collect();
+    let mut opponent = [&badlands, &theater, &bayou, &bloodghast, &manipulator]
+        .into_iter()
+        .map(|definition| put(definition, "player-1"))
+        .collect::<Vec<_>>();
+    for card in &mut opponent[..3] {
+        card.tapped = true;
+    }
+    engine.state.players[1].life = 18;
+    engine.state.players[1].battlefield = opponent;
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
 fn digest(actions: &[LegalAction]) -> (usize, String) {
     let text = serde_json::to_string(actions).unwrap();
     // FNV-1a: stable across toolchains, unlike `DefaultHasher`.
@@ -954,7 +1067,8 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // digest equals the one d4f879fb gives the same board without The Great
 // Henge. The salvo board's was recorded with ed949c28, the cloudpost and
 // filters boards' with 6b80c0ab, the eldrazi_confluence board's with
-// 77239b51 (whose change leaves its payable costs alone).
+// 77239b51 (whose change leaves its payable costs alone), the ugin
+// board's with e727b109, where its root bound did not apply.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -964,6 +1078,7 @@ const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
+const UGIN_DIGEST: (usize, &str) = (17, "fc67c1bd290b35d5");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (9, "35ecfa6ae8a4639b");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
@@ -1002,6 +1117,8 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
         .try_legal_priority_actions(0)
         .unwrap();
     assert_digest(&eldrazi, ELDRAZI_CONFLUENCE_DIGEST, "eldrazi_confluence");
+    let ugin = ugin_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&ugin, UGIN_DIGEST, "ugin");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -1049,6 +1166,7 @@ fn legal_priority_benchmark() {
         ("salvo", salvo_board(), SALVO_DIGEST),
         ("cloudpost", cloudpost_board(), CLOUDPOST_DIGEST),
         ("filters", filters_board(), FILTERS_DIGEST),
+        ("ugin", ugin_board(), UGIN_DIGEST),
         (
             "eldrazi_confluence",
             eldrazi_confluence_board(),
@@ -1071,6 +1189,10 @@ fn legal_priority_benchmark() {
             .collect::<Vec<_>>();
         timings.sort_by(f64::total_cmp);
         let actions = engine.try_legal_priority_actions(0).unwrap();
+        println!(
+            "[legal-priority-bench] board={name} digest={:?}",
+            digest(&actions)
+        );
         assert_digest(&actions, expected, name);
         println!(
             "[legal-priority-bench] board={name} options={} medianMs={:.2} minMs={:.2}",

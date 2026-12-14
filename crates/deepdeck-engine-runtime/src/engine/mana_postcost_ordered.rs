@@ -205,6 +205,19 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                 && only_keys(mana, &["kind", "amount", "spendRestriction"])))
 }
 
+/// Whether activating `choice` taps its source: a program with a tap cost,
+/// or an intrinsic land ability (`{T}: Add`, CR 305.6).
+fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
+    match choice.program(source) {
+        Some(rule) => rule["costs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|cost| value_kind(cost) == Some("tap")),
+        None => choice.origin.is_none() && choice.intrinsic_symbols.is_some(),
+    }
+}
+
 /// `mana_abilities_are_once_per_source` for one permanent.
 fn mana_abilities_are_once_per_source_of(permanent: &CardInstance, mana_costs: bool) -> bool {
     permanent.definition.printed_rules().iter().all(|rule| {
@@ -470,6 +483,13 @@ impl GameEngine {
                 return false;
             };
             for choice in plan {
+                // A tapped permanent's tap ability cannot be activated: no
+                // producer here untaps anything (as in
+                // `mana_abilities_are_once_per_source_of`). A tapped
+                // Cloudpost's "{C} for each Locus" adds nothing.
+                if permanent.tapped && choice_taps_its_source(&choice, permanent) {
+                    continue;
+                }
                 if !fixed_production(
                     &choice,
                     permanent,
