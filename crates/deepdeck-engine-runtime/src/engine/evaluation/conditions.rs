@@ -80,6 +80,9 @@ impl GameEngine {
             Some("objectOnBattlefield") => {
                 self.resolved_object_is_on_battlefield(&condition["object"], stack_object, bindings)
             }
+            Some("targetLegal") => condition["target"].as_str().is_some_and(|id| {
+                self.target_was_legal_at_resolution_start(stack_object, id) == Some(true)
+            }),
             Some("bindingNotEmpty") => condition["binding"]
                 .as_str()
                 .and_then(|id| bindings.get(id))

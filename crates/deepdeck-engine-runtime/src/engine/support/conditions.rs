@@ -3,6 +3,9 @@ use super::super::*;
 pub(in crate::engine) fn condition_supported(condition: &Value) -> bool {
     match value_kind(condition) {
         Some("bindingNotEmpty") => condition["binding"].is_string(),
+        // `if both targets are still legal as this ability resolves` (CR
+        // 608.2b): one declared target of the resolving object.
+        Some("targetLegal") => condition["target"].is_string(),
         Some("compare") => {
             matches!(
                 condition["operator"].as_str(),
