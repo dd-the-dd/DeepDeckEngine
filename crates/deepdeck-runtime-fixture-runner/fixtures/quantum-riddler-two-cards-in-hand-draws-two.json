@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "quantum-riddler-two-cards-in-hand-draws-two",
+  "seed": 4242,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "count": {
+          "kind": "integer",
+          "value": 2
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Riddler controller",
+        "hand": [
+          {
+            "id": "divination",
+            "name": "Divination",
+            "typeLine": "Sorcery",
+            "manaCost": "{2}{U}"
+          },
+          {
+            "id": "kept-0",
+            "name": "Kept 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "kept-1",
+            "name": "Kept 1",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "library": [
+          {
+            "id": "library-0",
+            "name": "Library 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-1",
+            "name": "Library 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-2",
+            "name": "Library 2",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-3",
+            "name": "Library 3",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-4",
+            "name": "Library 4",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-5",
+            "name": "Library 5",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "quantum-riddler",
+            "name": "Quantum Riddler",
+            "typeLine": "Creature — Shapeshifter",
+            "power": "4",
+            "toughness": "6",
+            "rules": [
+              {
+                "activeWhile": {
+                  "kind": "inZone",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "zone": {
+                    "kind": "battlefield"
+                  }
+                },
+                "condition": {
+                  "kind": "compare",
+                  "left": {
+                    "kind": "countCards",
+                    "where": null,
+                    "zone": {
+                      "kind": "hand",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  },
+                  "operator": "<=",
+                  "right": {
+                    "kind": "integer",
+                    "value": 1
+                  }
+                },
+                "kind": "staticAbility",
+                "modifiers": [
+                  {
+                    "amount": 1,
+                    "kind": "increaseDrawReplacementCount",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "execution": {
+    "controllerId": "player-0",
+    "sourceDefinitionId": "divination"
+  },
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 4
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 4
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "playerId": "player-0",
+      "equals": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}
