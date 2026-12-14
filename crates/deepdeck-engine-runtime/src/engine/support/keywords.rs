@@ -100,6 +100,15 @@ pub(in crate::engine) fn paradigm_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("paradigm") && value["spellName"].is_string()
 }
 
+/// A hand activated ability of the cycling class: cycling whose cost is not
+/// mana alone (`Cycling—Pay 2 life`, CR 702.29a), lowered as an ordinary
+/// activated ability that discards its own card.
+pub(in crate::engine) fn cycling_activation(rule: &Value) -> bool {
+    value_kind(rule) == Some("activatedAbility")
+        && rule["abilityClass"].as_str() == Some("cycling")
+        && rule["activationZone"].as_str() == Some("hand")
+}
+
 pub(in crate::engine) fn cycling_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("cycling")
         && cost_supported(&value["cost"])

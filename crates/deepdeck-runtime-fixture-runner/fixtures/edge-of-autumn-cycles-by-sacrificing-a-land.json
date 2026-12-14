@@ -1,0 +1,379 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "edge-of-autumn-cycles-by-sacrificing-a-land",
+  "seed": 777,
+  "rule": {
+    "abilityClass": "cycling",
+    "activationZone": "hand",
+    "costs": [
+      {
+        "kind": "sacrificePermanent",
+        "permanent": {
+          "id": "activationCostPermanent0",
+          "kind": "chosenObject"
+        }
+      },
+      {
+        "card": {
+          "kind": "self"
+        },
+        "kind": "discardCard"
+      }
+    ],
+    "declaration": {
+      "decisions": [
+        {
+          "candidates": {
+            "controller": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            },
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Land"
+            }
+          },
+          "id": "activationCostPermanent0",
+          "kind": "chooseObjects",
+          "quantity": {
+            "kind": "exactly",
+            "value": {
+              "kind": "integer",
+              "value": 1
+            }
+          }
+        }
+      ],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ],
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Cycler",
+        "life": 20,
+        "hand": [
+          {
+            "id": "edge-of-autumn",
+            "name": "Edge of Autumn",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{G}",
+            "rules": [
+              {
+                "effects": [
+                  {
+                    "condition": {
+                      "kind": "compare",
+                      "left": {
+                        "excludeSource": false,
+                        "kind": "countPermanents",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      },
+                      "operator": "<=",
+                      "right": {
+                        "kind": "integer",
+                        "value": 4
+                      }
+                    },
+                    "else": [],
+                    "kind": "conditional",
+                    "then": [
+                      {
+                        "candidates": {
+                          "kind": "cards",
+                          "where": {
+                            "kind": "and",
+                            "operands": [
+                              {
+                                "kind": "typeLineContains",
+                                "value": "Basic"
+                              },
+                              {
+                                "kind": "cardTypeContains",
+                                "value": "Land"
+                              }
+                            ]
+                          },
+                          "zone": {
+                            "kind": "library",
+                            "player": {
+                              "kind": "controllerOf",
+                              "object": {
+                                "kind": "self"
+                              }
+                            }
+                          }
+                        },
+                        "id": "searchedCards",
+                        "kind": "chooseCards",
+                        "maximum": 1,
+                        "minimum": 0,
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      },
+                      {
+                        "cards": {
+                          "decisionId": "searchedCards",
+                          "kind": "decisionResult"
+                        },
+                        "kind": "moveCards",
+                        "to": {
+                          "kind": "battlefield",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          },
+                          "tapped": true
+                        }
+                      },
+                      {
+                        "kind": "shuffleZone",
+                        "zone": {
+                          "kind": "library",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cards": {
+                          "decisionId": "searchedCards",
+                          "kind": "decisionResult"
+                        },
+                        "kind": "recordLibrarySearch",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              {
+                "abilityClass": "cycling",
+                "activationZone": "hand",
+                "costs": [
+                  {
+                    "kind": "sacrificePermanent",
+                    "permanent": {
+                      "id": "activationCostPermanent0",
+                      "kind": "chosenObject"
+                    }
+                  },
+                  {
+                    "card": {
+                      "kind": "self"
+                    },
+                    "kind": "discardCard"
+                  }
+                ],
+                "declaration": {
+                  "decisions": [
+                    {
+                      "candidates": {
+                        "controller": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        },
+                        "kind": "permanents",
+                        "where": {
+                          "kind": "cardTypeContains",
+                          "value": "Land"
+                        }
+                      },
+                      "id": "activationCostPermanent0",
+                      "kind": "chooseObjects",
+                      "quantity": {
+                        "kind": "exactly",
+                        "value": {
+                          "kind": "integer",
+                          "value": 1
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "castingDeclaration"
+                },
+                "effects": [
+                  {
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "drawCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "kind": "activatedAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ],
+        "library": [
+          {
+            "id": "library-0",
+            "name": "Library 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-1",
+            "name": "Library 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-2",
+            "name": "Library 2",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "cycled-forest",
+            "name": "Forest",
+            "typeLine": "Basic Land — Forest",
+            "rules": []
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "opponent-0",
+            "name": "Opponent 0",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "edge-of-autumn",
+      "abilityRuleIndex": 1,
+      "targets": {
+        "activationCostPermanent0": {
+          "kind": "permanentDefinition",
+          "definitionId": "cycled-forest"
+        }
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "edge-of-autumn",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 2
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardCycled",
+      "playerId": "player-0",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDiscarded",
+      "playerId": "player-0",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "equals": 0
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 20
+    }
+  ]
+}

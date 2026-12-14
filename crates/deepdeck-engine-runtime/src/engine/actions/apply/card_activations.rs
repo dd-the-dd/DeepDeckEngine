@@ -446,6 +446,12 @@ impl GameEngine {
             engine.enqueue_nonmana_ability_activated_triggers(&action.player_id, &stack_id);
             engine.publish_committed_crime(&stack_id, &stack_targets);
             engine.enqueue_targeting_triggers(&stack_id, &stack_targets)?;
+            if cycling_activation(&rule) {
+                // A cycling ability with nonmana costs (CR 702.29a) is
+                // activated like any hand ability; its discard is the cycle.
+                engine.publish_cycle(action, &source, &stack_id)?;
+                engine.check_state_based_actions_with_provider(Some(provider))?;
+            }
             return Ok(());
         })
     }
@@ -506,6 +512,20 @@ impl GameEngine {
         for source in tapped_sources {
             self.enqueue_permanent_tapped_triggers(&source);
         }
+        self.publish_cycle(action, &source, &stack_id)?;
+        self.check_state_based_actions_with_provider(Some(provider))?;
+        Ok(())
+    }
+
+    /// Publishes one cycle of `source` whose ability is `stack_id` (CR
+    /// 702.29a): the cycle event, the card's own `when you cycle this card`
+    /// triggers, then the discard and its observers.
+    fn publish_cycle(
+        &mut self,
+        action: &LegalAction,
+        source: &CardInstance,
+        stack_id: &str,
+    ) -> Result<(), EngineError> {
         self.record_event(
             "cardCycled",
             Some(action.player_id.clone()),
@@ -532,16 +552,14 @@ impl GameEngine {
             .collect::<Vec<_>>()
         {
             self.put_triggered_ability_on_stack_with_decisions(
-                &source,
+                source,
                 rule,
                 action.decisions.clone(),
             );
             self.check_quantity_failure()?;
         }
-        self.publish_cycling_card_actions(&action.player_id, &source);
-        self.check_quantity_failure()?;
-        self.check_state_based_actions_with_provider(Some(provider))?;
-        Ok(())
+        self.publish_cycling_card_actions(&action.player_id, source);
+        self.check_quantity_failure()
     }
 
     /// Cycles a card from hand by landcycling or typecycling.

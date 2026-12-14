@@ -1,0 +1,219 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "street-wraith-cycles-for-two-life",
+  "seed": 777,
+  "rule": {
+    "abilityClass": "cycling",
+    "activationZone": "hand",
+    "costs": [
+      {
+        "amount": {
+          "kind": "integer",
+          "value": 2
+        },
+        "kind": "payLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "card": {
+          "kind": "self"
+        },
+        "kind": "discardCard"
+      }
+    ],
+    "declaration": {
+      "decisions": [],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ],
+    "kind": "activatedAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Cycler",
+        "life": 20,
+        "hand": [
+          {
+            "id": "street-wraith",
+            "name": "Street Wraith",
+            "typeLine": "Creature — Wraith",
+            "manaCost": "{3}{B}{B}",
+            "power": "3",
+            "toughness": "4",
+            "rules": [
+              {
+                "ability": {
+                  "kind": "swampwalk"
+                },
+                "kind": "keywordAbility",
+                "source": {
+                  "kind": "self"
+                }
+              },
+              {
+                "abilityClass": "cycling",
+                "activationZone": "hand",
+                "costs": [
+                  {
+                    "amount": {
+                      "kind": "integer",
+                      "value": 2
+                    },
+                    "kind": "payLife",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "card": {
+                      "kind": "self"
+                    },
+                    "kind": "discardCard"
+                  }
+                ],
+                "declaration": {
+                  "decisions": [],
+                  "kind": "castingDeclaration"
+                },
+                "effects": [
+                  {
+                    "count": {
+                      "kind": "integer",
+                      "value": 1
+                    },
+                    "kind": "drawCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "kind": "activatedAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ],
+        "library": [
+          {
+            "id": "library-0",
+            "name": "Library 0",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-1",
+            "name": "Library 1",
+            "typeLine": "Instant",
+            "rules": []
+          },
+          {
+            "id": "library-2",
+            "name": "Library 2",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ],
+        "battlefield": []
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "opponent-0",
+            "name": "Opponent 0",
+            "typeLine": "Instant",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "activateAbility",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "street-wraith",
+      "abilityRuleIndex": 1,
+      "targets": {}
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "graveyard",
+      "definitionId": "street-wraith",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "library",
+      "equals": 2
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardCycled",
+      "playerId": "player-0",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDiscarded",
+      "playerId": "player-0",
+      "equals": 1
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    },
+    {
+      "kind": "lifeTotal",
+      "playerId": "player-0",
+      "equals": 18
+    }
+  ]
+}

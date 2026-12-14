@@ -4,14 +4,16 @@
 //! one card; typecycling expands to a controller library search whose card
 //! predicate comes from the shared search-card selector. The optional reminder
 //! is validated against the expansion through the shared draw/search children,
-//! never lowered separately.
+//! never lowered separately. Plain cycling may print a nonmana cost after an
+//! em dash (`Cycling—Pay 2 life.`, `Cycling—Sacrifice a land.`): the shared
+//! cost sequence, paid with the discard of the card itself.
 use super::super::{MachineFailure, MachineResult, OracleTokenCursor};
 use super::{
-    CardZoneName, CollectionBinding, DrawCardsEffectNode, LibrarySearchEffectNode,
-    LocalActivationCostNode, LocalPlayerReference, ManaCostNode, NumericAtom, NumericExpression,
-    ObjectPredicate, SearchDestination, SearchShuffleOrder, recognize_activation_cost_sequence,
-    recognize_controller_library_search, recognize_draw_cards_effect,
-    recognize_search_card_selector,
+    ActivationCostSequenceNode, CardZoneName, CollectionBinding, DrawCardsEffectNode,
+    LibrarySearchEffectNode, LocalActivationCostNode, LocalPlayerReference, ManaCostNode,
+    NumericAtom, NumericExpression, ObjectPredicate, SearchDestination, SearchShuffleOrder,
+    recognize_activation_cost_sequence, recognize_controller_library_search,
+    recognize_draw_cards_effect, recognize_search_card_selector,
 };
 use crate::oracle::model::RecognizedEntity;
 use crate::oracle::syntax::recognize_oracle_entities;
@@ -21,8 +23,18 @@ const MAX_LABEL_WORDS: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct TypecyclingKeywordNode {
-    pub cost: ManaCostNode,
+    pub cost: CyclingCost,
     pub expansion: CyclingExpansion,
+}
+
+/// The printed cost of a cycling keyword, paid with the discard of the card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum CyclingCost {
+    /// `Cycling {2}`, `Swampcycling {2}`: one fixed mana payment.
+    Mana(ManaCostNode),
+    /// `Cycling—Pay 2 life.`: the shared nonmana cost sequence (plain
+    /// cycling only), without any mana payment or discard.
+    Nonmana(ActivationCostSequenceNode),
 }
 
 /// The effect of the activated ability a cycling keyword expands to.
@@ -66,12 +78,13 @@ pub(in crate::oracle::canonical) fn typecycling_label_starts(tokens: &[Recognize
 }
 
 /// True for the unlabelled keyword: `Cycling` immediately followed by a mana
-/// cost (CR 702.29a). Nonmana cycling costs are not claimed here.
+/// cost or by an em dash and a nonmana cost (CR 702.29a).
 pub(in crate::oracle::canonical) fn plain_cycling_starts(tokens: &[RecognizedEntity]) -> bool {
     matches!(
         tokens,
         [keyword, cost, ..]
-            if keyword.raw.eq_ignore_ascii_case(CYCLING) && cost.token_type == "manaSymbol"
+            if keyword.raw.eq_ignore_ascii_case(CYCLING)
+                && (cost.token_type == "manaSymbol" || cost.raw == "\u{2014}")
     )
 }
 
@@ -90,6 +103,7 @@ pub(in crate::oracle::canonical) fn recognize_typecycling_keyword(
     let mut label_filter: Option<ObjectPredicate> = None;
     let mut costs = None;
     let mut printed_mana: Option<ManaCostNode> = None;
+    let mut printed_nonmana: Option<ActivationCostSequenceNode> = None;
     let mut reminder_costs = None;
     let mut reminder_search: Option<LibrarySearchEffectNode> = None;
     let mut reminder_draw: Option<DrawCardsEffectNode> = None;
@@ -122,6 +136,27 @@ pub(in crate::oracle::canonical) fn recognize_typecycling_keyword(
                 if label_words.is_empty() {
                     // Plain cycling (CR 702.29a): no searched-card label.
                     cursor.enter("keyword.cycling.plain");
+                    if cursor.peek() == Some("\u{2014}") {
+                        cursor.enter("keyword.cycling.nonmana-cost");
+                        cursor.consume("\u{2014}")?;
+                        let costs = recognize_activation_cost_sequence(cursor)?;
+                        cursor.require(
+                            costs.costs.iter().all(|cost| {
+                                !matches!(
+                                    cost,
+                                    LocalActivationCostNode::PayMana(_)
+                                        | LocalActivationCostNode::DiscardSelf(_)
+                                )
+                            }),
+                            "a nonmana cycling cost other than the discard of this card",
+                        )?;
+                        if cursor.peek() == Some(".") {
+                            cursor.consume(".")?;
+                        }
+                        printed_nonmana = Some(costs);
+                        state = TypecyclingState::Envelope;
+                        continue;
+                    }
                     cursor.require(
                         cursor
                             .peek_token()
@@ -185,6 +220,18 @@ pub(in crate::oracle::canonical) fn recognize_typecycling_keyword(
                 cursor.enter("keyword.typecycling.reminder.cost-support");
                 let costs =
                     cursor.require_value(reminder_costs.take(), "the reminder activation costs")?;
+                if let Some(printed) = &printed_nonmana {
+                    cursor.require(
+                        matches!(
+                            costs.costs.split_last(),
+                            Some((LocalActivationCostNode::DiscardSelf(_), paid))
+                                if paid == printed.costs.as_slice()
+                        ),
+                        "the printed cost followed by discarding this card",
+                    )?;
+                    state = TypecyclingState::ReminderSeparator;
+                    continue;
+                }
                 let printed = cursor.require_value(printed_mana.as_ref(), "the printed cost")?;
                 cursor.require(
                     matches!(
@@ -252,10 +299,13 @@ pub(in crate::oracle::canonical) fn recognize_typecycling_keyword(
                     Some(filter) => CyclingExpansion::Search(expansion_search(filter)),
                     None => CyclingExpansion::Draw(plain_expansion_draw()),
                 };
-                return Ok(TypecyclingKeywordNode {
-                    cost: cursor.require_value(printed_mana, "the retained mana cost")?,
-                    expansion,
-                });
+                let cost = match printed_nonmana {
+                    Some(costs) => CyclingCost::Nonmana(costs),
+                    None => CyclingCost::Mana(
+                        cursor.require_value(printed_mana, "the retained mana cost")?,
+                    ),
+                };
+                return Ok(TypecyclingKeywordNode { cost, expansion });
             }
         };
     }

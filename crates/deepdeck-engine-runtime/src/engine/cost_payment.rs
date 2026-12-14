@@ -769,6 +769,25 @@ impl GameEngine {
         player_id: &str,
         instance_id: &str,
     ) -> Result<(), EngineError> {
+        self.discard_card_as_cost_unpublished(player_id, instance_id)?;
+        self.record_event(
+            "cardDiscarded",
+            Some(player_id.to_string()),
+            Some(instance_id.to_string()),
+            json!({"reason":"cost"}),
+        );
+        self.enqueue_card_discarded_triggers(player_id);
+        Ok(())
+    }
+
+    /// Moves a card discarded as a cost into its owner's graveyard without
+    /// publishing the discard: a cycling cost publishes it together with
+    /// the cycle once the ability is on the stack (CR 702.29a).
+    pub(super) fn discard_card_as_cost_unpublished(
+        &mut self,
+        player_id: &str,
+        instance_id: &str,
+    ) -> Result<(), EngineError> {
         let player_index = self.player_index(player_id)?;
         let card_index = self.hand_position(player_index, instance_id)?;
         let source = self
@@ -779,13 +798,6 @@ impl GameEngine {
         let plan = self.prepare_discard_destination(instance_id)?;
         let moved = self.take_prepared_movement_card(source)?;
         self.put_owned_card_into_prepared_graveyard(owner_index, moved, plan)?;
-        self.record_event(
-            "cardDiscarded",
-            Some(player_id.to_string()),
-            Some(instance_id.to_string()),
-            json!({"reason":"cost"}),
-        );
-        self.enqueue_card_discarded_triggers(player_id);
         Ok(())
     }
 
