@@ -201,3 +201,83 @@ fn when_you_do_puts_a_reflexive_trigger_with_its_own_target_on_the_stack() {
         "dealDamage"
     );
 }
+
+/// Pays every offered resolution cost and chooses X = 3.
+struct PayThree;
+impl DecisionProvider for PayThree {
+    fn choose(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Pay.choose(state, request)
+    }
+
+    fn choose_number(
+        &mut self,
+        _: &GameState,
+        _: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        Ok(3)
+    }
+}
+
+/// `you may pay {X}`: the payer chooses X (bounded by the mana they could
+/// produce), pays that much generic mana, and the outcome reads that X.
+#[test]
+fn chosen_x_payment_charges_and_binds_x() {
+    let text = "When this creature enters, you may pay {X}. If you do, you gain X life.";
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Probe Patron".to_string(),
+        type_line: "Creature — Human".to_string(),
+        mana_cost: Some("{2}".to_string()),
+        oracle_text: Some(text.to_string()),
+        layout: None,
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+    let rule = parsed.abilities[0].rule.clone().expect("canonical rule");
+    assert!(rule_is_executable(&rule), "{rule:#}");
+    assert_eq!(rule["effects"][0]["kind"], "chooseNumber");
+
+    let mut engine = test_engine(2);
+    let source = admitted(
+        &mut engine,
+        test_instance("source", test_definition("source", "Creature"), "player-0"),
+    );
+    engine.state.players[0].battlefield = vec![source.clone()];
+    engine.state.players[0].mana_pool = (0..4)
+        .map(|_| FloatingMana {
+            symbol: "C".to_string(),
+            spend_restriction: None,
+        })
+        .collect();
+    let life = engine.state.players[0].life;
+    let stack_object = StackObject {
+        id: "stack:trigger".to_string(),
+        controller: "player-0".to_string(),
+        card: source,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("triggeredAbility".to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let (mut bindings, mut decisions) = (BTreeMap::new(), BTreeMap::new());
+    for effect in rule["effects"].as_array().expect("effects") {
+        engine
+            .execute_effect(
+                effect,
+                None,
+                &stack_object,
+                &mut bindings,
+                &mut decisions,
+                &mut PayThree,
+            )
+            .expect("the chosen-X payment resolves");
+    }
+    assert_eq!(decisions.get("xValue"), Some(&Value::from(3)));
+    assert_eq!(engine.state.players[0].mana_pool.len(), 1);
+    assert_eq!(engine.state.players[0].life, life + 3);
+}
