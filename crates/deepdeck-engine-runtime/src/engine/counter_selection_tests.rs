@@ -208,3 +208,49 @@ fn unrepresentable_player_sets_are_rejected_by_the_collection_contract() {
         ));
     }
 }
+#[test]
+fn each_other_collection_after_a_spell_target_excludes_that_target() {
+    // `Put a +1/+1 counter on target creature you control. ... put a +1/+1
+    // counter on each other creature you control.` (Moment of Glory): the
+    // composed `other` collection excludes the chosen target,
+    // so the target gets one counter, never two.
+    let (mut engine, _, ids) = world();
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let target = json!({"kind":"chosenTarget","id":"targetPermanent"});
+    let mut others = selector(Some(json!({"kind":"abilityController"})));
+    others["exclude"] = json!({"kind":"chosenTargets","id":"targetPermanent"});
+    let rule = json!({"kind":"spellAbility","source":{"kind":"self"},"effects":[
+        {"kind":"putCounters","permanent":target,"counter":"+1/+1","count":{"kind":"integer","value":1}},
+        {"kind":"putCounters","permanent":others,"counter":"+1/+1","count":{"kind":"integer","value":1}}
+    ]});
+    engine
+        .execute_canonical_rule(
+            CanonicalRuleExecution {
+                controller_id: "player-0".to_string(),
+                source_definition_id: "animator".to_string(),
+                rule,
+                decisions: BTreeMap::new(),
+                targets: BTreeMap::from([(
+                    "targetPermanent".to_string(),
+                    TargetRef::Permanent {
+                        instance_id: ids["own"].clone(),
+                    },
+                )]),
+            },
+            &mut NoChoices,
+        )
+        .unwrap();
+    let counters = |name: &str| {
+        let (p, c) = engine.permanent_position(&ids[name]).unwrap();
+        engine.state.players[p].battlefield[c]
+            .counters
+            .get("+1/+1")
+            .copied()
+            .unwrap_or(0)
+    };
+    assert_eq!(counters("own"), 1);
+    assert_eq!(counters("land"), 1);
+    assert_eq!(counters("enemy"), 0);
+}

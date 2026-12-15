@@ -326,9 +326,17 @@ pub(in crate::oracle::canonical) fn bound_player_reference_value(
             "kind": "controllerOf",
             "object": {"kind": "triggeringStackObject"},
         })),
-        BoundPlayerReference::Bound(binding) => player_bindings
-            .iter()
-            .find_map(|(key, id)| (key.effect_index == binding.0).then(|| chosen_target(id))),
+        // A player the action being lowered declares through a query
+        // possessor (`... target player's hand to that player`) is recorded
+        // after that action: its placeholder is resolved by the program's
+        // final pass (`resolve_bound_player_anchors`), which refuses a
+        // binding the program never declared.
+        BoundPlayerReference::Bound(binding) => Some(
+            player_bindings
+                .iter()
+                .find_map(|(key, id)| (key.effect_index == binding.0).then(|| chosen_target(id)))
+                .unwrap_or_else(|| super::bound_player_anchor(binding)),
+        ),
         BoundPlayerReference::ObjectRelation { relation, object } => {
             let object = bound_permanent_reference_value(object, object_bindings)?;
             Some(json!({

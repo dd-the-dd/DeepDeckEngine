@@ -120,11 +120,16 @@ fn lower_untap_restriction_window(
             LocalPlayerReference::Bound(BoundPlayerReference::EventPlayer) => {
                 Some(json!({ "kind": "triggeringPlayer" }))
             }
-            LocalPlayerReference::Bound(BoundPlayerReference::Bound(binding)) => {
-                declared_player_targets.iter().find_map(|(key, id)| {
-                    (key.effect_index == binding.0).then(|| chosen_target(id))
-                })
-            }
+            LocalPlayerReference::Bound(BoundPlayerReference::Bound(binding)) => Some(
+                declared_player_targets
+                    .iter()
+                    .find_map(|(key, id)| {
+                        (key.effect_index == binding.0).then(|| chosen_target(id))
+                    })
+                    // Declared by this action's query possessor: resolved by
+                    // the program's final pass (`resolve_bound_player_anchors`).
+                    .unwrap_or_else(|| super::bound_player_anchor(*binding)),
+            ),
             _ => None,
         };
         window["player"] = player.ok_or_else(|| {

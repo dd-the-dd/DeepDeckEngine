@@ -74,6 +74,9 @@ impl GameEngine {
     ) -> bool {
         match value_kind(selector) {
             Some("self") => source.instance_id == permanent.instance_id,
+            Some("permanentInstance") => {
+                selector["instanceId"].as_str() == Some(permanent.instance_id.as_str())
+            }
             // A union of coordinated subjects (CR 604.1): membership in any
             // member, so an object in two members is matched once.
             Some("union") => selector["selectors"].as_array().is_some_and(|members| {

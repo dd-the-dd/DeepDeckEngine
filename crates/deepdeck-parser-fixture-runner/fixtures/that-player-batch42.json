@@ -1,0 +1,151 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch42/that-player",
+  "cases": [
+    {
+      "id": "exact-misstep",
+      "request": {
+        "cardName": "Misstep",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Creatures target player controls don't untap during that player's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tibalt-the-fiend-blooded",
+      "request": {
+        "cardName": "Tibalt, the Fiend-Blooded",
+        "typeLine": "Legendary Planeswalker — Tibalt",
+        "manaCost": "{R}{R}",
+        "oracleText": "+1: Draw a card, then discard a card at random.\n−4: Tibalt deals damage equal to the number of cards in target player's hand to that player.\n−6: Gain control of all creatures until end of turn. Untap them. They gain haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-icebreaker-kraken",
+      "request": {
+        "cardName": "Icebreaker Kraken",
+        "typeLine": "Snow Creature — Kraken",
+        "manaCost": "{10}{U}{U}",
+        "oracleText": "Affinity for snow lands (This spell costs {1} less to cast for each snow land you control.)\nWhen this creature enters, artifacts and creatures target opponent controls don't untap during that player's next untap step.\nReturn three snow lands you control to their owner's hand: Return this creature to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-dichotomancy-resolves-that-player-then-stops-at-shuffle",
+      "request": {
+        "cardName": "Dichotomancy",
+        "typeLine": "Sorcery",
+        "manaCost": "{7}{U}{U}",
+        "oracleText": "For each tapped nonland permanent target opponent controls, search that player's library for a card with the same name as that permanent. Put those cards onto the battlefield under your control, then that player shuffles.\nSuspend 3—{1}{U}{U} (Rather than cast this card from your hand, you may pay {1}{U}{U} and exile it with three time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-damage-counted-among-target-opponents-creatures",
+      "request": {
+        "cardName": "Test Bolt",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "This spell deals damage equal to the number of creatures target opponent controls to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-lands-target-player-controls-stay-tapped",
+      "request": {
+        "cardName": "Test Frost",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Lands target player controls don't untap during that player's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-no-embedded-player",
+      "request": {
+        "cardName": "Test Frost",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Creatures you control don't untap during that player's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-embedded-player-in-an-earlier-ability",
+      "request": {
+        "cardName": "Test Frost",
+        "typeLine": "Creature — Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "When this creature enters, tap all creatures target opponent controls.\nWhen this creature leaves the battlefield, that player draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
