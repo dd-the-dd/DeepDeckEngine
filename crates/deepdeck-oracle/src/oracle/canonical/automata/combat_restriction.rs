@@ -119,6 +119,23 @@ fn temporary_pair_restriction_rule(
     cursor: &OracleTokenCursor<'_>,
     clause: &CombatClause,
 ) -> MachineResult<QuotedAbilityNode> {
+    if *clause == CombatClause::CantBlockSource {
+        // CR 509.1b: the affected object may not block the source of the
+        // effect that granted the rule. The granted rule reads that source
+        // as `grantingSource`; the runtime fixes it when the rule is granted.
+        return Ok(QuotedAbilityNode {
+            rule: serde_json::json!({
+                "kind": "staticAbility",
+                "source": super::super::self_ref(),
+                "activeWhile": super::super::active_while_battlefield(),
+                "modifiers": [{
+                    "kind": "blockRestriction",
+                    "attackers": { "kind": "grantingSource" },
+                    "blockers": super::super::self_ref(),
+                }],
+            }),
+        });
+    }
     let (query, queried_side) = match clause {
         CombatClause::CantBeBlockedBy(query) | CombatClause::CantBeBlockedExceptBy(query) => {
             (query, "blockers")
@@ -308,6 +325,20 @@ fn trailing_condition_introducer(cursor: &OracleTokenCursor<'_>) -> Option<Trail
     } else {
         None
     }
+}
+
+/// The width of `this NOUN` naming the ability's source as the blocked
+/// attacker of a temporary clause, closed by the clause's duration (`can't
+/// block this creature this turn`). A bare `it` is not read here: inside an
+/// effect it may name an antecedent instead of the source.
+fn temporary_blocked_source_operand_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !word_at(cursor, 0, "this") {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    recognize_source_reference(&mut trial, &[], None).ok()?;
+    let width = trial.position().checked_sub(cursor.position())?;
+    (width > 0 && duration_starts_at(cursor, width)).then_some(width)
 }
 
 fn duration_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
@@ -743,6 +774,14 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                 // the object query (selector_atom.rs).
                 cursor.enter("static.combat-restriction.blocked-source");
                 super::recognize_blocked_source_operand(cursor)?;
+                clauses.push(CombatClause::CantBlockSource);
+            } else if context == CombatClauseContext::Temporary
+                && let Some(width) = temporary_blocked_source_operand_width(cursor)
+            {
+                // `Target creature can't block this creature this turn`: the
+                // source self-reference closed by the effect's duration.
+                cursor.enter("effect.combat-restriction.blocked-source");
+                cursor.advance_to(cursor.position() + width)?;
                 clauses.push(CombatClause::CantBlockSource);
             } else {
                 cursor.enter("static.combat-restriction.blocked-attackers");

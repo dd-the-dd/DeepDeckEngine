@@ -55,6 +55,9 @@ pub(in crate::engine) fn static_object_selector_supported(objects: &Value) -> bo
                 })
         }
         Some("self") => true,
+        // One permanent a granted rule fixed when it was granted (the
+        // granting source, CR 611.2c).
+        Some("permanentInstance") => objects["instanceId"].is_string(),
         // CR 604.1: the union of coordinated object subjects. Its members are
         // battlefield selectors; a member is never itself a union.
         Some("union") => objects["selectors"].as_array().is_some_and(|members| {

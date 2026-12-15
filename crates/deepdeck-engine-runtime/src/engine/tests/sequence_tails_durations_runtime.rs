@@ -211,6 +211,47 @@ fn coordinated_except_by_blockers_admit_either_alternative() {
 }
 
 #[test]
+fn a_target_that_cant_block_the_source_is_fixed_to_the_granting_source() {
+    // Duct Crawler: the target gains, until end of turn, a rule naming the
+    // source of the granting effect (CR 509.1b, 611.2c); other attackers and
+    // other blockers are unaffected, and the rule ends with the turn.
+    let rules = compiled(
+        "Duct Crawler",
+        "Creature - Insect",
+        "{1}{R}: Target creature can't block this creature this turn.",
+    );
+    let ability = rules[0].clone();
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![
+        permanent("crawler", "Creature - Insect", "player-0", rules),
+        creature("ally", "player-0"),
+    ];
+    engine.state.players[1].battlefield =
+        vec![creature("wall", "player-1"), creature("other", "player-1")];
+    let source = battlefield_card(&engine, "crawler");
+    let target = first_target_id(&ability);
+    resolve_from(
+        &mut engine,
+        source,
+        "activatedAbility",
+        &ability,
+        BTreeMap::from([(
+            target,
+            TargetRef::Permanent {
+                instance_id: "wall".to_string(),
+            },
+        )]),
+    );
+    assert!(!can_block(&engine, "wall", "crawler"));
+    assert!(can_block(&engine, "wall", "ally"));
+    assert!(can_block(&engine, "other", "crawler"));
+    engine
+        .cleanup(&mut EmeritusDecisionProvider)
+        .expect("cleanup runs");
+    assert!(can_block(&engine, "wall", "crawler"));
+}
+
+#[test]
 fn a_stat_change_takes_the_trailing_duration_of_its_verb_chain() {
     // Leering Gargoyle's shape as a spell: `gets -2/+2 and loses flying
     // until end of turn` scopes both predicates with the one duration.
