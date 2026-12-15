@@ -7,7 +7,7 @@ use crate::analytics::{
     build_game_analytics_report,
 };
 use crate::engine::{
-    ActionKind, DecisionChoice, DecisionKind, DecisionProvider, EffectivePowerToughness,
+    ActionKind, CalculatedPermanentStats, DecisionChoice, DecisionKind, DecisionProvider,
     EngineDecisionRequest, EngineError, GameEngine, GameMode, GameSetup, GameState, LegalAction,
     PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
     validate_decision_card_instance_ids,
@@ -281,7 +281,7 @@ pub struct GameSessionView {
     pub analytics_recording: bool,
     pub state: GameState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub calculated_stats: BTreeMap<String, EffectivePowerToughness>,
+    pub calculated_stats: BTreeMap<String, CalculatedPermanentStats>,
     /// Public as-enters choices of battlefield permanents (a Pithing Needle's
     /// named card, a chosen color or creature type), keyed by permanent
     /// instance id, then by decision id. Filled by the per-viewer projection.
@@ -449,7 +449,7 @@ impl SharedSession {
         let mut view = self.view.lock().expect("session view lock");
         view.revision += 1;
         view.state = state.clone();
-        view.calculated_stats = GameEngine::effective_power_toughness(state);
+        view.calculated_stats = GameEngine::calculated_permanent_stats(state);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
         self.changed.notify_all();
@@ -474,7 +474,7 @@ impl SharedSession {
         let mut view = self.view.lock().expect("session view lock");
         view.revision += 1;
         view.state = state.clone();
-        view.calculated_stats = GameEngine::effective_power_toughness(state);
+        view.calculated_stats = GameEngine::calculated_permanent_stats(state);
         view.decision = None;
         view.error = error.or(recovery_error);
         self.changed.notify_all();
@@ -1054,9 +1054,9 @@ fn sideboard_decision(
 }
 
 /// The state a player's sideboarding decision is offered with. Between games
-/// every card returns to its owner's deck or sideboard, but the ended game no
-/// longer holds a losing player's cards at all: they left that game with their
-/// owner (CR 800.4a). The decision therefore shows the player's own pool, its
+/// every card returns to its owner's deck or sideboard, but the ended game may
+/// no longer hold a player's cards: a player eliminated while the game went on
+/// left it with them (CR 800.4a). The decision therefore shows the player's own pool, its
 /// main deck as the library and its sideboard, under the ids it offers, so a
 /// player who lost the game sees and can move every card like the winner.
 fn sideboarding_pool_state(state: &GameState, player: &PlayerDeck) -> GameState {
@@ -1415,7 +1415,7 @@ impl GameSessionManager {
             .map(|queue| queue.stream(session_id.clone()));
         let initial_view = GameSessionView {
             analytics_recording: analytics.is_some(),
-            calculated_stats: GameEngine::effective_power_toughness(engine.state()),
+            calculated_stats: GameEngine::calculated_permanent_stats(engine.state()),
             chosen_values: BTreeMap::new(),
             decision: None,
             error: None,
@@ -2362,8 +2362,8 @@ mod tests {
             .find(|seat| seat.id == "loser")
             .unwrap();
         assert!(
-            loser_seat.library.is_empty() && loser_seat.sideboard.is_empty(),
-            "the ended game removed the loser's cards (CR 800.4a)"
+            !loser_seat.library.is_empty(),
+            "a loss that ends the game keeps the loser's final zones"
         );
         let mut provider = PoolRecordingProvider {
             zones_by_player: BTreeMap::new(),

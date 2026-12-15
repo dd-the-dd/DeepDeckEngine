@@ -305,10 +305,9 @@ impl GameEngine {
         &self.card_source
     }
 
-    pub fn effective_power_toughness(
-        state: &GameState,
-    ) -> BTreeMap<String, EffectivePowerToughness> {
-        let evaluator = Self {
+    /// A read-only engine over a copy of `state`, for view projections.
+    fn view_evaluator(state: &GameState) -> Self {
+        Self {
             state: state.clone(),
             starting_player: state.active_player,
             opening_hand_size: DEFAULT_OPENING_HAND_SIZE,
@@ -329,18 +328,19 @@ impl GameEngine {
             graveyard_observer_frame: None,
             simultaneous_entry_frame: BTreeSet::new(),
             card_source: definition_source::process_card_source().clone(),
-        };
+        }
+    }
 
+    pub fn effective_power_toughness(
+        state: &GameState,
+    ) -> BTreeMap<String, EffectivePowerToughness> {
+        let evaluator = Self::view_evaluator(state);
         evaluator
             .state
             .players
             .iter()
             .flat_map(|player| player.battlefield.iter())
-            .filter(|permanent| {
-                evaluator.permanent_is_creature(permanent)
-                    || permanent.definition.power.is_some()
-                    || permanent.definition.toughness.is_some()
-            })
+            .filter(|permanent| evaluator.permanent_shows_power_toughness(permanent))
             .map(|permanent| {
                 (
                     permanent.instance_id.clone(),
@@ -351,6 +351,41 @@ impl GameEngine {
                 )
             })
             .collect()
+    }
+
+    /// What a view shows of every battlefield permanent: the power and
+    /// toughness of [`Self::effective_power_toughness`] where it applies,
+    /// and the effective [`VIEW_KEYWORDS`] of each permanent. The battlefield
+    /// static modifiers are gathered once for the whole board.
+    pub fn calculated_permanent_stats(
+        state: &GameState,
+    ) -> BTreeMap<String, CalculatedPermanentStats> {
+        let evaluator = Self::view_evaluator(state);
+        let statics = std::cell::OnceCell::new();
+        evaluator
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .map(|permanent| {
+                let shows_stats = evaluator.permanent_shows_power_toughness(permanent);
+                (
+                    permanent.instance_id.clone(),
+                    CalculatedPermanentStats {
+                        current_power: shows_stats.then(|| evaluator.current_power(permanent)),
+                        current_toughness: shows_stats
+                            .then(|| evaluator.current_toughness(permanent)),
+                        keywords: evaluator.permanent_view_keywords(permanent, &statics),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn permanent_shows_power_toughness(&self, permanent: &CardInstance) -> bool {
+        self.permanent_is_creature(permanent)
+            || permanent.definition.power.is_some()
+            || permanent.definition.toughness.is_some()
     }
 
     pub fn rng_fingerprint_for_search(&self) -> u64 {
