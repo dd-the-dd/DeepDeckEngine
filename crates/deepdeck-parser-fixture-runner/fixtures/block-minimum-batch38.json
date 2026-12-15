@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch38/block-minimum",
+  "cases": [
+    {
+      "id": "exact-rampaging-ceratops",
+      "request": {
+        "cardName": "Rampaging Ceratops",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{4}{R}",
+        "oracleText": "This creature can't be blocked except by three or more creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "minimumBlockers"
+              },
+              {
+                "pointer": "/modifiers/0/count",
+                "equals": 3
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phyrexian-colossus",
+      "request": {
+        "cardName": "Phyrexian Colossus",
+        "typeLine": "Artifact Creature — Phyrexian Golem",
+        "manaCost": "{7}",
+        "oracleText": "This creature doesn't untap during your untap step.\nPay 8 life: Untap this creature.\nThis creature can't be blocked except by three or more creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "minimumBlockers"
+              },
+              {
+                "pointer": "/modifiers/0/count",
+                "equals": 3
+              },
+              {
+                "pointer": "/modifiers/0/objects/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sonorous-howlbonder",
+      "request": {
+        "cardName": "Sonorous Howlbonder",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{B/R}{B/R}",
+        "oracleText": "Menace\nEach creature you control with menace can't be blocked except by three or more creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "minimumBlockers"
+              },
+              {
+                "pointer": "/modifiers/0/count",
+                "equals": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-aura-four-or-more",
+      "request": {
+        "cardName": "Test Aura",
+        "typeLine": "Enchantment — Aura",
+        "manaCost": "{2}{R}",
+        "oracleText": "Enchant creature\nEnchanted creature gets +1/+0 and can't be blocked except by four or more creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-temporary-two-or-more",
+      "request": {
+        "cardName": "Test Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{R}",
+        "oracleText": "Target creature can't be blocked except by two or more creatures this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-qualified-blockers",
+      "request": {
+        "cardName": "Test Beast",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{4}{R}",
+        "oracleText": "This creature can't be blocked except by three or more Walls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-one-or-more",
+      "request": {
+        "cardName": "Test Beast",
+        "typeLine": "Creature — Beast",
+        "manaCost": "{4}{R}",
+        "oracleText": "This creature can't be blocked except by one or more creatures.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

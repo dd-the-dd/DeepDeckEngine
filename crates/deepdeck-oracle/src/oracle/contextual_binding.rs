@@ -474,6 +474,7 @@ pub(crate) fn validate_native_contextual_bindings(
             || declares_number(rule, X_VALUE)
             || rule.get("activationXValue").is_some()
             || loyalty_cost_announces_x(rule)
+            || resolution_payment_declares_x(rule)
         {
             continue;
         }
@@ -586,6 +587,39 @@ fn binds_where_x(value: &Value) -> bool {
     match value {
         Value::Array(values) => values.iter().any(binds_where_x),
         Value::Object(values) => values.values().any(binds_where_x),
+        _ => false,
+    }
+}
+
+/// A resolution payment of {X} chooses X while it is paid (CR 107.3): its
+/// `chooseNumber` step is a top-level step of this rule's own program. X is
+/// unknown before that step, so neither a declaration made when the ability
+/// is put on the stack (its targets) nor an earlier step may read it, and a
+/// reflexive ability created later does not inherit the resolving program's
+/// choices.
+fn resolution_payment_declares_x(rule: &Value) -> bool {
+    let Some(effects) = rule["effects"].as_array() else {
+        return false;
+    };
+    let Some(choice) = effects.iter().position(|effect| {
+        effect["kind"].as_str() == Some("chooseNumber") && effect["id"].as_str() == Some(X_VALUE)
+    }) else {
+        return false;
+    };
+    !references_decision(&rule["declaration"], X_VALUE)
+        && !references_decision(&Value::from(effects[..choice].to_vec()), X_VALUE)
+        && !effects[choice..]
+            .iter()
+            .any(|effect| reflexive_ability_reads_x(effect))
+}
+
+fn reflexive_ability_reads_x(value: &Value) -> bool {
+    if value["kind"].as_str() == Some("createReflexiveTrigger") {
+        return references_decision(value, X_VALUE);
+    }
+    match value {
+        Value::Array(values) => values.iter().any(reflexive_ability_reads_x),
+        Value::Object(values) => values.values().any(reflexive_ability_reads_x),
         _ => false,
     }
 }

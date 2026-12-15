@@ -101,6 +101,10 @@ pub(in crate::oracle::canonical) fn lower_static_combat_clause(
     Ok(match clause {
         CombatClause::Prohibit(keyword) => marker(*keyword),
         CombatClause::BlockedByAtMostOneCreature => marker(GrantedKeyword::MaxOneBlocker),
+        // CR 509.1b: the objects are blocked only by at least `count` creatures.
+        CombatClause::MinimumBlockers(count) => json!({
+            "kind":"minimumBlockers", "objects":objects.clone(), "count":count,
+        }),
         // The engine's self-requirement modifier is the same marker observed
         // on its own source; other subjects receive the granted marker.
         CombatClause::AttacksEachCombat if *objects == self_ref() => json!({

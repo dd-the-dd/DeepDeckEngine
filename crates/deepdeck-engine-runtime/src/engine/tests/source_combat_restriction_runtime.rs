@@ -300,7 +300,8 @@ fn unrepresentable_neighbours_stay_explicitly_unsupported() {
         // scaled capacity and an evasion conditioned on attacking alone do not.
         "This creature can block an additional creature for each Forest you control.",
         "This creature can't be blocked as long as it's attacking alone.",
-        "This creature can't be blocked except by three or more creatures.",
+        // A minimum blocker count names creatures, never a qualified noun.
+        "This creature can't be blocked except by three or more Walls.",
     ] {
         let parsed = parse_oracle_card(OracleCardParseRequest {
             card_name: "Restricted".to_string(),

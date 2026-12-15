@@ -1,0 +1,218 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "additive-adverb-batch37",
+  "cases": [
+    {
+      "id": "exact-beast-mode",
+      "request": {
+        "cardName": "Beast Mode",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Teamwork 1 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 1 or more.)\nTarget creature gets +2/+2 and gains trample until end of turn. Also put a +1/+1 counter on that creature if this spell was cast using teamwork.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-dark-dabbling",
+      "request": {
+        "cardName": "Dark Dabbling",
+        "typeLine": "Instant",
+        "manaCost": "{2}{B}",
+        "oracleText": "Regenerate target creature. Draw a card. (The next time the creature would be destroyed this turn, instead tap it, remove it from combat, and heal all damage on it.)\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, also regenerate each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"exclude\""
+              },
+              {
+                "pointer": "",
+                "notContains": "excludeSource"
+              },
+              {
+                "pointer": "",
+                "contains": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-finale-of-glory",
+      "request": {
+        "cardName": "Finale of Glory",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{W}{W}",
+        "oracleText": "Create X 2/2 white Soldier creature tokens with vigilance. If X is 10 or more, also create X 4/4 white Angel creature tokens with flying and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-moment-of-glory",
+      "request": {
+        "cardName": "Moment of Glory",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}",
+        "oracleText": "Put a +1/+1 counter on target creature you control. If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/then/0/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/then/0/permanent/exclude",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
+              },
+              {
+                "pointer": "/effects/1/then/0/permanent/excludeSource",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-additive-draw-after-tap",
+      "request": {
+        "cardName": "Test Additive",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Tap target creature. If this spell was cast from a graveyard, also draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-additive-before-a-player-subject",
+      "request": {
+        "cardName": "Test Additive Subject",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Destroy target creature. If you control an Elf, also target player gains 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-other-regenerate-excludes-the-spell-target",
+      "request": {
+        "cardName": "Test Other Regenerate",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Regenerate target creature. Regenerate each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/objects/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/objects/exclude",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-permanent-ability-other-keeps-source-exclusion",
+      "request": {
+        "cardName": "Test Other Elf",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{G}",
+        "oracleText": "{T}: Put a +1/+1 counter on target creature you control. Put a +1/+1 counter on each other creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "abilityType": "activatedAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/permanent/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

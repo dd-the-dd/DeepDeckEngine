@@ -2,7 +2,9 @@
 //! once before the effect dispatcher chooses a frame.
 //!
 //! ```text
-//! Head      := Preposed? Subject Modality? Verb
+//! Head      := Additive? Preposed? Subject Modality? Verb
+//! Additive  := "also"   (before an imperative verb only: the action is
+//!                         performed in addition to the earlier ones)
 //! Preposed  := "for" "each" "color"            (the mana output owns it)
 //! Subject   := (none: imperative)
 //!            | "you"                           (the controller, CR 109.5)
@@ -156,6 +158,25 @@ fn head_word(raw: &str) -> Option<HeadWord> {
         .iter()
         .find(|(word, _)| raw.eq_ignore_ascii_case(word))
         .map(|(_, head)| *head)
+}
+
+/// `also VERB ...` (`If X is 10 or more, also create ...`): the additive
+/// focus adverb before an imperative verb. It has no rules meaning of its
+/// own; the action it introduces is an ordinary further step of the
+/// program, never a replacement (`instead` is a different frame). Returns
+/// the adverb's width when the next word is a base-form lexicon verb; any
+/// other `also` (`you may also`, `also instead`) is not claimed.
+pub(in crate::oracle::canonical) fn additive_adverb_width(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<usize> {
+    let also = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("also"));
+    let imperative = cursor
+        .peek_ahead(1)
+        .and_then(lookup_effect_verb)
+        .is_some_and(|(_, forms)| forms.contains(&VerbForm::Base));
+    (also && imperative).then_some(1)
 }
 
 /// Classifies the head of the effect clause at the cursor without consuming.

@@ -15,6 +15,8 @@
 //! { kind: countDieResults, binding, parity }        CR 706.2 latest roll
 //! { kind: sourceAttackCount, object: self, scope }  CR 508.1a record
 //! { kind: triggeringSpellKickCount }                CR 702.33d cast record
+//! { kind: potentialMana, player }                   CR 107.3 bound on a
+//!   resolution payment's chosen X: pool plus each source's largest output
 //! ```
 //!
 //! `countObjectCounters` reads one resolved object: the live permanent, else
@@ -51,9 +53,9 @@ pub(super) fn numeric_quantity_supported(expression: &Value) -> Option<bool> {
         return Some(supported);
     }
     let supported = match value_kind(expression) {
-        Some("commanderCastsFromCommandZone" | "countOpponentsAttackedThisTurn") => {
-            player_reference_supported(&expression["player"])
-        }
+        Some(
+            "commanderCastsFromCommandZone" | "countOpponentsAttackedThisTurn" | "potentialMana",
+        ) => player_reference_supported(&expression["player"]),
         Some("countDistinctManaValues") => zone_collection_supported(expression),
         Some("countManaSymbolsAmongCards") => {
             zone_collection_supported(expression)
@@ -284,6 +286,9 @@ impl GameEngine {
             }
             Some("countOpponentsAttackedThisTurn") => {
                 Some(self.opponents_attacked_this_turn(player_id))
+            }
+            Some("potentialMana") => {
+                i32::try_from(self.maximum_potential_mana(player_id, None)).ok()
             }
             Some("countOpponentCounters") => {
                 let counter = expression["counter"].as_str()?;
