@@ -1054,9 +1054,9 @@ fn sideboard_decision(
 }
 
 /// The state a player's sideboarding decision is offered with. Between games
-/// every card returns to its owner's deck or sideboard, but the ended game no
-/// longer holds a losing player's cards at all: they left that game with their
-/// owner (CR 800.4a). The decision therefore shows the player's own pool, its
+/// every card returns to its owner's deck or sideboard, but the ended game may
+/// no longer hold a player's cards: a player eliminated while the game went on
+/// left it with them (CR 800.4a). The decision therefore shows the player's own pool, its
 /// main deck as the library and its sideboard, under the ids it offers, so a
 /// player who lost the game sees and can move every card like the winner.
 fn sideboarding_pool_state(state: &GameState, player: &PlayerDeck) -> GameState {
@@ -2362,8 +2362,8 @@ mod tests {
             .find(|seat| seat.id == "loser")
             .unwrap();
         assert!(
-            loser_seat.library.is_empty() && loser_seat.sideboard.is_empty(),
-            "the ended game removed the loser's cards (CR 800.4a)"
+            !loser_seat.library.is_empty(),
+            "a loss that ends the game keeps the loser's final zones"
         );
         let mut provider = PoolRecordingProvider {
             zones_by_player: BTreeMap::new(),

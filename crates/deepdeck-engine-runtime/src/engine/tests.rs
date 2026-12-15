@@ -478,6 +478,9 @@ mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
+#[path = "tests/final_board_runtime.rs"]
+mod final_board_runtime;
+
 #[path = "tests/view_keywords_runtime.rs"]
 mod view_keywords_runtime;
 
