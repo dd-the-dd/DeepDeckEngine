@@ -2,3 +2,7 @@
 
 mod layers;
 mod selectors;
+
+pub(in crate::engine) use selectors::StaticModifierFrame;
+#[cfg(test)]
+pub(in crate::engine) use selectors::static_modifier_collections;
