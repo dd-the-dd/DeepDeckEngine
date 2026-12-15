@@ -2706,13 +2706,12 @@ fn restricted_mana_life_payment_can_eliminate_the_caster() {
 
     let outcome = engine.state().outcome.as_ref().expect("caster lost");
     assert_eq!(outcome.winner.as_deref(), Some("player-two"));
-    assert!(
-        engine
-            .state()
-            .events
-            .iter()
-            .any(|event| event.kind == "stackObjectCeasedOnPlayerExit")
-    );
+    // The loss ends the game before the spell resolves (CR 104.2a): it stays
+    // on the final stack instead of leaving with a player who left a game
+    // that goes on (CR 800.4a).
+    assert_eq!(engine.state().stack.len(), 1);
+    let opponent = &engine.state().players[1];
+    assert_eq!(opponent.life, opponent.starting_life);
     assert!(
         engine
             .state()
