@@ -2778,15 +2778,22 @@ fn outcome_connector_parts(
         _ => return None,
     };
     let verb = word(1 + subject_width)?;
+    // `If you pay,` / `If they don't pay,` restate an optional payment the
+    // way `If you do,` restates any optional action (CR 608.2c, 118.12): the
+    // payment verb names the same outcome as the pro-verb.
+    let restated_payment = word(2 + subject_width).as_deref() == Some("pay");
     let outcome = match (word(0)?.as_str(), verb.as_str(), singular) {
-        ("if", "do", false) | ("if", "does", true) => PerformanceOutcome::Performed,
+        ("if", "do" | "pay", false) | ("if", "does" | "pays", true) => {
+            PerformanceOutcome::Performed
+        }
         ("if", "don't" | "don’t", false) | ("if", "doesn't" | "doesn’t", true) => {
             PerformanceOutcome::Declined
         }
         ("when", "do", false) | ("when", "does", true) => PerformanceOutcome::Reflexive,
         _ => return None,
     };
-    let width = 2 + subject_width;
+    let negated_payment = restated_payment && outcome == PerformanceOutcome::Declined;
+    let width = 2 + subject_width + usize::from(negated_payment);
     (word(width)?.as_str() == ",").then_some((outcome, subject, width + 1))
 }
 
@@ -3007,6 +3014,41 @@ fn that_player_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         && cursor
             .peek_ahead(1)
             .is_some_and(|raw| raw.eq_ignore_ascii_case("player"))
+        || definite_player_anaphor_starts(cursor)
+}
+
+/// `the player` as a complete noun phrase (CR 608.2c): the definite
+/// restatement of the player `that player` names. A following relative or
+/// qualifier (`the player who ...`, `the player with the most life`, `the
+/// player to your left`) describes a new player and is not this anaphor.
+fn definite_player_anaphor_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    const DESCRIPTION_CONTINUATIONS: [&str; 14] = [
+        "who",
+        "whose",
+        "whom",
+        "with",
+        "that",
+        "to",
+        "on",
+        "in",
+        "of",
+        "chosen",
+        "named",
+        "attacking",
+        "being",
+        "controlling",
+    ];
+    cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("the"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("player"))
+        && !cursor.peek_ahead(2).is_some_and(|raw| {
+            DESCRIPTION_CONTINUATIONS
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+        })
 }
 
 /// Bounded lexical head over tokens: `its controller|owner` or `that NOUN's
@@ -3194,7 +3236,11 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         .cloned()
         .ok_or_else(|| cursor.fail("`that player`"))?;
     cursor.enter("player-subject.bound.reference");
-    cursor.consume_phrase(&["that", "player"])?;
+    if definite_player_anaphor_starts(cursor) {
+        cursor.consume_phrase(&["the", "player"])?;
+    } else {
+        cursor.consume_phrase(&["that", "player"])?;
+    }
     cursor.enter("player-subject.bound.resolve");
     // The latest lexical declaration wins (CR 608.2c): a target that admits
     // a player, unless a player declared later, or the payer of a later
