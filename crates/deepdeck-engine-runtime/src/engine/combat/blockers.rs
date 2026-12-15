@@ -188,15 +188,17 @@ impl GameEngine {
     ) -> Vec<LegalAction> {
         let defender = &self.state.players[defending_index];
         let active = &self.state.players[self.state.active_player];
+        // CR 509.1b: an attacker blocked by fewer creatures than its minimum
+        // (two with menace) must receive more blockers before anything else.
         let incomplete_menace_attackers = blocks
             .iter()
             .filter(|(attacker_id, blockers)| {
-                blockers.len() == 1
+                !blockers.is_empty()
                     && active
                         .battlefield
                         .iter()
                         .find(|card| card.instance_id.as_str() == attacker_id.as_str())
-                        .is_some_and(|attacker| self.permanent_has_keyword(attacker, "menace"))
+                        .is_some_and(|attacker| blockers.len() < self.minimum_blockers(attacker))
             })
             .map(|(attacker_id, _)| attacker_id.as_str())
             .collect::<BTreeSet<_>>();
@@ -233,16 +235,22 @@ impl GameEngine {
                 {
                     continue;
                 }
-                if self.permanent_has_keyword(attacker, "menace")
-                    && existing_blocker_count == 0
-                    && !defender.battlefield.iter().any(|other| {
-                        other.instance_id != blocker.instance_id
-                            && self.permanent_is_creature(other)
-                            && !other.tapped
-                            && !self.permanent_has_keyword(other, "cantBlock")
-                            && !used_blockers.contains(&other.instance_id)
-                            && self.can_block(other, attacker)
-                    })
+                let minimum_blockers = self.minimum_blockers(attacker);
+                if existing_blocker_count == 0
+                    && minimum_blockers > 1
+                    && defender
+                        .battlefield
+                        .iter()
+                        .filter(|other| {
+                            other.instance_id != blocker.instance_id
+                                && self.permanent_is_creature(other)
+                                && !other.tapped
+                                && !self.permanent_has_keyword(other, "cantBlock")
+                                && !used_blockers.contains(&other.instance_id)
+                                && self.can_block(other, attacker)
+                        })
+                        .count()
+                        < minimum_blockers - 1
                 {
                     continue;
                 }

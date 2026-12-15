@@ -214,10 +214,6 @@ fn near_misses_fail_explicitly_or_stay_with_other_parents() {
             "This creature can't block. You gain 1 life.",
             "static.combat-restriction.complete",
         ),
-        (
-            "This creature can't be blocked except by three or more creatures.",
-            "selector.predicate.start",
-        ),
     ] {
         assert_eq!(rejected_at(text), state, "{text}");
     }
