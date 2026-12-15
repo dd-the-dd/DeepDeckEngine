@@ -2265,6 +2265,10 @@ fn lower_optional_cost_outcome(
             .map_err(|expected| cursor.fail(expected))?;
     }
     let cost = lower_resolution_cost(cost).map_err(|expected| cursor.fail(expected))?;
+    // A resolution payment of {X}: its payer chooses X while paying (CR
+    // 107.3, as CR 601.2b/602.2b do for a cast or an activation). The choice
+    // is this program's own `xValue` producer, read by its outcome.
+    let (chosen_x, cost) = chosen_x_payment(&player, cost);
     let (decisions, effects, decline) = match outcome {
         // Targets of an ordinary outcome belong to the enclosing ability
         // and are declared when it is put on the stack.
@@ -2301,8 +2305,30 @@ fn lower_optional_cost_outcome(
     }
     Ok(LoweredEffectSequence {
         decisions,
-        effects: vec![program],
+        effects: chosen_x.into_iter().chain([program]).collect(),
     })
+}
+
+/// `pay {X}`: the payer chooses X, bounded by the mana they could produce,
+/// then pays that much generic mana. Any other mana cost is unchanged; a
+/// cost mixing {X} with other symbols keeps its {X} and is refused by the
+/// payment contract and the X binding validation.
+fn chosen_x_payment(player: &Value, cost: Value) -> (Option<Value>, Value) {
+    if cost["kind"].as_str() != Some("payMana") || cost["manaCost"].as_str() != Some("{X}") {
+        return (None, cost);
+    }
+    let choice = json!({
+        "kind": "chooseNumber",
+        "id": "xValue",
+        "player": player.clone(),
+        "minimum": { "kind": "integer", "value": 0 },
+        "maximum": { "kind": "potentialMana", "player": player.clone() },
+    });
+    let cost = json!({
+        "kind": "payMana",
+        "genericAmount": { "kind": "decisionResult", "decisionId": "xValue" },
+    });
+    (Some(choice), cost)
 }
 
 fn lower_optional_program_player(

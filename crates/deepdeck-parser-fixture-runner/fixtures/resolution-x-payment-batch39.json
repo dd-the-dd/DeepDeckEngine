@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch39/resolution-x-payment",
+  "cases": [
+    {
+      "id": "exact-squealing-devil",
+      "request": {
+        "cardName": "Squealing Devil",
+        "typeLine": "Creature — Devil",
+        "manaCost": "{1}{R}",
+        "oracleText": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nWhen this creature enters, you may pay {X}. If you do, target creature gets +X/+0 until end of turn.\nWhen this creature enters, sacrifice it unless {B} was spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseNumber"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "xValue"
+              },
+              {
+                "pointer": "/effects/0/maximum/kind",
+                "equals": "potentialMana"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/1/cost/genericAmount",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "xValue"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attack-trigger-pay-x-life-loss",
+      "request": {
+        "cardName": "Probe Extortionist",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{B}",
+        "oracleText": "Whenever this creature attacks, you may pay {X}. If you do, each opponent loses X life and you gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseNumber"
+              },
+              {
+                "pointer": "/effects/1/cost/genericAmount",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "xValue"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-target-reads-resolution-x",
+      "request": {
+        "cardName": "Relentless Dead",
+        "typeLine": "Creature — Zombie",
+        "manaCost": "{B}{B}",
+        "oracleText": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, you may pay {B}. If you do, return it to its owner's hand.\nWhen this creature dies, you may pay {X}. If you do, return another target Zombie creature card with mana value X from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_context_binding_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-reflexive-reads-resolution-x",
+      "request": {
+        "cardName": "Wildborn Preserver",
+        "typeLine": "Creature — Elf Archer",
+        "manaCost": "{1}{G}",
+        "oracleText": "Flash (You may cast this spell any time you could cast an instant.)\nReach (This creature can block creatures with flying.)\nWhenever another non-Human creature you control enters, you may pay {X}. When you do, put X +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 2,
+            "code": "oracle_context_binding_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
