@@ -1144,6 +1144,9 @@ pub(super) enum PlayerNumericFact {
     /// The player's speed (CR 702.179, Start your engines!): a player value,
     /// not a counter.
     Speed,
+    /// The size of the player's party (CR 700.8): a maximum assignment of
+    /// their creatures to the Cleric, Rogue, Warrior and Wizard roles.
+    PartySize,
 }
 
 /// A fact about one opponent of the ability controller that a count reads.

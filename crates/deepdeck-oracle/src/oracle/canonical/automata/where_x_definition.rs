@@ -214,6 +214,16 @@ pub(in crate::oracle::canonical) fn recognize_optional_amount_reminder(
     // enclosing program: it may restate an earlier keyword of the ability
     // (`Adapt 4. This ability costs {1} less ... . (If this creature ...)`),
     // whose owner reads or refuses it.
+    if matches!(
+        amount,
+        NumericExpression::PlayerFact {
+            fact: super::PlayerNumericFact::PartySize,
+            ..
+        }
+    ) {
+        cursor.enter("reminder.party");
+        return cursor.consume_phrase(super::PARTY_REMINDER);
+    }
     let NumericExpression::Devotion(colors) = amount else {
         return Ok(());
     };
