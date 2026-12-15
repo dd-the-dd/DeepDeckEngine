@@ -246,6 +246,22 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
+        // While layer-6 grants are collected the result differs (granted
+        // statics are hidden), so only the ordinary read is shared.
+        let shareable = !self.collecting_rule_grants.get();
+        if shareable && let Some(cached) = StaticModifierFrame::get(self) {
+            return cached;
+        }
+        let modifiers = self.collect_battlefield_static_modifiers();
+        if shareable {
+            StaticModifierFrame::insert(self, &modifiers);
+        }
+        modifiers
+    }
+
+    fn collect_battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
+        #[cfg(test)]
+        STATIC_MODIFIER_COLLECTIONS.with(|count| count.set(count.get() + 1));
         self.with_granted_static_modifiers(
             self.battlefield_static_modifier_sites()
                 .into_iter()
@@ -272,5 +288,80 @@ impl GameEngine {
                     .collect::<Vec<_>>()
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static STATIC_MODIFIER_COLLECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has collected the battlefield static modifiers.
+#[cfg(test)]
+pub(in crate::engine) fn static_modifier_collections() -> usize {
+    STATIC_MODIFIER_COLLECTIONS.with(std::cell::Cell::get)
+}
+
+/// The engine address a frame belongs to, and its list once collected.
+type StaticModifierFrameSlot = (usize, Option<Vec<(CardInstance, Value)>>);
+
+thread_local! {
+    /// The battlefield static modifiers read during one legal-priority
+    /// computation, with the address of the engine read.
+    static STATIC_MODIFIER_FRAME: std::cell::RefCell<Option<StaticModifierFrameSlot>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Shares the battlefield static modifiers across one legal-priority
+/// computation, as `targeting::TargetCandidateFrame` shares target
+/// candidates: the computation borrows its engine immutably for the guard's
+/// whole life, so the state at that address cannot change, and engines
+/// cloned meanwhile (projected payment worlds) have other addresses and read
+/// nothing from it. Every keyword, selector, cost and condition query of
+/// the computation reads this list, and a board with conditional statics
+/// rebuilt it thousands of times per call.
+pub(in crate::engine) struct StaticModifierFrame {
+    installed: bool,
+}
+
+impl StaticModifierFrame {
+    pub(in crate::engine) fn enter(engine: &GameEngine) -> Self {
+        let address = std::ptr::from_ref(engine) as usize;
+        let installed = STATIC_MODIFIER_FRAME.with(|frame| {
+            let mut frame = frame.borrow_mut();
+            let free = frame.is_none();
+            if free {
+                *frame = Some((address, None));
+            }
+            free
+        });
+        Self { installed }
+    }
+
+    fn get(engine: &GameEngine) -> Option<Vec<(CardInstance, Value)>> {
+        let address = std::ptr::from_ref(engine) as usize;
+        STATIC_MODIFIER_FRAME.with(|frame| match frame.borrow().as_ref() {
+            Some((owner, Some(modifiers))) if *owner == address => Some(modifiers.clone()),
+            _ => None,
+        })
+    }
+
+    fn insert(engine: &GameEngine, modifiers: &[(CardInstance, Value)]) {
+        let address = std::ptr::from_ref(engine) as usize;
+        STATIC_MODIFIER_FRAME.with(|frame| {
+            if let Some((owner, cached)) = frame.borrow_mut().as_mut()
+                && *owner == address
+            {
+                *cached = Some(modifiers.to_vec());
+            }
+        });
+    }
+}
+
+impl Drop for StaticModifierFrame {
+    fn drop(&mut self) {
+        if self.installed {
+            STATIC_MODIFIER_FRAME.with(|frame| *frame.borrow_mut() = None);
+        }
     }
 }
