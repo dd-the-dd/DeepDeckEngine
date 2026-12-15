@@ -1,0 +1,236 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch36/selector-predicates",
+  "cases": [
+    {
+      "id": "exact-duct-crawler",
+      "request": {
+        "cardName": "Duct Crawler",
+        "typeLine": "Creature — Insect",
+        "manaCost": "{R}",
+        "oracleText": "{1}{R}: Target creature can't block this creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/attackers/kind",
+                "equals": "grantingSource"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/blockers/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-shrewd-hatchling",
+      "request": {
+        "cardName": "Shrewd Hatchling",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{3}{U/R}",
+        "oracleText": "This creature enters with four -1/-1 counters on it.\n{U/R}: Target creature can't block this creature this turn.\nWhenever you cast a blue spell, remove a -1/-1 counter from this creature.\nWhenever you cast a red spell, remove a -1/-1 counter from this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/attackers/kind",
+                "equals": "grantingSource"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/blockers/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-auriok-siege-sled",
+      "request": {
+        "cardName": "Auriok Siege Sled",
+        "typeLine": "Artifact Creature — Juggernaut",
+        "manaCost": "{6}",
+        "oracleText": "{1}: Target artifact creature blocks this creature this turn if able.\n{1}: Target artifact creature can't block this creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "activatedAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/attackers/kind",
+                "equals": "grantingSource"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/blockers/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-attack-trigger-opponent-creature-cant-block-source",
+      "request": {
+        "cardName": "Test Creature",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever this creature attacks, target creature an opponent controls can't block this creature this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "triggeredAbility"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantAbility"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/kind",
+                "equals": "blockRestriction"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/attackers/kind",
+                "equals": "grantingSource"
+              },
+              {
+                "pointer": "/effects/0/ability/modifiers/0/blockers/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bare-it-is-not-the-source",
+      "request": {
+        "cardName": "Test Creature",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "{1}: Target creature can't block it this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-operand-without-duration",
+      "request": {
+        "cardName": "Test Creature",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{2}{R}",
+        "oracleText": "{1}: Target creature can't block this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

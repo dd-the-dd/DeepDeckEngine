@@ -2205,6 +2205,43 @@ pub(in crate::oracle::canonical) fn bind_source_event_object(
     }
 }
 
+/// The singular permanent targets an enclosing sequence declared, published
+/// for a `you may` body that declares none of its own (`Return target
+/// creature to its owner's hand. If you win, you may put that creature on
+/// top of its owner's library instead.`, CR 601.2c, 608.2c). The body's
+/// lowering inherits the enclosing target bindings only then, so a body
+/// with its own target keeps its own declarations alone.
+pub(in crate::oracle::canonical) fn publish_installed_inherited_declared_objects(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[super::LocalEffectNode],
+    inherited: &[DeclaredTargetAntecedent],
+) {
+    if inherited.is_empty()
+        || effects
+            .iter()
+            .any(|effect| super::permanent_subject::declared_target_list(effect).is_some())
+    {
+        return;
+    }
+    let mut environment = installed_binding_environment(cursor);
+    environment.declared_objects = inherited.to_vec();
+    cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+}
+
+/// The singular permanent targets `effects` declared, with the enclosing
+/// scope's inherited ones first (`EffectRecognitionContext::
+/// inherited_declared_objects`), for the `you may` sentence read next.
+pub(in crate::oracle::canonical) fn enclosing_declared_objects(
+    effects: &[super::LocalEffectNode],
+    inherited: &[DeclaredTargetAntecedent],
+) -> Vec<DeclaredTargetAntecedent> {
+    let own = program_declared_objects(effects);
+    if own.is_empty() {
+        return inherited.to_vec();
+    }
+    own
+}
+
 /// The same producer contract over the environment the program parent just
 /// installed on the cursor for the action it reads next.
 pub(in crate::oracle::canonical) fn publish_installed_program_antecedents(
@@ -3246,6 +3283,21 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         cursor.enter("player-subject.complete");
         return Ok(BoundPlayerReference::EventPlayer);
     }
+    // `Creatures target player controls don't untap during that player's
+    // next untap step.` / `deals damage equal to the number of cards in
+    // target player's hand to that player`: the player target a query
+    // possessor of the action being read declared (CR 115.1, 608.2c). The
+    // declaration is recorded under this action's binding
+    // (`declare_embedded_player_targets`); the lowering refuses the
+    // reference when this action declared no such player.
+    if let Some(effect_index) = environment
+        .effect_index
+        .filter(|_| embedded_player_target_written_before(cursor, first.index))
+    {
+        cursor.enter("player-subject.embedded-declared-player");
+        cursor.enter("player-subject.complete");
+        return Ok(BoundPlayerReference::Bound(PlayerBinding(effect_index)));
+    }
     Err(cursor.fail_with_span(
         "a prior player binding for `that player`",
         first.index,
@@ -3318,6 +3370,49 @@ pub(in crate::oracle::canonical) fn defending_player_written_before(
         previous_defending = !quoted && raw.eq_ignore_ascii_case("defending");
     }
     false
+}
+
+/// True when the sentence being read wrote a query possessor that declares
+/// a player target (`target player|opponent controls`, `target player's`,
+/// `target opponent's`) outside a quoted ability before the token `end`.
+/// It proves no binding: the action's lowering checks that it declared
+/// that player (`resolve_bound_player_anchors`).
+fn embedded_player_target_written_before(cursor: &OracleTokenCursor<'_>, end: usize) -> bool {
+    let tokens = cursor.token_slice(0, usize::MAX);
+    let mut quoted = false;
+    let mut found = false;
+    for (position, token) in tokens.iter().enumerate() {
+        if token.index >= end {
+            break;
+        }
+        let raw = token.raw.as_str();
+        match raw {
+            "\"" => quoted = !quoted,
+            "\u{201C}" => quoted = true,
+            "\u{201D}" => quoted = false,
+            "." => found = false,
+            _ => {}
+        }
+        if quoted || !raw.eq_ignore_ascii_case("target") {
+            continue;
+        }
+        let Some(next) = tokens.get(position + 1) else {
+            continue;
+        };
+        let names_player = |word: &str| {
+            word.eq_ignore_ascii_case("player") || word.eq_ignore_ascii_case("opponent")
+        };
+        let possessive = possessive_base(&next.raw).is_some_and(|base| names_player(&base));
+        let controls = names_player(&next.raw)
+            && tokens.get(position + 2).is_some_and(|verb| {
+                verb.raw.eq_ignore_ascii_case("controls")
+                    || verb.raw.eq_ignore_ascii_case("control")
+            });
+        if possessive || controls {
+            found = true;
+        }
+    }
+    found
 }
 
 /// Lexical lookahead after `that player`: `or that NOUN's controller`.

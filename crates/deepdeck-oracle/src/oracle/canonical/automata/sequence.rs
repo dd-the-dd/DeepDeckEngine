@@ -1027,6 +1027,11 @@ fn recognize_effect_sequence_attempt_scoped(
                     },
                 )));
                 super::publish_installed_program_antecedents(cursor, &memory.effects);
+                super::publish_installed_inherited_declared_objects(
+                    cursor,
+                    &memory.effects,
+                    &context.inherited_declared_objects,
+                );
                 super::publish_installed_unless_payer(cursor, &memory.unless);
                 if memory.open_branch.is_none() {
                     super::publish_installed_branch_moved_object(
@@ -1839,6 +1844,13 @@ fn recognize_effect_sequence_attempt_scoped(
                                     memory.last_player_target.map(|binding| {
                                         super::inherited_player_binding(binding.effect_index)
                                     });
+                                // A target this sequence declared stays an
+                                // antecedent of the sentence (CR 601.2c).
+                                permission_context.inherited_declared_objects =
+                                    super::enclosing_declared_objects(
+                                        &memory.effects,
+                                        &context.inherited_declared_objects,
+                                    );
                                 // The permission reading owns the clause once
                                 // its body failed past the `you may` the
                                 // ordinary readers stopped at: that deeper
@@ -1866,11 +1878,37 @@ fn recognize_effect_sequence_attempt_scoped(
                                 } else {
                                     attempt
                                         .attempt(|body| {
-                                            super::recognize_optional_sequence(
+                                            let start = body.clone();
+                                            let read = super::recognize_optional_sequence(
                                                 body,
                                                 name_links,
                                                 name_failure,
                                                 &permission_context,
+                                            )?;
+                                            if permission_context
+                                                .inherited_declared_objects
+                                                .is_empty()
+                                                || read.effects.iter().all(|effect| {
+                                                    super::permanent_subject::declared_target_list(
+                                                        effect,
+                                                    )
+                                                    .is_none()
+                                                })
+                                            {
+                                                return Ok(read);
+                                            }
+                                            // A body that declares its own
+                                            // target inherits no enclosing
+                                            // one: its lowering reads only
+                                            // its own declarations.
+                                            *body = start;
+                                            let mut own = permission_context.clone();
+                                            own.inherited_declared_objects.clear();
+                                            super::recognize_optional_sequence(
+                                                body,
+                                                name_links,
+                                                name_failure,
+                                                &own,
                                             )
                                         })
                                         .map(LocalEffectNode::OptionalSequence)
