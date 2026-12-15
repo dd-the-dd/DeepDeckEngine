@@ -2,6 +2,7 @@
 //! filters, state and history.
 
 use super::super::*;
+use std::cell::OnceCell;
 
 impl GameEngine {
     pub(in crate::engine) fn activation_mana_can_be_spent_as_any_color(
@@ -42,6 +43,19 @@ impl GameEngine {
     }
 
     pub fn permanent_has_effective_keyword(&self, permanent: &CardInstance, keyword: &str) -> bool {
+        self.permanent_has_effective_keyword_with(permanent, keyword, &OnceCell::new())
+    }
+
+    /// [`Self::permanent_has_effective_keyword`] reading the battlefield
+    /// static modifiers through `statics`, computed on first use. A reader
+    /// that asks several keywords of several permanents in one unchanged
+    /// state (the per-view keyword list) shares one cell between them.
+    pub(in crate::engine) fn permanent_has_effective_keyword_with(
+        &self,
+        permanent: &CardInstance,
+        keyword: &str,
+        statics: &OnceCell<Vec<(CardInstance, Value)>>,
+    ) -> bool {
         if self.permanent_loses_all_abilities(permanent) {
             return false;
         }
@@ -104,8 +118,8 @@ impl GameEngine {
                         keywords.iter().any(|value| value.as_str() == Some(keyword))
                     })
             })
-            || self
-                .battlefield_static_modifiers()
+            || statics
+                .get_or_init(|| self.battlefield_static_modifiers())
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("grantKeyword")
@@ -136,8 +150,8 @@ impl GameEngine {
                             )
                         })
                 })
-            || self
-                .battlefield_static_modifiers()
+            || statics
+                .get_or_init(|| self.battlefield_static_modifiers())
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some(keyword)
@@ -177,11 +191,12 @@ impl GameEngine {
                         permanent.counters.get(counter).copied().unwrap_or(0) > 0
                     })
             })
-            || self.battlefield_static_modifiers().iter().any(
-                |(source, modifier)| match value_kind(modifier) {
+            || statics
+                .get_or_init(|| self.battlefield_static_modifiers())
+                .iter()
+                .any(|(source, modifier)| match value_kind(modifier) {
                     _ => false,
-                },
-            )
+                })
     }
 
     pub(in crate::engine) fn permanent_has_keyword(

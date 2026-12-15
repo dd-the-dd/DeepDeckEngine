@@ -305,6 +305,44 @@ pub struct EffectivePowerToughness {
     pub current_toughness: i32,
 }
 
+/// What a view shows of one battlefield permanent beyond its printed card:
+/// the current power and toughness of a creature (or of a permanent with
+/// printed stats), and the combat-visible keywords it has now (CR 702),
+/// whether printed, granted or left after a loss. Non-creature permanents
+/// carry no stats; empty fields are omitted to keep frames small.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalculatedPermanentStats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_power: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_toughness: Option<i32>,
+    /// Sorted camelCase ids among [`VIEW_KEYWORDS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<String>,
+}
+
+/// The keywords a view reports for each permanent, sorted. `ward` and
+/// `protection` report presence only, whatever their cost or quality.
+pub const VIEW_KEYWORDS: [&str; 16] = [
+    "deathtouch",
+    "defender",
+    "doubleStrike",
+    "firstStrike",
+    "flying",
+    "haste",
+    "hexproof",
+    "indestructible",
+    "lifelink",
+    "menace",
+    "protection",
+    "reach",
+    "shroud",
+    "trample",
+    "vigilance",
+    "ward",
+];
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FloatingMana {
@@ -459,12 +497,13 @@ pub struct GameState {
     pub events: Vec<GameEvent>,
     pub unsupported_rules: Vec<UnsupportedRule>,
     pub outcome: Option<GameOutcome>,
-    /// The current power and toughness of each battlefield creature, by
-    /// instance id, after every continuous effect and counter (CR 613). A view
-    /// projection fills it so every reader (tables, agents, replays) shows the
-    /// engine's values instead of recomputing them; rules never read it.
+    /// For each battlefield permanent, by instance id: the current power and
+    /// toughness of a creature after every continuous effect and counter
+    /// (CR 613) and its effective keywords. A view projection fills it so
+    /// every reader (tables, agents, replays) shows the engine's values
+    /// instead of recomputing them; rules never read it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub calculated_stats: BTreeMap<String, EffectivePowerToughness>,
+    pub calculated_stats: BTreeMap<String, CalculatedPermanentStats>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

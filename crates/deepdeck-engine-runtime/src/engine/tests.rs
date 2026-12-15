@@ -478,6 +478,9 @@ mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
+#[path = "tests/view_keywords_runtime.rs"]
+mod view_keywords_runtime;
+
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
 #[path = "tests/card_zone_chosen_type_runtime.rs"]

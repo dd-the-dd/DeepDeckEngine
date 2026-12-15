@@ -286,7 +286,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     // projection (live views, agent observations, League replay traces)
     // carries its values so no reader recomputes stats. Battlefield
     // characteristics are public, so this is computed before hiding cards.
-    let calculated_stats = crate::engine::GameEngine::effective_power_toughness(&view.state);
+    let calculated_stats = crate::engine::GameEngine::calculated_permanent_stats(&view.state);
     view.state.calculated_stats = calculated_stats.clone();
     view.calculated_stats = calculated_stats;
     let mut hidden_instance_ids = BTreeSet::new();
