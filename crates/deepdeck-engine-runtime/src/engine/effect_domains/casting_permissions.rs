@@ -68,7 +68,15 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
 
         Some("grantPermission") => {
-            player_reference_supported(&effect["player"])
+            (player_reference_supported(&effect["player"])
+                || permitted_card_owner(&effect["player"]))
+                // CR 118.9: a substituted mana cost the permitted cast pays.
+                && effect["action"]
+                    .get("alternativeManaCost")
+                    .is_none_or(|cost| {
+                        value_kind(&effect["action"]) == Some("cast")
+                            && cost.as_str().is_some_and(|cost| cost.starts_with('{'))
+                    })
                 && matches!(value_kind(&effect["action"]), Some("play" | "cast"))
                 && permission_card_reference_supported(&effect["action"]["card"])
                 && effect["action"]["normalTimingApplies"].as_bool() == Some(true)
@@ -311,10 +319,17 @@ impl GameEngine {
                 }
             }
             Some("grantPermission") => {
-                let Some(player_id) =
-                    self.resolve_player(&effect["player"], stack_object, bindings)
-                else {
-                    return Ok(());
+                // `its owner` over several permitted cards: each card's own
+                // owner receives its permission (CR 108.3).
+                let fixed_player = if permitted_card_owner(&effect["player"]) {
+                    None
+                } else {
+                    let Some(player_id) =
+                        self.resolve_player(&effect["player"], stack_object, bindings)
+                    else {
+                        return Ok(());
+                    };
+                    Some(player_id)
                 };
                 let card_reference = &effect["action"]["card"];
                 let objects = if let Some(binding_id) = card_reference["binding"].as_str() {
@@ -344,20 +359,6 @@ impl GameEngine {
                         })
                         .unwrap_or_default()
                 };
-                let expires_after_turn = match value_kind(&effect["duration"]) {
-                    Some("untilEndOfNextTurn" | "untilNextEndStep") => self
-                        .next_turn_number_for_player(&player_id)
-                        .unwrap_or(self.state.turn_number),
-                    // `until your next turn|upkeep`: through the turn before
-                    // the player's next turn; nothing is played in its untap
-                    // step (CR 502.4), before its upkeep (CR 503.1).
-                    Some("untilNextTurn" | "untilNextUpkeep") => self
-                        .next_turn_number_for_player(&player_id)
-                        .map_or(self.state.turn_number, |next| {
-                            next.saturating_sub(1).max(self.state.turn_number)
-                        }),
-                    _ => self.state.turn_number,
-                };
                 if effect["replacePermissionsFromSource"].as_bool() == Some(true) {
                     self.state.permissions.retain(|permission| {
                         permission["sourceCardInstanceId"].as_str()
@@ -365,6 +366,27 @@ impl GameEngine {
                     });
                 }
                 for card_id in objects {
+                    let player_id = match &fixed_player {
+                        Some(player_id) => player_id.clone(),
+                        None => match self.card_zone_owner_id(&card_id, "exile") {
+                            Some(owner) => owner.to_string(),
+                            None => continue,
+                        },
+                    };
+                    let expires_after_turn = match value_kind(&effect["duration"]) {
+                        Some("untilEndOfNextTurn" | "untilNextEndStep") => self
+                            .next_turn_number_for_player(&player_id)
+                            .unwrap_or(self.state.turn_number),
+                        // `until your next turn|upkeep`: through the turn before
+                        // the player's next turn; nothing is played in its untap
+                        // step (CR 502.4), before its upkeep (CR 503.1).
+                        Some("untilNextTurn" | "untilNextUpkeep") => self
+                            .next_turn_number_for_player(&player_id)
+                            .map_or(self.state.turn_number, |next| {
+                                next.saturating_sub(1).max(self.state.turn_number)
+                            }),
+                        _ => self.state.turn_number,
+                    };
                     if value_kind(&effect["action"]) == Some("cast")
                         && self
                             .card_outside_battlefield(&card_id)
@@ -397,6 +419,9 @@ impl GameEngine {
                     }
                     if let Some(allowance) = effect["action"].get("spendManaAsThough") {
                         permission["spendManaAsThough"] = allowance.clone();
+                    }
+                    if let Some(cost) = effect["action"].get("alternativeManaCost") {
+                        permission["alternativeManaCost"] = cost.clone();
                     }
                     if let Some(replacement) = effect["action"].get("exileInsteadOfGraveyard") {
                         permission["exileInsteadOfGraveyard"] = replacement.clone();
@@ -435,4 +460,10 @@ impl GameEngine {
         }
         Ok(())
     }
+}
+
+/// `its owner` read per permitted card (`{"kind":"ownerOf","object":
+/// {"kind":"permittedCard"}}`): each card in exile has one owner.
+fn permitted_card_owner(player: &Value) -> bool {
+    value_kind(player) == Some("ownerOf") && value_kind(&player["object"]) == Some("permittedCard")
 }

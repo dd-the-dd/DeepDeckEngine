@@ -476,6 +476,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
         | LocalEffectNode::TemporaryKeywordGrant(_)
         | LocalEffectNode::MillCards(_)
         | LocalEffectNode::ZoneChange(_)
+        | LocalEffectNode::Airbend(_)
         | LocalEffectNode::TargetCardZoneChange(_)
         | LocalEffectNode::PlayerAction(_)
         | LocalEffectNode::TargetPlayerLife(_)

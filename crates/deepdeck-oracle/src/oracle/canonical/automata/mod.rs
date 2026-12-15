@@ -2524,6 +2524,10 @@ pub(super) enum LocalEffectNode {
     MoveCards(MoveCardsEffectNode),
     ZoneBatch(ZoneBatchEffectNode),
     ZoneChange(ZoneChangeEffectNode),
+    /// `airbend OBJECTS`: the shared exile of the objects, then a cast
+    /// permission for their owners while they remain exiled, with the
+    /// alternative mana cost {2} (keyword action, card reminder text).
+    Airbend(ZoneChangeEffectNode),
     TargetCardZoneChange(TargetCardZoneChangeEffectNode),
     CreateTokens(CreateTokensEffectNode),
     CreateExplicitTokens(ExplicitTokenCreationNode),

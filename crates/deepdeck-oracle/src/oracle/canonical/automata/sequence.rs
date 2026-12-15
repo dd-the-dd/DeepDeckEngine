@@ -5037,6 +5037,12 @@ fn recognize_imperative_frame(
             recognize_surveil_effect(cursor, antecedent).map(LocalEffectNode::Surveil)
         }
         VerbLemma::Earthbend => recognize_earthbend_action(cursor).map(LocalEffectNode::Earthbend),
+        // `airbend OBJECTS`: the shared exile operand of declared targets.
+        VerbLemma::Airbend => recognize_zone_change_effect_with_policy(
+            cursor,
+            ZoneChangeTargetSupport::TargetCollection,
+            context.zone_change_domains,
+        ),
         VerbLemma::Search => super::recognize_library_search_action(cursor)
             .map(LocalEffectNode::ControllerLibrarySearch),
         VerbLemma::Transform => {
