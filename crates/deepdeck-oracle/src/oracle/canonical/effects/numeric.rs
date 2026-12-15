@@ -808,6 +808,7 @@ fn lower_player_fact(fact: &PlayerNumericFact, player: Value) -> Value {
                 PlayerNumericFact::LifeTotal => "lifeTotal",
                 PlayerNumericFact::StartingLifeTotal => "startingLifeTotal",
                 PlayerNumericFact::Speed => "playerSpeed",
+                PlayerNumericFact::PartySize => "partySize",
                 PlayerNumericFact::Counters(_) => unreachable!("matched above"),
             },
             "player": player,

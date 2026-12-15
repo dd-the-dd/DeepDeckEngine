@@ -647,3 +647,96 @@ fn player_quantities_read_party_starting_life_and_multicolor_devotion() {
     legacy["kind"] = json!("devotionToColors");
     assert!(!numeric_expression_supported(&legacy));
 }
+
+fn find_kind<'a>(value: &'a Value, kind: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some(kind) => Some(value),
+        Value::Object(map) => map.values().find_map(|child| find_kind(child, kind)),
+        Value::Array(items) => items.iter().find_map(|child| find_kind(child, kind)),
+        _ => None,
+    }
+}
+
+fn parsed_party_rules(name: &str, type_line: &str, oracle: &str) -> Vec<Value> {
+    let request = OracleCardParseRequest {
+        card_name: name.to_string(),
+        type_line: type_line.to_string(),
+        mana_cost: Some("{1}".to_string()),
+        oracle_text: Some(oracle.to_string()),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    };
+    let parsed = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || parse_oracle_card(request))
+        .expect("parser thread starts")
+        .join()
+        .expect("parser thread completes");
+    assert_eq!(
+        parsed.status, "canonical",
+        "{name}: {:#?}",
+        parsed.abilities
+    );
+    parsed
+        .abilities
+        .iter()
+        .filter_map(|ability| ability.rule.clone())
+        .flat_map(|rule| crate::oracle::keyword_expansion_rules(&rule))
+        .collect()
+}
+
+/// CR 700.8 from Oracle text: `for each creature in your party` lowers to
+/// the shared `partySize` quantity, which assigns each creature one role.
+/// A changeling fills any one role; a Cleric Wizard fills one of its two.
+#[test]
+fn parsed_party_count_assigns_changelings_and_multi_role_creatures_once() {
+    let rules = parsed_party_rules(
+        "Party Probe",
+        "Sorcery",
+        "Draw a card for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+    );
+    let party = rules
+        .iter()
+        .find_map(|rule| find_kind(rule, "partySize"))
+        .expect("the count lowers to partySize")
+        .clone();
+    assert_eq!(party["player"], controller());
+    let mut engine = engine_with_source();
+    let changeling = || {
+        let mut card = permanent_with_cost("changeling", "Creature - Shapeshifter", "{1}");
+        card.definition.rules = parsed_party_rules(
+            "Probe Changeling",
+            "Creature \u{2014} Shapeshifter",
+            "Changeling (This card is every creature type.)",
+        );
+        card
+    };
+    let cleric_wizard =
+        permanent_with_cost("cleric-wizard", "Creature - Human Cleric Wizard", "{2}");
+    let party_of = |engine: &mut GameEngine, cards: Vec<CardInstance>| {
+        engine.state.players[0].battlefield = cards;
+        engine.numeric_expression(&party, "player-0")
+    };
+    assert_eq!(party_of(&mut engine, vec![changeling()]), Some(1));
+    assert_eq!(party_of(&mut engine, vec![cleric_wizard.clone()]), Some(1));
+    // The Cleric Wizard takes one role; the changeling takes another.
+    assert_eq!(
+        party_of(&mut engine, vec![changeling(), cleric_wizard.clone()]),
+        Some(2)
+    );
+    // A second Cleric moves the Cleric Wizard to Wizard.
+    let cleric = permanent_with_cost("cleric", "Creature - Elf Cleric", "{1}");
+    assert_eq!(
+        party_of(&mut engine, vec![cleric_wizard.clone(), cleric.clone()]),
+        Some(2)
+    );
+    let warrior = permanent_with_cost("warrior", "Creature - Kor Warrior", "{1}");
+    assert_eq!(
+        party_of(
+            &mut engine,
+            vec![cleric_wizard, cleric, warrior, changeling(), changeling()]
+        ),
+        Some(4),
+        "the party is at most four"
+    );
+}

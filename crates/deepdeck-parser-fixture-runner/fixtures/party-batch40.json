@@ -1,0 +1,561 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch40/party",
+  "cases": [
+    {
+      "id": "exact-deadly-alliance",
+      "request": {
+        "cardName": "Deadly Alliance",
+        "typeLine": "Instant",
+        "manaCost": "{4}{B}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nDestroy target creature or planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-squad-commander",
+      "request": {
+        "cardName": "Squad Commander",
+        "typeLine": "Creature — Kor Warrior",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, create a 1/1 white Kor Warrior creature token for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nAt the beginning of combat on your turn, if you have a full party, creatures you control get +1/+0 and gain indestructible until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-strength-of-solidarity",
+      "request": {
+        "cardName": "Strength of Solidarity",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Choose target creature you control. Put a +1/+1 counter on it for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-archpriest-of-iona",
+      "request": {
+        "cardName": "Archpriest of Iona",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{W}",
+        "oracleText": "Archpriest of Iona's power is equal to the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nAt the beginning of combat on your turn, if you have a full party, target creature gets +1/+1 and gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-cascade-seer",
+      "request": {
+        "cardName": "Cascade Seer",
+        "typeLine": "Creature — Merfolk Wizard",
+        "manaCost": "{3}{U}",
+        "oracleText": "When this creature enters, scry X, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-shepherd-of-heroes",
+      "request": {
+        "cardName": "Shepherd of Heroes",
+        "typeLine": "Creature — Angel Cleric",
+        "manaCost": "{4}{W}",
+        "oracleText": "Flying\nWhen this creature enters, you gain 2 life for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-concerted-defense",
+      "request": {
+        "cardName": "Concerted Defense",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target noncreature spell unless its controller pays {1} plus an additional {1} for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-tazri-beacon-of-unity",
+      "request": {
+        "cardName": "Tazri, Beacon of Unity",
+        "typeLine": "Legendary Creature — Human Warrior",
+        "manaCost": "{4}{W}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party.\n{2/U}{2/B}{2/R}{2/G}: Look at the top six cards of your library. You may reveal up to two Cleric, Rogue, Warrior, Wizard, and/or Ally cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-spoils-of-adventure",
+      "request": {
+        "cardName": "Spoils of Adventure",
+        "typeLine": "Instant",
+        "manaCost": "{4}{W}{U}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nYou gain 3 life and draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-allied-assault",
+      "request": {
+        "cardName": "Allied Assault",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Up to two target creatures each get +X/+X until end of turn, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-malakir-blood-priest",
+      "request": {
+        "cardName": "Malakir Blood-Priest",
+        "typeLine": "Creature — Vampire Cleric",
+        "manaCost": "{1}{B}",
+        "oracleText": "When this creature enters, each opponent loses X life and you gain X life, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-skyclave-plunder",
+      "request": {
+        "cardName": "Skyclave Plunder",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}",
+        "oracleText": "Look at the top X cards of your library, where X is three plus the number of creatures in your party. Put three of those cards into your hand and the rest on the bottom of your library in a random order. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-journey-to-oblivion",
+      "request": {
+        "cardName": "Journey to Oblivion",
+        "typeLine": "Enchantment",
+        "manaCost": "{4}{W}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-thundering-sparkmage",
+      "request": {
+        "cardName": "Thundering Sparkmage",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{3}{R}",
+        "oracleText": "When this creature enters, it deals X damage to target creature or planeswalker, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-kabira-outrider",
+      "request": {
+        "cardName": "Kabira Outrider",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{3}{W}",
+        "oracleText": "When this creature enters, target creature gets +1/+1 until end of turn for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-drana-s-silencer",
+      "request": {
+        "cardName": "Drana's Silencer",
+        "typeLine": "Creature — Vampire Rogue",
+        "manaCost": "{5}{B}",
+        "oracleText": "When this creature enters, target creature an opponent controls gets -X/-X until end of turn, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-coveted-prize",
+      "request": {
+        "cardName": "Coveted Prize",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nSearch your library for a card, put it into your hand, then shuffle. If you have a full party, you may cast a spell with mana value 4 or less from your hand without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-grotag-bug-catcher",
+      "request": {
+        "cardName": "Grotag Bug-Catcher",
+        "typeLine": "Creature — Goblin Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Trample\nWhenever this creature attacks, it gets +1/+0 until end of turn for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-zagras-thief-of-heartbeats",
+      "request": {
+        "cardName": "Zagras, Thief of Heartbeats",
+        "typeLine": "Legendary Creature — Vampire Rogue",
+        "manaCost": "{4}{B}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party.\nFlying, deathtouch, haste\nOther creatures you control have deathtouch.\nWhenever a creature you control deals combat damage to a planeswalker, destroy that planeswalker.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-emeria-captain",
+      "request": {
+        "cardName": "Emeria Captain",
+        "typeLine": "Creature — Angel Warrior",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying, vigilance\nWhen this creature enters, put a +1/+1 counter on it for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-burakos-party-leader",
+      "request": {
+        "cardName": "Burakos, Party Leader",
+        "typeLine": "Legendary Creature — Orc",
+        "manaCost": "{3}{B}",
+        "oracleText": "Burakos is also a Cleric, Rogue, Warrior, and Wizard.\nWhenever Burakos attacks, defending player loses X life and you create X Treasure tokens, where X is the number of creatures in your party.\nChoose a Background (You can have a Background as a second commander.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-practiced-tactics",
+      "request": {
+        "cardName": "Practiced Tactics",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Choose target attacking or blocking creature. Practiced Tactics deals damage to that creature equal to twice the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-seafloor-stalker",
+      "request": {
+        "cardName": "Seafloor Stalker",
+        "typeLine": "Creature — Merfolk Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "{4}{U}: This creature gets +1/+0 until end of turn and can't be blocked this turn. This ability costs {1} less to activate for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-shatterskull-minotaur",
+      "request": {
+        "cardName": "Shatterskull Minotaur",
+        "typeLine": "Creature — Minotaur Warrior",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nHaste",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-ravager-s-mace",
+      "request": {
+        "cardName": "Ravager's Mace",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{1}{B}{R}",
+        "oracleText": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+0 for each creature in your party and has menace. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nEquip {2}{B}{R}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-sea-gate-colossus",
+      "request": {
+        "cardName": "Sea Gate Colossus",
+        "typeLine": "Artifact Creature — Golem Warrior",
+        "manaCost": "{7}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-thwart-the-grave",
+      "request": {
+        "cardName": "Thwart the Grave",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{B}{B}",
+        "oracleText": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nReturn target creature card and up to one target Cleric, Rogue, Warrior, or Wizard creature card from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-synchronized-spellcraft",
+      "request": {
+        "cardName": "Synchronized Spellcraft",
+        "typeLine": "Instant",
+        "manaCost": "{4}{R}",
+        "oracleText": "Synchronized Spellcraft deals 4 damage to target creature and X damage to that creature's controller, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-veteran-adventurer",
+      "request": {
+        "cardName": "Veteran Adventurer",
+        "typeLine": "Creature — Human",
+        "manaCost": "{5}{G}",
+        "oracleText": "Veteran Adventurer is also a Cleric, Rogue, Warrior, and Wizard.\nThis spell costs {1} less to cast for each creature in your party.\nVigilance",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "exact-ardent-electromancer",
+      "request": {
+        "cardName": "Ardent Electromancer",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{2}{R}",
+        "oracleText": "When this creature enters, add {R} for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": []
+      }
+    },
+    {
+      "id": "sibling-mill-twice-party",
+      "request": {
+        "cardName": "Party Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target player mills X cards, where X is twice the number of creatures in your party.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"partySize\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-draw-for-each-party-member",
+      "request": {
+        "cardName": "Party Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a card for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"partySize\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponent-party",
+      "request": {
+        "cardName": "Party Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Draw a card for each creature in target opponent's party.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

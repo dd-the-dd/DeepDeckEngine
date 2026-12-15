@@ -107,3 +107,47 @@ pub(in crate::oracle::canonical) fn recognize_player_numeric_fact(
         fact,
     })
 }
+
+/// CR 700.8: a player's party is up to one each of Cleric, Rogue, Warrior
+/// and Wizard among the creatures they control, chosen as large as possible.
+/// `creature(s) in your party` is therefore a countable of the shared
+/// `for each` / `the number of` child that denotes the party size, a player
+/// fact, not a zone collection.
+///
+/// ```text
+/// PartyCountable := ("creature" | "creatures") "in" "your" "party"
+/// ```
+pub(in crate::oracle::canonical) fn party_countable_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("creature") || raw.eq_ignore_ascii_case("creatures")
+    }) && ["in", "your", "party"].iter().enumerate().all(|(i, word)| {
+        cursor
+            .peek_ahead(1 + i)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+    })
+}
+
+pub(in crate::oracle::canonical) fn recognize_party_countable(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericExpression> {
+    cursor.enter("numeric.party.noun");
+    let noun = cursor.peek().unwrap_or_default().to_owned();
+    cursor.require(
+        noun.eq_ignore_ascii_case("creature") || noun.eq_ignore_ascii_case("creatures"),
+        "`creature` or `creatures` before `in your party`",
+    )?;
+    cursor.consume(&noun)?;
+    cursor.enter("numeric.party.holder");
+    cursor.consume_phrase(&["in", "your", "party"])?;
+    Ok(NumericExpression::PlayerFact {
+        player: LocalPlayerReference::Controller,
+        fact: PlayerNumericFact::PartySize,
+    })
+}
+
+/// The party reminder (CR 700.8), read only by an owner whose amount is the
+/// party size. It restates the definition and has no rules meaning.
+pub(in crate::oracle::canonical) const PARTY_REMINDER: &[&str] = &[
+    "(", "your", "party", "consists", "of", "up", "to", "one", "each", "of", "cleric", ",",
+    "rogue", ",", "warrior", ",", "and", "wizard", ".", ")",
+];

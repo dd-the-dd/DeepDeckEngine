@@ -317,6 +317,10 @@ fn recognize_counted_collection(
     if mana_spent_colors_starts(cursor, color_noun) {
         return recognize_mana_spent_colors(cursor, color_noun);
     }
+    // `creature in your party` (CR 700.8): the party size, a player fact.
+    if super::party_countable_starts(cursor) {
+        return super::recognize_party_countable(cursor);
+    }
     // `mana spent to cast it`, `{U}{U} spent to cast this spell`, `black
     // mana spent to cast it`: units of the spell's cast record (CR 601.2h).
     if super::spent_mana_unit_starts(cursor) {

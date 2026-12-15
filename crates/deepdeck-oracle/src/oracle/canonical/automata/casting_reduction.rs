@@ -433,7 +433,14 @@ fn finish_reduction(
     }
     // A trailing reminder restates either the amount's rule (devotion), the
     // colored-reduction rule, or a characteristic batch of the spell subject.
-    if matches!(amount, NumericExpression::Devotion(_)) {
+    if matches!(
+        amount,
+        NumericExpression::Devotion(_)
+            | NumericExpression::PlayerFact {
+                fact: super::PlayerNumericFact::PartySize,
+                ..
+            }
+    ) {
         recognize_optional_amount_reminder(cursor, &amount)?;
     } else if let Some(colored) = &colored {
         recognize_optional_colored_reduction_reminder(cursor, colored)?;
