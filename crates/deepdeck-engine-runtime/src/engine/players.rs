@@ -173,6 +173,52 @@ impl GameEngine {
             self.enqueue_enter_battlefield_triggers(&token);
         }
 
+        let live_after = self.live_player_count();
+        if live_after > 1 {
+            // CR 800.4a: a player who leaves a game that goes on takes the
+            // objects they own and control with them, and the remaining
+            // players observe each loss. A loss that ends the game (CR 104.2a,
+            // 104.4a) removes nothing: the final board stays as it was, so
+            // every reader (spectators, replays) sees how the game ended.
+            self.remove_objects_of_players_who_left();
+            for player_id in &newly_eliminated {
+                self.publish_player_outcome_event("playerLostGame", player_id, None, |_| true);
+            }
+            return;
+        }
+
+        let simultaneous = live_after == 0 && newly_eliminated.len() == live_before;
+        let winner = self
+            .state
+            .players
+            .iter()
+            .find(|player| !player.has_lost)
+            .map(|player| player.id.clone())
+            .filter(|player_id| self.player_can_win(player_id));
+        let mut all_losers = self
+            .state
+            .players
+            .iter()
+            .filter(|player| player.has_lost)
+            .map(|player| player.id.clone())
+            .collect::<Vec<_>>();
+        all_losers.sort();
+        self.state.status = GameStatus::Completed;
+        self.state.outcome = Some(GameOutcome {
+            winner,
+            losers: all_losers,
+            reason: if simultaneous {
+                GameEndReason::Simultaneous
+            } else {
+                reason
+            },
+            turn_number: self.state.turn_number,
+        });
+    }
+
+    /// CR 800.4a: every object a player who left the game owns or controls
+    /// leaves with them, with their stack objects, permissions and rules.
+    fn remove_objects_of_players_who_left(&mut self) {
         let eliminated_ids = self
             .state
             .players
@@ -233,43 +279,6 @@ impl GameEngine {
         {
             self.state.priority_player = Some(self.next_live_player_index(priority_player));
         }
-
-        let live_after = self.live_player_count();
-        if live_after > 1 {
-            // CR 800.4a: the remaining players observe each loss.
-            for player_id in &newly_eliminated {
-                self.publish_player_outcome_event("playerLostGame", player_id, None, |_| true);
-            }
-            return;
-        }
-
-        let simultaneous = live_after == 0 && newly_eliminated.len() == live_before;
-        let winner = self
-            .state
-            .players
-            .iter()
-            .find(|player| !player.has_lost)
-            .map(|player| player.id.clone())
-            .filter(|player_id| self.player_can_win(player_id));
-        let mut all_losers = self
-            .state
-            .players
-            .iter()
-            .filter(|player| player.has_lost)
-            .map(|player| player.id.clone())
-            .collect::<Vec<_>>();
-        all_losers.sort();
-        self.state.status = GameStatus::Completed;
-        self.state.outcome = Some(GameOutcome {
-            winner,
-            losers: all_losers,
-            reason: if simultaneous {
-                GameEndReason::Simultaneous
-            } else {
-                reason
-            },
-            turn_number: self.state.turn_number,
-        });
     }
 
     /// Eliminate a player because an authoritative session resource was
