@@ -4688,6 +4688,11 @@ fn recognize_effect(
     attempt_frame: &mut SequenceAttemptFrame,
 ) -> MachineResult<LocalEffectNode> {
     cursor.enter("effect.start");
+    // `also put ...`: the additive adverb adds no meaning to the imperative
+    // it precedes; the clause is read from its verb.
+    if let Some(width) = super::additive_adverb_width(cursor) {
+        cursor.advance_to(cursor.position() + width)?;
+    }
     match super::try_recognize_retarget_action(cursor) {
         super::RetargetActionAttempt::Recognized(node) => {
             return Ok(LocalEffectNode::Retarget(node));

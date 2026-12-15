@@ -253,30 +253,38 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
-            "abilityType": "spellAbility"
+            "abilityType": "spellAbility",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/then/0/permanent/kind",
+                "equals": "eachPermanent"
+              },
+              {
+                "pointer": "/effects/1/then/0/permanent/exclude",
+                "equals": {
+                  "kind": "chosenTargets",
+                  "id": "targetPermanent"
+                }
+              },
+              {
+                "pointer": "/effects/1/then/0/permanent/excludeSource",
+                "absent": true
+              }
+            ]
           },
           {
             "index": 1,
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "keywordAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "automaton": "contextual-effect-program",
-            "state": "effect.start",
-            "found": "also"
           }
         ]
       }
