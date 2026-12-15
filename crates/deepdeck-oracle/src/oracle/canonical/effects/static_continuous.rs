@@ -3966,6 +3966,7 @@ fn combat_clause_binds_source_amounts(clause: &CombatClause) -> bool {
         clause,
         CombatClause::Prohibit(_)
             | CombatClause::BlockedByAtMostOneCreature
+            | CombatClause::MinimumBlockers(_)
             | CombatClause::AttacksEachCombat
             | CombatClause::BlocksEachCombat
             | CombatClause::MustBeBlocked
