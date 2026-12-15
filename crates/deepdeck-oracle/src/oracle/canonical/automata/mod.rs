@@ -778,6 +778,12 @@ pub(in crate::oracle::canonical) struct EffectRecognitionContext {
     /// writes. Set only by those parents; the sequence starts with it as its
     /// `that player` antecedent and never declares it.
     pub inherited_player_target: Option<PlayerBinding>,
+    /// The singular permanent targets the sequence around a `you may`
+    /// sentence declared before it (CR 601.2c: every target is chosen as the
+    /// ability is put on the stack, so the permission's body may name one).
+    /// Set only by that parent; the body's lowering reads them under the
+    /// enclosing bindings when it declares no target of its own.
+    pub inherited_declared_objects: Vec<DeclaredTargetAntecedent>,
     /// The counter set the open `If` branch's condition restates (`If it has
     /// seven or more quest counters on it, remove those counters`). Set only
     /// by the sequence, from `put_counters::restated_counter_set`; a counter-set

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch41/nominal-anaphor",
+  "cases": [
+    {
+      "id": "exact-expel-from-orazca",
+      "request": {
+        "cardName": "Expel from Orazca",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nReturn target nonland permanent to its owner's hand. If you have the city's blessing, you may put that permanent on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-awaken-the-sleeper",
+      "request": {
+        "cardName": "Awaken the Sleeper",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If it's equipped, you may destroy all Equipment attached to that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-kraul-harpooner",
+      "request": {
+        "cardName": "Kraul Harpooner",
+        "typeLine": "Creature — Insect Warrior",
+        "manaCost": "{1}{G}",
+        "oracleText": "Reach\nUndergrowth — When this creature enters, choose up to one target creature you don't control with flying. This creature gets +X/+0 until end of turn, where X is the number of creature cards in your graveyard, then you may have this creature fight that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-kimahri",
+      "request": {
+        "cardName": "Kimahri, Valiant Guardian",
+        "typeLine": "Legendary Creature — Cat Warrior",
+        "manaCost": "{2}{G}{U}",
+        "oracleText": "Vigilance\nRonso Rage — At the beginning of combat on your turn, put a +1/+1 counter on Kimahri and tap target creature an opponent controls. Then you may have Kimahri become a copy of that creature, except its name is Kimahri, Valiant Guardian and it has vigilance and this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "unused-scry-between-target-and-permission",
+      "request": {
+        "cardName": "Test Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Tap target artifact. Scry 1. You may untap that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-permission-names-an-undeclared-nominal",
+      "request": {
+        "cardName": "Test Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Clash with an opponent, then return target creature to its owner's hand. If you win, you may put that artifact on top of its owner's library instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

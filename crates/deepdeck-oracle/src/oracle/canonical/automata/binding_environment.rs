@@ -2205,6 +2205,43 @@ pub(in crate::oracle::canonical) fn bind_source_event_object(
     }
 }
 
+/// The singular permanent targets an enclosing sequence declared, published
+/// for a `you may` body that declares none of its own (`Return target
+/// creature to its owner's hand. If you win, you may put that creature on
+/// top of its owner's library instead.`, CR 601.2c, 608.2c). The body's
+/// lowering inherits the enclosing target bindings only then, so a body
+/// with its own target keeps its own declarations alone.
+pub(in crate::oracle::canonical) fn publish_installed_inherited_declared_objects(
+    cursor: &mut OracleTokenCursor<'_>,
+    effects: &[super::LocalEffectNode],
+    inherited: &[DeclaredTargetAntecedent],
+) {
+    if inherited.is_empty()
+        || effects
+            .iter()
+            .any(|effect| super::permanent_subject::declared_target_list(effect).is_some())
+    {
+        return;
+    }
+    let mut environment = installed_binding_environment(cursor);
+    environment.declared_objects = inherited.to_vec();
+    cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+}
+
+/// The singular permanent targets `effects` declared, with the enclosing
+/// scope's inherited ones first (`EffectRecognitionContext::
+/// inherited_declared_objects`), for the `you may` sentence read next.
+pub(in crate::oracle::canonical) fn enclosing_declared_objects(
+    effects: &[super::LocalEffectNode],
+    inherited: &[DeclaredTargetAntecedent],
+) -> Vec<DeclaredTargetAntecedent> {
+    let own = program_declared_objects(effects);
+    if own.is_empty() {
+        return inherited.to_vec();
+    }
+    own
+}
+
 /// The same producer contract over the environment the program parent just
 /// installed on the cursor for the action it reads next.
 pub(in crate::oracle::canonical) fn publish_installed_program_antecedents(
