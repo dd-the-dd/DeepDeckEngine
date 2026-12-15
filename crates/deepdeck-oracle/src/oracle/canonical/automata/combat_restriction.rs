@@ -119,7 +119,38 @@ fn temporary_pair_restriction_rule(
     cursor: &OracleTokenCursor<'_>,
     clause: &CombatClause,
 ) -> MachineResult<QuotedAbilityNode> {
+    if *clause == CombatClause::CantBlockSource {
+        // CR 509.1b: the affected object may not block the source of the
+        // effect that granted the rule. The granted rule reads that source
+        // as `grantingSource`; the runtime fixes it when the rule is granted.
+        return Ok(QuotedAbilityNode {
+            rule: serde_json::json!({
+                "kind": "staticAbility",
+                "source": super::super::self_ref(),
+                "activeWhile": super::super::active_while_battlefield(),
+                "modifiers": [{
+                    "kind": "blockRestriction",
+                    "attackers": { "kind": "grantingSource" },
+                    "blockers": super::super::self_ref(),
+                }],
+            }),
+        });
+    }
     let (query, queried_side) = match clause {
+        // A count has no queried side: the affected object gains the same
+        // minimum-blockers rule on itself.
+        CombatClause::MinimumBlockers(_) => {
+            let restricted = super::super::self_ref();
+            let modifier = super::super::lower_static_combat_clause(cursor, &restricted, clause)?;
+            return Ok(QuotedAbilityNode {
+                rule: serde_json::json!({
+                    "kind": "staticAbility",
+                    "source": restricted,
+                    "activeWhile": super::super::active_while_battlefield(),
+                    "modifiers": [modifier],
+                }),
+            });
+        }
         CombatClause::CantBeBlockedBy(query) | CombatClause::CantBeBlockedExceptBy(query) => {
             (query, "blockers")
         }
@@ -184,6 +215,10 @@ pub(in crate::oracle::canonical) enum CombatClause {
     CantBeBlockedBy(ObjectQueryNode),
     /// `can't be blocked except by QUERY`: only creatures matching QUERY may block it.
     CantBeBlockedExceptBy(ObjectQueryNode),
+    /// `can't be blocked except by N or more creatures` (CR 509.1b): the
+    /// objects may be blocked only if at least N creatures block them. Menace
+    /// is the keyword form of N = 2 (CR 702.110b); this clause grants no keyword.
+    MinimumBlockers(u32),
     /// `can't block QUERY`: the objects may not block attackers matching QUERY.
     CantBlockObjects(ObjectQueryNode),
     /// `can't block it` / `can't block this creature` in a static ability
@@ -250,6 +285,7 @@ impl CombatClause {
             Self::BlockCapacity(BlockCapacity::Additional(_))
             | Self::CantBeBlockedBy(_)
             | Self::CantBeBlockedExceptBy(_)
+            | Self::MinimumBlockers(_)
             | Self::CantBlockObjects(_)
             | Self::CantBlockSource
             | Self::BlockOnly(_)
@@ -308,6 +344,20 @@ fn trailing_condition_introducer(cursor: &OracleTokenCursor<'_>) -> Option<Trail
     } else {
         None
     }
+}
+
+/// The width of `this NOUN` naming the ability's source as the blocked
+/// attacker of a temporary clause, closed by the clause's duration (`can't
+/// block this creature this turn`). A bare `it` is not read here: inside an
+/// effect it may name an antecedent instead of the source.
+fn temporary_blocked_source_operand_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if !word_at(cursor, 0, "this") {
+        return None;
+    }
+    let mut trial = cursor.clone();
+    recognize_source_reference(&mut trial, &[], None).ok()?;
+    let width = trial.position().checked_sub(cursor.position())?;
+    (width > 0 && duration_starts_at(cursor, width)).then_some(width)
 }
 
 fn duration_starts_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
@@ -744,6 +794,14 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                 cursor.enter("static.combat-restriction.blocked-source");
                 super::recognize_blocked_source_operand(cursor)?;
                 clauses.push(CombatClause::CantBlockSource);
+            } else if context == CombatClauseContext::Temporary
+                && let Some(width) = temporary_blocked_source_operand_width(cursor)
+            {
+                // `Target creature can't block this creature this turn`: the
+                // source self-reference closed by the effect's duration.
+                cursor.enter("effect.combat-restriction.blocked-source");
+                cursor.advance_to(cursor.position() + width)?;
+                clauses.push(CombatClause::CantBlockSource);
             } else {
                 cursor.enter("static.combat-restriction.blocked-attackers");
                 clauses.push(CombatClause::CantBlockObjects(recognize_object_query(
@@ -782,9 +840,15 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
                 }
             } else if word_at(cursor, 0, "except") {
                 cursor.consume_phrase(&["except", "by"])?;
-                clauses.push(CombatClause::CantBeBlockedExceptBy(
-                    recognize_blocker_query(cursor)?,
-                ));
+                if minimum_blockers_follow(cursor) {
+                    clauses.push(CombatClause::MinimumBlockers(recognize_minimum_blockers(
+                        cursor,
+                    )?));
+                } else {
+                    clauses.push(CombatClause::CantBeBlockedExceptBy(
+                        recognize_blocker_query(cursor)?,
+                    ));
+                }
             } else {
                 clauses.push(CombatClause::Prohibit(GrantedKeyword::CantBeBlocked));
             }
@@ -792,6 +856,37 @@ pub(in crate::oracle::canonical) fn recognize_combat_clause(
         _ => return Err(cursor.fail("`attack`, `block`, or `be blocked`")),
     }
     Ok(())
+}
+
+/// A written count followed by `or more`: the minimum number of blockers,
+/// not an object query.
+fn minimum_blockers_follow(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor
+        .peek()
+        .and_then(crate::oracle::canonical::numeric::parse_number_word)
+        .is_some()
+        && word_at(cursor, 1, "or")
+        && word_at(cursor, 2, "more")
+}
+
+/// `N "or" "more" "creatures"` after `except by` (CR 509.1b). The count is a
+/// written cardinal of two or more; the blockers are any creatures, so a
+/// qualified noun (`three or more Walls`) is refused.
+fn recognize_minimum_blockers(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<u32> {
+    cursor.enter("static.combat-restriction.blockers.minimum");
+    let raw = cursor
+        .peek()
+        .ok_or_else(|| cursor.fail("a written count of blockers"))?
+        .to_owned();
+    let count = crate::oracle::canonical::numeric::parse_number_word(&raw)
+        .filter(|count| *count > 1)
+        .and_then(|count| u32::try_from(count).ok())
+        .ok_or_else(|| cursor.fail("a written count of two or more blockers"))?;
+    cursor.consume(&raw)?;
+    cursor.consume_phrase(&["or", "more"])?;
+    cursor.enter("static.combat-restriction.blockers.minimum.noun");
+    cursor.consume("creatures")?;
+    Ok(count)
 }
 
 /// `QUERY ("or" "by" QUERY)*`: the blockers a `be blocked` clause names.

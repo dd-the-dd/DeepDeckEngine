@@ -30,6 +30,7 @@ use super::{
 
 const REQUIREMENT_KIND: &str = "combatRequirement";
 const CAPACITY_KIND: &str = "blockCapacity";
+const MINIMUM_BLOCKERS_KIND: &str = "minimumBlockers";
 
 /// `{"kind":"blockCapacity","objects":SELECTOR,"additional":N}` or
 /// `"anyNumber":true`: a standing capacity granted by a static ability.
@@ -214,6 +215,34 @@ impl GameEngine {
             }
         }
         Ok(false)
+    }
+
+    /// The fewest creatures that may block `attacker` (CR 509.1b): one, two
+    /// with menace (CR 702.110b), or the largest `minimumBlockers` count a
+    /// static ability applies to it.
+    pub(super) fn minimum_blockers(&self, attacker: &CardInstance) -> usize {
+        let mut minimum = if self.permanent_has_keyword(attacker, "menace") {
+            2
+        } else {
+            1
+        };
+        for (source, modifier) in self.battlefield_static_modifiers() {
+            if value_kind(&modifier) != Some(MINIMUM_BLOCKERS_KIND)
+                || !self.combat_restriction_selector_matches(
+                    &source,
+                    &modifier["objects"],
+                    attacker,
+                )
+            {
+                continue;
+            }
+            let count = modifier["count"]
+                .as_u64()
+                .and_then(|count| usize::try_from(count).ok())
+                .unwrap_or(1);
+            minimum = minimum.max(count);
+        }
+        minimum
     }
 
     /// The most attackers `blocker` may block (CR 509.1a): one, plus every

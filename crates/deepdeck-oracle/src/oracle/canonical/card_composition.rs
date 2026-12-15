@@ -922,6 +922,89 @@ fn compose_card_rules_with_sources(
             }
         }
     }
+    contrast_other_collections_with_spell_targets(abilities);
+}
+
+/// `other` in a spell's `each other QUERY` contrasts with the object the
+/// spell already referred to, not with the spell itself: a spell is never
+/// on the battlefield (CR 110.1, 608.2c reads the text as a whole), so
+/// `Put a +1/+1 counter on target creature you control. ... put a +1/+1
+/// counter on each other creature you control` (Moment of Glory) excludes
+/// the target. The query child records `excludeSource` for `other`; once
+/// the card is composed, a spell ability's battlefield collection with that
+/// marker instead `exclude`s the unconditional permanent targets
+/// referred to by an earlier or the same spell ability of its face. A
+/// permanent's ability keeps its source exclusion, and a spell without such
+/// a target keeps the marker (where it excludes nothing).
+fn contrast_other_collections_with_spell_targets(abilities: &mut [ParsedOracleAbility]) {
+    let mut referred: Vec<(Option<String>, Value)> = Vec::new();
+    for ability in abilities.iter_mut() {
+        let face = ability.source.face_id.clone();
+        let Some(rule) = ability.rule.as_mut() else {
+            continue;
+        };
+        if rule["kind"].as_str() != Some("spellAbility") {
+            continue;
+        }
+        let declared = rule
+            .get("declaration")
+            .and_then(|declaration| declaration.get("decisions"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|decision| {
+                decision["kind"].as_str() == Some("chooseTargets")
+                    && decision.get("condition").is_none_or(Value::is_null)
+                    && lowered_candidate_domains(&decision["candidates"]) == ["permanent"]
+            })
+            .filter_map(|decision| decision["id"].as_str().map(str::to_string))
+            .collect::<Vec<_>>();
+        // The declaration's chosen set (CR 115.1): every object chosen for
+        // the slot, read by the shared runtime collection.
+        referred.extend(
+            declared
+                .into_iter()
+                .map(|id| (face.clone(), json!({"kind": "chosenTargets", "id": id}))),
+        );
+        let targets = referred
+            .iter()
+            .filter(|(target_face, _)| *target_face == face)
+            .map(|(_, reference)| reference.clone())
+            .collect::<Vec<_>>();
+        let excluded = match targets.as_slice() {
+            [] => continue,
+            [single] => single.clone(),
+            _ => json!({"kind": "union", "sets": targets}),
+        };
+        if let Some(map) = rule.as_object_mut() {
+            for (key, child) in map.iter_mut() {
+                if key != "declaration" {
+                    exclude_targets_from_other_collections(child, &excluded);
+                }
+            }
+        }
+    }
+}
+
+fn exclude_targets_from_other_collections(value: &mut Value, excluded: &Value) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("eachPermanent")
+                && map.get("excludeSource").and_then(Value::as_bool) == Some(true)
+                && !map.contains_key("exclude")
+            {
+                map.remove("excludeSource");
+                map.insert("exclude".to_owned(), excluded.clone());
+                return;
+            }
+            map.values_mut()
+                .for_each(|child| exclude_targets_from_other_collections(child, excluded));
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| exclude_targets_from_other_collections(item, excluded)),
+        _ => {}
+    }
 }
 
 struct CompositionFailure {

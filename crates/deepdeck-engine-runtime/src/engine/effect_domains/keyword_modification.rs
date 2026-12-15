@@ -104,6 +104,30 @@ impl GameEngine {
 /// `{"kind": "chosenOption", "decisionId", "options"}`: the keyword one
 /// resolution `chooseOption` decision selects among the same options
 /// (CR 608.2d). Every option must be a keyword the grant supports.
+/// A rule granted until a turn boundary may name the source of the effect
+/// that granted it (`Target creature can't block this creature this turn`,
+/// CR 509.1b). That source is fixed when the rule is granted (CR 611.2c): each
+/// `grantingSource` selector becomes that one permanent.
+fn with_granting_source(rule: &Value, instance_id: &str) -> Value {
+    match rule {
+        Value::Object(map) if map.get("kind").and_then(Value::as_str) == Some("grantingSource") => {
+            json!({ "kind": "permanentInstance", "instanceId": instance_id })
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, value)| (key.clone(), with_granting_source(value, instance_id)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| with_granting_source(item, instance_id))
+                .collect(),
+        ),
+        _ => rule.clone(),
+    }
+}
+
 pub(in crate::engine) fn chosen_keyword_operand_supported(keyword: &Value) -> bool {
     keyword["decisionId"].is_string()
         && keyword["options"].as_array().is_some_and(|options| {
@@ -216,7 +240,7 @@ fn supports_known_effect(effect: &Value) -> bool {
             let temporary_static_supported = temporary_static_supported
                 && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
                 && value_kind(&effect["ability"]) == Some("staticAbility")
-                && rule_supported(&effect["ability"]);
+                && rule_supported(&with_granting_source(&effect["ability"], "granting-source"));
             // A temporary granted rule is appended to each affected permanent's
             // rules and removed at cleanup, whatever its kind (CR 113.1, 611.2c).
             let temporary_collection_supported = value_kind(&effect["object"])
@@ -231,7 +255,10 @@ fn supports_known_effect(effect: &Value) -> bool {
                     || mana_rule_supported(&effect["ability"])
                     || keyword_rule_supported(&effect["ability"])
                     || value_kind(&effect["ability"]) == Some("staticAbility")
-                        && rule_supported(&effect["ability"]));
+                        && rule_supported(&with_granting_source(
+                            &effect["ability"],
+                            "granting-source",
+                        )));
             let temporary_single_supported = (matches!(
                 value_kind(&effect["object"]),
                 Some("self" | "abilitySource")
@@ -639,7 +666,10 @@ impl GameEngine {
                         else {
                             continue;
                         };
-                        let mut ability = effect["ability"].clone();
+                        let mut ability = with_granting_source(
+                            &effect["ability"],
+                            &stack_object.card.instance_id,
+                        );
                         if let (Some(ability), Some(lifetime)) =
                             (ability.as_object_mut(), lifetime.as_object())
                         {

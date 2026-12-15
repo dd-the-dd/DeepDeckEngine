@@ -456,3 +456,50 @@ fn a_lone_restricted_blocker_needs_a_partner_able_to_block() {
         vec![("spider".to_string(), "flyer".to_string())]
     );
 }
+
+#[test]
+fn a_minimum_blocker_count_needs_that_many_able_blockers_and_completes_first() {
+    // `This creature can't be blocked except by three or more creatures.`
+    let mut engine = engine();
+    let minimum = self_static(json!({"kind":"minimumBlockers","objects":{"kind":"self"},
+        "count":3}));
+    engine.state.players[0].battlefield =
+        vec![instance("colossus", "player-0", "Creature", vec![minimum])];
+    let defenders = |count: usize| {
+        (0..count)
+            .map(|i| instance(&format!("d{i}"), "player-1", "Creature", vec![]))
+            .collect::<Vec<_>>()
+    };
+    engine.state.players[1].battlefield = defenders(2);
+    attacking(&mut engine, &["colossus"]);
+    let attackers = vec!["colossus".to_string()];
+    let none = BTreeMap::new();
+    let actions = engine.legal_blocker_actions(1, &attackers, &BTreeSet::new(), &none);
+    assert!(
+        block_pairs(&actions).is_empty(),
+        "two able creatures cannot reach three blockers (menace would allow them)"
+    );
+    assert!(can_finish(&actions, ActionKind::FinishBlockers));
+    engine.state.players[1].battlefield = defenders(3);
+    let actions = engine.legal_blocker_actions(1, &attackers, &BTreeSet::new(), &none);
+    assert_eq!(block_pairs(&actions).len(), 3);
+    // Two blockers are still incomplete: the third must be declared.
+    let used = BTreeSet::from(["d0".to_string(), "d1".to_string()]);
+    let blocks = BTreeMap::from([(
+        "colossus".to_string(),
+        vec!["d0".to_string(), "d1".to_string()],
+    )]);
+    let actions = engine.legal_blocker_actions(1, &attackers, &used, &blocks);
+    assert!(!can_finish(&actions, ActionKind::FinishBlockers));
+    assert_eq!(
+        block_pairs(&actions),
+        vec![("d2".to_string(), "colossus".to_string())]
+    );
+    let used = BTreeSet::from(["d0".to_string(), "d1".to_string(), "d2".to_string()]);
+    let blocks = BTreeMap::from([(
+        "colossus".to_string(),
+        vec!["d0".to_string(), "d1".to_string(), "d2".to_string()],
+    )]);
+    let actions = engine.legal_blocker_actions(1, &attackers, &used, &blocks);
+    assert!(can_finish(&actions, ActionKind::FinishBlockers));
+}
