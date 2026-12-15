@@ -3782,6 +3782,16 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     /// would cast one (CR 101.2): a count of that player's permanents, which
     /// the engine evaluates for the prospective caster.
     CastingPlayer,
+    /// One referenced object's property compared by a condition of an
+    /// effect program while it resolves (CR 608.2c): `Counter target spell
+    /// if its mana value is less than or equal to the number of lands you
+    /// control`. The runtime object condition reads the object's current
+    /// (or last known) characteristic and evaluates the operand with the
+    /// resolving ability's numeric evaluator at that moment, so every
+    /// operand with a value by then is admitted; of the source's own state,
+    /// only its power or toughness, which the literal consumers read too
+    /// (its counters are not proved while the ability resolves, CR 608.2h).
+    ResolvingObjectCondition,
 }
 
 impl ObjectQueryContext {
@@ -4025,6 +4035,11 @@ impl ComparisonRhsAdmission {
             // resolving ability's (CR 701.23).
             Self::CardResolution => true,
             Self::CastingPlayer => casting_player_amount(expression),
+            // The source's own power or toughness alone, which every
+            // object condition's binder reads (as `Literal` admits).
+            Self::ResolvingObjectCondition => {
+                Self::Literal.admits(expression) || !reads_source_state(expression)
+            }
         }
     }
 
@@ -4041,7 +4056,8 @@ impl ComparisonRhsAdmission {
             | Self::DeclaredTarget
             | Self::SourceBound
             | Self::CardResolution
-            | Self::CastingPlayer => true,
+            | Self::CastingPlayer
+            | Self::ResolvingObjectCondition => true,
         }
     }
 
@@ -4130,9 +4146,20 @@ pub(in crate::oracle::canonical) fn recognize_numeric_property_comparison_tail(
     cursor: &mut OracleTokenCursor<'_>,
     property: SelectorNumericProperty,
 ) -> MachineResult<SelectorPredicate> {
+    recognize_admitted_property_comparison_tail(cursor, property, ComparisonRhsAdmission::Literal)
+}
+
+/// The same comparison tail for a consumer that states when its operand is
+/// evaluated (`ComparisonRhsAdmission`), such as a resolving program's
+/// object condition.
+pub(in crate::oracle::canonical) fn recognize_admitted_property_comparison_tail(
+    cursor: &mut OracleTokenCursor<'_>,
+    property: SelectorNumericProperty,
+    admission: ComparisonRhsAdmission,
+) -> MachineResult<SelectorPredicate> {
     recognize_numeric_comparison_from(
         cursor,
-        ComparisonRhsAdmission::Literal,
+        admission,
         NumericComparisonState::Right,
         Some(property),
     )

@@ -272,3 +272,59 @@ fn a_permanent_noun_restated_after_a_battlefield_move_reads_the_moved_permanents
         "no artifact creature entered this way"
     );
 }
+
+/// `Return target creature card from your graveyard to the battlefield if
+/// its mana value is less than or equal to the number of lands you
+/// control.` (batch 44): the referenced object's property is compared, when
+/// the condition is checked during resolution (CR 608.2c), with an amount
+/// the resolving ability's numeric evaluator reads at that moment.
+fn counted_comparison_condition(mana_cost: &str, lands: usize) -> GameEngine {
+    let mut engine = engine();
+    for index in 0..lands {
+        add_permanent(&mut engine, &format!("land-{index}"), "Land", vec![]);
+    }
+    let mut definition = definition("compared", "Artifact");
+    definition.mana_cost = mana_cost.into();
+    let mut source = card_instance("p0", &definition, 402);
+    engine.prepare_battlefield_entry_identity(&mut source);
+    engine.state.players[0].battlefield.push(source.clone());
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    let condition = json!({
+        "kind": "objectMatchesFilter",
+        "object": {"kind": "self"},
+        "where": {"kind": "compare",
+            "left": {"kind": "manaValueOf", "object": {"kind": "candidate"}},
+            "operator": "<=",
+            "right": {"kind": "countPermanents", "player": controller(),
+                "where": type_is("Land")}},
+    });
+    engine.state.stack.push(StackObject {
+        id: "batch44-stack".into(),
+        controller: "p0".into(),
+        card: source,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("activatedAbility".into()),
+        ability_rule: Some(
+            json!({"kind": "activatedAbility", "source": {"kind": "self"},
+            "costs": [], "effects": [{"kind": "conditional", "condition": condition,
+                "then": [draw(1)]}]}),
+        ),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    });
+    engine.resolve_top_stack(&mut Choose(1)).unwrap();
+    engine
+}
+
+#[test]
+fn an_object_condition_compares_its_property_with_a_counted_amount() {
+    for (mana_cost, lands, drawn) in [("{3}", 3, 1), ("{3}", 2, 0), ("{1}", 4, 1), ("{4}", 0, 0)] {
+        let engine = counted_comparison_condition(mana_cost, lands);
+        assert_eq!(
+            engine.state.players[0].hand.len(),
+            drawn,
+            "mana value of {mana_cost} against {lands} lands, counted at resolution"
+        );
+    }
+}

@@ -1259,7 +1259,11 @@ fn recognize_definite_genitive_relation_atom(
         )?;
         consume_current(cursor)?;
         cursor.enter("condition.sentence.object.comparison");
-        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        let predicate = recognize_admitted_property_comparison_tail(
+            cursor,
+            property,
+            object_condition_admission(context),
+        )?;
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
     }
@@ -1463,7 +1467,11 @@ fn recognize_source_condition_atom(
         )?;
         consume_current(cursor)?;
         cursor.enter("condition.source.comparison");
-        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        let predicate = recognize_admitted_property_comparison_tail(
+            cursor,
+            property,
+            object_condition_admission(context),
+        )?;
         return finish_referenced_object(
             cursor,
             context,
@@ -2147,7 +2155,11 @@ fn recognize_referenced_object_atom(
         )?;
         consume_current(cursor)?;
         cursor.enter("condition.sentence.object.comparison");
-        let predicate = recognize_numeric_property_comparison_tail(cursor, property)?;
+        let predicate = recognize_admitted_property_comparison_tail(
+            cursor,
+            property,
+            object_condition_admission(context),
+        )?;
         let object = anaphor.typed_by(&predicate);
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
@@ -4529,6 +4541,26 @@ fn try_recognize_universal_quantity_atom(
         },
     )
     .map(Some)
+}
+
+/// When a referenced object's property is compared (`if its mana value is
+/// less than or equal to the number of lands you control`): a condition of
+/// an effect program is checked while the program resolves (CR 608.2c), when
+/// the runtime object condition evaluates any operand with a value by then
+/// (`ComparisonRhsAdmission::ResolvingObjectCondition`). An intervening `if`
+/// (CR 603.4) or a static condition has no such evaluator and keeps the
+/// literal operands.
+fn object_condition_admission(context: &ConditionContext<'_>) -> ComparisonRhsAdmission {
+    if context.program.is_some()
+        && !matches!(
+            context.scope,
+            ConditionScope::Static | ConditionScope::TriggerGuard
+        )
+    {
+        ComparisonRhsAdmission::ResolvingObjectCondition
+    } else {
+        ComparisonRhsAdmission::Literal
+    }
 }
 
 fn finish_referenced_object(
