@@ -197,7 +197,10 @@ fn an_agent_observation_carries_the_engine_calculated_stats_of_a_pumped_creature
     let observation = project_ai_state(view.state.clone(), &request);
 
     let stats = &observation.calculated_stats["pumped-wurm"];
-    assert_eq!((stats.current_power, stats.current_toughness), (8, 8));
+    assert_eq!(
+        (stats.current_power, stats.current_toughness),
+        (Some(8), Some(8))
+    );
     let json = serde_json::to_value(&observation).expect("observation serializes");
     assert_eq!(json["calculatedStats"]["pumped-wurm"]["currentPower"], 8);
     assert_eq!(
