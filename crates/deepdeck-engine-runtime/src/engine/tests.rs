@@ -478,6 +478,9 @@ mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
+#[path = "tests/static_modifier_frame_runtime.rs"]
+mod static_modifier_frame_runtime;
+
 #[path = "tests/final_board_runtime.rs"]
 mod final_board_runtime;
 
