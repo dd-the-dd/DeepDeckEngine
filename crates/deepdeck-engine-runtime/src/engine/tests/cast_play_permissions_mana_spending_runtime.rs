@@ -570,3 +570,117 @@ fn a_spent_mana_rider_protects_only_the_matching_spell_it_pays_for() {
         assert_eq!(payment.pool_indices, vec![0]);
     }
 }
+
+struct FirstOption;
+
+impl DecisionProvider for FirstOption {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        _request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        Ok(0)
+    }
+}
+
+/// Airbend (keyword action, card reminder text): while the exiled card is
+/// exiled, its owner may cast it for {2} rather than its mana cost. The
+/// permission is the one the compiler emits for the real card. Its owner is
+/// then offered the cast from exile with the {2} alternative cost, payable by
+/// two lands that could never pay the card's own {4}{R}{R}.
+#[test]
+fn an_airbended_card_is_cast_by_its_owner_for_two() {
+    let rules = parsed_rules(
+        "Airbending Lesson",
+        "Instant — Lesson",
+        "{1}{W}",
+        "Airbend target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nDraw a card.",
+    );
+    let grant = rules[0]["effects"]
+        .as_array()
+        .expect("effects")
+        .iter()
+        .find(|effect| effect["kind"] == "grantPermission")
+        .cloned()
+        .expect("airbend grants a cast permission");
+    let binding = grant["action"]["card"]["binding"]
+        .as_str()
+        .expect("the exiled card binding")
+        .to_string();
+    let mut e = engine();
+    let expensive: CardDefinition = serde_json::from_value(json!({
+        "id":"exiled-blast","name":"exiled-blast","typeLine":"Instant",
+        "manaCost":"{4}{R}{R}","rules":[{"kind":"spellAbility","source":{"kind":"self"},
+            "effects":[{"kind":"gainLife","player":{"kind":"abilityController"},"amount":1}]}]}))
+    .expect("bounded definition");
+    let exiled = card_instance("player-1", &expensive, 0);
+    e.state.players[1].exile.push(exiled.clone());
+    for id in ["mountain-a", "mountain-b"] {
+        put_onto_battlefield(&mut e, 1, &tapping_land(id, "Land", "{R}"));
+    }
+    e.state.step = GameStep::PrecombatMain;
+    e.state.active_player = 1;
+    e.state.priority_player = Some(1);
+    e.admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted with an incarnation");
+    let stack = StackObject {
+        id: "airbend".to_string(),
+        controller: "player-0".to_string(),
+        card: card_instance("player-0", &definition("lesson", "Instant", vec![]), 0),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: None,
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let mut bindings = BTreeMap::new();
+    bindings.insert(
+        binding,
+        RuntimeBinding::Objects(vec![exiled.instance_id.clone()]),
+    );
+    assert!(effect_supported(&grant), "{grant:#}");
+    e.execute_effects(
+        &json!([grant]),
+        &stack,
+        &mut bindings,
+        &mut BTreeMap::new(),
+        &mut FirstOption,
+    )
+    .expect("the permission resolves");
+    let permission = e
+        .state
+        .permissions
+        .iter()
+        .find(|permission| permission["cardInstanceId"] == exiled.instance_id.as_str())
+        .expect("the owner's permission");
+    assert_eq!(permission["playerId"], "player-1");
+    assert_eq!(permission["alternativeManaCost"], "{2}");
+    let casts = e
+        .legal_priority_actions(1)
+        .into_iter()
+        .filter(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.card_instance_id.as_deref() == Some(exiled.instance_id.as_str())
+        })
+        .collect::<Vec<_>>();
+    assert!(!casts.is_empty(), "the owner may cast the airbended card");
+    for cast in &casts {
+        assert_eq!(
+            cast.decisions["castSourceZone"], "exile",
+            "{:#?}",
+            cast.decisions
+        );
+        assert_eq!(
+            cast.decisions["alternativeManaCost"], "{2}",
+            "{:#?}",
+            cast.decisions
+        );
+    }
+    assert!(
+        !e.legal_priority_actions(0).iter().any(|action| {
+            action.card_instance_id.as_deref() == Some(exiled.instance_id.as_str())
+        }),
+        "only its owner may cast it"
+    );
+}

@@ -3574,7 +3574,9 @@ fn lower_local_effect_sequence_with_collections(
                     }
                 }
             }
-            LocalEffectNode::ZoneChange(zone_change) => {
+            node @ (LocalEffectNode::ZoneChange(zone_change)
+            | LocalEffectNode::Airbend(zone_change)) => {
+                let airbend = matches!(node, LocalEffectNode::Airbend(_));
                 // `other` after an earlier target can express a relation to
                 // that target. A new collection must not approximate it as
                 // source exclusion while distinct-target constraints are absent.
@@ -3628,7 +3630,8 @@ fn lower_local_effect_sequence_with_collections(
                 // A later card action reading `that card`/`it` names the object
                 // this exile produced; record that result only when it is read.
                 if zone_change.action == ZoneChangeAction::Exile
-                    && (reads_card_collection_reference(&sequence.effects[effect_index + 1..])
+                    && (airbend
+                        || reads_card_collection_reference(&sequence.effects[effect_index + 1..])
                         || collections
                             .continuation_reads_cards_after(effect_index, sequence.effects.len()))
                 {
@@ -3647,7 +3650,24 @@ fn lower_local_effect_sequence_with_collections(
                         collections.observe_exiled_objects(literal_maximum)
                     });
                 }
+                let exiled_binding = operation["bind"].as_str().map(str::to_string);
                 effects.push(operation);
+                // Airbend: while each exiled card remains exiled, its owner
+                // may cast it for {2} rather than its mana cost (CR 118.9
+                // alternative cost; CR 108.3 owner; CR 400.7 new object).
+                if airbend && let Some(binding) = exiled_binding {
+                    let card = if single_scalar {
+                        json!({"kind":"boundObject", "binding":binding})
+                    } else {
+                        json!({"kind":"boundObjects", "binding":binding})
+                    };
+                    effects.push(json!({"kind":"grantPermission",
+                        "player":{"kind":"ownerOf", "object":{"kind":"permittedCard"}},
+                        "action":{"kind":"cast", "card":card,
+                            "normalTimingApplies":true, "normalCostsApply":true,
+                            "alternativeManaCost":"{2}"},
+                        "duration":{"kind":"whileInExile"}}));
+                }
                 if let Some(target_id) = scalar_id {
                     target_bindings.push((
                         TargetBinding {

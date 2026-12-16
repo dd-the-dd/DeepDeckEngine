@@ -3959,6 +3959,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             return Ok(memory.into_sequence());
                         }
                         if cursor.peek().is_some_and(|raw| raw == "(")
+                            && !foreign_reminder_starts(cursor)
                             && let Some(creation) = memory
                                 .effects
                                 .last()
@@ -4604,6 +4605,21 @@ pub(in crate::oracle::canonical) fn skip_balanced_parenthetical(
     Ok(())
 }
 
+/// Lexical lookahead: a parenthetical after a token creation that cannot
+/// describe the created token (CR 207.2). A token description names the
+/// token (`It's ...`, `They're ...`, `A Food token is ...`); a reminder that
+/// opens with `Then`, `To`, `You`, or a list item followed by a comma
+/// (`Then exile this card.` of an Adventure, CR 715.4; `To mill three cards,
+/// ...`; `Assassins, Mercenaries, ... are outlaws.`) restates another rule and
+/// is ordinary reminder text.
+fn foreign_reminder_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek_ahead(1).is_some_and(|raw| {
+        ["then", "to", "you"]
+            .iter()
+            .any(|word| raw.eq_ignore_ascii_case(word))
+    }) || cursor.peek_ahead(2) == Some(",")
+}
+
 /// Whether a parenthetical opening with an activation sentence stands at the
 /// cursor (`(Activate only as an instant. ...)`). Lexical lookahead only.
 pub(in crate::oracle::canonical) fn activation_parenthetical_starts(
@@ -5037,6 +5053,12 @@ fn recognize_imperative_frame(
             recognize_surveil_effect(cursor, antecedent).map(LocalEffectNode::Surveil)
         }
         VerbLemma::Earthbend => recognize_earthbend_action(cursor).map(LocalEffectNode::Earthbend),
+        // `airbend OBJECTS`: the shared exile operand of declared targets.
+        VerbLemma::Airbend => recognize_zone_change_effect_with_policy(
+            cursor,
+            ZoneChangeTargetSupport::TargetCollection,
+            context.zone_change_domains,
+        ),
         VerbLemma::Search => super::recognize_library_search_action(cursor)
             .map(LocalEffectNode::ControllerLibrarySearch),
         VerbLemma::Transform => {

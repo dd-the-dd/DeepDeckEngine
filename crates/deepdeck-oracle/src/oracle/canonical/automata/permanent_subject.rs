@@ -440,7 +440,7 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             Some(targets) => singular_permanent_target(targets, effect_index),
             None => None,
         }),
-        LocalEffectNode::ZoneChange(node) => {
+        LocalEffectNode::ZoneChange(node) | LocalEffectNode::Airbend(node) => {
             Local(singular_permanent_target(&node.target, effect_index))
         }
         LocalEffectNode::TransformPermanent(node) => {

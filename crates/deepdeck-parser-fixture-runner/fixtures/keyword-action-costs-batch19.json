@@ -434,7 +434,7 @@
       }
     },
     {
-      "id": "aang-the-last-airbender-exact-airbend-effect-awaits-verb-row",
+      "id": "aang-the-last-airbender-exact-airbend-effect",
       "request": {
         "cardName": "Aang, the Last Airbender",
         "typeLine": "Legendary Creature — Human Avatar Ally",
@@ -444,14 +444,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "state": "effect.unsupported-verb.airbend"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
