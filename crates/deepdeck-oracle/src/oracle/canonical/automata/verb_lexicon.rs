@@ -106,6 +106,10 @@ pub(in crate::oracle::canonical) enum VerbLemma {
     Surveil,
     /// `earthbend N` (the keyword action of the same name).
     Earthbend,
+    /// Airbend (TLA keyword action, card reminder text): exile the
+    /// object; while it is exiled its owner may cast it for {2} rather
+    /// than its mana cost.
+    Airbend,
     /// `transform OBJECT` (CR 701.28).
     Transform,
     /// `double QUANTITY` (CR 701.10).
@@ -1325,6 +1329,18 @@ const NON_PERFORMED_LEXICON: &[VerbEntry] = &[
             present_participle: "earthbending",
         },
         frames: &[ArgumentFrame::KeywordAmount],
+        voices: &[Voice::Active],
+    },
+    VerbEntry {
+        lemma: VerbLemma::Airbend,
+        forms: VerbForms {
+            base: "airbend",
+            third_person_singular: "airbends",
+            past: "airbent",
+            past_participle: "airbent",
+            present_participle: "airbending",
+        },
+        frames: &[ArgumentFrame::ObjectSelection],
         voices: &[Voice::Active],
     },
     VerbEntry {

@@ -1,0 +1,282 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch43/airbend",
+  "cases": [
+    {
+      "id": "exact-airbending-lesson",
+      "request": {
+        "cardName": "Airbending Lesson",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{2}{W}",
+        "oracleText": "Airbend target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "exilePermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/1/player/object/kind",
+                "equals": "permittedCard"
+              },
+              {
+                "pointer": "/effects/1/action/alternativeManaCost",
+                "equals": "{2}"
+              },
+              {
+                "pointer": "/effects/1/duration/kind",
+                "equals": "whileInExile"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-aang-airbending-master",
+      "request": {
+        "cardName": "Aang, Airbending Master",
+        "typeLine": "Legendary Creature — Human Avatar Ally",
+        "manaCost": "{4}{W}",
+        "oracleText": "When Aang enters, airbend another target creature. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever one or more creatures you control leave the battlefield without dying, you get an experience counter.\nAt the beginning of your upkeep, create a 1/1 white Ally creature token for each experience counter you have.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-glider-staff",
+      "request": {
+        "cardName": "Glider Staff",
+        "typeLine": "Artifact — Equipment",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this Equipment enters, airbend up to one target creature. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nEquipped creature gets +1/+1 and has flying.\nEquip {2}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-whirlwind-technique",
+      "request": {
+        "cardName": "Whirlwind Technique",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{4}{U}{U}",
+        "oracleText": "Target player draws two cards, then discards a card.\nAirbend up to two target creatures. (To airbend a creature, exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-airbenders-reversal",
+      "request": {
+        "cardName": "Airbender's Reversal",
+        "typeLine": "Instant — Lesson",
+        "manaCost": "{1}{W}",
+        "oracleText": "Choose one —\n• Destroy target attacking creature.\n• Airbend target creature you control. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-aang-the-last-airbender",
+      "request": {
+        "cardName": "Aang, the Last Airbender",
+        "typeLine": "Legendary Creature — Human Avatar Ally",
+        "manaCost": "{3}{W}",
+        "oracleText": "Flying\nWhen Aang enters, airbend up to one other target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever you cast a Lesson spell, Aang gains lifelink until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-appa-steadfast-guardian",
+      "request": {
+        "cardName": "Appa, Steadfast Guardian",
+        "typeLine": "Legendary Creature — Bison Ally",
+        "manaCost": "{2}{W}{W}",
+        "oracleText": "Flash\nFlying\nWhen Appa enters, airbend any number of other target nonland permanents you control. (Exile them. While each one is exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever you cast a spell from exile, create a 1/1 white Ally creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantPermission"
+              },
+              {
+                "pointer": "/effects/1/action/card/kind",
+                "equals": "boundObjects"
+              },
+              {
+                "pointer": "/effects/1/action/alternativeManaCost",
+                "equals": "{2}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-airbender-ascension",
+      "request": {
+        "cardName": "Airbender Ascension",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "When this enchantment enters, airbend up to one target creature.\nWhenever a creature you control enters, put a quest counter on this enchantment.\nAt the beginning of your end step, if this enchantment has four or more quest counters on it, exile up to one target creature you control, then return it to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-appa-loyal-sky-bison",
+      "request": {
+        "cardName": "Appa, Loyal Sky Bison",
+        "typeLine": "Legendary Creature — Bison Ally",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Flying\nWhenever Appa enters or attacks, choose one —\n• Target creature you control gains flying until end of turn.\n• Airbend another target nonland permanent you control. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-monk-gyatso",
+      "request": {
+        "cardName": "Monk Gyatso",
+        "typeLine": "Legendary Creature — Human Monk",
+        "manaCost": "{3}{W}",
+        "oracleText": "Whenever another creature you control becomes the target of a spell or ability, you may airbend that creature. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-the-legend-of-yangchen",
+      "request": {
+        "cardName": "The Legend of Yangchen // Avatar Yangchen",
+        "typeLine": "Enchantment — Saga // Legendary Creature — Avatar",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "944ddbe5-45bf-44c3-aad5-b051ec79ae8b:face-0",
+            "name": "The Legend of Yangchen",
+            "typeLine": "Enchantment — Saga",
+            "manaCost": "{3}{W}{W}",
+            "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Starting with you, each player chooses up to one permanent with mana value 3 or greater from among permanents your opponents control. Exile those permanents.\nII — You may have target opponent draw three cards. If you do, draw three cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "944ddbe5-45bf-44c3-aad5-b051ec79ae8b:face-1",
+            "name": "Avatar Yangchen",
+            "typeLine": "Legendary Creature — Avatar",
+            "manaCost": "",
+            "oracleText": "Flying\nWhenever you cast your second spell each turn, airbend up to one other target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)",
+            "power": "4",
+            "toughness": "5",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-airbend-opponent-artifact-then-life",
+      "request": {
+        "cardName": "Synthetic Gust",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{W}",
+        "oracleText": "Airbend up to one target artifact an opponent controls. You gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-airbend-target-spell",
+      "request": {
+        "cardName": "Synthetic Spell Gust",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Airbend target spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

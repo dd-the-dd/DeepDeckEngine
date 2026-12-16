@@ -38,6 +38,7 @@ pub(in crate::oracle::canonical) fn produces_mana_while_resolving(
         | LocalEffectNode::MoveCards(_)
         | LocalEffectNode::ZoneBatch(_)
         | LocalEffectNode::ZoneChange(_)
+        | LocalEffectNode::Airbend(_)
         | LocalEffectNode::TargetCardZoneChange(_)
         | LocalEffectNode::CreateExplicitTokens(_)
         | LocalEffectNode::CreateTokens(_)
@@ -200,11 +201,13 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             };
             source_is_library || destination_is_library
         }
-        LocalEffectNode::ZoneChange(movement) => match movement.action {
-            ZoneChangeAction::Exile | ZoneChangeAction::Destroy => false,
-            ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand) => false,
-            ZoneChangeAction::Move(ZoneChangeDestination::OwnerLibrary(_)) => true,
-        },
+        LocalEffectNode::ZoneChange(movement) | LocalEffectNode::Airbend(movement) => {
+            match movement.action {
+                ZoneChangeAction::Exile | ZoneChangeAction::Destroy => false,
+                ZoneChangeAction::Move(ZoneChangeDestination::OwnerHand) => false,
+                ZoneChangeAction::Move(ZoneChangeDestination::OwnerLibrary(_)) => true,
+            }
+        }
         LocalEffectNode::ZoneBatch(movement) => match movement.collection {
             ZoneCollectionNode::AllGraveyards | ZoneCollectionNode::OpponentGraveyards => false,
         },

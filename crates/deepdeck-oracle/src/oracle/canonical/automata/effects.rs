@@ -1008,11 +1008,22 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
     let mut action = None;
     let mut target = None;
     let mut related: Option<super::PermanentSelectionOperandNode> = None;
+    // `airbend OBJECTS` reads the exile operand; the parent adds the cast
+    // permission the keyword action defines.
+    let mut airbend = false;
     loop {
         state = match state {
             ZoneChangeState::Action => {
                 cursor.enter("effect.zone-change.action");
                 action = Some(match cursor.peek() {
+                    Some(raw) if is_verb_form(&raw, VerbLemma::Airbend, VerbForm::Base) => {
+                        cursor.consume(
+                            crate::oracle::canonical::automata::verb_entry(VerbLemma::Airbend)
+                                .surface(VerbForm::Base),
+                        )?;
+                        airbend = true;
+                        ZoneChangeAction::Exile
+                    }
                     Some(raw) if is_verb_form(&raw, VerbLemma::Exile, VerbForm::Base) => {
                         cursor.consume(
                             crate::oracle::canonical::automata::verb_entry(VerbLemma::Exile)
@@ -1099,6 +1110,10 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
                     && exiled_spell_selector(&slot.selector)
                 {
                     cursor.enter("effect.zone-change.target.exiled-spell");
+                    // Airbending a spell exiles it from the stack; the cast
+                    // permission over a card that left the stack has no
+                    // lowering yet.
+                    cursor.require(!airbend, "an airbended permanent, not a spell")?;
                     cursor.require(
                         slot.cardinality.maximum == 1
                             || support == ZoneChangeTargetSupport::TargetCollection,
@@ -1318,13 +1333,22 @@ pub(in crate::oracle::canonical) fn recognize_zone_change_effect_with_policy(
             }
             ZoneChangeState::Complete => {
                 cursor.enter("effect.zone-change.complete");
-                return Ok(LocalEffectNode::ZoneChange(ZoneChangeEffectNode {
+                let node = ZoneChangeEffectNode {
                     action: cursor.require_value(action, "a populated zone-change action")?,
                     target: cursor.require_value(target, "a populated zone-change target")?,
                     regeneration: ZoneChangeRegenerationPolicy::Allowed,
                     until: None,
                     related,
-                }));
+                };
+                if airbend {
+                    cursor.enter("effect.zone-change.airbend");
+                    cursor.require(
+                        node.related.is_none(),
+                        "the airbended objects alone, without a related operand",
+                    )?;
+                    return Ok(LocalEffectNode::Airbend(node));
+                }
+                return Ok(LocalEffectNode::ZoneChange(node));
             }
         };
     }
