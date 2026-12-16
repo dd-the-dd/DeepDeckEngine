@@ -109,3 +109,26 @@ Full-game simulations (`cargo test --test slow`) run in the non-blocking `slow`
 job on pushes to main and on manual dispatch.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## Supporters
+
+DeepDeckEngine is free and open source. Members of the
+[Deep Deck League Patreon](https://www.patreon.com/c/DeepDeckLeague) help pay
+for the servers and the work behind it. Names appear here with each member's
+consent, as they asked to be credited.
+
+### Founders
+
+Ten numbered seats. All seats are open.
+
+### League Architects
+
+Be the first.
+
+### Decksmiths
+
+Be the first.
+
+### A Little Mana
+
+Be the first.
