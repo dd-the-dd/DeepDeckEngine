@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch44/counted-comparison",
+  "cases": [
+    {
+      "id": "exact-dispersal-shield",
+      "request": {
+        "cardName": "Dispersal Shield",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Counter target spell if its mana value is less than or equal to the greatest mana value among permanents you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "objectMatchesFilter"
+              },
+              {
+                "pointer": "/effects/0/condition/object/id",
+                "equals": "targetSpell"
+              },
+              {
+                "pointer": "/effects/0/condition/where/operator",
+                "equals": "<="
+              },
+              {
+                "pointer": "/effects/0/condition/where/left/kind",
+                "equals": "manaValueOf"
+              },
+              {
+                "pointer": "/effects/0/condition/where/right/kind",
+                "equals": "greatestManaValue"
+              },
+              {
+                "pointer": "/effects/0/then/0/kind",
+                "equals": "counterSpell"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-quag-feast",
+      "request": {
+        "cardName": "Quag Feast",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Choose target creature, planeswalker, or Vehicle. Mill two cards, then destroy the chosen permanent if its mana value is less than or equal to the number of cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-desperate-plea",
+      "request": {
+        "cardName": "Desperate Plea",
+        "typeLine": "Sorcery — Lesson",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, sacrifice a creature.\nChoose one or both —\n• Return target creature card from your graveyard to the battlefield if its power is less than or equal to the sacrificed creature's power.\n• Destroy target creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-bortuk-bonerattle",
+      "request": {
+        "cardName": "Bortuk Bonerattle",
+        "typeLine": "Legendary Creature — Troll Shaman",
+        "manaCost": "{4}{B}{G}",
+        "oracleText": "Domain — When Bortuk Bonerattle enters, if you cast it, choose target creature card in your graveyard. Return that card to the battlefield if its mana value is less than or equal to the number of basic land types among lands you control. Otherwise, put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-exert-influence",
+      "request": {
+        "cardName": "Exert Influence",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{U}",
+        "oracleText": "Converge — Gain control of target creature if its power is less than or equal to the number of colors of mana spent to cast this spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-agadeem-occultist",
+      "request": {
+        "cardName": "Agadeem Occultist",
+        "typeLine": "Creature — Human Shaman Ally",
+        "manaCost": "{2}{B}",
+        "oracleText": "{T}: Put target creature card from an opponent's graveyard onto the battlefield under your control if its mana value is less than or equal to the number of Allies you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-destroy-if-mana-value-at-most-cards-in-hand",
+      "request": {
+        "cardName": "Test Sorcery",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Destroy target artifact if its mana value is less than or equal to the number of cards in your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/condition/kind",
+                "equals": "objectMatchesFilter"
+              },
+              {
+                "pointer": "/effects/0/condition/where/right/kind",
+                "equals": "countCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-intervening-if-counted-comparison",
+      "request": {
+        "cardName": "Test Enchantment",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever you cast a spell, if its mana value is less than or equal to the number of lands you control, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-counters-operand",
+      "request": {
+        "cardName": "Test Artifact",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Return target creature to its owner's hand if its mana value is less than or equal to the number of charge counters on this artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
