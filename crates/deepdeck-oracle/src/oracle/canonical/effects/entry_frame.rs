@@ -139,35 +139,31 @@ fn lower_entry_copy(
         "decisionId": ENTRY_COPY_DECISION,
         "tapped": tapped,
     });
+    // CR 707.9b: the exceptions are the shared copiable-value modification
+    // list every copy applies (token, stack and entry copies). `isn't
+    // legendary` and granted keywords alone keep their established fields;
+    // any other exception puts the whole list in `except`.
+    cursor.enter("replacement.entry-frame.copy-exception.runtime");
+    let except =
+        lower_copy_exception_list(&copy.exceptions).map_err(|expected| cursor.fail(expected))?;
+    let legacy = except.iter().all(|exception| {
+        matches!(exception["kind"].as_str(), Some("grantKeyword"))
+            || (exception["kind"] == "removeSupertype" && exception["supertype"] == "Legendary")
+    });
+    if !legacy {
+        operation["except"] = Value::Array(except);
+        return Ok((decision, operation));
+    }
     if copy.exceptions.not_legendary {
         operation["removeLegendary"] = json!(true);
     }
-    cursor.enter("replacement.entry-frame.copy-exception.runtime");
-    cursor.require(
-        !copy.exceptions.no_mana_cost,
-        "a copy exception the entry copy applies: granted keywords or `isn't legendary`",
-    )?;
-    if let Some(changes) = &copy.exceptions.changes {
-        cursor.enter("replacement.entry-frame.copy-exception.runtime");
-        cursor.require(
-            changes.subtypes.is_empty()
-                && changes.supertypes.is_empty()
-                && changes.copy_name.is_none()
-                && changes.card_types.is_empty()
-                && changes.colors.is_none()
-                && changes.base_power_toughness().is_none()
-                && changes.characteristics.abilities.is_empty()
-                && !changes.characteristics.keywords.is_empty(),
-            "a copy exception the entry copy applies: granted keywords or `isn't legendary`",
-        )?;
-        operation["grantKeywords"] = json!(
-            changes
-                .characteristics
-                .keywords
-                .iter()
-                .map(|keyword| keyword.canonical_name())
-                .collect::<Vec<_>>()
-        );
+    let keywords = except
+        .iter()
+        .filter(|exception| exception["kind"] == "grantKeyword")
+        .map(|exception| exception["keyword"].clone())
+        .collect::<Vec<_>>();
+    if !keywords.is_empty() {
+        operation["grantKeywords"] = Value::Array(keywords);
     }
     Ok((decision, operation))
 }

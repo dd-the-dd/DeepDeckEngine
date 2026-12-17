@@ -373,6 +373,22 @@ impl GameEngine {
                             "ability": { "kind": keyword },
                         }));
                     }
+                    // CR 707.9b: the stated exceptions are part of the
+                    // copy's copiable values, the same modification list a
+                    // token or stack copy applies; a later copy of this
+                    // permanent copies them too.
+                    if let Some(exceptions) = operation["except"].as_array() {
+                        let source = Self::entering_replacement_source(card, decision_id);
+                        for exception in exceptions {
+                            self.apply_copy_exception(
+                                &mut card.definition,
+                                exception,
+                                &source,
+                                &BTreeMap::new(),
+                                decisions,
+                            )?;
+                        }
+                    }
                     card.tapped = operation["tapped"].as_bool().unwrap_or(false);
                 }
                 Some("copyEnteringEquipment") => {

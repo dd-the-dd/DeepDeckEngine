@@ -117,7 +117,10 @@ pub(super) fn entry_counted_action_supported(operation: &Value) -> bool {
 impl GameEngine {
     /// The replacement's own source while the permanent enters: the entering
     /// card, controlled by its entering controller (CR 614.12).
-    fn entering_replacement_source(card: &CardInstance, decision_id: &str) -> StackObject {
+    pub(in crate::engine) fn entering_replacement_source(
+        card: &CardInstance,
+        decision_id: &str,
+    ) -> StackObject {
         StackObject {
             id: format!("entryReplacement:{}:{decision_id}", card.instance_id),
             controller: card.controller.clone(),

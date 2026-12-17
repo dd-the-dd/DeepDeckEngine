@@ -928,12 +928,12 @@
       }
     },
     {
-      "id": "near-miss-copy-exception-without-runtime-primitive",
+      "id": "near-miss-copy-exception-the-entry-copy-cannot-apply",
       "request": {
         "cardName": "Probe Mimic",
         "typeLine": "Creature — Shapeshifter",
         "manaCost": "{3}{U}",
-        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's an artifact in addition to its other types.",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has this ability.",
         "layout": "normal",
         "faces": []
       },
@@ -943,7 +943,7 @@
         "diagnostics": [
           {
             "abilityIndex": 0,
-            "state": "replacement.entry-frame.copy-exception.runtime"
+            "state": "replacement.entry-frame.copy-exception.this-ability"
           }
         ]
       }
