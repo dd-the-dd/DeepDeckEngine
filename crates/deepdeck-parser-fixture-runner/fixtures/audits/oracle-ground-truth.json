@@ -17116,13 +17116,13 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 4,
         "abilities": [
           {
             "index": 0,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "triggeredAbility"
           },
@@ -17134,7 +17134,7 @@
           },
           {
             "index": 2,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "staticAbility"
           },
@@ -17143,15 +17143,6 @@
             "status": "canonical",
             "recognizer": "native",
             "abilityType": "manaAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_context_binding_failure",
-            "automaton": "card-context-binding",
-            "state": "binding.chosen-card-name.consumer",
-            "found": "a chosen card name reference"
           }
         ]
       }

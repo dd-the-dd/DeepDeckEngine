@@ -152,3 +152,120 @@ fn chosen_name_persists_and_drives_tax_prohibition_and_mana_exception() {
             && action.decisions.get("manaAbility") != Some(&Value::Bool(true))
     }));
 }
+
+const HAMLET_ORACLE: &str = "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}.";
+
+/// Petrified Hamlet (CR 603.6a, 607.2): a name chosen by the source's own
+/// enter trigger, rather than an entry replacement, is stored on the
+/// permanent when the trigger resolves; the source's other abilities then
+/// read it like an as-enters choice. Before that, no object has the name.
+#[test]
+fn a_name_chosen_by_an_enter_trigger_persists_and_binds_its_source() {
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Petrified Hamlet".to_string(),
+        type_line: "Land".to_string(),
+        mana_cost: None,
+        oracle_text: Some(HAMLET_ORACLE.to_string()),
+        layout: None,
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.diagnostics);
+    let rules = parsed
+        .abilities
+        .iter()
+        .filter_map(|ability| ability.rule.clone())
+        .collect::<Vec<_>>();
+    let trigger = rules[0].clone();
+    assert_eq!(
+        trigger["effects"][0]["persistOn"],
+        json!({ "kind": "self" })
+    );
+
+    let mut hamlet_definition = test_definition("petrified-hamlet", "Land");
+    hamlet_definition.name = "Petrified Hamlet".to_string();
+    hamlet_definition.rules = rules;
+    let hamlet = test_instance("petrified-hamlet", hamlet_definition, "player-0");
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(hamlet.clone());
+    let mut named_land = test_definition("named-land", "Land");
+    named_land.name = "Named Device".to_string();
+    engine.state.players[1].battlefield = vec![
+        test_instance(
+            "named-device",
+            named_device_definition("Named Device"),
+            "player-1",
+        ),
+        test_instance("named-land", named_land, "player-1"),
+    ];
+    for permanent in &mut engine.state.players[1].battlefield {
+        permanent.owner = "player-1".to_string();
+        permanent.controller = "player-1".to_string();
+    }
+    engine.state.active_player = 1;
+    engine.state.priority_player = Some(1);
+    engine.state.step = GameStep::PrecombatMain;
+    let non_mana_activation = |engine: &mut GameEngine| {
+        engine.legal_priority_actions(1).iter().any(|action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("named-device")
+                && action.decisions.get("manaAbility") != Some(&Value::Bool(true))
+        })
+    };
+    let land_mana = |engine: &mut GameEngine| {
+        engine.legal_priority_actions(1).iter().any(|action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("named-land")
+        })
+    };
+    assert!(
+        non_mana_activation(&mut engine),
+        "before the trigger resolves, no name is chosen"
+    );
+    assert!(
+        !land_mana(&mut engine),
+        "no land has the chosen name before it is chosen"
+    );
+
+    let stack_object = StackObject {
+        id: "stack:hamlet-trigger".to_string(),
+        controller: "player-0".to_string(),
+        card: hamlet,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("triggeredAbility".to_string()),
+        ability_rule: Some(trigger.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+        .execute_effects(
+            &trigger["effects"],
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut NamedDeviceDecisionProvider,
+        )
+        .expect("the enter trigger resolves");
+
+    let stored = &engine.state.players[0].battlefield[0].definition;
+    assert_eq!(
+        stored_decision_value(stored, "chosenCardName"),
+        Some("Named Device")
+    );
+    assert!(
+        !non_mana_activation(&mut engine),
+        "the stored name drives the activation prohibition"
+    );
+    assert!(
+        land_mana(&mut engine),
+        "a land with the chosen name has the granted mana ability"
+    );
+    assert!(engine.legal_priority_actions(1).iter().any(|action| {
+        action.kind == ActionKind::ActivateAbility
+            && action.card_instance_id.as_deref() == Some("named-device")
+            && action.decisions.get("manaAbility") == Some(&Value::Bool(true))
+    }));
+}

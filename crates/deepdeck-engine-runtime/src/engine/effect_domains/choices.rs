@@ -546,9 +546,9 @@ impl GameEngine {
                     && let Some((player_index, card_index)) =
                         self.permanent_position(&stack_object.card.instance_id)
                 {
-                    let rules = &mut self.state.players[player_index].battlefield[card_index]
-                        .definition
-                        .printed_rules_mut();
+                    let definition =
+                        &mut self.state.players[player_index].battlefield[card_index].definition;
+                    let rules = definition.printed_rules_mut();
                     rules.retain(|rule| {
                         value_kind(rule) != Some("storedDecisionValue")
                             || rule["decisionId"].as_str() != Some(decision_id)
@@ -558,6 +558,13 @@ impl GameEngine {
                         "decisionId": decision_id,
                         "value": chosen_name.clone(),
                     }));
+                    // CR 607.2: the source's other abilities that read the
+                    // chosen name read the name stored on it.
+                    stored_choice_binding::bind_stored_choice(
+                        definition,
+                        decision_id,
+                        &chosen_name,
+                    );
                 }
                 self.record_event(
                     "cardNameChosen",
