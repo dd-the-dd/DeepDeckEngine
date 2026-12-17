@@ -8,6 +8,9 @@ pub struct OracleCardFace {
     pub name: String,
     pub type_line: String,
     pub mana_cost: Option<String>,
+    /// A printed part without rules text (an art card side) arrives as a
+    /// null or absent `oracleText`; it is an empty text, not a bad request.
+    #[serde(default, deserialize_with = "null_as_empty_text")]
     pub oracle_text: String,
     #[serde(default)]
     pub power: Option<String>,
@@ -15,6 +18,13 @@ pub struct OracleCardFace {
     pub toughness: Option<String>,
     #[serde(default)]
     pub loyalty: Option<String>,
+}
+
+fn null_as_empty_text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
