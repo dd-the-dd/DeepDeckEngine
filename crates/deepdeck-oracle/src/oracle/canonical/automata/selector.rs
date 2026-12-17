@@ -1297,10 +1297,16 @@ fn recognize_object_query_frame_from(
                     });
                     ObjectQueryState::ReadPostnominalQualifier
                 } else if both_relations_start(cursor) {
-                    // `you both own and control` (CR 108.3, 108.4): two
+                    // `you (both) own and control` (CR 108.3, 108.4): two
                     // relations of one subject, stated in one tense.
                     cursor.enter("selector.player-relation.both");
-                    cursor.consume_phrase(&["you", "both"])?;
+                    cursor.consume("you")?;
+                    if cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("both"))
+                    {
+                        cursor.consume("both")?;
+                    }
                     let subject = Some(QuerySubjectScope::AbilityController);
                     let (first_verb, first) = recognize_player_relation(cursor, subject)?;
                     cursor.enter("selector.player-relation.both.connector");
@@ -1902,12 +1908,16 @@ fn both_relations_start(cursor: &OracleTokenCursor<'_>) -> bool {
             .peek_ahead(offset)
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    word(0, "you")
-        && word(1, "both")
-        && cursor
-            .peek_ahead(2)
+    let verb = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
             .is_some_and(|raw| RelationVerb::from_word(raw, false).is_some())
-        && word(3, "and")
+    };
+    // `you both own and control`, or without `both`: `you own and control`.
+    // The second verb must follow `and`, so `you control and draw` (two
+    // actions) is never read as two relations.
+    let first = if word(1, "both") { 2 } else { 1 };
+    word(0, "you") && verb(first) && word(first + 1, "and") && verb(first + 2)
 }
 
 fn is_negation_word(raw: &str) -> bool {
