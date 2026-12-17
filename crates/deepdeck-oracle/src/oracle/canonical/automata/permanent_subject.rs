@@ -436,9 +436,18 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
         // shield over a declared source (`prevent all damage that would be
         // dealt by target creature`) names that source when no protected
         // target is declared.
+        // A shield over one bound object (`Prevent all damage that would be
+        // dealt to it this turn`) acts on that object in place: it stays the
+        // antecedent, as after any other action on an operand (CR 608.2c).
         LocalEffectNode::PreventDamage(node) => Local(match prevention_declared_party(node) {
             Some(targets) => singular_permanent_target(targets, effect_index),
-            None => None,
+            None => match (&node.recipient, &node.source) {
+                (Some(DamagePartyNode::Object(operand)), _)
+                | (None, Some(DamagePartyNode::Object(operand))) => {
+                    subject_after_operand(operand, effect_index)
+                }
+                _ => None,
+            },
         }),
         LocalEffectNode::ZoneChange(node) | LocalEffectNode::Airbend(node) => {
             Local(singular_permanent_target(&node.target, effect_index))
