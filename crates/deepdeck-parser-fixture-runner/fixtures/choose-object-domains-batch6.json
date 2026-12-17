@@ -433,7 +433,7 @@
       }
     },
     {
-      "id": "near-miss-one-of-each-coordinated-head-is-not-one-choice",
+      "id": "sibling-one-of-each-coordinated-head-is-a-choice-per-head",
       "request": {
         "cardName": "Gearhulk Probe",
         "typeLine": "Artifact Creature — Construct",
@@ -443,14 +443,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     }
   ]

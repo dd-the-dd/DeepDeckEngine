@@ -132,7 +132,7 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
     if choice.random {
         choose["selection"] = json!({"kind": "random"});
     }
-    let (choices, chosen) = match choice.partition {
+    let (choices, chosen) = match &choice.partition {
         None => (vec![choose], decision_result(&decision)),
         Some(partition) => partitioned_choice(choice, partition, &choose, declarations)?,
     };
@@ -225,7 +225,7 @@ pub(in crate::oracle::canonical) fn lower_object_choice(
 /// for several parts once. Returns the decisions and the chosen-set value.
 fn partitioned_choice(
     choice: &ObjectChoiceNode,
-    partition: ChoicePartition,
+    partition: &ChoicePartition,
     template: &Value,
     declarations: TargetlessDeclarationSupport,
 ) -> Result<(Vec<Value>, Value), &'static str> {

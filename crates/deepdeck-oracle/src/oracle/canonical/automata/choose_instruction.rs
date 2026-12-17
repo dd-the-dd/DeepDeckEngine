@@ -208,16 +208,22 @@ impl ObjectChoiceNode {
 /// among the query's objects that have that value. One object may have
 /// several values; it may then be chosen for each of them, and the chosen
 /// set holds it once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) enum ChoicePartition {
     EachBasicLandType,
     EachPermanentType,
+    /// `an artifact, a creature, and a planeswalker from among QUERY`: one
+    /// object per coordinated articled head, each chosen among the query's
+    /// objects matching that head (CR 608.2d). An object matching several
+    /// heads may be chosen for each of them.
+    Heads(Vec<ObjectPredicate>),
 }
 
 impl ChoicePartition {
     /// The predicate of each part, in rules order.
-    pub(in crate::oracle::canonical) fn parts(self) -> Vec<ObjectPredicate> {
+    pub(in crate::oracle::canonical) fn parts(&self) -> Vec<ObjectPredicate> {
         match self {
+            Self::Heads(heads) => heads.clone(),
             Self::EachBasicLandType => ["Plains", "Island", "Swamp", "Mountain", "Forest"]
                 .into_iter()
                 .map(|subtype| ObjectPredicate::Subtype(subtype.to_string()))
@@ -654,25 +660,15 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         cursor.enter("choose.domain.object.count");
         recognize_expressed_target_cardinality(cursor)?
     };
-    cursor.enter("choose.domain.object.query");
-    let query_start = cursor.position();
-    let query = recognize_object_query(cursor)?;
-    cursor.enter("choose.domain.object.each-head");
-    // An article inside the query heads another object noun; an article of a
-    // player phrase (`a creature an opponent controls`) does not.
-    let query_tokens = cursor.token_slice(query_start, cursor.position());
-    let repeated_head = query_tokens.iter().enumerate().any(|(index, token)| {
-        (token.raw.eq_ignore_ascii_case("a") || token.raw.eq_ignore_ascii_case("an"))
-            && !query_tokens.get(index + 1).is_some_and(|next| {
-                ["opponent", "player", "single"]
-                    .iter()
-                    .any(|word| next.raw.eq_ignore_ascii_case(word))
-            })
-    });
-    cursor.require(
-        !repeated_head,
-        "one counted query; one object of each coordinated head is a choice per head",
-    )?;
+    let heads = if quantity == ExpressedTargetCardinality::EXACTLY_ONE && !unbounded {
+        recognize_choice_heads(cursor)?
+    } else {
+        None
+    };
+    let (query, head_partition) = match heads {
+        Some((heads, query)) => (query, Some(ChoicePartition::Heads(heads))),
+        None => (recognize_single_choice_query(cursor)?, None),
+    };
     cursor.enter("choose.domain.object.zone");
     if !query.denotes_battlefield_permanents()
         && query.predicate.is_in_domain(ObjectKind::Card)
@@ -699,7 +695,9 @@ fn recognize_object_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         cursor.enter("choose.domain.object.battlefield");
         cursor.consume_phrase(&["on", "the", "battlefield"])?;
     }
-    let partition = if unbounded {
+    let partition = if head_partition.is_some() {
+        head_partition
+    } else if unbounded {
         None
     } else {
         recognize_choice_partition(cursor, quantity)?
@@ -1321,3 +1319,112 @@ mod card_name_tests;
 #[cfg(test)]
 #[path = "choose_object_domain_tests.rs"]
 mod object_domain_tests;
+
+/// `QUERY` of one counted choice: the shared object query. A coordinated
+/// list of articled heads without `from among` fails at its own state.
+fn recognize_single_choice_query(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectQueryNode> {
+    cursor.enter("choose.domain.object.query");
+    let query_start = cursor.position();
+    let query = recognize_object_query(cursor)?;
+    cursor.enter("choose.domain.object.each-head");
+    // An article inside the query heads another object noun; an article of a
+    // player phrase (`a creature an opponent controls`) does not.
+    let query_tokens = cursor.token_slice(query_start, cursor.position());
+    let repeated_head = query_tokens.iter().enumerate().any(|(index, token)| {
+        (token.raw.eq_ignore_ascii_case("a") || token.raw.eq_ignore_ascii_case("an"))
+            && !query_tokens.get(index + 1).is_some_and(|next| {
+                ["opponent", "player", "single"]
+                    .iter()
+                    .any(|word| next.raw.eq_ignore_ascii_case(word))
+            })
+    });
+    cursor.require(
+        !repeated_head,
+        "one counted query; one object of each coordinated head is a choice per head",
+    )?;
+    Ok(query)
+}
+
+/// Whether the clause from the cursor lists articled heads (`, a|an HEAD`
+/// or `and a|an HEAD`) before `from among`. Pure lookahead.
+fn choice_heads_start(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut listed = false;
+    for offset in 0..32 {
+        let Some(raw) = cursor.peek_ahead(offset) else {
+            return false;
+        };
+        if matches!(raw, "." | ";") {
+            return false;
+        }
+        if word_at(cursor, offset, "from") && word_at(cursor, offset + 1, "among") {
+            return listed;
+        }
+        if (raw == "," || raw.eq_ignore_ascii_case("and"))
+            && (word_at(cursor, offset + 1, "a") || word_at(cursor, offset + 1, "an"))
+        {
+            listed = true;
+        }
+    }
+    false
+}
+
+/// `HEAD, a|an HEAD, [...,] and a|an HEAD from among [the] QUERY` after the
+/// first article (CR 608.2d): one choice per coordinated head among the
+/// shared query's objects. Each head is the shared object query read over
+/// its own bounded view, without a controller or a source exclusion: the
+/// domain after `from among` owns those. Nothing is claimed without both a
+/// coordinated articled head and `from among`.
+fn recognize_choice_heads(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<(Vec<ObjectPredicate>, ObjectQueryNode)>> {
+    if !choice_heads_start(cursor) {
+        return Ok(None);
+    }
+    cursor.enter("choose.domain.object.heads");
+    let mut heads = Vec::new();
+    loop {
+        let end = (cursor.position()..)
+            .find(|index| {
+                let offset = index - cursor.position();
+                matches!(cursor.peek_ahead(offset), Some(",") | None)
+                    || word_at(cursor, offset, "and")
+                    || (word_at(cursor, offset, "from") && word_at(cursor, offset + 1, "among"))
+            })
+            .unwrap_or(cursor.position());
+        let head = cursor.bounded(end, recognize_object_query)?;
+        cursor.require(
+            head.controller.is_none() && !head.exclude_source,
+            "a bare head; the domain after `from among` names the controller",
+        )?;
+        heads.push(head.predicate);
+        if word_at(cursor, 0, "from") && word_at(cursor, 1, "among") {
+            break;
+        }
+        if cursor.peek() == Some(",") {
+            cursor.consume(",")?;
+        }
+        if word_at(cursor, 0, "and") {
+            cursor.consume("and")?;
+        }
+        cursor.enter("choose.domain.object.heads.article");
+        let article = cursor
+            .peek()
+            .filter(|raw| raw.eq_ignore_ascii_case("a") || raw.eq_ignore_ascii_case("an"))
+            .map(str::to_owned)
+            .ok_or_else(|| cursor.fail("`a|an HEAD` in the coordinated list of heads"))?;
+        cursor.consume(&article)?;
+    }
+    cursor.enter("choose.domain.object.heads.domain");
+    cursor.consume_phrase(&["from", "among"])?;
+    if word_at(cursor, 0, "the") {
+        cursor.consume("the")?;
+    }
+    let query = recognize_object_query(cursor)?;
+    cursor.require(
+        heads.len() >= 2,
+        "two or more coordinated heads; one head is an ordinary choice",
+    )?;
+    Ok(Some((heads, query)))
+}

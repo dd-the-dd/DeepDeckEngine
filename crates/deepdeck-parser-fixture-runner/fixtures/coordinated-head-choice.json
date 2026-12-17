@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "choices/coordinated-head-choice",
+  "cases": [
+    {
+      "id": "exact-cataclysmic-gearhulk",
+      "request": {
+        "cardName": "Cataclysmic Gearhulk",
+        "typeLine": "Artifact Creature — Construct",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Vigilance\nWhen this creature enters, each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-two-heads-among-all-permanents",
+      "request": {
+        "cardName": "Head Choice Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each player chooses a creature and a land from among the permanents they control, then sacrifices the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-heads-without-from-among",
+      "request": {
+        "cardName": "Head Choice Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each player chooses a creature and a land they control, then sacrifices the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-domain-controller-is-not-the-chooser",
+      "request": {
+        "cardName": "Head Choice Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Each opponent chooses an artifact, a creature, and a planeswalker from among the nonland permanents you control, then sacrifices the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "clause.performer.controller-reference"
+          }
+        ]
+      }
+    }
+  ]
+}

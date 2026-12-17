@@ -307,7 +307,7 @@ fn one_object_of_each_characteristic_value_is_a_partitioned_choice() {
         panic!("a partitioned land choice");
     };
     assert_eq!(lands.partition, Some(ChoicePartition::EachBasicLandType));
-    assert_eq!(lands.partition.unwrap().parts().len(), 5);
+    assert_eq!(lands.partition.as_ref().unwrap().parts().len(), 5);
     assert!(!lands.singular());
     let ChoiceDomainNode::Objects(permanents) =
         domain("Choose a permanent you control of each permanent type, then sacrifice the rest.")
