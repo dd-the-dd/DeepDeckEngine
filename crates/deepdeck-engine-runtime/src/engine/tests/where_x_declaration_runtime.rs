@@ -245,9 +245,12 @@ fn one_permanent_of_each_head_is_kept_and_the_rest_is_sacrificed() {
             .battlefield
             .push(instance(id, type_line, "", "player-1"));
     }
-    engine.state.players[0]
-        .battlefield
-        .push(instance("own-bear", "Creature — Bear", "", "player-0"));
+    engine.state.players[0].battlefield.push(instance(
+        "own-bear",
+        "Creature — Bear",
+        "",
+        "player-0",
+    ));
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture permanents are admitted");
