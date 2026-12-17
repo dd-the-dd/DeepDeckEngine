@@ -25,9 +25,9 @@ fn fixed_and_symbolic_cost_programs_have_explicit_checked_domains() {
         );
     }
     assert!(CostProgram::decode(&json!({"kind":"payMana","genericAmount":{"kind":"decisionResult","decisionId":"xValue"}})).is_ok());
-    assert!(
-        CostProgram::decode(&json!({"kind":"payMana","manaCost":"{2}","genericAmount":2})).is_err()
-    );
+    // `pay {X}{R}`: a typed generic amount plus bounded fixed symbols.
+    assert!(CostProgram::decode(&json!({"kind":"payMana","manaCost":"{R}","genericAmount":{"kind":"decisionResult","decisionId":"xValue"}})).is_ok());
+    assert!(CostProgram::decode(&json!({"kind":"payMana"})).is_err());
     assert!(CostProgram::decode(&json!({"kind":"payLife","amount":2})).is_ok());
     assert!(CostProgram::decode(&json!({"kind":"behold","where":{"kind":"cardTypeContains","value":"Creature"},"count":1})).is_err());
     assert!(!effect_supported(

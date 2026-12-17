@@ -594,9 +594,10 @@ fn binds_where_x(value: &Value) -> bool {
 /// A resolution payment of {X} chooses X while it is paid (CR 107.3): its
 /// `chooseNumber` step is a top-level step of this rule's own program. X is
 /// unknown before that step, so neither a declaration made when the ability
-/// is put on the stack (its targets) nor an earlier step may read it, and a
-/// reflexive ability created later does not inherit the resolving program's
-/// choices.
+/// is put on the stack (its targets) nor an earlier step may read it. A
+/// reflexive ability created by a later step (`When you do`, CR 603.12)
+/// reads the X that was paid: the runtime freezes the parent's decisions
+/// into the reflexive ability as it is created, before its targets.
 fn resolution_payment_declares_x(rule: &Value) -> bool {
     let Some(effects) = rule["effects"].as_array() else {
         return false;
@@ -608,20 +609,6 @@ fn resolution_payment_declares_x(rule: &Value) -> bool {
     };
     !references_decision(&rule["declaration"], X_VALUE)
         && !references_decision(&Value::from(effects[..choice].to_vec()), X_VALUE)
-        && !effects[choice..]
-            .iter()
-            .any(|effect| reflexive_ability_reads_x(effect))
-}
-
-fn reflexive_ability_reads_x(value: &Value) -> bool {
-    if value["kind"].as_str() == Some("createReflexiveTrigger") {
-        return references_decision(value, X_VALUE);
-    }
-    match value {
-        Value::Array(values) => values.iter().any(reflexive_ability_reads_x),
-        Value::Object(values) => values.values().any(reflexive_ability_reads_x),
-        _ => false,
-    }
 }
 
 fn references_decision(value: &Value, decision_id: &str) -> bool {

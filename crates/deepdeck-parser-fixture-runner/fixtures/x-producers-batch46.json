@@ -1,0 +1,214 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch46/x-producers",
+  "cases": [
+    {
+      "id": "exact-flameblast-dragon",
+      "request": {
+        "cardName": "Flameblast Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{4}{R}{R}",
+        "oracleText": "Flying\nWhenever this creature attacks, you may pay {X}{R}. If you do, it deals X damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-tilonallis-summoner",
+      "request": {
+        "cardName": "Tilonalli's Summoner",
+        "typeLine": "Creature — Human Shaman",
+        "manaCost": "{1}{R}",
+        "oracleText": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nWhenever this creature attacks, you may pay {X}{R}. If you do, create X 1/1 red Elemental creature tokens that are tapped and attacking. At the beginning of the next end step, exile those tokens unless you have the city's blessing.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-elenda-and-azor",
+      "request": {
+        "cardName": "Elenda and Azor",
+        "typeLine": "Legendary Creature — Vampire Knight Sphinx",
+        "manaCost": "{3}{W}{U}{B}",
+        "oracleText": "Flying, ward {2}\nWhenever Elenda and Azor attacks, you may pay {X}{W}{U}{B}. If you do, draw X cards.\nAt the beginning of each end step, you may pay 4 life. If you do, create a number of 1/1 black Vampire Knight creature tokens with lifelink equal to the number of cards you've drawn this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-wildborn-preserver",
+      "request": {
+        "cardName": "Wildborn Preserver",
+        "typeLine": "Creature — Elf Archer",
+        "manaCost": "{1}{G}",
+        "oracleText": "Flash (You may cast this spell any time you could cast an instant.)\nReach (This creature can block creatures with flying.)\nWhenever another non-Human creature you control enters, you may pay {X}. When you do, put X +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-halo-forager",
+      "request": {
+        "cardName": "Halo Forager",
+        "typeLine": "Creature — Faerie Rogue",
+        "manaCost": "{1}{U}{B}",
+        "oracleText": "Flying\nWhen this creature enters, you may pay {X}. When you do, you may cast target instant or sorcery card with mana value X from a graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-isareth-the-awakener",
+      "request": {
+        "cardName": "Isareth the Awakener",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Deathtouch\nWhenever Isareth attacks, you may pay {X}. When you do, return target creature card with mana value X from your graveyard to the battlefield with a corpse counter on it. If that creature would leave the battlefield, exile it instead of putting it anywhere else.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-jugan-defends-the-temple",
+      "request": {
+        "cardName": "Jugan Defends the Temple // Remnant of the Rising Star",
+        "typeLine": "Enchantment — Saga // Enchantment Creature — Dragon Spirit",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "29f05618-3c06-488e-80d8-3957be7f0a71:face-0",
+            "name": "Jugan Defends the Temple",
+            "typeLine": "Enchantment — Saga",
+            "manaCost": "{2}{G}",
+            "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 1/1 green Human Monk creature token with \"{T}: Add {G}.\"\nII — Put a +1/+1 counter on each of up to two target creatures.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "29f05618-3c06-488e-80d8-3957be7f0a71:face-1",
+            "name": "Remnant of the Rising Star",
+            "typeLine": "Enchantment Creature — Dragon Spirit",
+            "manaCost": "",
+            "oracleText": "Flying\nWhenever another creature you control enters, you may pay {X}. When you do, put X +1/+1 counters on that creature.\nAs long as you control five or more modified creatures, this creature gets +5/+5 and has trample. (Equipment, Auras you control, and counters are modifications.)",
+            "power": "2",
+            "toughness": "2",
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-block-trigger-mixed-x-draw",
+      "request": {
+        "cardName": "Probe Sentry",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{U}",
+        "oracleText": "Whenever this creature blocks, you may pay {X}{U}. If you do, draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseNumber"
+              },
+              {
+                "pointer": "/effects/1/cost/manaCost",
+                "equals": "{U}"
+              },
+              {
+                "pointer": "/effects/1/cost/genericAmount",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "xValue"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-activated-cost-without-x",
+      "request": {
+        "cardName": "Probe Grower",
+        "typeLine": "Creature — Human",
+        "manaCost": "{1}{G}",
+        "oracleText": "{2}{G}: Put X +1/+1 counters on this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-double-x-payment",
+      "request": {
+        "cardName": "Probe Hoarder",
+        "typeLine": "Creature — Human",
+        "manaCost": "{2}{B}",
+        "oracleText": "When this creature enters, you may pay {X}{X}. If you do, draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_context_binding_failure",
+            "state": "binding.x-value.source"
+          }
+        ]
+      }
+    }
+  ]
+}

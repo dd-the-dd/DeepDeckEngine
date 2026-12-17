@@ -86,6 +86,24 @@ impl GameEngine {
                     },
                 )
             }
+            ResolutionManaCost::GenericPlusFixed {
+                label,
+                mut requirement,
+                amount,
+            } => {
+                let amount = self
+                    .checked_runtime_numeric_expression(
+                        &amount,
+                        source,
+                        bindings,
+                        decisions,
+                        "numeric payment amount",
+                    )?
+                    .max(0);
+                requirement.generic += amount;
+                // This string is a decision label only; the planner receives typed mana.
+                (format!("{{{amount}}}{label}"), requirement)
+            }
         };
         let plan = ManaDiscoverySession::new(self).payment_for_mana_requirement(
             player_index,
