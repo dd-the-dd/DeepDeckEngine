@@ -551,6 +551,9 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
     /// `with different names|powers|mana values`: no two chosen objects
     /// share the value.
     DistinctValues(DistinctProperty),
+    /// `with four or more card types among them`: the chosen cards have at
+    /// least N distinct card types together (CR 205.2a).
+    DistinctCardTypesAtLeast(i64),
     /// `with total mana value N or less`: the sum over the chosen objects.
     TotalAtMost {
         property: SelectorNumericProperty,
@@ -620,6 +623,7 @@ impl ObjectQualifier {
             | Self::AbilityPresence(_)
             | Self::EqualValues(_)
             | Self::DistinctValues(_)
+            | Self::DistinctCardTypesAtLeast(_)
             | Self::TotalAtMost { .. }
             | Self::TotalAtLeast { .. }
             | Self::SharedValue(_)
@@ -639,6 +643,7 @@ impl ObjectQualifier {
         matches!(
             self,
             Self::DistinctValues(_)
+                | Self::DistinctCardTypesAtLeast(_)
                 | Self::EqualValues(_)
                 | Self::TotalAtMost { .. }
                 | Self::TotalAtLeast { .. }
