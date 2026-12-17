@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "copy-exceptions/permanent-subtypes",
+  "cases": [
+    {
+      "id": "exact-echoing-deeps",
+      "request": {
+        "cardName": "Echoing Deeps",
+        "typeLine": "Land — Cave",
+        "manaCost": "",
+        "oracleText": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringGraveyardCard"
+              },
+              {
+                "pointer": "/replacement/0/tapped",
+                "equals": true
+              },
+              {
+                "pointer": "/replacement/0/addTypes",
+                "equals": [
+                  "Cave"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-subtype-on-a-creature-copy",
+      "request": {
+        "cardName": "Probe Rigger",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may have this creature enter as a copy of any artifact on the battlefield, except it's a Vehicle in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addSubtypes"
+              },
+              {
+                "pointer": "/replacement/0/except/0/subtypes/0",
+                "equals": "Vehicle"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spell-subtype",
+      "request": {
+        "cardName": "Probe Scholar",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's a Lesson in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "token.copy.except.complement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-replacing-land-subtype-in-a-type-change",
+      "request": {
+        "cardName": "Probe Spelunk",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Target land becomes a Cave until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "lower.permanent-subject.target-slot"
+          }
+        ]
+      }
+    }
+  ]
+}

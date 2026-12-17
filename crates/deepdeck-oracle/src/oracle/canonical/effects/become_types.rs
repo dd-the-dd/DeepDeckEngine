@@ -402,6 +402,9 @@ pub(in crate::oracle::canonical) fn lower_become_types_to_object_in_scope(
             "duration": duration,
         }));
     }
+    if !TypeChangeSubtype::all_classified(&node.subtypes) {
+        return Err("creature or basic land subtypes in a type change");
+    }
     let mode = if retains_prior { "add" } else { "replace" };
     for (class, subtypes) in [
         (

@@ -78,7 +78,7 @@
       }
     },
     {
-      "id": "near-miss-entry-copy-graveyard-subtype-exception-unsupported",
+      "id": "sibling-entry-copy-graveyard-land-subtype-exception",
       "request": {
         "cardName": "Postnominal Probe",
         "typeLine": "Creature — Shapeshifter",
@@ -88,11 +88,24 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringGraveyardCard"
+              },
+              {
+                "pointer": "/replacement/0/addTypes",
+                "equals": [
+                  "Cave"
+                ]
+              }
+            ]
           }
         ]
       }
