@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "selectors/own-and-control-relations",
+  "cases": [
+    {
+      "id": "exact-yorion-sky-nomad",
+      "request": {
+        "cardName": "Yorion, Sky Nomad",
+        "typeLine": "Legendary Creature — Bird Serpent",
+        "manaCost": "{3}{W/U}{W/U}",
+        "oracleText": "Companion — Your starting deck contains at least twenty cards more than the minimum deck size. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlying\nWhen Yorion enters, exile any number of other nonland permanents you own and control. Return those cards to the battlefield at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-exile-all-creatures-you-own-and-control",
+      "request": {
+        "cardName": "Own And Control Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile all creatures you own and control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-relations-in-two-tenses",
+      "request": {
+        "cardName": "Own And Controlled Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile all creatures you own and controlled.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "selector.player-relation.both.tense"
+          }
+        ]
+      }
+    }
+  ]
+}
