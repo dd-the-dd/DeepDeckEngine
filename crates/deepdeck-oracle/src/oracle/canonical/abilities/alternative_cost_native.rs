@@ -526,7 +526,42 @@ fn alternative_keyword_payments(
     }
 }
 
-/// Escape (CR 702.138a): `{mana}, Exile N other cards from your graveyard`.
+/// `any number of other cards from your graveyard with N or more card
+/// types among them` (CR 702.138a, 205.2a): the escape exile whose chosen
+/// set, not its count, is constrained. Returns the per-card filter (if any)
+/// and the minimum number of distinct card types.
+fn escape_card_type_aggregate(exile: &ChosenXCostNode) -> Option<(Value, i64)> {
+    let ChosenXCostNode {
+        action: ChosenXAction::Exile,
+        amount: ChosenObjectsAmount::PayerChosen(bounds),
+        filter: PaymentObjectFilter::Cards(filter),
+        zone: Some(PaymentOriginZone::Graveyard),
+        exclude_source: true,
+        ..
+    } = exile
+    else {
+        return None;
+    };
+    if bounds.minimum != 0 || bounds.maximum.is_some() || bounds.exhaustive {
+        return None;
+    }
+    let (rest, constraints) = match filter {
+        ObjectPredicate::Qualifier(qualifier) if qualifier.is_set_constraint() => {
+            (Value::Null, vec![qualifier.clone()])
+        }
+        filter => {
+            let (rest, constraints) = filter.split_set_constraints()?;
+            (lower_card_object_predicate(&rest), constraints)
+        }
+    };
+    match constraints.as_slice() {
+        [ObjectQualifier::DistinctCardTypesAtLeast(minimum)] => Some((rest, *minimum)),
+        _ => None,
+    }
+}
+
+/// Escape (CR 702.138a): `{mana}, Exile N other cards from your graveyard`,
+/// or any number of them with N or more card types among them.
 fn escape_ability(
     cursor: &OracleTokenCursor<'_>,
     node: &CastingKeywordNode,
@@ -534,6 +569,34 @@ fn escape_ability(
     let Some(KeywordCostNode::Sequence(sequence)) = node.cost.as_ref() else {
         return Err(cursor.fail("an escape cost sequence after its em dash"));
     };
+    if let [
+        LocalActivationCostNode::PayMana(mana),
+        LocalActivationCostNode::ChosenX(exile),
+    ] = sequence.costs.as_slice()
+    {
+        let (filter, minimum) = cursor.require_value(
+            escape_card_type_aggregate(exile),
+            "any number of other cards exiled from the caster's graveyard with N or more card types among them (CR 702.138a)",
+        )?;
+        return Ok(json!({
+            "kind": "escape",
+            "costs": [
+                lower_resource_mana_payment(mana),
+                {
+                    "kind": "exileGraveyardCards",
+                    "player": controller(),
+                    "where": filter,
+                    "excludeSource": true,
+                    "quantity": { "kind": "anyNumber" },
+                    "aggregateCondition": {
+                        "kind": "distinctCardTypesAtLeast",
+                        "count": integer(minimum),
+                    },
+                    "decisionId": "escapeExileCards",
+                },
+            ],
+        }));
+    }
     let [
         LocalActivationCostNode::PayMana(mana),
         LocalActivationCostNode::ExileCards(exile),

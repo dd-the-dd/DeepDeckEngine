@@ -4866,6 +4866,17 @@ pub(in crate::oracle::canonical) fn recognize_object_type_union_list(
     }
 }
 
+/// A set constraint stated after a card query's origin zone (`any number
+/// of other cards from your graveyard with four or more card types among
+/// them`): the constraint `with` states after the head, over the same
+/// chosen set. `None` when no set constraint starts at the cursor.
+pub(in crate::oracle::canonical) fn recognize_trailing_set_constraint(
+    cursor: &mut OracleTokenCursor<'_>,
+    plural_head: bool,
+) -> MachineResult<Option<super::ObjectQualifier>> {
+    qualifiers::recognize_trailing_set_constraint(cursor, plural_head)
+}
+
 #[path = "selector_qualifiers.rs"]
 mod qualifiers;
 

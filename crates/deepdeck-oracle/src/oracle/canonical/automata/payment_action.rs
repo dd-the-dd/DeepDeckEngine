@@ -559,6 +559,28 @@ fn recognize_listed_payment_action(
                     && objects == PaymentObjectsNode::Source(PaymentSourceNoun::Permanent)),
                 "`this card` for a source exiled from a card zone",
             )?;
+            // `any number of other cards from your graveyard with four or
+            // more card types among them`: a set constraint after the zone
+            // constrains the same chosen cards.
+            let objects = match objects {
+                PaymentObjectsNode::Chosen(mut chosen) if origin.is_some() => {
+                    let plural = match chosen.count {
+                        CostQuantity::Exactly(count) => quantity_is_plural(count),
+                        CostQuantity::Chosen(_) => true,
+                    };
+                    if let PaymentObjectFilter::Cards(filter) = &mut chosen.filter
+                        && let Some(constraint) =
+                            super::recognize_trailing_set_constraint(cursor, plural)?
+                    {
+                        *filter = ObjectPredicate::Intersection(vec![
+                            filter.clone(),
+                            ObjectPredicate::Qualifier(constraint),
+                        ]);
+                    }
+                    PaymentObjectsNode::Chosen(chosen)
+                }
+                objects => objects,
+            };
             Ok(PaymentActionNode::Exile { objects, origin })
         }
         (VerbLemma::Reveal, _) => {

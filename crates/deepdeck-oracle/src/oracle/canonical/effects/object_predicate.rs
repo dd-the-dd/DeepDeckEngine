@@ -350,6 +350,10 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
         ObjectQualifier::DistinctValues(property) => {
             json!({ "kind": "distinctValues", "property": property.ir_name() })
         }
+        ObjectQualifier::DistinctCardTypesAtLeast(minimum) => json!({
+            "kind": "distinctCardTypesAtLeast",
+            "count": integer(*minimum),
+        }),
         // The engine's joint target-set constraint (CR 108.4, 601.2c).
         ObjectQualifier::DistinctControllers => json!({ "kind": "distinctPermanentControllers" }),
         ObjectQualifier::SameController => json!({ "kind": "samePermanentController" }),
@@ -475,6 +479,7 @@ fn is_set_constraint_atom(atom: &Value) -> bool {
         atom["kind"].as_str(),
         Some(
             "distinctValues"
+                | "distinctCardTypesAtLeast"
                 | "totalAtMost"
                 | "totalAtLeast"
                 | "distinctPermanentControllers"

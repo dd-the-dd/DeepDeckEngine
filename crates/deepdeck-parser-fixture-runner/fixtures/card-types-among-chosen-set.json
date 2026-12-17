@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "costs/card-types-among-chosen-set",
+  "cases": [
+    {
+      "id": "exact-nethergoyf",
+      "request": {
+        "cardName": "Nethergoyf",
+        "typeLine": "Creature — Lhurgoyf",
+        "manaCost": "{B}",
+        "oracleText": "Nethergoyf's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 1.\nEscape—{2}{B}, Exile any number of other cards from your graveyard with four or more card types among them. (You may cast this card from your graveyard for its escape cost.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "escape"
+              },
+              {
+                "pointer": "/ability/costs/1/quantity/kind",
+                "equals": "anyNumber"
+              },
+              {
+                "pointer": "/ability/costs/1/aggregateCondition",
+                "equals": {
+                  "kind": "distinctCardTypesAtLeast",
+                  "count": {
+                    "kind": "integer",
+                    "value": 4
+                  }
+                }
+              },
+              {
+                "pointer": "/ability/costs/1/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-filtered-cards-three-card-types",
+      "request": {
+        "cardName": "Card Types Among Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Draw two cards.\nEscape—{3}{G}, Exile any number of other nonland cards from your graveyard with three or more card types among them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "escape"
+              },
+              {
+                "pointer": "/ability/costs/1/quantity/kind",
+                "equals": "anyNumber"
+              },
+              {
+                "pointer": "/ability/costs/1/aggregateCondition",
+                "equals": {
+                  "kind": "distinctCardTypesAtLeast",
+                  "count": {
+                    "kind": "integer",
+                    "value": 3
+                  }
+                }
+              },
+              {
+                "pointer": "/ability/costs/1/excludeSource",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-singular-head-has-no-chosen-set",
+      "request": {
+        "cardName": "Card Types Singular Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Draw two cards.\nEscape—{3}{G}, Exile another card from your graveyard with four or more card types among them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "selector.set-constraint.card-types.head"
+          }
+        ]
+      }
+    }
+  ]
+}

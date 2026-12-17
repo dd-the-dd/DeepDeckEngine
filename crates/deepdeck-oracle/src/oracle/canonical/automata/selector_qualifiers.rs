@@ -59,6 +59,8 @@ fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> boo
 pub(super) enum WithQualifierForm {
     Distinct,
     Total,
+    /// `with four or more card types among them` (CR 205.2a).
+    CardTypesAmong,
     Equal,
     Extremum,
     ManaCostSymbol,
@@ -146,6 +148,9 @@ fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<Wi
     if word_at(cursor, 1, "total") {
         return Some(WithQualifierForm::Total);
     }
+    if card_types_among_starts(cursor, 1) {
+        return Some(WithQualifierForm::CardTypesAmong);
+    }
     // `with equal toughness`; `with equal or lesser power` is the
     // comparative, which its own reader claims first.
     if word_at(cursor, 1, "equal") && !word_at(cursor, 2, "or") && !word_at(cursor, 2, "to") {
@@ -186,6 +191,19 @@ fn qualifier_form_after_preposition(cursor: &OracleTokenCursor<'_>) -> Option<Wi
         return Some(WithQualifierForm::KeywordAbility);
     }
     None
+}
+
+/// `N or more card types among them` at `offset`: a lower bound on the
+/// distinct card types of the chosen set. Pure lookahead.
+fn card_types_among_starts(cursor: &OracleTokenCursor<'_>, offset: usize) -> bool {
+    cursor
+        .peek_ahead(offset)
+        .and_then(crate::oracle::canonical::numeric::parse_number_word)
+        .is_some()
+        && ["or", "more", "card", "types", "among", "them"]
+            .iter()
+            .enumerate()
+            .all(|(index, word)| word_at(cursor, offset + 1 + index, word))
 }
 
 /// A plural noun naming permanents (`planeswalkers`, `permanents`), which
@@ -230,7 +248,9 @@ fn recognize_qualifier_after(
     cursor.enter("selector.with-qualifier.relation");
     cursor.consume(preposition)?;
     let qualifier = match form {
-        WithQualifierForm::Distinct | WithQualifierForm::Total => {
+        WithQualifierForm::Distinct
+        | WithQualifierForm::Total
+        | WithQualifierForm::CardTypesAmong => {
             // `with different mana values and total mana value 6 or less`:
             // set constraints coordinated by `and` constrain one selection.
             let mut constraints = vec![SelectorPredicate::Qualifier(recognize_set_constraint(
@@ -388,6 +408,25 @@ fn recognize_ability_class(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
     ))
 }
 
+/// `with` and one set constraint after a card query's origin zone; `None`
+/// when no set constraint starts at the cursor. Pure lookahead on `None`.
+pub(super) fn recognize_trailing_set_constraint(
+    cursor: &mut OracleTokenCursor<'_>,
+    plural_head: bool,
+) -> MachineResult<Option<ObjectQualifier>> {
+    let Some(
+        form @ (WithQualifierForm::Distinct
+        | WithQualifierForm::Total
+        | WithQualifierForm::CardTypesAmong),
+    ) = with_qualifier_form(cursor)
+    else {
+        return Ok(None);
+    };
+    cursor.enter("selector.set-constraint.trailing");
+    cursor.consume("with")?;
+    recognize_set_constraint(cursor, form, plural_head).map(Some)
+}
+
 /// One set constraint after `with` (or after its coordinating `and`).
 fn recognize_set_constraint(
     cursor: &mut OracleTokenCursor<'_>,
@@ -450,6 +489,25 @@ fn recognize_set_constraint(
                     minimum: Box::new(bound),
                 },
             }
+        }
+        WithQualifierForm::CardTypesAmong => {
+            // `with four or more card types among them` (CR 205.2a): the
+            // chosen cards together have at least N distinct card types.
+            cursor.enter("selector.set-constraint.card-types.head");
+            cursor.require(
+                plural_head,
+                "a plural object head for a constraint over the chosen set",
+            )?;
+            let minimum = cursor
+                .peek()
+                .and_then(crate::oracle::canonical::numeric::parse_number_word)
+                .filter(|minimum| *minimum > 0)
+                .ok_or_else(|| cursor.fail("a positive number of card types"))?;
+            let word = cursor.peek().expect("checked number").to_string();
+            cursor.consume(&word)?;
+            cursor.enter("selector.set-constraint.card-types.bound");
+            cursor.consume_phrase(&["or", "more", "card", "types", "among", "them"])?;
+            ObjectQualifier::DistinctCardTypesAtLeast(minimum)
         }
         _ => return Err(cursor.fail("a set constraint (`different`, `total`)")),
     })
