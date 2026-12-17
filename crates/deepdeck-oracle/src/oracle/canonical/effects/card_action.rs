@@ -3548,7 +3548,8 @@ impl CardCollectionMemory {
                     CardOperandNode::Reference(_)
                     | CardOperandNode::ObjectAntecedent { .. }
                     | CardOperandNode::Selection(_)
-                    | CardOperandNode::RestatedAntecedent { .. } => {
+                    | CardOperandNode::RestatedAntecedent { .. }
+                    | CardOperandNode::HiddenChoice(_) => {
                         cursor.enter("lower.card-action.look-at.bound-cards");
                         let (cards, _) = self.operand(
                             cursor,

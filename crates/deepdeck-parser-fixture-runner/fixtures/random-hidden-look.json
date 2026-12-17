@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-actions/random-hidden-look",
+  "cases": [
+    {
+      "id": "exact-urzas-bauble",
+      "request": {
+        "cardName": "Urza's Bauble",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "lookAtCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-two-random-cards-then-exile-one",
+      "request": {
+        "cardName": "Random Look Sibling",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Look at two cards at random in target opponent's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-public-graveyard-hides-nothing",
+      "request": {
+        "cardName": "Random Look Near Miss",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}",
+        "oracleText": "Look at a card at random in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.start"
+          }
+        ]
+      }
+    }
+  ]
+}

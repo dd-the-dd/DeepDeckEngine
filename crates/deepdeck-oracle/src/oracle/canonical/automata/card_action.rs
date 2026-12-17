@@ -1216,6 +1216,20 @@ fn recognize_look(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<CardActio
         CardOperandNode::ObjectAntecedent { .. }
         | CardOperandNode::Selection(_)
         | CardOperandNode::RestatedAntecedent { .. } => {}
+        // `look at a card at random in target player's hand` (CR 402.3,
+        // 608.2d): the shared random pick from a hidden zone, then a look
+        // at the picked cards. A public zone hides nothing to look at.
+        CardOperandNode::HiddenChoice(choice) => cursor.require(
+            choice.random
+                && matches!(
+                    choice.source,
+                    HiddenCardSourceNode::Zone {
+                        zone: CardZoneName::Hand | CardZoneName::Library,
+                        ..
+                    }
+                ),
+            "cards picked at random from a hand or library to look at",
+        )?,
         _ => {
             return Err(cursor
                 .fail("the top cards of a library, a player's hand, or cards the program bound"));
