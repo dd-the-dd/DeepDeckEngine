@@ -23,6 +23,9 @@ pub(in crate::oracle::canonical) fn lower_continuous_type_change(
     objects_are_lands: bool,
     node: &TypeChangeCharacteristicsNode,
 ) -> Result<Vec<Value>, &'static str> {
+    if !TypeChangeSubtype::all_classified(&node.subtypes) {
+        return Err("creature or basic land subtypes in a continuous type change");
+    }
     let additive = node.retention == TypeChangeRetention::InAdditionToOtherTypes
         || names_artifact_creature(&node.card_types);
     let mut modifiers = Vec::new();
@@ -115,7 +118,7 @@ fn lower_replacing_subtypes(
         .iter()
         .filter_map(|subtype| match subtype {
             TypeChangeSubtype::BasicLand(subtype) => Some(*subtype),
-            TypeChangeSubtype::Creature(_) => None,
+            TypeChangeSubtype::Creature(_) | TypeChangeSubtype::OtherPermanent(_) => None,
         })
         .collect::<Vec<_>>();
     let mut modifiers = Vec::new();

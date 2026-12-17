@@ -49,7 +49,7 @@
           {
             "abilityIndex": 1,
             "code": "oracle_machine_failure",
-            "state": "clause.verb.unsupported"
+            "state": "quoted-ability.body"
           }
         ]
       }

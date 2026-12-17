@@ -179,3 +179,51 @@ fn your_graveyard_tail_offers_only_the_entering_controllers_cards() {
     assert_eq!(copier.definition.name, "own-creature");
     assert!(copier.tapped);
 }
+
+/// Echoing Deeps (`enter tapped as a copy of any land card in a graveyard,
+/// except it's a Cave in addition to its other types`, CR 707.9b, 205.3i):
+/// a land subtype is an additive copy exception like a creature subtype.
+/// Only land cards are offered, from every graveyard, and the copy enters
+/// tapped with the copied land's types plus Cave.
+#[test]
+fn echoing_deeps_copies_a_land_card_and_adds_the_cave_land_type() {
+    let mut engine = test_engine(2);
+    let owner = engine.state.players[1].id.clone();
+    engine.state.players[1].graveyard.push(test_instance(
+        "opponent-desert",
+        test_definition("opponent-desert", "Land — Desert"),
+        &owner,
+    ));
+    graveyard_creature(&mut engine, 0, "own-creature", "Creature — Wizard");
+    let mut definition = test_definition("echoing-deeps", "Land — Cave");
+    definition.name = "Echoing Deeps".to_string();
+    definition.rules = parsed_rules(
+        "Echoing Deeps",
+        "Land — Cave",
+        "",
+        "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}.",
+    );
+    let mut deeps = test_instance("echoing-deeps", definition, "player-0");
+    let mut provider = TakeLastOption {
+        offered: Vec::new(),
+    };
+
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    engine
+        .apply_enter_replacements_with_decisions(&mut deeps, &mut provider, &BTreeMap::new())
+        .expect("the entry copy resolves");
+
+    assert_eq!(
+        provider.offered,
+        vec![
+            "Do not copy a graveyard card".to_string(),
+            "Copy opponent-desert".to_string()
+        ]
+    );
+    assert_eq!(deeps.definition.name, "opponent-desert");
+    assert!(type_line_contains(&deeps.definition.type_line, "Desert"));
+    assert!(type_line_contains(&deeps.definition.type_line, "Cave"));
+    assert!(deeps.tapped);
+}

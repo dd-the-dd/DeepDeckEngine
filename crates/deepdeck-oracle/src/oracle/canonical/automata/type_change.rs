@@ -15,7 +15,8 @@
 //! 205.1b, 305.7); that meaning is carried as data, never re-inferred.
 use crate::oracle::characteristic_vocabulary::{
     AcceptedForms, BasicLandSubtype, lookup_basic_land_subtype, lookup_creature_subtype_tokens,
-    lookup_permanent_card_type, lookup_supertype,
+    lookup_noncreature_subtype_forms, lookup_permanent_card_type, lookup_supertype,
+    noncreature_subtype_implies_permanent,
 };
 
 use super::super::{MachineResult, OracleTokenCursor};
@@ -35,6 +36,11 @@ pub(in crate::oracle::canonical) enum TypeChangeNumber {
 pub(in crate::oracle::canonical) enum TypeChangeSubtype {
     Creature(CreatureSubtype),
     BasicLand(BasicLandSubtype),
+    /// Any other subtype of a permanent card type from the versioned CR
+    /// 205.3 snapshot (`Cave`, `Desert`, `Vehicle`, `Equipment`), by its IR
+    /// name (CR 205.3d). Only a consumer whose primitive adds an arbitrary
+    /// subtype admits it; the others refuse it explicitly.
+    OtherPermanent(&'static str),
 }
 
 impl TypeChangeSubtype {
@@ -42,7 +48,17 @@ impl TypeChangeSubtype {
         match self {
             Self::Creature(subtype) => subtype.ir_name(),
             Self::BasicLand(subtype) => subtype.ir_name(),
+            Self::OtherPermanent(subtype) => subtype,
         }
+    }
+
+    /// Whether every subtype has a class-specific primitive (creature and
+    /// basic land types); an [`Self::OtherPermanent`] subtype has only the
+    /// additive copy-exception primitive.
+    pub(in crate::oracle::canonical) fn all_classified(subtypes: &[Self]) -> bool {
+        subtypes
+            .iter()
+            .all(|subtype| !matches!(subtype, Self::OtherPermanent(_)))
     }
 }
 
@@ -125,8 +141,19 @@ fn type_word_at(
     if let Some(card_type) = lookup_permanent_card_type(first, forms) {
         return Some(TypeWord::CardType(card_type));
     }
-    lookup_creature_subtype_tokens(first, cursor.peek_ahead(offset + 1), forms)
-        .map(|(subtype, width)| TypeWord::Subtype(TypeChangeSubtype::Creature(subtype), width))
+    if let Some((subtype, width)) =
+        lookup_creature_subtype_tokens(first, cursor.peek_ahead(offset + 1), forms)
+    {
+        return Some(TypeWord::Subtype(
+            TypeChangeSubtype::Creature(subtype),
+            width,
+        ));
+    }
+    // CR 205.3d: a land, artifact, enchantment, planeswalker or battle
+    // subtype, printed capitalized (`a Cave`, `a Vehicle artifact`).
+    lookup_noncreature_subtype_forms(first, forms)
+        .filter(|subtype| noncreature_subtype_implies_permanent(subtype))
+        .map(|subtype| TypeWord::Subtype(TypeChangeSubtype::OtherPermanent(subtype), 1))
 }
 
 pub(in crate::oracle::canonical) fn recognize_type_change_characteristics(
