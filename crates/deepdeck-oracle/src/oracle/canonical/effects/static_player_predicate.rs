@@ -85,6 +85,10 @@ pub(in crate::oracle::canonical) fn lower_static_player_predicate(
         StaticPlayerPredicateNode::NoLifeTotalLoss => {
             vec![json!({ "kind": "noLifeTotalLoss", "player": players.clone() })]
         }
+        // CR 500.4, 106.4: the affected players' pools keep these symbols.
+        StaticPlayerPredicateNode::RetainUnspentMana { symbols } => vec![json!({
+            "kind": "retainUnspentMana", "player": players.clone(), "symbols": symbols,
+        })],
         // CR 500.11: the affected players' untap steps don't happen.
         StaticPlayerPredicateNode::SkipUntapStep => {
             vec![json!({ "kind": "skipUntapStep", "player": players.clone() })]

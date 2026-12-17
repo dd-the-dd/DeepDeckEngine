@@ -106,73 +106,42 @@ impl GameEngine {
     /// mana a static ability converts.
     pub(super) fn empty_mana_pools_as_step_ends(&mut self, next_step: &GameStep) {
         let ending_step = self.state.step.clone();
-        let mana_conversions = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| {
-                source
-                    .definition
-                    .printed_rules()
-                    .iter()
-                    .flat_map(move |rule| {
-                        rule["modifiers"]
+        // Every active static modifier, read through the one collector:
+        // printed statics whose condition holds, statics of other zones of
+        // function and the continuous effects a resolved ability created
+        // (`Until end of turn, you don't lose unspent red mana`, CR 611.2a).
+        // Each applies to its own player population.
+        let static_modifiers = self.battlefield_static_modifiers();
+        let mut mana_conversions = BTreeMap::<String, String>::new();
+        let mut mana_retentions = BTreeMap::<String, BTreeSet<String>>::new();
+        for player in &self.state.players {
+            for (source, modifier) in &static_modifiers {
+                if !matches!(
+                    value_kind(modifier),
+                    Some("convertUnspentMana" | "retainUnspentMana")
+                ) || !self.static_population_includes(source, &modifier["player"], &player.id)
+                {
+                    continue;
+                }
+                if value_kind(modifier) == Some("convertUnspentMana") {
+                    if let Some(symbol) = modifier["to"].as_str() {
+                        mana_conversions.insert(player.id.clone(), symbol.to_string());
+                    }
+                    continue;
+                }
+                mana_retentions
+                    .entry(player.id.clone())
+                    .or_default()
+                    .extend(
+                        modifier["symbols"]
                             .as_array()
                             .into_iter()
                             .flatten()
-                            .filter(|modifier| {
-                                value_kind(rule) == Some("staticAbility")
-                                    && value_kind(modifier) == Some("convertUnspentMana")
-                                    && value_kind(&modifier["player"]) == Some("controllerOf")
-                            })
-                            .filter_map(move |modifier| {
-                                modifier["to"]
-                                    .as_str()
-                                    .map(|symbol| (source.controller.clone(), symbol.to_string()))
-                            })
-                    })
-            })
-            .collect::<BTreeMap<_, _>>();
-        let mut mana_retentions = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| {
-                source
-                    .definition
-                    .printed_rules()
-                    .iter()
-                    .flat_map(move |rule| {
-                        rule["modifiers"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter(|modifier| {
-                                value_kind(rule) == Some("staticAbility")
-                                    && value_kind(modifier) == Some("retainUnspentMana")
-                                    && value_kind(&modifier["player"]) == Some("controllerOf")
-                            })
-                            .flat_map(move |modifier| {
-                                modifier["symbols"]
-                                    .as_array()
-                                    .into_iter()
-                                    .flatten()
-                                    .filter_map(Value::as_str)
-                                    .map(move |symbol| {
-                                        (source.controller.clone(), symbol.to_string())
-                                    })
-                            })
-                    })
-            })
-            .fold(
-                BTreeMap::<String, BTreeSet<String>>::new(),
-                |mut map, (player, symbol)| {
-                    map.entry(player).or_default().insert(symbol);
-                    map
-                },
-            );
+                            .filter_map(Value::as_str)
+                            .map(str::to_string),
+                    );
+            }
+        }
         for modifier in &self.state.rule_modifiers {
             if value_kind(modifier) != Some("retainUnspentMana")
                 || modifier["expiresAfterTurn"]
