@@ -2152,7 +2152,12 @@ fn recognize_reflexive_guard(
         card_focus: false,
         departed_targets: &[],
     };
-    let guard = recognize_trigger_guard(cursor, &condition_context)?;
+    // The guard's object queries name the source as the body does (`other
+    // than Ajani`, CR 201.5): the enclosing ability's name links.
+    let enclosing_names = cursor.replace_source_names(Some(name_links.into()));
+    let guard = recognize_trigger_guard(cursor, &condition_context);
+    cursor.replace_source_names(enclosing_names);
+    let guard = guard?;
     cursor.enter("program.reflexive.guard-separator");
     cursor.consume(",")?;
     Ok(guard)
