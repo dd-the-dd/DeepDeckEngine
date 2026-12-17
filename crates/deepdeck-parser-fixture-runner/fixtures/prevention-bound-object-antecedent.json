@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedents/prevention-bound-object",
+  "cases": [
+    {
+      "id": "exact-glyph-of-destruction",
+      "request": {
+        "cardName": "Glyph of Destruction",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Target blocking Wall you control gets +10/+0 until end of combat. Prevent all damage that would be dealt to it this turn. Destroy it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "modifyPowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-untap-after-a-bound-shield",
+      "request": {
+        "cardName": "Probe Rescue",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature gets +2/+0 until end of turn. Prevent all damage that would be dealt to it this turn. Untap it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "untapPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-shield-over-a-collection",
+      "request": {
+        "cardName": "Probe Bulwark",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Prevent all damage that would be dealt to creatures you control this turn. Destroy it at the beginning of the next end step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "verb-operand.reference"
+          }
+        ]
+      }
+    }
+  ]
+}
