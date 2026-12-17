@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "references/source-named-in-condition",
+  "cases": [
+    {
+      "id": "exact-ajani-nacatl-pariah",
+      "request": {
+        "cardName": "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
+        "typeLine": "Legendary Creature — Cat Warrior // Legendary Planeswalker — Ajani",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "047f196b-a9d1-4cd3-b665-3b304cc59767:face-0",
+            "name": "Ajani, Nacatl Pariah",
+            "typeLine": "Legendary Creature — Cat Warrior",
+            "manaCost": "{1}{W}",
+            "oracleText": "When Ajani enters, create a 2/1 white Cat Warrior creature token.\nWhenever one or more other Cats you control die, you may exile Ajani, then return him to the battlefield transformed under his owner's control.",
+            "power": "1",
+            "toughness": "2",
+            "loyalty": null
+          },
+          {
+            "id": "047f196b-a9d1-4cd3-b665-3b304cc59767:face-1",
+            "name": "Ajani, Nacatl Avenger",
+            "typeLine": "Legendary Planeswalker — Ajani",
+            "manaCost": "",
+            "oracleText": "+2: Put a +1/+1 counter on each Cat you control.\n0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.\n−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.",
+            "power": null,
+            "toughness": null,
+            "loyalty": "3"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-upkeep-presence-other-than-name",
+      "request": {
+        "cardName": "Probe Cat",
+        "typeLine": "Legendary Creature — Cat",
+        "manaCost": "{1}{G}",
+        "oracleText": "At the beginning of your upkeep, if you control a green creature other than Probe Cat, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-reflexive-guard-and-she",
+      "request": {
+        "cardName": "Probe Captain",
+        "typeLine": "Legendary Creature — Human",
+        "manaCost": "{1}{W}",
+        "oracleText": "{T}: Create a 1/1 white Soldier creature token. When you do, if you control an artifact other than Probe Captain, she deals 1 damage to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-another-and-other-than-name",
+      "request": {
+        "cardName": "Probe Cat",
+        "typeLine": "Legendary Creature — Cat",
+        "manaCost": "{1}{G}",
+        "oracleText": "At the beginning of your upkeep, if you control another green creature other than Probe Cat, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "selector.predicate.complete"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-pronoun-without-a-new-mention",
+      "request": {
+        "cardName": "Probe Walker",
+        "typeLine": "Legendary Planeswalker — Probe",
+        "manaCost": "{2}{R}",
+        "oracleText": "0: Create a 2/1 white Cat Warrior creature token. When you do, if you control another red permanent, he deals damage equal to the number of creatures you control to any target.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "reference.source-or-anaphor.start"
+          }
+        ]
+      }
+    }
+  ]
+}

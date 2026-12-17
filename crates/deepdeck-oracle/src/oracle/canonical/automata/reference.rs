@@ -224,10 +224,14 @@ pub(in crate::oracle::canonical) fn recognize_source_reference_with_antecedent(
         // (`Exile Jace, then return him`): the pronoun then names the card
         // the same resolution moved (CR 400.7, 610.3), and the movement's
         // own origin zone (`return` from that zone) is the consumer's proof.
+        // The same holds after an action when the sentence of the pronoun
+        // names the source again before it (`When you do, if you control a
+        // red permanent other than Ajani, he deals ...`): the pronoun
+        // co-refers with that mention of the current object.
         let gendered_source = antecedent.is_none()
-            && cursor.binding_environment().is_none_or(|environment| {
+            && (cursor.binding_environment().is_none_or(|environment| {
                 !environment.local_object_scope || environment.source_relocation.is_some()
-            })
+            }) || source_named_earlier_in_sentence(cursor, name_links))
             && gendered_source_pronoun_at(cursor, name_links);
         // `Target player reveals their hand. ... it`: the program's only
         // antecedents are players; an object pronoun cannot name them.
@@ -809,6 +813,25 @@ fn unresolved_name_at<'a>(
         .unresolved
         .iter()
         .find(|unresolved| unresolved.token_start == position)
+}
+
+/// Whether a link to the source's own name starts earlier in the sentence
+/// of the cursor (no sentence end between it and the cursor).
+fn source_named_earlier_in_sentence(
+    cursor: &OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+) -> bool {
+    let position = cursor.position();
+    name_links.iter().any(|link| {
+        matches!(
+            link.kind,
+            NameLinkKind::CurrentCard | NameLinkKind::CurrentFace
+        ) && link.token_start < position
+            && !cursor
+                .token_slice(link.token_start, position)
+                .iter()
+                .any(|token| token.raw == ".")
+    })
 }
 
 fn current_source_link(

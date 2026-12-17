@@ -2038,7 +2038,19 @@ fn controlled_permanent_presence_from(
             }
             ControlledPermanentPresenceState::PermanentPredicate => {
                 cursor.enter("condition.controlled-permanent-presence.permanent-predicate");
-                let query = recognize_object_query(cursor)?;
+                let mut query = super::recognize_object_noun_query(
+                    cursor,
+                    super::ObjectQueryContext::ORDINARY,
+                )?;
+                // `a red permanent other than Ajani`: the postnominal form of
+                // the `another` source exclusion (CR 109.5, 201.5), stated once.
+                let postnominal = query.take_source_exclusion();
+                cursor.require(
+                    !(postnominal && exclude_source),
+                    "one source exclusion for one controlled permanent",
+                )?;
+                exclude_source |= postnominal;
+                let query = query.into_object_query(cursor)?;
                 cursor.require(
                     query.controller.is_none(),
                     "an unscoped permanent selector after `you control`",
