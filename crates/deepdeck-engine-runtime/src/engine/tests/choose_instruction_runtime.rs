@@ -300,3 +300,67 @@ fn a_modal_activated_ability_declares_its_mode_and_resolves_only_that_mode() {
     assert_eq!(engine.state.players[1].life, 18);
     assert_eq!(engine.state.players[0].life, 20);
 }
+
+/// Urza's Bauble (CR 402.3, 608.2d): `look at a card at random in target
+/// player's hand` is the shared random pick from a hand, then a look at the
+/// picked card. The controller learns exactly one card of that hand.
+#[test]
+fn a_card_picked_at_random_from_a_hand_is_looked_at_by_the_controller_only() {
+    let rule = parsed_rule(
+        "Urza's Bauble",
+        "Artifact",
+        "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep.",
+    );
+    let target_id = rule["declaration"]["decisions"][0]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a declared target player: {rule:#}"))
+        .to_string();
+    let mut engine = engine_with_tribes();
+    for index in 0..3 {
+        let card = permanent(&format!("hidden-{index}"), "Instant", "player-1");
+        engine.state.players[1].hand.push(card);
+    }
+    let stack_object = StackObject {
+        id: "stack:bauble".to_string(),
+        controller: "player-0".to_string(),
+        card: permanent("urzas-bauble", "Artifact", "player-0"),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("activatedAbility".to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::from([(
+            target_id,
+            TargetRef::Player {
+                player_id: "player-1".to_string(),
+            },
+        )]),
+    };
+    engine
+        .execute_effects(
+            &rule["effects"],
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut ChooseOption("unused"),
+        )
+        .expect("the parsed look resolves");
+    let known = engine
+        .state
+        .rule_modifiers
+        .iter()
+        .filter(|modifier| {
+            value_kind(modifier) == Some("knownHandCards")
+                && modifier["playerId"].as_str() == Some("player-1")
+                && modifier["viewerId"].as_str() == Some("player-0")
+        })
+        .flat_map(|modifier| {
+            modifier["cardInstanceIds"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(known.len(), 1, "{:#?}", engine.state.rule_modifiers);
+    assert_eq!(engine.state.players[1].hand.len(), 3, "nothing moves");
+}
