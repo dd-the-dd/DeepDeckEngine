@@ -199,6 +199,18 @@ impl ManaCostNode {
             .any(|symbol| symbol.eq_ignore_ascii_case("{X}"))
     }
 
+    /// A cost with exactly one {X} symbol (CR 107.3), split into that X and
+    /// the remaining symbols (`None` when {X} is the whole cost). `None`
+    /// for a cost without X or with several X symbols.
+    pub(in crate::oracle::canonical) fn single_x_and_rest(&self) -> Option<Option<Self>> {
+        let (x, rest): (Vec<_>, Vec<_>) = self
+            .symbols
+            .iter()
+            .cloned()
+            .partition(|symbol| symbol.eq_ignore_ascii_case("{X}"));
+        (x.len() == 1).then(|| (!rest.is_empty()).then_some(Self { symbols: rest }))
+    }
+
     /// Returns the bounded value of exactly one generic mana symbol.
     /// Positivity remains a semantic decision for the parent cost grammar.
     pub(in crate::oracle::canonical) fn fixed_generic_amount(&self) -> Option<i32> {

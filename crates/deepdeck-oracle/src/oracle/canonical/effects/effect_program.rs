@@ -2264,11 +2264,12 @@ fn lower_optional_cost_outcome(
         resolve_prior_step_target_readers(&lowered.decisions, &mut otherwise.effects)
             .map_err(|expected| cursor.fail(expected))?;
     }
+    let written_cost = cost;
     let cost = lower_resolution_cost(cost).map_err(|expected| cursor.fail(expected))?;
     // A resolution payment of {X}: its payer chooses X while paying (CR
     // 107.3, as CR 601.2b/602.2b do for a cast or an activation). The choice
     // is this program's own `xValue` producer, read by its outcome.
-    let (chosen_x, cost) = chosen_x_payment(&player, cost);
+    let (chosen_x, cost) = chosen_x_payment(&player, written_cost, cost);
     let (decisions, effects, decline) = match outcome {
         // Targets of an ordinary outcome belong to the enclosing ability
         // and are declared when it is put on the stack.
@@ -2309,14 +2310,22 @@ fn lower_optional_cost_outcome(
     })
 }
 
-/// `pay {X}`: the payer chooses X, bounded by the mana they could produce,
-/// then pays that much generic mana. Any other mana cost is unchanged; a
-/// cost mixing {X} with other symbols keeps its {X} and is refused by the
-/// payment contract and the X binding validation.
-fn chosen_x_payment(player: &Value, cost: Value) -> (Option<Value>, Value) {
-    if cost["kind"].as_str() != Some("payMana") || cost["manaCost"].as_str() != Some("{X}") {
+/// `pay {X}` / `pay {X}{R}`: the payer chooses X, bounded by the mana they
+/// could produce, then pays that much generic mana together with the
+/// cost's other symbols (`manaCost`). Any other cost is unchanged; a cost
+/// with several {X} symbols keeps them and is refused by the payment
+/// contract and the X binding validation.
+fn chosen_x_payment(
+    player: &Value,
+    written: &ResolutionCostNode,
+    cost: Value,
+) -> (Option<Value>, Value) {
+    let ResolutionCostNode::Payment(ResourcePaymentNode::Mana(mana)) = written else {
         return (None, cost);
-    }
+    };
+    let Some(rest) = mana.single_x_and_rest() else {
+        return (None, cost);
+    };
     let choice = json!({
         "kind": "chooseNumber",
         "id": "xValue",
@@ -2324,10 +2333,13 @@ fn chosen_x_payment(player: &Value, cost: Value) -> (Option<Value>, Value) {
         "minimum": { "kind": "integer", "value": 0 },
         "maximum": { "kind": "potentialMana", "player": player.clone() },
     });
-    let cost = json!({
+    let mut cost = json!({
         "kind": "payMana",
         "genericAmount": { "kind": "decisionResult", "decisionId": "xValue" },
     });
+    if let Some(rest) = rest {
+        cost["manaCost"] = json!(rest.as_oracle_cost());
+    }
     (Some(choice), cost)
 }
 

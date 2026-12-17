@@ -104,7 +104,7 @@
       }
     },
     {
-      "id": "near-miss-reflexive-reads-resolution-x",
+      "id": "exact-reflexive-reads-paid-x",
       "request": {
         "cardName": "Wildborn Preserver",
         "typeLine": "Creature — Elf Archer",
@@ -114,12 +114,16 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 2,
-            "code": "oracle_context_binding_failure"
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "/effects/0/kind", "equals": "chooseNumber" },
+              { "pointer": "/effects/1/effects/0/kind", "equals": "createReflexiveTrigger" }
+            ]
           }
         ]
       }

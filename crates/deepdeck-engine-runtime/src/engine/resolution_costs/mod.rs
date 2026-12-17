@@ -180,6 +180,13 @@ pub(super) enum ResolutionManaCost {
         requirement: ManaRequirement,
     },
     Generic(Value),
+    /// A generic amount evaluated at resolution plus fixed symbols
+    /// (`pay {X}{R}`, CR 107.3).
+    GenericPlusFixed {
+        label: String,
+        requirement: ManaRequirement,
+        amount: Value,
+    },
     /// A fixed whole-mana cost paid `times` times, evaluated at resolution.
     Repeated {
         label: String,
@@ -323,6 +330,18 @@ impl CostProgram {
             }
             (None, Some(amount)) if times.is_none() && numeric_expression_supported(amount) => {
                 Ok(Self::Mana(ResolutionManaCost::Generic(amount.clone())))
+            }
+            (Some(Value::String(value)), Some(amount))
+                if times.is_none() && numeric_expression_supported(amount) =>
+            {
+                let requirement = parse_fixed_mana_requirement_checked(value).ok_or_else(|| {
+                    EngineError::new("unsupported fixed resolution mana cost: bounded whole-mana symbols required")
+                })?;
+                Ok(Self::Mana(ResolutionManaCost::GenericPlusFixed {
+                    label: value.clone(),
+                    requirement,
+                    amount: amount.clone(),
+                }))
             }
             _ => Err(EngineError::new(
                 "invalid resolution mana cost: expected one bounded fixed cost or a typed generic amount",

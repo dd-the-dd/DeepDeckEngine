@@ -1,8 +1,9 @@
 use serde_json::Value;
 
-/// Validates the two representations of the atomic `payMana` cost. A cost is
-/// either a fixed Oracle mana string or a generic amount computed from one
-/// numeric expression, never both.
+/// Validates the representations of the atomic `payMana` cost: a fixed
+/// Oracle mana string, a generic amount computed from one numeric
+/// expression, or both (`{X}{R}`: the chosen X as generic mana plus the
+/// fixed symbols).
 pub(super) fn mana_cost_supported(
     cost: &Value,
     fixed_supported: impl FnOnce(&str) -> bool,
@@ -14,6 +15,7 @@ pub(super) fn mana_cost_supported(
     ) {
         (Some(fixed), None) => fixed_supported(fixed),
         (None, Some(amount)) => numeric_supported(amount),
+        (Some(fixed), Some(amount)) => fixed_supported(fixed) && numeric_supported(amount),
         _ => false,
     }
 }
@@ -30,6 +32,9 @@ pub(super) fn resolve_mana_cost(
     ) {
         (Some(fixed), None) => Some(fixed.to_string()),
         (None, Some(amount)) => Some(format!("{{{}}}", evaluate_numeric(amount)?.max(0))),
+        (Some(fixed), Some(amount)) => {
+            Some(format!("{{{}}}{fixed}", evaluate_numeric(amount)?.max(0)))
+        }
         _ => None,
     }
 }

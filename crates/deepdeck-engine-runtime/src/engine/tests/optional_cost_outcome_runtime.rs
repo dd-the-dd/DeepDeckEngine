@@ -281,3 +281,78 @@ fn chosen_x_payment_charges_and_binds_x() {
     assert_eq!(engine.state.players[0].mana_pool.len(), 1);
     assert_eq!(engine.state.players[0].life, life + 3);
 }
+
+/// `you may pay {X}{G}. When you do, ...`: X is chosen while paying, the
+/// payment charges X generic mana plus {G}, and the reflexive ability
+/// created afterwards (CR 603.12) reads the X that was paid.
+#[test]
+fn mixed_x_payment_charges_fixed_symbols_and_reflexive_reads_paid_x() {
+    let text = "When this creature enters, you may pay {X}{G}. When you do, you gain X life.";
+    let parsed = parse_oracle_card(OracleCardParseRequest {
+        card_name: "Probe Grower".to_string(),
+        type_line: "Creature — Elf".to_string(),
+        mana_cost: Some("{1}{G}".to_string()),
+        oracle_text: Some(text.to_string()),
+        layout: None,
+        faces: Vec::new(),
+    });
+    assert_eq!(parsed.status, "canonical", "{:#?}", parsed.abilities);
+    let rule = parsed.abilities[0].rule.clone().expect("canonical rule");
+    assert!(rule_is_executable(&rule), "{rule:#}");
+    assert_eq!(rule["effects"][1]["cost"]["manaCost"], "{G}");
+
+    let mut engine = test_engine(2);
+    let source = admitted(
+        &mut engine,
+        test_instance("source", test_definition("source", "Creature"), "player-0"),
+    );
+    engine.state.players[0].battlefield = vec![source.clone()];
+    engine.state.players[0].mana_pool = ["C", "C", "C", "C", "G"]
+        .into_iter()
+        .map(|symbol| FloatingMana {
+            symbol: symbol.to_string(),
+            spend_restriction: None,
+        })
+        .collect();
+    let stack = engine.state.stack.len();
+    let stack_object = StackObject {
+        id: "stack:trigger".to_string(),
+        controller: "player-0".to_string(),
+        card: source,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("triggeredAbility".to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    let (mut bindings, mut decisions) = (BTreeMap::new(), BTreeMap::new());
+    for effect in rule["effects"].as_array().expect("effects") {
+        engine
+            .execute_effect(
+                effect,
+                None,
+                &stack_object,
+                &mut bindings,
+                &mut decisions,
+                &mut PayThree,
+            )
+            .expect("the mixed chosen-X payment resolves");
+    }
+    assert_eq!(decisions.get("xValue"), Some(&Value::from(3)));
+    let pool = &engine.state.players[0].mana_pool;
+    assert_eq!(pool.len(), 1, "X = 3 generic plus {{G}} were paid");
+    assert_eq!(pool[0].symbol, "C");
+    assert_eq!(engine.state.stack.len(), stack + 1);
+    let reflexive = engine.state.stack.last().expect("reflexive trigger");
+    let reflexive_rule = reflexive
+        .ability_rule
+        .as_ref()
+        .expect("reflexive rule")
+        .to_string();
+    assert!(
+        !reflexive_rule.contains("decisionResult"),
+        "{reflexive_rule}"
+    );
+    assert!(reflexive_rule.contains(r#""value":3"#), "{reflexive_rule}");
+}
