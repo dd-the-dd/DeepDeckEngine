@@ -190,8 +190,8 @@ fn an_optional_entry_cost_without_an_entry_runtime_fails_explicitly() {
         (
             "a_copy_exception_without_a_runtime_primitive_fails_explicitly",
             "Creature - Shapeshifter",
-            "You may have this creature enter as a copy of any creature on the battlefield, except it's an artifact in addition to its other types.",
-            "replacement.entry-frame.copy-exception.runtime",
+            "You may have this creature enter as a copy of any creature on the battlefield, except it has this ability.",
+            "replacement.entry-frame.copy-exception.this-ability",
         ),
     ] {
         assert_eq!(failure_state(v0, v1,), v2);

@@ -54,6 +54,15 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                     .is_none_or(Value::is_boolean)
                 && operation.get("retainName").is_none_or(Value::is_boolean)
                 && operation.get("copyCounters").is_none_or(Value::is_boolean)
+                // CR 707.9b: the shared copiable-value exception list.
+                && operation.get("except").is_none_or(|exceptions| {
+                    exceptions.as_array().is_some_and(|exceptions| {
+                        !exceptions.is_empty()
+                            && exceptions
+                                .iter()
+                                .all(super::super::validation::copy_exception_supported)
+                    })
+                })
                 && operation.get("grantKeywords").is_none_or(|keywords| {
                     keywords.as_array().is_some_and(|keywords| {
                         keywords.iter().all(|keyword| {

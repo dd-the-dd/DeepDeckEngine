@@ -192,6 +192,79 @@ fn optional_entry_copy_takes_copiable_values_and_its_exception() {
     assert_eq!(declined.definition.name, "clone");
 }
 
+/// CR 707.9b: the entry copy's stated exceptions (an added card type and
+/// subtype, a name and a base power/toughness, the shared `except` list) are
+/// copiable values, so a later copy of the clone copies them too.
+#[test]
+fn entry_copy_exceptions_are_copiable_values_of_the_clone() {
+    let mut engine = test_engine(2);
+    let mut bear_definition = test_definition("bear", "Creature - Bear");
+    bear_definition.power = Some("2".to_string());
+    bear_definition.toughness = Some("2".to_string());
+    engine.state.players[1]
+        .battlefield
+        .push(test_instance("bear", bear_definition, "player-1"));
+
+    let mut rule = entry_copy_rule(true);
+    rule["replacement"][0] = json!({
+        "kind": "copyEnteringPermanent",
+        "decisionId": "entryCopy",
+        "tapped": false,
+        "except": [
+            { "kind": "setName", "name": "Probe Echo" },
+            { "kind": "addCardType", "cardType": "Artifact" },
+            { "kind": "addSubtypes", "subtypes": ["Illusion"] },
+            {
+                "kind": "setBasePowerToughness",
+                "power": { "kind": "integer", "value": 7 },
+                "toughness": { "kind": "integer", "value": 7 },
+            },
+        ],
+    });
+    let mut clone_definition = test_definition("clone", "Creature - Shapeshifter");
+    clone_definition.rules = vec![rule];
+    let mut clone = test_instance("clone", clone_definition, "player-0");
+    engine
+        .apply_enter_replacements(
+            &mut clone,
+            &mut LabelProvider {
+                labels: vec!["Copy bear"],
+            },
+        )
+        .expect("the copy with its exceptions applies");
+    assert_eq!(clone.definition.name, "Probe Echo");
+    assert_eq!(
+        clone.definition.type_line,
+        "Creature Artifact - Bear Illusion"
+    );
+    assert_eq!(clone.definition.power.as_deref(), Some("7"));
+    assert_eq!(clone.definition.toughness.as_deref(), Some("7"));
+
+    engine.state.players[0].battlefield.push(clone);
+    let mut second = test_instance(
+        "clone-2",
+        test_definition("clone-2", "Creature - Shapeshifter"),
+        "player-0",
+    );
+    second.definition.rules = vec![entry_copy_rule(true)];
+    second.definition.rules[0]["decisions"][0]["where"] =
+        json!({ "kind": "cardTypeContains", "value": "Artifact" });
+    engine
+        .apply_enter_replacements(
+            &mut second,
+            &mut LabelProvider {
+                labels: vec!["Copy Probe Echo"],
+            },
+        )
+        .expect("the copy of the clone applies");
+    assert_eq!(second.definition.name, "Probe Echo");
+    assert_eq!(
+        second.definition.type_line,
+        "Creature Artifact - Bear Illusion"
+    );
+    assert_eq!(second.definition.power.as_deref(), Some("7"));
+}
+
 fn reveal_or_tapped_rule() -> Value {
     let plains = json!({ "kind": "subtypeContains", "value": "Plains" });
     json!({

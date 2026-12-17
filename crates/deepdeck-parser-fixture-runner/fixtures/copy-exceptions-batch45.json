@@ -1,0 +1,250 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch45/copy-exceptions",
+  "cases": [
+    {
+      "id": "exact-phyrexian-metamorph",
+      "request": {
+        "cardName": "Phyrexian Metamorph",
+        "typeLine": "Artifact Creature — Phyrexian Shapeshifter",
+        "manaCost": "{3}{U/P}",
+        "oracleText": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addCardType"
+              },
+              {
+                "pointer": "/replacement/0/except/0/cardType",
+                "equals": "Artifact"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-quicksilver-gargantuan",
+      "request": {
+        "cardName": "Quicksilver Gargantuan",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{5}{U}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "setBasePowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sakashimas-student",
+      "request": {
+        "cardName": "Sakashima's Student",
+        "typeLine": "Creature — Human Ninja",
+        "manaCost": "{2}{U}{U}",
+        "oracleText": "Ninjutsu {1}{U} ({1}{U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it's a Ninja in addition to its other creature types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addSubtypes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-phantasmal-image",
+      "request": {
+        "cardName": "Phantasmal Image",
+        "typeLine": "Creature — Illusion",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's an Illusion in addition to its other types and it has \"When this creature becomes the target of a spell or ability, sacrifice it.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addSubtypes"
+              },
+              {
+                "pointer": "/replacement/0/except/1/kind",
+                "equals": "grantAbility"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-deceptive-frostkite",
+      "request": {
+        "cardName": "Deceptive Frostkite",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{U}{U}",
+        "oracleText": "Flying\nYou may have this creature enter as a copy of a creature you control with power 4 or greater, except it's a Dragon in addition to its other types and it has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addSubtypes"
+              },
+              {
+                "pointer": "/replacement/0/except/1/kind",
+                "equals": "grantKeyword"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-base-power-toughness-and-added-card-type",
+      "request": {
+        "cardName": "Probe Colossus",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's 5/5 and it's an artifact in addition to its other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/replacement/0/kind",
+                "equals": "copyEnteringPermanent"
+              },
+              {
+                "pointer": "/replacement/0/except/0/kind",
+                "equals": "addCardType"
+              },
+              {
+                "pointer": "/replacement/0/except/1/kind",
+                "equals": "setBasePowerToughness"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-retaining-this-ability",
+      "request": {
+        "cardName": "Probe Mimic",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it has this ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "replacement.entry-frame.copy-exception.this-ability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-replacing-a-land-subtype",
+      "request": {
+        "cardName": "Probe Mimic",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{4}{U}",
+        "oracleText": "You may have this creature enter as a copy of any creature on the battlefield, except it's a Forest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "token.copy.except.replacing-types"
+          }
+        ]
+      }
+    }
+  ]
+}
