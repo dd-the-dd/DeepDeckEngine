@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "player-rules/unspent-mana-retention",
+  "cases": [
+    {
+      "id": "exact-last-agni-kai-retention",
+      "request": {
+        "cardName": "The Last Agni Kai",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Until end of turn, you don't lose unspent red mana as steps and phases end.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "retainUnspentMana"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/symbols",
+                "equals": [
+                  "R"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ashling-flame-dancer",
+      "request": {
+        "cardName": "Ashling, Flame Dancer",
+        "typeLine": "Legendary Creature — Elemental Sorcerer",
+        "manaCost": "{2}{R}{R}",
+        "oracleText": "You don't lose unspent red mana as steps and phases end.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/kind",
+                "equals": "staticAbility"
+              },
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "retainUnspentMana"
+              },
+              {
+                "pointer": "/modifiers/0/player/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/modifiers/0/symbols",
+                "equals": [
+                  "R"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-upwelling",
+      "request": {
+        "cardName": "Upwelling",
+        "typeLine": "Enchantment",
+        "manaCost": "{3}{G}",
+        "oracleText": "Players don't lose unspent mana as steps and phases end.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "retainUnspentMana"
+              },
+              {
+                "pointer": "/modifiers/0/symbols",
+                "equals": [
+                  "W",
+                  "U",
+                  "B",
+                  "R",
+                  "G",
+                  "C"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-opponents-this-turn",
+      "request": {
+        "cardName": "Probe Drought",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Your opponents don't lose unspent green mana as steps and phases end this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "retainUnspentMana"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/symbols",
+                "equals": [
+                  "G"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unknown-color",
+      "request": {
+        "cardName": "Probe Prism",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Until end of turn, you don't lose unspent purple mana as steps and phases end.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "static.player.retained-mana.timing"
+          }
+        ]
+      }
+    }
+  ]
+}

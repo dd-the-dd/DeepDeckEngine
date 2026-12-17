@@ -724,3 +724,97 @@ fn a_dealt_to_and_dealt_by_shield_prevents_both_roles() {
         "another source is not"
     );
 }
+
+fn fill_pool(engine: &mut GameEngine, player: usize, symbols: &[&str]) {
+    engine.state.players[player].mana_pool = symbols
+        .iter()
+        .map(|symbol| FloatingMana {
+            symbol: (*symbol).to_string(),
+            spend_restriction: None,
+        })
+        .collect();
+}
+
+fn pool(engine: &GameEngine, player: usize) -> Vec<String> {
+    engine.state.players[player]
+        .mana_pool
+        .iter()
+        .map(|mana| mana.symbol.clone())
+        .collect()
+}
+
+/// The Last Agni Kai: `Until end of turn, you don't lose unspent red mana
+/// as steps and phases end.` is a created continuous effect (CR 611.2a)
+/// read by the pool emptying of every step this turn (CR 500.4, 106.4):
+/// its controller's red mana stays, other mana and other players' red
+/// mana empty, and the effect ends with the turn.
+#[test]
+fn a_temporary_unspent_mana_retention_keeps_one_color_this_turn() {
+    let rule = parsed_rule(
+        "The Last Agni Kai",
+        "Instant",
+        "Until end of turn, you don't lose unspent red mana as steps and phases end.",
+    );
+    assert_eq!(
+        rule["effects"][0]["modifiers"][0],
+        json!({ "kind": "retainUnspentMana", "player": controller(), "symbols": ["R"] }),
+        "{rule:#}"
+    );
+    let mut engine = test_engine(2);
+    install_created(&mut engine, &rule, 0, "agni-kai");
+    fill_pool(&mut engine, 0, &["R", "G", "R"]);
+    fill_pool(&mut engine, 1, &["R"]);
+    engine.transition_to_step(GameStep::PrecombatMain);
+    assert_eq!(pool(&engine, 0), vec!["R", "R"], "only red stays");
+    assert!(
+        pool(&engine, 1).is_empty(),
+        "the opponent's red mana empties"
+    );
+    engine.state.turn_number += 1;
+    engine.transition_to_step(GameStep::BeginningOfCombat);
+    assert!(
+        pool(&engine, 0).is_empty(),
+        "the effect ended with the turn"
+    );
+}
+
+/// Ashling, Flame Dancer and Upwelling: the same predicate as a static
+/// ability of a permanent (CR 604.1) applies to its own player population
+/// through the shared static modifier collector: `you` is the source's
+/// controller, `Players` every player, and a colorless pool keeps every
+/// type of mana.
+#[test]
+fn a_static_unspent_mana_retention_applies_to_its_player_population() {
+    let ashling = parsed_rule(
+        "Ashling, Flame Dancer",
+        "Legendary Creature - Elemental Sorcerer",
+        "You don't lose unspent red mana as steps and phases end.",
+    );
+    let upwelling = parsed_rule(
+        "Upwelling",
+        "Enchantment",
+        "Players don't lose unspent mana as steps and phases end.",
+    );
+    let mut engine = test_engine(2);
+    let mut source = test_definition("ashling", "Legendary Creature - Elemental Sorcerer");
+    source.rules = vec![ashling];
+    engine.state.players[0].battlefield = vec![test_instance("ashling", source, "player-0")];
+    fill_pool(&mut engine, 0, &["R", "U"]);
+    fill_pool(&mut engine, 1, &["R"]);
+    engine.transition_to_step(GameStep::PrecombatMain);
+    assert_eq!(pool(&engine, 0), vec!["R"], "the controller keeps red");
+    assert!(pool(&engine, 1).is_empty(), "the opponent keeps nothing");
+
+    let mut enchantment = test_definition("upwelling", "Enchantment");
+    enchantment.rules = vec![upwelling];
+    engine.state.players[1].battlefield = vec![test_instance("upwelling", enchantment, "player-1")];
+    fill_pool(&mut engine, 0, &["U", "C"]);
+    fill_pool(&mut engine, 1, &["G", "B"]);
+    engine.transition_to_step(GameStep::BeginningOfCombat);
+    assert_eq!(
+        pool(&engine, 0),
+        vec!["U", "C"],
+        "every player keeps all mana"
+    );
+    assert_eq!(pool(&engine, 1), vec!["G", "B"]);
+}

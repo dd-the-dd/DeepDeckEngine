@@ -159,6 +159,12 @@ pub(in crate::oracle::canonical) enum StaticPlayerPredicateNode {
     SkipUpkeepStep,
     /// CR 704.5a: the affected players don't lose for 0 or less life.
     NoLifeTotalLoss,
+    /// `don't lose unspent [COLOR] mana as steps and phases end` (CR 500.4,
+    /// 106.4): the affected players' pools keep the mana of these symbols
+    /// (`W`, `U`, `B`, `R`, `G`, `C`) as each step and phase ends.
+    RetainUnspentMana {
+        symbols: Vec<&'static str>,
+    },
     /// `can cast spells only TIMING`: every spell the affected players cast
     /// keeps to one timing window (CR 101.2: a restriction on casting).
     CastOnly(CastTimingNode),
@@ -298,12 +304,11 @@ pub(in crate::oracle::canonical) fn static_player_predicate_starts(
             && (word_is(cursor, 2, "draw")
                 || word_is(cursor, 2, "untap")
                 || word_is(cursor, 2, "upkeep")))
-        // `don't lose the game`: unspent mana a player doesn't lose stays
-        // with the mana readers.
+        // `don't lose the game`, `don't lose unspent [COLOR] mana`.
         || ((word_is(cursor, 0, "don't") || word_is(cursor, 0, "doesn't"))
             && word_is(cursor, 1, "lose")
-            && word_is(cursor, 2, "the")
-            && word_is(cursor, 3, "game"))
+            && ((word_is(cursor, 2, "the") && word_is(cursor, 3, "game"))
+                || word_is(cursor, 2, "unspent")))
         || word_is(cursor, 0, "maximum")
 }
 
@@ -500,8 +505,11 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
     }
     if word_is(cursor, 0, "don't") || word_is(cursor, 0, "doesn't") {
         // CR 704.5a: one loss condition is waived; every other one applies.
-        cursor.enter("static.player.waived-loss");
         consume_agreeing_verb(cursor, number, "don't", "doesn't")?;
+        if word_is(cursor, 1, "unspent") {
+            return recognize_retained_unspent_mana(cursor);
+        }
+        cursor.enter("static.player.waived-loss");
         cursor.consume_phrase(&["lose", "the", "game", "for", "having"])?;
         cursor.enter("static.player.waived-loss.condition");
         let is_zero = matches!(recognize_numeric_atom(cursor)?, NumericAtom::Integer(0));
@@ -512,6 +520,29 @@ pub(in crate::oracle::canonical) fn recognize_static_player_predicate(
     Err(cursor.fail(
         "a player predicate: `have` a keyword, `can't` an action, `play with hands` or `the top card` `revealed`, an additional land play, a skipped draw, untap or upkeep step, or `don't lose the game for having 0 or less life`",
     ))
+}
+
+/// `lose unspent [COLOR] mana as steps and phases end`, after the negated
+/// auxiliary (CR 500.4, 106.4). Without a color every type of mana is kept,
+/// colorless included; a color keeps only its own symbol.
+fn recognize_retained_unspent_mana(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<StaticPlayerPredicateNode> {
+    cursor.enter("static.player.retained-mana");
+    cursor.consume_phrase(&["lose", "unspent"])?;
+    let symbols = match cursor
+        .peek()
+        .and_then(crate::oracle::characteristic_vocabulary::lookup_card_color)
+    {
+        Some(color) => {
+            consume_current(cursor)?;
+            vec![color.ir_symbol()]
+        }
+        None => vec!["W", "U", "B", "R", "G", "C"],
+    };
+    cursor.enter("static.player.retained-mana.timing");
+    cursor.consume_phrase(&["mana", "as", "steps", "and", "phases", "end"])?;
+    Ok(StaticPlayerPredicateNode::RetainUnspentMana { symbols })
 }
 
 /// `can cast spells only`. Lexical lookahead only.
