@@ -1324,7 +1324,9 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // filters boards' with 6b80c0ab, the eldrazi_confluence board's with
 // 9f17dabc (main after #168-#172, where Eldrazi Confluence became
 // payable there), the ugin
-// board's with e727b109, where its root bound did not apply, and the
+// board's with e727b109, where its root bound did not apply (re-recorded
+// when Petrified Hamlet's trigger and statics compiled: its mana ability is
+// rule 3 instead of rule 1, the actions are otherwise identical), and the
 // commander_signet board's before Glacial Fortress, Arcane Signet and
 // Exotic Orchard joined that bound.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
@@ -1337,7 +1339,7 @@ const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
-const UGIN_DIGEST: (usize, &str) = (17, "fc67c1bd290b35d5");
+const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {

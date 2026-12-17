@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "bindings/entry-trigger-chosen-name",
+  "cases": [
+    {
+      "id": "exact-petrified-hamlet",
+      "request": {
+        "cardName": "Petrified Hamlet",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCardName"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "chosenCardName"
+              },
+              {
+                "pointer": "/effects/0/persistOn/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-artifact-enter-trigger-names-a-taxed-spell",
+      "request": {
+        "cardName": "Enter Trigger Name Sibling",
+        "typeLine": "Artifact",
+        "manaCost": "",
+        "oracleText": "When this artifact enters, choose a card name.\nSpells with the chosen name cost {2} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCardName"
+              },
+              {
+                "pointer": "/effects/0/id",
+                "equals": "chosenCardName"
+              },
+              {
+                "pointer": "/effects/0/persistOn/kind",
+                "equals": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-objects-entry-chooses-no-stored-name",
+      "request": {
+        "cardName": "Other Entry Name Near Miss",
+        "typeLine": "Enchantment",
+        "manaCost": "",
+        "oracleText": "Whenever a land you control enters, choose a land card name.\nLands with the chosen name have \"{T}: Add {C}.\"",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "state": "binding.chosen-card-name.source"
+          }
+        ]
+      }
+    }
+  ]
+}

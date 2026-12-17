@@ -209,6 +209,16 @@ fn membership_filter_supported(filter: &Value) -> bool {
         // Token status is not a characteristic (CR 111.1, 205): no
         // characteristic-changing effect can alter this membership read.
         Some("isToken") => filter.as_object().is_some_and(|m| m.len() == 1),
+        // `with the chosen name` once bound to the stored name (CR 201.2):
+        // the effective name, `setName` statics included.
+        Some("nameEquals") => {
+            filter.as_object().is_some_and(|m| m.len() == 2) && filter["value"].is_string()
+        }
+        // `with the chosen name` before its source stored a name: no
+        // permanent has it (see `unbound_choice_required`).
+        Some("chosenCardName") => {
+            filter.as_object().is_some_and(|m| m.len() == 2) && filter["decisionId"].is_string()
+        }
         Some("and" | "or") => {
             filter.as_object().is_some_and(|m| m.len() == 2)
                 && filter["operands"]
@@ -220,6 +230,32 @@ fn membership_filter_supported(filter: &Value) -> bool {
                 && membership_filter_supported(&filter["operand"])
         }
         _ => false,
+    }
+}
+
+/// Whether an unbound stored-name reference (`with the chosen name` before
+/// the name is chosen, CR 607.2) is a required conjunct of the filter, so no
+/// permanent matches it. `None` when such a reference sits elsewhere (under
+/// `or` or `not`), where it has no defined reading.
+fn unbound_choice_required(filter: &Value) -> Option<bool> {
+    fn mentions(filter: &Value) -> bool {
+        value_kind(filter) == Some("chosenCardName")
+            || filter["operands"]
+                .as_array()
+                .is_some_and(|operands| operands.iter().any(mentions))
+            || (value_kind(filter) == Some("not") && mentions(&filter["operand"]))
+    }
+    match value_kind(filter) {
+        Some("chosenCardName") => Some(true),
+        Some("and") => {
+            let operands = filter["operands"].as_array()?;
+            let mut required = false;
+            for operand in operands {
+                required |= unbound_choice_required(operand)?;
+            }
+            Some(required)
+        }
+        _ => (!mentions(filter)).then_some(false),
     }
 }
 
@@ -283,8 +319,10 @@ fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
             ));
             true
         }
-        // Token status reads no characteristic that a modifier can write.
+        // Token status reads no characteristic that a modifier can write;
+        // a name is no type or subtype a producer writes.
         Some("isToken") => filter.as_object().is_some_and(|m| m.len() == 1),
+        Some("nameEquals") => filter["value"].is_string(),
         Some("and" | "or") => filter["operands"]
             .as_array()
             .is_some_and(|v| v.iter().all(|f| filter_reads(f, out))),
@@ -449,6 +487,15 @@ impl GameEngine {
         }
         if holder.flags.get("phasedOut").copied().unwrap_or(false) {
             return Ok(false);
+        }
+        match unbound_choice_required(&selector["where"]) {
+            Some(true) => return Ok(false),
+            Some(false) => {}
+            None => {
+                return Err(EngineError::new(
+                    "unsupported granted mana selector: an unchosen name outside a conjunction",
+                ));
+            }
         }
         if !Self::static_selector_relations_match(grantor, selector, holder) {
             return Ok(false);

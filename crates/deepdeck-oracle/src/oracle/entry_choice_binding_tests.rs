@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::bind_entry_choices;
 use crate::oracle::contextual_binding::{
-    RESOLUTION_COLOR_DECISION, RESOLUTION_CREATURE_TYPE_DECISION,
+    RESOLUTION_CARD_NAME_DECISION, RESOLUTION_COLOR_DECISION, RESOLUTION_CREATURE_TYPE_DECISION,
 };
 use crate::oracle::model::{AbilitySource, ParsedOracleAbility, RecognizerProvenance};
 
@@ -132,4 +132,100 @@ fn mana_of_the_chosen_color_without_an_entry_producer_is_rejected() {
         unbound[0].diagnostics[0].state.as_deref(),
         Some("binding.chosen-color.entry-source")
     );
+}
+
+fn enter_trigger_name_choice(event_object: &str) -> Value {
+    json!({
+        "kind": "triggeredAbility",
+        "source": { "kind": "self" },
+        "event": { "kind": "enterBattlefield", "object": { "kind": event_object } },
+        "effects": [{
+            "kind": "chooseCardName",
+            "id": RESOLUTION_CARD_NAME_DECISION,
+            "player": { "kind": "abilityController" },
+            "where": { "kind": "cardTypeContains", "value": "Land" },
+        }],
+    })
+}
+
+/// A name chosen by the source's own enter trigger is stored on it once
+/// another ability of the face reads it; a trigger of another object's
+/// entry, or two candidate producers, leave every reference unbound.
+#[test]
+fn an_enter_trigger_name_choice_binds_and_persists_only_as_the_unique_producer() {
+    let mut abilities = vec![
+        ability(None, enter_trigger_name_choice("self")),
+        ability(
+            None,
+            anthem("chosenCardName", RESOLUTION_CARD_NAME_DECISION),
+        ),
+    ];
+    bind_entry_choices(&mut abilities);
+    assert_eq!(bound_id(&abilities[1]), "chosenCardName");
+    let choice = &abilities[0].rule.as_ref().expect("rule")["effects"][0];
+    assert_eq!(choice["id"], "chosenCardName");
+    assert_eq!(choice["persistOn"], json!({ "kind": "self" }));
+
+    let mut unread = vec![ability(None, enter_trigger_name_choice("self"))];
+    bind_entry_choices(&mut unread);
+    assert_eq!(
+        unread[0].rule.as_ref().expect("rule")["effects"][0]["id"],
+        RESOLUTION_CARD_NAME_DECISION
+    );
+
+    for producers in [
+        vec![enter_trigger_name_choice("triggeringObject")],
+        vec![
+            enter_trigger_name_choice("self"),
+            entry_choice("chooseCardName", "chosenCardName"),
+        ],
+    ] {
+        let mut abilities = producers
+            .into_iter()
+            .map(|rule| ability(None, rule))
+            .collect::<Vec<_>>();
+        abilities.push(ability(
+            None,
+            anthem("chosenCardName", RESOLUTION_CARD_NAME_DECISION),
+        ));
+        bind_entry_choices(&mut abilities);
+        assert_eq!(
+            bound_id(abilities.last().expect("reader")),
+            RESOLUTION_CARD_NAME_DECISION
+        );
+        assert!(
+            abilities[0].rule.as_ref().expect("rule")["effects"][0]
+                .get("persistOn")
+                .is_none()
+        );
+    }
+}
+
+/// `Spells with the chosen name cost {2} more to cast.` reads the name
+/// stored on its source directly; it stores the enter trigger's choice too.
+#[test]
+fn a_stored_name_reader_persists_the_enter_trigger_choice() {
+    let tax = json!({
+        "kind": "staticAbility",
+        "source": { "kind": "self" },
+        "modifiers": [{
+            "kind": "additionalCastingCost",
+            "spells": {
+                "kind": "nameEquals",
+                "value": {
+                    "kind": "storedDecision",
+                    "object": { "kind": "self" },
+                    "decisionId": "chosenCardName",
+                },
+            },
+        }],
+    });
+    let mut abilities = vec![
+        ability(None, enter_trigger_name_choice("self")),
+        ability(None, tax),
+    ];
+    bind_entry_choices(&mut abilities);
+    let choice = &abilities[0].rule.as_ref().expect("rule")["effects"][0];
+    assert_eq!(choice["id"], "chosenCardName");
+    assert_eq!(choice["persistOn"], json!({ "kind": "self" }));
 }

@@ -15,7 +15,7 @@
 //! Otherwise the reference keeps its resolution id and the contextual
 //! validator rejects it explicitly. The engine materializes the stored value
 //! into the permanent's rules when the choice is made.
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::oracle::contextual_binding::{
     RESOLUTION_CARD_NAME_DECISION, RESOLUTION_COLOR_DECISION, RESOLUTION_CREATURE_TYPE_DECISION,
@@ -68,6 +68,9 @@ struct StoredEntryChoice {
     face_id: Option<String>,
     kind: String,
     decision_id: String,
+    /// The index of the enter trigger that chooses it, which stores the
+    /// choice on its source once a reader is bound to it.
+    trigger: Option<usize>,
 }
 
 fn stored_entry_choices(rule: &Value) -> Vec<(String, String)> {
@@ -132,10 +135,56 @@ fn rebind(value: &mut Value, reference: &ChoiceReference, decision_id: &str) {
     }
 }
 
+/// The decision id a card name chosen by the source's own enter trigger is
+/// stored under on the permanent, as an entry replacement's choice is.
+const ENTRY_TRIGGER_CARD_NAME_DECISION: &str = "chosenCardName";
+
+/// `When this land enters, choose a land card name.` (CR 603.6a, 607.2):
+/// a trigger of the source's own entry whose program chooses one card name
+/// it does not read itself. Its choice outlives the resolution only when
+/// another ability of the face reads `the chosen name`; it is then stored
+/// on the permanent (`persistOn: self`), so those abilities read it for as
+/// long as the permanent stays. Before the trigger resolves, no object has
+/// the chosen name.
+fn is_entry_trigger_name_choice(rule: &Value) -> bool {
+    rule["kind"].as_str() == Some("triggeredAbility")
+        && rule["event"]["kind"].as_str() == Some("enterBattlefield")
+        && rule["event"]["object"]["kind"].as_str() == Some("self")
+        && rule.get("condition").is_none_or(Value::is_null)
+        && count_kind_with(rule, "chooseCardName", "id", RESOLUTION_CARD_NAME_DECISION) == 1
+        && count_kind_with(
+            rule,
+            "chosenCardName",
+            "decisionId",
+            RESOLUTION_CARD_NAME_DECISION,
+        ) == 0
+        && rule["effects"].as_array().is_some_and(|effects| {
+            effects.iter().any(|effect| {
+                effect["kind"].as_str() == Some("chooseCardName")
+                    && effect["id"].as_str() == Some(RESOLUTION_CARD_NAME_DECISION)
+                    && effect.get("persistOn").is_none()
+            })
+        })
+}
+
+/// Stores the trigger's top-level card-name choice on its source.
+fn persist_entry_trigger_name_choice(rule: &mut Value) {
+    if let Some(effects) = rule["effects"].as_array_mut() {
+        for effect in effects.iter_mut().filter(|effect| {
+            effect["kind"].as_str() == Some("chooseCardName")
+                && effect["id"].as_str() == Some(RESOLUTION_CARD_NAME_DECISION)
+        }) {
+            effect["id"] = Value::String(ENTRY_TRIGGER_CARD_NAME_DECISION.to_string());
+            effect["persistOn"] = json!({ "kind": "self" });
+        }
+    }
+}
+
 /// Binds each face's chosen-value references to the choice its entry
-/// replacement stores, when that producer is unique.
+/// replacement stores, or the card name its own enter trigger chooses,
+/// when that producer is unique.
 pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
-    let stored = abilities
+    let mut stored = abilities
         .iter()
         .filter(|ability| ability.status == "canonical")
         .filter_map(|ability| Some((ability.source.face_id.clone(), ability.rule.as_ref()?)))
@@ -146,9 +195,29 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
                     face_id: face_id.clone(),
                     kind,
                     decision_id,
+                    trigger: None,
                 })
         })
         .collect::<Vec<_>>();
+    stored.extend(
+        abilities
+            .iter()
+            .enumerate()
+            .filter(|(_, ability)| ability.status == "canonical")
+            .filter(|(_, ability)| {
+                ability
+                    .rule
+                    .as_ref()
+                    .is_some_and(is_entry_trigger_name_choice)
+            })
+            .map(|(index, ability)| StoredEntryChoice {
+                face_id: ability.source.face_id.clone(),
+                kind: "chooseCardName".to_string(),
+                decision_id: ENTRY_TRIGGER_CARD_NAME_DECISION.to_string(),
+                trigger: Some(index),
+            }),
+    );
+    let mut persisted_triggers = Vec::new();
     for ability in abilities.iter_mut() {
         if ability.status != "canonical" {
             continue;
@@ -184,13 +253,14 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
                             .iter()
                             .any(|kind| *kind == choice.kind)
                 })
-                .map(|choice| choice.decision_id.as_str())
+                .map(|choice| (choice.decision_id.as_str(), choice.trigger))
                 .collect::<Vec<_>>();
             producers.sort_unstable();
             producers.dedup();
-            if let [decision_id] = producers.as_slice() {
+            if let [(decision_id, trigger)] = producers.as_slice() {
                 let decision_id = (*decision_id).to_string();
                 rebind(rule, reference, &decision_id);
+                persisted_triggers.extend(*trigger);
             }
         }
         // A produced stored color reads only a value stored on the source;
@@ -204,6 +274,40 @@ pub(crate) fn bind_entry_choices(abilities: &mut [ParsedOracleAbility]) {
             ) > 0
         {
             reject_unbound_stored_color(ability);
+        }
+    }
+    // `Spells with the chosen name ...`, `Activated abilities of sources
+    // with the chosen name ...` read the name stored on their source
+    // directly (`storedDecision`); they make the trigger's choice stored
+    // too, when no entry replacement of the face also stores a name.
+    for choice in stored.iter().filter(|choice| choice.trigger.is_some()) {
+        let same_face = |ability: &&ParsedOracleAbility| {
+            ability.status == "canonical" && ability.source.face_id == choice.face_id
+        };
+        let reads_stored_name = abilities.iter().filter(same_face).any(|ability| {
+            ability.rule.as_ref().is_some_and(|rule| {
+                count_kind_with(
+                    rule,
+                    "storedDecision",
+                    "decisionId",
+                    ENTRY_TRIGGER_CARD_NAME_DECISION,
+                ) > 0
+            })
+        });
+        let other_producer = stored.iter().any(|other| {
+            other.trigger != choice.trigger
+                && other.face_id == choice.face_id
+                && other.kind == "chooseCardName"
+        });
+        if reads_stored_name && !other_producer {
+            persisted_triggers.extend(choice.trigger);
+        }
+    }
+    persisted_triggers.sort_unstable();
+    persisted_triggers.dedup();
+    for index in persisted_triggers {
+        if let Some(rule) = abilities[index].rule.as_mut() {
+            persist_entry_trigger_name_choice(rule);
         }
     }
 }
