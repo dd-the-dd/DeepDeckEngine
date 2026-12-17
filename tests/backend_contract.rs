@@ -494,6 +494,31 @@ fn backend_returns_working_rules_even_when_other_oracle_text_is_unsupported() {
     );
 }
 
+/// A printed part without rules text (an art card side) has a null or
+/// absent `oracleText`: the request is read, not refused with a 400.
+#[test]
+fn backend_reads_a_face_without_oracle_text() {
+    let response = route_json(
+        "POST",
+        "/oracle/rules",
+        &json!({
+            "cardName": "Steam Vents // Steam Vents",
+            "typeLine": "Card // Card",
+            "manaCost": null,
+            "oracleText": null,
+            "layout": "art_series",
+            "faces": [
+                {"id": "front", "name": "Steam Vents", "typeLine": "Card", "manaCost": "", "oracleText": null},
+                {"id": "back", "name": "Steam Vents", "typeLine": "Card", "manaCost": ""}
+            ]
+        })
+        .to_string(),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+    let body: Value = serde_json::from_str(&response.body).expect("response body parses");
+    assert!(body["rules"].as_array().expect("compact rules").is_empty());
+}
+
 /// Feature: Compact prepare payloads keep the permanent cast separate from the linked spell face.
 #[test]
 fn backend_keeps_prepare_spell_declarations_out_of_the_permanent_face() {
