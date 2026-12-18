@@ -215,23 +215,23 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
             || (value_kind(mana) == Some("chooseColor")
                 && mana["amount"].as_u64().is_some()
                 && only_keys(mana, &["kind", "amount", "spendRestriction"]))
-            || (matches!(scope, FixedProduction::OncePerSource { root: true, .. })
-                && matches!(
-                    value_kind(mana),
-                    Some("chooseCommanderColor" | "manaColorsLandsOpponentsControlCouldProduce")
-                )
-                && mana["amount"].as_u64().is_some()
-                && only_keys(mana, &["kind", "amount"]))
-            // Glacial Fortress: "{T}: Add {W} or {U}."
-            || (matches!(scope, FixedProduction::OncePerSource { root: true, .. })
-                && value_kind(mana) == Some("chooseOne")
+            // "{T}: Add {W} or {U}.": a choice among printed outputs reads
+            // nothing of the world, so it is as fixed as a color choice.
+            || (value_kind(mana) == Some("chooseOne")
                 && only_keys(mana, &["kind", "options"])
                 && mana["options"].as_array().is_some_and(|options| {
                     !options.is_empty()
                         && options.iter().all(|option| {
                             option.as_str().and_then(parse_mana_requirement).is_some()
                         })
-                })))
+                }))
+            || (matches!(scope, FixedProduction::OncePerSource { root: true, .. })
+                && matches!(
+                    value_kind(mana),
+                    Some("chooseCommanderColor" | "manaColorsLandsOpponentsControlCouldProduce")
+                )
+                && mana["amount"].as_u64().is_some()
+                && only_keys(mana, &["kind", "amount"])))
 }
 
 /// Whether activating `choice` taps its source: a program with a tap cost,

@@ -1468,3 +1468,51 @@ fn legal_priority_benchmark() {
         );
     }
 }
+
+/// Eight lands that each tap for one of two colors pay a {3}{W}{W} sorcery:
+/// a choice of output makes every land an ordered producer, and the
+/// search must still find the payment within its budget.
+fn dual_lands_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let green_white = compiled("Meadow Grove", "Land", "", "{T}: Add {G} or {W}.", None);
+    let green_blue = compiled("Harbor Grove", "Land", "", "{T}: Add {G} or {U}.", None);
+    let sweep = compiled(
+        "Clean Sweep",
+        "Sorcery",
+        "{3}{W}{W}",
+        "Destroy all creatures.",
+        None,
+    );
+    let mut serial = 900;
+    let mut put = |definition: &CardDefinition| {
+        serial += 1;
+        card_instance("player-0", definition, serial)
+    };
+    engine.state.players[0].battlefield = [
+        &green_white,
+        &green_white,
+        &green_white,
+        &green_white,
+        &green_blue,
+        &green_blue,
+        &green_blue,
+        &green_blue,
+    ]
+    .into_iter()
+    .map(&mut put)
+    .collect();
+    engine.state.players[0].hand = vec![put(&sweep)];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+#[test]
+fn two_color_lands_pay_a_two_white_cost_within_the_search_budget() {
+    let actions = dual_lands_board().try_legal_priority_actions(0).unwrap();
+    assert!(
+        actions
+            .iter()
+            .any(|action| action.kind == ActionKind::CastSpell),
+        "four green-or-white lands and four more lands pay {{3}}{{W}}{{W}}"
+    );
+}
