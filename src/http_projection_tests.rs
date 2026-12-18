@@ -529,6 +529,15 @@ fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolv
 /// Surgical Extraction on Mishra's Bauble: a graveyard copy is the target,
 /// one copy is in the owner's hand and one in its library.
 fn bauble_search_decision() -> (GameSessionManager, GameSessionView) {
+    bauble_search_decision_in("free", 0)
+}
+
+/// The same position in `game_mode`, each deck padded with `padding` Wastes
+/// so it meets that format's deck size.
+fn bauble_search_decision_in(
+    game_mode: &str,
+    padding: usize,
+) -> (GameSessionManager, GameSessionView) {
     let bauble = oracle_definition(
         "mishras-bauble",
         "Mishra's Bauble",
@@ -552,7 +561,11 @@ fn bauble_search_decision() -> (GameSessionManager, GameSessionView) {
         opening_hand_size: 7,
         players: vec![
             crate::engine::PlayerDeck {
-                cards: vec![surgical_extraction(); 4],
+                cards: [
+                    vec![surgical_extraction(); 4],
+                    vec![wastes.clone(); padding],
+                ]
+                .concat(),
                 id: "one".to_string(),
                 name: "One".to_string(),
                 starting_life: 20,
@@ -564,8 +577,11 @@ fn bauble_search_decision() -> (GameSessionManager, GameSessionView) {
                     bauble,
                     wastes.clone(),
                     wastes.clone(),
-                    wastes,
-                ],
+                    wastes.clone(),
+                ]
+                .into_iter()
+                .chain(vec![wastes; padding])
+                .collect(),
                 id: "two".to_string(),
                 name: "Two".to_string(),
                 starting_life: 20,
@@ -576,6 +592,8 @@ fn bauble_search_decision() -> (GameSessionManager, GameSessionView) {
     let request: CreateGameSessionRequest = serde_json::from_value(json!({
         "setup": setup,
         "seed": 4_242,
+        "gameMode": game_mode,
+        "bestOf": 1,
         "humanPlayerIds": ["one", "two"],
         "maxTurns": 20,
         "waitTimeoutMs": 30_000,
@@ -722,6 +740,28 @@ fn surgical_extraction_exiles_nothing_when_nothing_is_chosen() {
             assert_eq!(baubles_in(&opponent.hand), 1);
             assert_eq!(baubles_in(&opponent.library), 1);
             assert_eq!(baubles_in(&opponent.exile), 0);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
+
+/// A Legacy game can start from a position: its rules still see the
+/// seven-card opening hand, and the position deals every zone itself.
+#[test]
+fn a_legacy_game_starts_from_a_position() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let (_, view) = bauble_search_decision_in("legacy", 56);
+            let opponent = &view.state.players[1];
+            assert_eq!(opponent.hand.len(), 2);
+            assert_eq!(opponent.library.len(), 3);
+            assert_eq!(
+                view.state.players[0].hand.len(),
+                0,
+                "Surgical is on the stack"
+            );
         })
         .expect("test worker starts")
         .join()
