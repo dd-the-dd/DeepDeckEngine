@@ -404,8 +404,8 @@ fn surgical_extraction() -> crate::engine::CardDefinition {
 }
 
 /// CR 701.19a: Surgical Extraction's caster looks at the whole hand and
-/// library it searches, not only the cards it may exile; the opponent's
-/// cards are hidden again once the spell has resolved.
+/// library it searches, not only the cards it may exile. Once the spell has
+/// resolved the library is hidden again; the hand cards it saw stay known.
 #[test]
 fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolves() {
     thread::Builder::new()
@@ -506,14 +506,212 @@ fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolv
                     .iter()
                     .all(|card| card.definition.name != "Spark")
             );
+            // The hand cards the caster saw stay known while they stay in
+            // that hand; the shuffled library is hidden again.
+            assert!(!opponent.hand.is_empty());
+            for card in &opponent.hand {
+                assert_eq!(card.definition.name, "Wastes", "{}", card.instance_id);
+                assert_eq!(card.flags.get("knownToViewer"), Some(&true));
+            }
             assert!(
                 opponent
-                    .hand
+                    .library
                     .iter()
-                    .chain(&opponent.library)
                     .all(|card| card.definition.name == "Hidden card"),
-                "the searched cards are hidden again"
+                "the searched library is hidden again"
             );
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
+
+/// Surgical Extraction on Mishra's Bauble: a graveyard copy is the target,
+/// one copy is in the owner's hand and one in its library.
+fn bauble_search_decision() -> (GameSessionManager, GameSessionView) {
+    let bauble = oracle_definition(
+        "mishras-bauble",
+        "Mishra's Bauble",
+        "Artifact",
+        "{T}, Sacrifice Mishra's Bauble: Look at the top card of target player's library. Draw a card at the beginning of the next turn's upkeep.",
+    );
+    let wastes = crate::engine::CardDefinition {
+        id: "wastes".to_string(),
+        name: "Wastes".to_string(),
+        type_line: "Basic Land".to_string(),
+        is_commander: false,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        mana_cost: String::new(),
+        power: None,
+        toughness: None,
+        rules: Vec::new(),
+    };
+    let setup = GameSetup {
+        opening_hand_size: 7,
+        players: vec![
+            crate::engine::PlayerDeck {
+                cards: vec![surgical_extraction(); 4],
+                id: "one".to_string(),
+                name: "One".to_string(),
+                starting_life: 20,
+            },
+            crate::engine::PlayerDeck {
+                cards: vec![
+                    bauble.clone(),
+                    bauble.clone(),
+                    bauble,
+                    wastes.clone(),
+                    wastes.clone(),
+                    wastes,
+                ],
+                id: "two".to_string(),
+                name: "Two".to_string(),
+                starting_life: 20,
+            },
+        ],
+        starting_player: 0,
+    };
+    let request: CreateGameSessionRequest = serde_json::from_value(json!({
+        "setup": setup,
+        "seed": 4_242,
+        "humanPlayerIds": ["one", "two"],
+        "maxTurns": 20,
+        "waitTimeoutMs": 30_000,
+        "position": {
+            "turnNumber": 2,
+            "activePlayerId": "one",
+            "step": "precombatMain",
+            "players": [
+                {
+                    "playerId": "one",
+                    "life": 20,
+                    "hand": [{ "definitionId": "surgical-extraction" }],
+                    "library": [
+                        { "definitionId": "surgical-extraction" },
+                        { "definitionId": "surgical-extraction" },
+                    ],
+                },
+                {
+                    "playerId": "two",
+                    "life": 20,
+                    "graveyard": [{ "definitionId": "mishras-bauble" }],
+                    "hand": [
+                        { "definitionId": "mishras-bauble" },
+                        { "definitionId": "wastes" },
+                    ],
+                    "library": [
+                        { "definitionId": "wastes" },
+                        { "definitionId": "mishras-bauble" },
+                        { "definitionId": "wastes" },
+                    ],
+                },
+            ],
+        },
+    }))
+    .expect("a session request from a position");
+    let manager = GameSessionManager::new();
+    let view = manager.create(request).expect("the session starts");
+    let view = submit_action(&manager, &view, |action| {
+        action.kind == crate::engine::ActionKind::CastSpell
+    });
+    let view = pass_until(&manager, view, |view| {
+        view.decision
+            .as_ref()
+            .is_some_and(|decision| decision.kind == crate::engine::DecisionKind::ResolutionChoice)
+    });
+    (manager, view)
+}
+
+fn submit_bauble_selection(
+    manager: &GameSessionManager,
+    view: &GameSessionView,
+    card_instance_ids: Vec<String>,
+) -> GameSessionView {
+    let decision = view.decision.as_ref().expect("the search waits");
+    manager
+        .submit(
+            &view.session_id,
+            SubmitGameSessionAction {
+                action_id: decision.options[0].id.clone(),
+                card_instance_ids: Some(card_instance_ids),
+                card_name: None,
+                decision_id: decision.id.clone(),
+                number_value: None,
+                revision: view.revision,
+            },
+        )
+        .expect("the caster's selection resolves the search")
+}
+
+fn baubles_in(cards: &[crate::engine::CardInstance]) -> usize {
+    cards
+        .iter()
+        .filter(|card| card.definition.name == "Mishra's Bauble")
+        .count()
+}
+
+/// The caster sees the Bauble in the opponent's hand and the one in its
+/// library, may choose both, and choosing both exiles both.
+#[test]
+fn surgical_extraction_finds_and_exiles_the_baubles_in_hand_and_library() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let (manager, view) = bauble_search_decision();
+            let decision = view.decision.clone().expect("the search waits");
+            assert_eq!(decision.player_id, "one");
+            let Some(crate::engine::DecisionChoice::CardSelection {
+                candidate_card_instance_ids,
+                ..
+            }) = decision.choice.clone()
+            else {
+                panic!("Surgical Extraction asks for a card selection");
+            };
+            let caster = project_session_view(view.clone(), "one");
+            let opponent = &caster.state.players[1];
+            let hand_bauble = opponent
+                .hand
+                .iter()
+                .find(|card| card.definition.name == "Mishra's Bauble")
+                .expect("the caster sees the Bauble in hand");
+            let library_bauble = opponent
+                .library
+                .iter()
+                .find(|card| card.definition.name == "Mishra's Bauble")
+                .expect("the caster sees the Bauble in the library");
+            assert!(candidate_card_instance_ids.contains(&hand_bauble.instance_id));
+            assert!(candidate_card_instance_ids.contains(&library_bauble.instance_id));
+
+            let after = submit_bauble_selection(&manager, &view, candidate_card_instance_ids);
+            let opponent = &after.state.players[1];
+            assert_eq!(baubles_in(&opponent.hand), 0, "the hand Bauble is exiled");
+            assert_eq!(
+                baubles_in(&opponent.library),
+                0,
+                "the library Bauble is exiled"
+            );
+            assert_eq!(baubles_in(&opponent.graveyard), 0, "the target is exiled");
+            assert_eq!(baubles_in(&opponent.exile), 3);
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
+
+/// "Any number": the caster may choose none, and then nothing is exiled.
+#[test]
+fn surgical_extraction_exiles_nothing_when_nothing_is_chosen() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let (manager, view) = bauble_search_decision();
+            let after = submit_bauble_selection(&manager, &view, Vec::new());
+            let opponent = &after.state.players[1];
+            assert_eq!(baubles_in(&opponent.hand), 1);
+            assert_eq!(baubles_in(&opponent.library), 1);
+            assert_eq!(baubles_in(&opponent.exile), 0);
         })
         .expect("test worker starts")
         .join()
