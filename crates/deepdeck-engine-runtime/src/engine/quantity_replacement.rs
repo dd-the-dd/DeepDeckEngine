@@ -537,9 +537,12 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         let resolution_risk =
             super::resolution_preflight::stack_requires_checkpoint(&self.state.stack);
-        self.with_quantity_preflight(resolution_risk, |engine| {
+        let result = self.with_quantity_preflight(resolution_risk, |engine| {
             engine.resolve_top_stack_quantity_inner(provider)
-        })
+        });
+        // What the resolution let a player look at is hidden again.
+        self.end_resolution_visibility();
+        result
     }
 
     pub(super) fn resolve_combat_damage_step_with_provider(
