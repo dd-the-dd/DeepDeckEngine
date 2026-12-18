@@ -1288,6 +1288,9 @@ pub(super) fn activation_population_supported(abilities: &Value) -> bool {
             .get("sources")
             .is_none_or(static_object_selector_supported)
         && abilities
+            .get("sourceWhere")
+            .is_none_or(static_card_filter_supported)
+        && abilities
             .get("target")
             .is_none_or(static_object_selector_supported)
         && abilities["excludesManaAbilities"].as_bool() == Some(true)
@@ -1318,6 +1321,11 @@ impl GameEngine {
             && abilities.get("sources").is_none_or(|sources| {
                 subject.on_battlefield
                     && Self::static_selector_matches(source, sources, subject.source)
+            })
+            // `of sources with the chosen name`: the ability's source in any
+            // zone, read against the static source's stored choice.
+            && abilities.get("sourceWhere").is_none_or(|filter| {
+                self.activation_source_filter_matches(source, subject.source, filter)
             })
             && abilities.get("target").is_none_or(|target| {
                 subject.targets.values().any(|chosen| {

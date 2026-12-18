@@ -1238,6 +1238,7 @@ fn recognize_activation_allowance_permission(
             class,
             activators: None,
             sources: None,
+            sources_named: None,
             target: None,
             excludes_mana_abilities: class.is_some(),
             keyword_cost: false,

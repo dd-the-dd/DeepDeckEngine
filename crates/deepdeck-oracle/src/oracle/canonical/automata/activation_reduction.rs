@@ -198,7 +198,8 @@ fn recognize_per_count_reduction(
 ///             | KEYWORD "costs" ["you" "pay"]                (keyword costs)
 /// CLASS      := "activated" | "equip" | "loyalty" | "boast" | "ninjutsu"
 ///             | "cycling" | "power-up" | "exhaust" | "forecast"
-/// Tail       := "of" PERMANENTS | ACTIVATORS "activate" | "that" "target" OBJECT
+/// Tail       := "of" (PERMANENTS | "sources" CHOSEN-NAME) | ACTIVATORS "activate"
+///             | "that" "target" OBJECT
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct ActivatedAbilityPopulationNode {
@@ -209,6 +210,9 @@ pub(in crate::oracle::canonical) struct ActivatedAbilityPopulationNode {
     pub activators: Option<AbilityActivatorScope>,
     /// `of PERMANENTS`: the permanents whose abilities they are.
     pub sources: Option<ObjectQueryNode>,
+    /// `of sources with the chosen name`: the sources, in any zone, whose
+    /// name is the source's stored card-name choice (CR 201.3).
+    pub sources_named: Option<super::ChosenCardNamePredicateNode>,
     /// `that target OBJECT` (CR 115.1): matched against the chosen targets,
     /// which are chosen before the total cost (CR 601.2c, 602.2b).
     pub target: Option<AbilityTargetCondition>,
@@ -354,6 +358,7 @@ pub(in crate::oracle::canonical) fn recognize_ability_population(
             class: Some(class),
             activators,
             sources: None,
+            sources_named: None,
             target: None,
             excludes_mana_abilities: true,
             keyword_cost: true,
@@ -373,12 +378,24 @@ pub(in crate::oracle::canonical) fn recognize_ability_population(
         class,
         activators: None,
         sources: None,
+        sources_named: None,
         target: None,
         // A keyword class never names a mana ability.
         excludes_mana_abilities: class.is_some(),
         keyword_cost: false,
     };
     loop {
+        if word(cursor, 0, "of")
+            && word(cursor, 1, "sources")
+            && word(cursor, 2, "with")
+            && population.sources.is_none()
+            && population.sources_named.is_none()
+        {
+            cursor.enter("activation-population.named-sources");
+            cursor.consume_phrase(&["of", "sources"])?;
+            population.sources_named = Some(super::recognize_chosen_card_name_predicate(cursor)?);
+            continue;
+        }
         if word(cursor, 0, "of") && population.sources.is_none() {
             cursor.enter("activation-population.sources");
             cursor.consume("of")?;

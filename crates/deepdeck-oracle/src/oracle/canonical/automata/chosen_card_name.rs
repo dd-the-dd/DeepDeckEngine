@@ -22,6 +22,9 @@ pub(in crate::oracle::canonical) struct CardNameChoiceNode {
 pub(in crate::oracle::canonical) struct AsEntersCardNameChoiceNode {
     pub source: LocalObjectReference,
     pub asserted_source_type: Option<ObjectCardType>,
+    /// `look at an opponent's hand, then`: the controller looks at one
+    /// opponent's hand before naming (the name may come from it).
+    pub looks_at_opponent_hand: bool,
     pub choice: CardNameChoiceNode,
 }
 
@@ -162,6 +165,7 @@ enum AsEntersChoiceState {
     Source,
     Event,
     Separator,
+    LookAtHand,
     Choice,
     Complete,
 }
@@ -175,6 +179,7 @@ pub(in crate::oracle::canonical) fn recognize_as_enters_card_name_choice(
     let mut source = None;
     let mut asserted_source_type = None;
     let mut choice = None;
+    let mut looks_at_opponent_hand = false;
     loop {
         state = match state {
             AsEntersChoiceState::As => {
@@ -198,6 +203,23 @@ pub(in crate::oracle::canonical) fn recognize_as_enters_card_name_choice(
             AsEntersChoiceState::Separator => {
                 cursor.enter("replacement.card-name-choice.separator");
                 cursor.consume(",")?;
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("look"))
+                {
+                    AsEntersChoiceState::LookAtHand
+                } else {
+                    AsEntersChoiceState::Choice
+                }
+            }
+            AsEntersChoiceState::LookAtHand => {
+                // `look at an opponent's hand, then`: a private look at one
+                // opponent's hand (CR 402.3) made before the name is chosen.
+                cursor.enter("replacement.card-name-choice.look-at-hand");
+                cursor.consume_phrase(&["look", "at", "an", "opponent's", "hand"])?;
+                cursor.enter("replacement.card-name-choice.look-at-hand.sequence");
+                cursor.consume_phrase(&[",", "then"])?;
+                looks_at_opponent_hand = true;
                 AsEntersChoiceState::Choice
             }
             AsEntersChoiceState::Choice => {
@@ -211,6 +233,7 @@ pub(in crate::oracle::canonical) fn recognize_as_enters_card_name_choice(
                 return Ok(AsEntersCardNameChoiceNode {
                     source: cursor.require_value(source, "the entering source")?,
                     asserted_source_type,
+                    looks_at_opponent_hand,
                     choice: cursor.require_value(choice, "a card-name choice")?,
                 });
             }
