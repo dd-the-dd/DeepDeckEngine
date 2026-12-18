@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "statics/other-riot-and-ability-counter-prohibition",
+  "cases": [
+    {
+      "id": "exact-spider-punk",
+      "request": {
+        "cardName": "Spider-Punk",
+        "typeLine": "Legendary Creature — Spider Human Hero",
+        "manaCost": "{1}{R}",
+        "oracleText": "Riot (This creature enters with your choice of a +1/+1 counter or haste.)\nOther Spiders you control have riot.\nSpells and abilities can't be countered.\nDamage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-other-subtype-set-has-riot",
+      "request": {
+        "cardName": "Probe Rioter",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "Other Goblins you control have riot.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-spells-and-abilities-on-an-enchantment",
+      "request": {
+        "cardName": "Probe Stillness",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Spells and abilities can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-filtered-spells-and-abilities",
+      "request": {
+        "cardName": "Probe Stillness",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{G}",
+        "oracleText": "Creature spells and abilities can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "counter-prohibition.abilities.scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-opponents-set-has-riot",
+      "request": {
+        "cardName": "Probe Rioter",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "Other Goblins your opponents control have riot.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.granted-nonactivated-ability"
+          }
+        ]
+      }
+    }
+  ]
+}

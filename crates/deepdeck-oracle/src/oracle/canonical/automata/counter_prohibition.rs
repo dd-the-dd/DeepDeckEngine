@@ -96,6 +96,11 @@ pub(in crate::oracle::canonical) enum ProhibitedStackAction {
 pub(in crate::oracle::canonical) struct CounterProhibitionNode {
     pub subject: CounterProhibitionSubjectNode,
     pub action: ProhibitedStackAction,
+    /// `SPELLS and abilities can't be countered`: the coordinated second
+    /// subject, every activated or triggered ability on the stack (CR
+    /// 113.7a, 701.6a). The parent decides which spell sets it can share
+    /// that scope with.
+    pub abilities: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +119,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
     let mut state = CounterProhibitionState::Subject;
     let mut subject = None;
     let mut action = ProhibitedStackAction::Countered;
+    let mut abilities = false;
     loop {
         state = match state {
             CounterProhibitionState::Subject => {
@@ -130,6 +136,18 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
                         recognize_spell_subject(cursor)?
                     },
                 );
+                if !matches!(subject, Some(CounterProhibitionSubjectNode::SourceSelf(_)))
+                    && cursor
+                        .peek()
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+                    && cursor
+                        .peek_ahead(1)
+                        .is_some_and(|raw| raw.eq_ignore_ascii_case("abilities"))
+                {
+                    cursor.enter("counter-prohibition.subject.abilities");
+                    cursor.consume_phrase(&["and", "abilities"])?;
+                    abilities = true;
+                }
                 CounterProhibitionState::Negation
             }
             CounterProhibitionState::Negation => {
@@ -198,6 +216,7 @@ pub(in crate::oracle::canonical) fn recognize_counter_prohibition(
                     subject: cursor
                         .require_value(subject, "a populated counter-prohibition subject")?,
                     action,
+                    abilities,
                 });
             }
         };

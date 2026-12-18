@@ -119,6 +119,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
             ],
         ));
     }
+    let abilities = prohibition.abilities;
     let (active_while, modifier) = match prohibition.subject {
         CounterProhibitionSubjectNode::SourceSelf(LocalObjectReference::SourceSelf) => (
             json!({
@@ -137,6 +138,23 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
             lower_spell_set_counter_prohibition(&cursor, &subject)?,
         ),
     };
+    let mut modifiers = vec![modifier];
+    if abilities {
+        // `Spells and abilities can't be countered`: the coordinated ability
+        // set shares the unrestricted scope of a bare `Spells` subject only;
+        // a filtered or controlled spell set would leave the ability scope
+        // ambiguous (`Creature spells and abilities`).
+        cursor.enter("counter-prohibition.abilities.scope");
+        cursor.require(
+            modifiers[0]["objects"]["controller"] == json!({ "kind": "eachPlayer" })
+                && modifiers[0]["objects"].get("where").is_none(),
+            "an unrestricted spell set coordinated with abilities",
+        )?;
+        modifiers.push(json!({
+            "kind": "cantBeCountered",
+            "objects": { "kind": "stackAbilities", "controller": { "kind": "eachPlayer" } },
+        }));
+    }
     let trace = cursor
         .transitions()
         .iter()
@@ -149,7 +167,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
             "kind": "staticAbility",
             "source": self_ref(),
             "activeWhile": active_while,
-            "modifiers": [modifier],
+            "modifiers": modifiers,
         }),
         &[
             "Recognize a source spell or controlled spell set from the shared token stream",
