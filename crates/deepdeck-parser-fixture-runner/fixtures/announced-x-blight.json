@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "costs/announced-x-blight",
+  "cases": [
+    {
+      "id": "exact-soul-immolation",
+      "request": {
+        "cardName": "Soul Immolation",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-blight-x-bounded-by-a-count",
+      "request": {
+        "cardName": "Probe Rot",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "As an additional cost to cast this spell, blight X. X can't be greater than the number of creatures you control.\nTarget player loses X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-blight-x-unbounded-with-reminder",
+      "request": {
+        "cardName": "Probe Rot",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, blight X. (To blight X, put X -1/-1 counters on a creature you control.)\nYou draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-optional-blight-x",
+      "request": {
+        "cardName": "Probe Rot",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, you may blight X.\nYou draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-x-announced-by-two-payments",
+      "request": {
+        "cardName": "Probe Rot",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "As an additional cost to cast this spell, pay X life and blight X.\nYou draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "engine.gap.additional-cost-action"
+          }
+        ]
+      }
+    }
+  ]
+}

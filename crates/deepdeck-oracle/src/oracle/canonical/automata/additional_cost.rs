@@ -87,6 +87,10 @@ pub(in crate::oracle::canonical) enum AdditionalCostActionNode {
     /// `blight N` (CR 701.65a): N -1/-1 counters on a creature the caster
     /// controls.
     Blight { amount: i64 },
+    /// `blight X` (CR 701.65a, 107.3a): the spell's announced X -1/-1
+    /// counters on a creature the caster controls. Like `pay X life`, this
+    /// frame owns the spell's X announcement.
+    BlightAnnouncedX,
     /// `behold N QUALITY` (CR 701.4a): choose N permanents with the quality
     /// the caster controls, or reveal N cards with it from their hand.
     Behold {
@@ -205,7 +209,7 @@ impl AdditionalCostActionNode {
             Self::ReturnToHand { .. } => "return",
             Self::Reveal { .. } => "reveal",
             Self::PutCounters { .. } => "putCounters",
-            Self::Blight { .. } => "blight",
+            Self::Blight { .. } | Self::BlightAnnouncedX => "blight",
             Self::Behold { .. } => "behold",
             Self::Waterbend { .. } => "waterbend",
             Self::VariableObjects { action, .. } => action.mode_name(),
@@ -341,6 +345,7 @@ pub(in crate::oracle::canonical) fn recognize_additional_cost_frame(
                 action,
                 AdditionalCostActionNode::VariableObjects { .. }
                     | AdditionalCostActionNode::PayAnnouncedXLife
+                    | AdditionalCostActionNode::BlightAnnouncedX
             )
         })
         .count();
@@ -426,6 +431,11 @@ fn recognize_branch(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Additio
         if word_at(cursor, 0, "pay") && word_at(cursor, 1, "x") && word_at(cursor, 2, "life") {
             super::recognize_announced_x_pay_life_cost(cursor)?;
             actions.push(AdditionalCostActionNode::PayAnnouncedXLife);
+        } else if word_at(cursor, 0, "blight") && word_at(cursor, 1, "x") {
+            // `blight X`: the same frame-owned announcement of the spell's X.
+            cursor.enter("additional-cost.action.blight-x");
+            cursor.consume_phrase(&["blight", "x"])?;
+            actions.push(AdditionalCostActionNode::BlightAnnouncedX);
         } else {
             let payment = recognize_payment_action(cursor)?;
             actions.push(project_payment_action(cursor, payment)?);
@@ -970,23 +980,30 @@ fn recognize_reminder(
         .iter()
         .flat_map(|branch| &branch.actions)
         .filter_map(|action| match action {
-            AdditionalCostActionNode::Blight { amount } => Some(*amount),
+            AdditionalCostActionNode::Blight { amount } => Some(Some(*amount)),
+            AdditionalCostActionNode::BlightAnnouncedX => Some(None),
             _ => None,
         })
         .collect::<Vec<_>>();
     let [amount] = amounts.as_slice() else {
         return Err(cursor.fail("a reminder only after one Blight cost"));
     };
-    let counters = match *amount {
-        1 => "a -1/-1 counter".to_string(),
-        amount => format!(
-            "{} -1/-1 counters",
-            number_word(amount).ok_or_else(|| cursor.fail("a Blight amount with a number word"))?
+    let (amount, counters) = match *amount {
+        Some(1) => ("1".to_string(), "a -1/-1 counter".to_string()),
+        Some(amount) => (
+            amount.to_string(),
+            format!(
+                "{} -1/-1 counters",
+                number_word(amount)
+                    .ok_or_else(|| cursor.fail("a Blight amount with a number word"))?
+            ),
         ),
+        None => ("X".to_string(), "X -1/-1 counters".to_string()),
     };
     let renderings = [
         format!("(To blight {amount}, put {counters} on a creature you control.)"),
         format!("(You may put {counters} on a creature you control.)"),
+        format!("(Put {counters} on a creature you control.)"),
     ];
     let printed = cursor.token_slice(cursor.position(), usize::MAX);
     let matched = renderings.iter().find_map(|rendering| {
