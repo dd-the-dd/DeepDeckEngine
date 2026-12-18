@@ -277,6 +277,31 @@ fn lower_action(
                 "count": integer(*amount),
             }));
         }
+        // Blight X (CR 701.65a, 107.3a): X is announced as the spell is
+        // cast (before the creature is chosen, CR 601.2b-c); a later
+        // `X can't be greater than ...` sentence bounds this declaration.
+        AdditionalCostActionNode::BlightAnnouncedX => {
+            decisions.push(x_value());
+            let id = ids.numbered("blightCost");
+            decisions.push(target_decision(
+                &id,
+                json!({
+                    "kind": "permanents",
+                    "controller": controller(),
+                    "where": card_type("Creature"),
+                    "ignoreTargetingRestrictions": true,
+                }),
+                1,
+                1,
+            ));
+            costs.push(json!({
+                "kind": "putCounters",
+                "permanent": chosen_target(&id),
+                "controller": controller(),
+                "counter": "-1/-1",
+                "count": { "kind": "decisionResult", "decisionId": "xValue" },
+            }));
+        }
         // Behold N QUALITY (CR 701.4a): the caster announces whether they
         // choose permanents they control or reveal cards from their hand,
         // then chooses N objects with the quality there. Choosing has no

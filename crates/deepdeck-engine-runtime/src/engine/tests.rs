@@ -280,6 +280,9 @@ mod counter_stack_object_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
+#[path = "tests/announced_x_blight_runtime.rs"]
+mod announced_x_blight_runtime;
+
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
 #[path = "tests/card_action_observation_outcomes_b25_runtime.rs"]
