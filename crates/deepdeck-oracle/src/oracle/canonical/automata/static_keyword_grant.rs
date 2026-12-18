@@ -1,6 +1,6 @@
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    ObjectControllerScope, ObjectSetNode, RiotKeywordNode, recognize_controlled_object_set,
+    ObjectControllerScope, ObjectSetNode, RiotKeywordNode, recognize_object_collection,
     recognize_riot_keyword,
 };
 
@@ -8,6 +8,9 @@ use super::{
 pub(in crate::oracle::canonical) struct StaticRiotGrantNode {
     pub objects: ObjectSetNode,
     pub keyword: RiotKeywordNode,
+    /// `other`: the grant excludes its own source (CR 109.4 reading of
+    /// `Other ... you control`), owned by the shared collection child.
+    pub exclude_source: bool,
 }
 
 /// Recognizes a persistent Riot grant to a controller-scoped permanent set.
@@ -17,7 +20,18 @@ pub(in crate::oracle::canonical) fn recognize_static_riot_grant(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<StaticRiotGrantNode> {
     cursor.enter("static-keyword-grant.objects");
-    let objects = recognize_controlled_object_set(cursor)?;
+    let collection = recognize_object_collection(cursor)?;
+    cursor.require(
+        collection.denotes_battlefield_permanents(),
+        "an object set explicitly anchored in the battlefield-permanent domain",
+    )?;
+    let objects = ObjectSetNode {
+        predicate: collection.predicate,
+        controller: cursor.require_value(
+            collection.controller,
+            "a controller relation for the object set",
+        )?,
+    };
     cursor.require(
         objects.controller == ObjectControllerScope::AbilityController,
         "a permanent set controlled by the ability controller",
@@ -33,7 +47,11 @@ pub(in crate::oracle::canonical) fn recognize_static_riot_grant(
     let keyword = recognize_riot_keyword(cursor)?;
     cursor.enter("static-keyword-grant.complete");
     cursor.finish()?;
-    Ok(StaticRiotGrantNode { objects, keyword })
+    Ok(StaticRiotGrantNode {
+        objects,
+        keyword,
+        exclude_source: collection.exclude_source,
+    })
 }
 
 #[cfg(test)]

@@ -27,6 +27,20 @@ impl GameEngine {
                                 matches_card_filter(&object.card.definition, filter)
                             })
                     }
+                    // `Spells and abilities can't be countered`: every
+                    // activated or triggered ability on the stack of a
+                    // controller the selector admits (CR 113.7a, 701.6a).
+                    Some("cantBeCountered") if !stack_object_is_spell(object) => {
+                        let selector = &modifier["objects"];
+                        value_kind(selector) == Some("stackAbilities")
+                            && selector.get("controller").is_none_or(|controller| {
+                                self.event_player_reference_matches(
+                                    controller,
+                                    source,
+                                    &object.controller,
+                                )
+                            })
+                    }
                     _ => false,
                 },
             )

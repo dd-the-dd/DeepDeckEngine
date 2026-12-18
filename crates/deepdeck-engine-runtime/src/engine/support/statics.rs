@@ -447,13 +447,19 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             value_kind(&modifier["object"]) == Some("self")
                 && modifier.get("condition").is_none_or(condition_supported)
         }
-        Some("cantBeCountered") => {
-            value_kind(&modifier["objects"]) == Some("spells")
-                && player_reference_supported(&modifier["objects"]["controller"])
-                && modifier["objects"]
-                    .get("where")
-                    .is_none_or(card_filter_supported)
-        }
+        Some("cantBeCountered") => match value_kind(&modifier["objects"]) {
+            Some("spells") => {
+                player_reference_supported(&modifier["objects"]["controller"])
+                    && modifier["objects"]
+                        .get("where")
+                        .is_none_or(card_filter_supported)
+            }
+            Some("stackAbilities") => {
+                player_reference_supported(&modifier["objects"]["controller"])
+                    && modifier["objects"].get("where").is_none()
+            }
+            _ => false,
+        },
         Some("cantBeTargeted" | "cantBecomeUntapped") => {
             static_object_prohibitions::static_object_prohibition_supported(modifier)
                 .unwrap_or(false)

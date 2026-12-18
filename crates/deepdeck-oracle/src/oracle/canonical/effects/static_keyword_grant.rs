@@ -42,6 +42,14 @@ pub(in crate::oracle::canonical) fn parse_promoted_static_riot_grant(
             "the typed riot counter-or-haste reminder",
         )?;
     }
+    let mut objects = json!({
+        "kind": "permanents",
+        "controller": controller(),
+        "where": lower_permanent_object_predicate(&grant.objects.predicate),
+    });
+    if grant.exclude_source {
+        objects["excludeSource"] = json!(true);
+    }
     let trace = cursor
         .transitions()
         .iter()
@@ -56,11 +64,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_static_riot_grant(
             "activeWhile": active_while_battlefield(),
             "modifiers": [{
                 "kind": "grantKeyword",
-                "objects": {
-                    "kind": "permanents",
-                    "controller": controller(),
-                    "where": lower_permanent_object_predicate(&grant.objects.predicate),
-                },
+                "objects": objects,
                 "keyword": "riot",
             }],
         }),
