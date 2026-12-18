@@ -1056,3 +1056,187 @@ fn spectator_frames_carry_the_engine_calculated_stats_of_the_battlefield() {
         assert_eq!(stats["currentToughness"], 3);
     }
 }
+
+/// Feature: a wish played in a session offers its owner's sideboard (the
+/// cards they own from outside the game, CR 400.11b) and fetches the chosen
+/// card, with both seats human.
+#[test]
+fn a_session_wish_offers_and_fetches_a_sideboard_sorcery() {
+    let parsed = mtg_engine::oracle::parse_oracle_card(mtg_engine::oracle::OracleCardParseRequest {
+        card_name: "Burning Wish".to_string(),
+        type_line: "Sorcery".to_string(),
+        mana_cost: Some("{1}{R}".to_string()),
+        oracle_text: Some(
+            "You may reveal a sorcery card you own from outside the game and put it into your hand. Exile Burning Wish."
+                .to_string(),
+        ),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    let wish_rules = parsed
+        .abilities
+        .into_iter()
+        .map(|ability| ability.rule.expect("primitive IR"))
+        .collect::<Vec<_>>();
+    let mut cards = Vec::new();
+    for index in 0..4 {
+        let mut wish = card(
+            &format!("wish-{index}"),
+            "Burning Wish",
+            "Sorcery",
+            "{1}{R}",
+        );
+        wish.rules = wish_rules.clone();
+        cards.push(wish);
+    }
+    cards.extend((0..56).map(|index| {
+        card(
+            &format!("mountain-{index}"),
+            "Mountain",
+            "Basic Land - Mountain",
+            "",
+        )
+    }));
+    for (id, name) in [("grapeshot", "Grapeshot"), ("empty", "Empty the Warrens")] {
+        let mut sideboard = card(id, name, "Sorcery", "{1}{R}");
+        sideboard.is_sideboard = true;
+        cards.push(sideboard);
+    }
+    let forests = (0..60)
+        .map(|index| {
+            card(
+                &format!("forest-{index}"),
+                "Forest",
+                "Basic Land - Forest",
+                "",
+            )
+        })
+        .collect();
+    let (manager, mut current) = manager_view(cards, forests);
+    let mut trail = Vec::new();
+    let mut cast_wish = false;
+    for _ in 0..400 {
+        let Some(request) = current.decision.clone() else {
+            break;
+        };
+        let hand = &current.state.players[0].hand;
+        if hand
+            .iter()
+            .any(|card| card.definition.id == "grapeshot" || card.definition.id == "empty")
+        {
+            break;
+        }
+        if cast_wish && request.player_id == "one" {
+            trail.push(format!(
+                "{:?}: {:?}",
+                request.kind,
+                request.options.iter().map(|o| &o.label).collect::<Vec<_>>()
+            ));
+        }
+        let pick = |predicate: &dyn Fn(&LegalAction) -> bool| {
+            request
+                .options
+                .iter()
+                .find(|action| predicate(action))
+                .cloned()
+        };
+        let chosen = if request.player_id == "one" {
+            pick(&|action| action.kind == ActionKind::PlayLand)
+                .or_else(|| {
+                    pick(&|action| {
+                        action.kind == ActionKind::CastSpell
+                            && action.label.contains("Burning Wish")
+                    })
+                    .inspect(|_| cast_wish = true)
+                })
+                .or_else(|| {
+                    pick(&|action| {
+                        let text = serde_json::to_string(action).unwrap_or_default();
+                        action.label.contains("optional") || text.contains("grapeshot")
+                    })
+                })
+                .or_else(|| pick(&|action| action.kind == ActionKind::PassPriority))
+                .unwrap_or_else(|| request.options[0].clone())
+        } else {
+            pick(&|action| action.kind == ActionKind::PassPriority)
+                .unwrap_or_else(|| request.options[0].clone())
+        };
+        current = submit(&manager, &current, &chosen);
+    }
+    assert!(
+        cast_wish,
+        "the wish was cast; turn {}, hand {:?}, decision {:?}",
+        current.state.turn_number,
+        current.state.players[0]
+            .hand
+            .iter()
+            .map(|card| &card.definition.name)
+            .collect::<Vec<_>>(),
+        current.decision.as_ref().map(|d| (
+            &d.player_id,
+            &d.kind,
+            d.options.iter().map(|o| &o.label).collect::<Vec<_>>()
+        ))
+    );
+    let player = &current.state.players[0];
+    assert!(
+        player
+            .hand
+            .iter()
+            .any(|card| card.definition.id == "grapeshot" || card.definition.id == "empty"),
+        "a sideboard sorcery reaches the hand; decisions after the cast: {trail:#?}; sideboard: {:?}",
+        player
+            .sideboard
+            .iter()
+            .map(|card| &card.definition.id)
+            .collect::<Vec<_>>()
+    );
+}
+
+fn manager_view(
+    first: Vec<CardDefinition>,
+    second: Vec<CardDefinition>,
+) -> (GameSessionManager, GameSessionView) {
+    let manager = GameSessionManager::new();
+    let mut request = human_request(
+        setup(
+            vec![
+                PlayerDeck {
+                    cards: first,
+                    id: "one".to_string(),
+                    name: "One".to_string(),
+                    starting_life: 20,
+                },
+                PlayerDeck {
+                    cards: second,
+                    id: "two".to_string(),
+                    name: "Two".to_string(),
+                    starting_life: 20,
+                },
+            ],
+            7,
+        ),
+        53,
+    );
+    // A Legacy match keeps the sideboard for sideboarding between games;
+    // the wish still reads it as the cards outside the game.
+    request.game_mode = mtg_engine::engine::GameMode::Legacy;
+    request
+        .fixed_opening_hand_definition_ids_by_player_id
+        .insert(
+            "one".to_string(),
+            [
+                "wish-0",
+                "wish-1",
+                "mountain-0",
+                "mountain-1",
+                "mountain-2",
+                "mountain-3",
+                "mountain-4",
+            ]
+            .map(str::to_string)
+            .to_vec(),
+        );
+    let view = manager.create(request).expect("session starts");
+    (manager, view)
+}

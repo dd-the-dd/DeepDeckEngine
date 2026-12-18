@@ -288,6 +288,8 @@ mod requiting_hex_runtime;
 
 #[path = "tests/announced_x_blight_runtime.rs"]
 mod announced_x_blight_runtime;
+#[path = "tests/outside_game_wish_runtime.rs"]
+mod outside_game_wish_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
