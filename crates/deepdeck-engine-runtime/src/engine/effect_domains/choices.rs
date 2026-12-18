@@ -772,6 +772,15 @@ impl GameEngine {
                 let prepared =
                     self.resolved_set_constraints(effect, stack_object, bindings, decisions)?;
                 let effect: &Value = &prepared;
+                // Searching another player's hand or library shows the
+                // chooser every card there while the effect resolves (a
+                // random pick looks at nothing).
+                if value_kind(&effect["selection"]) != Some("random")
+                    && let Some(chooser) =
+                        self.resolve_player(&effect["player"], stack_object, bindings)
+                {
+                    self.grant_searched_zone_visibility(effect, &chooser, stack_object, bindings);
+                }
                 if card_selection::ordinary_bound_selection(effect) {
                     return self.execute_bound_card_selection(
                         effect,

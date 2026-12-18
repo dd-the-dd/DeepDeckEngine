@@ -311,6 +311,20 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         })
         .unwrap_or_default()
         .into_iter()
+        // A `cardVisibility` grant names the cards one viewer may see now
+        // (a searched hand or library while the search resolves).
+        .chain(
+            view.state
+                .rule_modifiers
+                .iter()
+                .filter(|modifier| {
+                    modifier["kind"].as_str() == Some("cardVisibility")
+                        && modifier["viewerId"].as_str() == Some(viewer_player_id)
+                })
+                .flat_map(|modifier| modifier["cardInstanceIds"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned),
+        )
         .collect::<BTreeSet<_>>();
     let continuously_revealed_hands = view
         .state
@@ -490,7 +504,7 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         match modifier["kind"].as_str() {
             // Another player's private knowledge names the real id (which
             // carries the card's identity) of a card this viewer cannot see.
-            Some("observedCardsNote") | Some("knownHiddenCard") => {
+            Some("observedCardsNote") | Some("knownHiddenCard") | Some("cardVisibility") => {
                 modifier["viewerId"].as_str() == Some(viewer_player_id)
             }
             // CR 607.2a link of a card exiled with a source (Hideaway, ...).

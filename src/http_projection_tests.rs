@@ -210,3 +210,312 @@ fn an_agent_observation_carries_the_engine_calculated_stats_of_a_pumped_creature
     // The counters themselves stay engine-owned on the card instance.
     assert_eq!(json["players"][0]["battlefield"][0]["counters"]["+1/+1"], 2);
 }
+
+/// A card compiled from its Oracle text, as the Learner's decks are.
+fn oracle_definition(
+    id: &str,
+    name: &str,
+    type_line: &str,
+    text: &str,
+) -> crate::engine::CardDefinition {
+    let result = parse_oracle_card(OracleCardParseRequest {
+        card_name: name.to_string(),
+        type_line: type_line.to_string(),
+        mana_cost: Some("{0}".to_string()),
+        oracle_text: Some(text.to_string()),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    let face = result.context.faces.first().map(|face| face.id.as_str());
+    crate::engine::CardDefinition {
+        id: id.to_string(),
+        name: name.to_string(),
+        type_line: type_line.to_string(),
+        is_commander: false,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        // Free, so the test needs no lands.
+        mana_cost: "{0}".to_string(),
+        power: None,
+        toughness: None,
+        rules: playable_rules_for_face(&result, face),
+    }
+}
+
+fn hidden_search_session(
+    caster_card: crate::engine::CardDefinition,
+) -> (GameSessionManager, GameSessionView) {
+    let spark = oracle_definition("spark", "Spark", "Instant", "You gain 1 life.");
+    let wastes = crate::engine::CardDefinition {
+        id: "wastes".to_string(),
+        name: "Wastes".to_string(),
+        type_line: "Basic Land".to_string(),
+        is_commander: false,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        mana_cost: String::new(),
+        power: None,
+        toughness: None,
+        rules: Vec::new(),
+    };
+    // The opponent holds Sparks and other cards; its library has both.
+    let opponent_cards = (0..16)
+        .map(|index| {
+            if index % 2 == 0 {
+                spark.clone()
+            } else {
+                wastes.clone()
+            }
+        })
+        .collect();
+    let setup = GameSetup {
+        opening_hand_size: 7,
+        players: vec![
+            crate::engine::PlayerDeck {
+                cards: vec![caster_card; 16],
+                id: "one".to_string(),
+                name: "One".to_string(),
+                starting_life: 20,
+            },
+            crate::engine::PlayerDeck {
+                cards: opponent_cards,
+                id: "two".to_string(),
+                name: "Two".to_string(),
+                starting_life: 20,
+            },
+        ],
+        starting_player: 0,
+    };
+    let request: CreateGameSessionRequest = serde_json::from_value(json!({
+        "setup": setup,
+        "seed": 4_242,
+        "humanPlayerIds": ["one", "two"],
+        "maxTurns": 20,
+        "mulliganEnabled": false,
+        "waitTimeoutMs": 30_000,
+    }))
+    .expect("a two-human session request");
+    let manager = GameSessionManager::new();
+    let view = manager.create(request).expect("the session starts");
+    (manager, view)
+}
+
+fn submit_action(
+    manager: &GameSessionManager,
+    view: &GameSessionView,
+    pick: impl Fn(&crate::engine::LegalAction) -> bool,
+) -> GameSessionView {
+    let decision = view.decision.as_ref().expect("a pending decision");
+    let action = decision
+        .options
+        .iter()
+        .find(|action| pick(action))
+        .unwrap_or_else(|| {
+            panic!(
+                "no such action among {:?}",
+                decision
+                    .options
+                    .iter()
+                    .map(|action| &action.label)
+                    .collect::<Vec<_>>()
+            )
+        });
+    manager
+        .submit(
+            &view.session_id,
+            SubmitGameSessionAction {
+                action_id: action.id.clone(),
+                card_instance_ids: None,
+                card_name: None,
+                decision_id: decision.id.clone(),
+                number_value: None,
+                revision: view.revision,
+            },
+        )
+        .expect("an offered action resumes the session")
+}
+
+fn pass_until(
+    manager: &GameSessionManager,
+    mut view: GameSessionView,
+    done: impl Fn(&GameSessionView) -> bool,
+) -> GameSessionView {
+    for _ in 0..12 {
+        if done(&view) {
+            return view;
+        }
+        view = submit_action(manager, &view, |action| {
+            action.kind == crate::engine::ActionKind::PassPriority
+        });
+    }
+    assert!(done(&view), "the session never reached the expected point");
+    view
+}
+
+/// The opponent casts a Spark, so a Spark lies in its graveyard; then the
+/// caster casts `caster_card` on that Spark and waits at the search.
+fn search_decision(
+    caster_card: crate::engine::CardDefinition,
+) -> (GameSessionManager, GameSessionView) {
+    let (manager, view) = hidden_search_session(caster_card);
+    let view = pass_until(&manager, view, |view| {
+        view.decision.as_ref().is_some_and(|decision| {
+            decision.player_id == "two"
+                && decision
+                    .options
+                    .iter()
+                    .any(|action| action.kind == crate::engine::ActionKind::CastSpell)
+        })
+    });
+    let view = submit_action(&manager, &view, |action| {
+        action.kind == crate::engine::ActionKind::CastSpell
+    });
+    let view = pass_until(&manager, view, |view| {
+        view.state.players[1]
+            .graveyard
+            .iter()
+            .any(|card| card.definition.name == "Spark")
+            && view.state.stack.is_empty()
+            && view
+                .decision
+                .as_ref()
+                .is_some_and(|decision| decision.player_id == "one")
+    });
+    let view = submit_action(&manager, &view, |action| {
+        action.kind == crate::engine::ActionKind::CastSpell
+    });
+    let view = pass_until(&manager, view, |view| {
+        view.decision
+            .as_ref()
+            .is_some_and(|decision| decision.kind == crate::engine::DecisionKind::ResolutionChoice)
+    });
+    (manager, view)
+}
+
+fn surgical_extraction() -> crate::engine::CardDefinition {
+    oracle_definition(
+        "surgical-extraction",
+        "Surgical Extraction",
+        "Instant",
+        "Choose target card in a graveyard other than a basic land card. Search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. Then that player shuffles.",
+    )
+}
+
+/// CR 701.19a: Surgical Extraction's caster looks at the whole hand and
+/// library it searches, not only the cards it may exile; the opponent's
+/// cards are hidden again once the spell has resolved.
+#[test]
+fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolves() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let (manager, view) = search_decision(surgical_extraction());
+            let decision = view
+                .decision
+                .clone()
+                .expect("the search waits for the caster");
+            assert_eq!(decision.player_id, "one");
+            let Some(crate::engine::DecisionChoice::CardSelection {
+                candidate_card_instance_ids,
+                ..
+            }) = decision.choice.clone()
+            else {
+                panic!("Surgical Extraction asks for a card selection");
+            };
+
+            let caster = project_session_view(view.clone(), "one");
+            let opponent = &caster.state.players[1];
+            assert!(!opponent.hand.is_empty() && !opponent.library.is_empty());
+            for card in opponent.hand.iter().chain(&opponent.library) {
+                assert_ne!(card.definition.name, "Hidden card", "{}", card.instance_id);
+                assert_eq!(card.flags.get("knownToViewer"), Some(&true));
+            }
+            // The cards that can be chosen are only the Sparks.
+            for id in &candidate_card_instance_ids {
+                let card = opponent
+                    .hand
+                    .iter()
+                    .chain(&opponent.library)
+                    .chain(&opponent.graveyard)
+                    .find(|card| &card.instance_id == id)
+                    .expect("each candidate is a projected card");
+                assert_eq!(card.definition.name, "Spark");
+            }
+            assert!(
+                opponent
+                    .hand
+                    .iter()
+                    .any(|card| card.definition.name == "Wastes")
+                    || opponent
+                        .library
+                        .iter()
+                        .any(|card| card.definition.name == "Wastes")
+            );
+            // The grant says who sees the cards and for how long.
+            let grants = caster
+                .state
+                .rule_modifiers
+                .iter()
+                .filter(|modifier| modifier["kind"] == "cardVisibility")
+                .collect::<Vec<_>>();
+            assert_eq!(grants.len(), 2, "the hand and the library");
+            for grant in &grants {
+                assert_eq!(grant["viewerId"], "one");
+                assert_eq!(grant["playerId"], "two");
+                assert_eq!(grant["duration"]["kind"], "whileResolving");
+            }
+
+            // Nobody else sees them, nor learns of the grant.
+            let other = project_session_view(view.clone(), "two");
+            assert!(
+                other
+                    .state
+                    .rule_modifiers
+                    .iter()
+                    .all(|modifier| modifier["kind"] != "cardVisibility")
+            );
+
+            let after = manager
+                .submit(
+                    &view.session_id,
+                    SubmitGameSessionAction {
+                        action_id: decision.options[0].id.clone(),
+                        card_instance_ids: Some(candidate_card_instance_ids.clone()),
+                        card_name: None,
+                        decision_id: decision.id.clone(),
+                        number_value: None,
+                        revision: view.revision,
+                    },
+                )
+                .expect("the caster exiles every Spark");
+            assert!(
+                after
+                    .state
+                    .rule_modifiers
+                    .iter()
+                    .all(|modifier| modifier["kind"] != "cardVisibility"),
+                "the resolution's grant ends with it"
+            );
+            let caster = project_session_view(after, "one");
+            let opponent = &caster.state.players[1];
+            assert!(
+                opponent
+                    .hand
+                    .iter()
+                    .all(|card| card.definition.name != "Spark")
+            );
+            assert!(
+                opponent
+                    .hand
+                    .iter()
+                    .chain(&opponent.library)
+                    .all(|card| card.definition.name == "Hidden card"),
+                "the searched cards are hidden again"
+            );
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}

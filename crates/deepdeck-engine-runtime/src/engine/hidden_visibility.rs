@@ -45,7 +45,122 @@ pub(super) fn look_at_cards_supported(effect: &Value) -> bool {
         && object_expression_supported(&effect["cards"])
 }
 
+/// The `cardVisibility` grant kind: which cards one viewer sees and for how
+/// long. A grant `whileResolving` ends when the stack object that made it
+/// finishes resolving.
+pub(crate) const CARD_VISIBILITY: &str = "cardVisibility";
+
+/// The hidden zones (`hand`, `library`) a card choice draws its candidates
+/// from, with the player whose zone it is: `candidates.zone` of a `cards`
+/// candidate set, and every `cardsInZone` set under `from` (a union of
+/// zones, as Surgical Extraction searches graveyard, hand and library).
+fn searched_hidden_zone_references(effect: &Value) -> Vec<&Value> {
+    fn collect<'a>(value: &'a Value, zones: &mut Vec<&'a Value>) {
+        match value {
+            Value::Object(object) => {
+                if object.get("kind").and_then(Value::as_str) == Some("cardsInZone")
+                    && let Some(zone) = object.get("zone")
+                    && matches!(value_kind(zone), Some("hand" | "library"))
+                {
+                    zones.push(zone);
+                }
+                object.values().for_each(|child| collect(child, zones));
+            }
+            Value::Array(items) => items.iter().for_each(|child| collect(child, zones)),
+            _ => {}
+        }
+    }
+    let mut zones = Vec::new();
+    if value_kind(&effect["candidates"]) == Some("cards")
+        && matches!(
+            value_kind(&effect["candidates"]["zone"]),
+            Some("hand" | "library")
+        )
+    {
+        zones.push(&effect["candidates"]["zone"]);
+    }
+    collect(&effect["from"], &mut zones);
+    zones
+}
+
 impl GameEngine {
+    /// CR 701.19a, 401.2, 402.3: a player who searches another player's
+    /// hand or library looks at every card in it, not only the ones that
+    /// can be chosen. Each such zone becomes visible to the chooser, and to
+    /// nobody else, while the effect resolves; the grant names the cards,
+    /// the viewer and the duration, so a client draws them face up without
+    /// knowing the card. Returns whether any zone was opened.
+    pub(super) fn grant_searched_zone_visibility(
+        &mut self,
+        effect: &Value,
+        chooser: &str,
+        stack_object: &StackObject,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> bool {
+        let mut opened = false;
+        let mut seen = BTreeSet::new();
+        for zone in searched_hidden_zone_references(effect) {
+            let owner = match zone.get("player") {
+                Some(player) => self.resolve_player(player, stack_object, bindings),
+                None => Some(chooser.to_string()),
+            };
+            let Some(owner) = owner else { continue };
+            let Some(zone_kind) = value_kind(zone) else {
+                continue;
+            };
+            if owner == chooser || !seen.insert((owner.clone(), zone_kind.to_string())) {
+                continue;
+            }
+            let Ok(player_index) = self.player_index(&owner) else {
+                continue;
+            };
+            let player = &self.state.players[player_index];
+            let cards = match zone_kind {
+                "hand" => &player.hand,
+                _ => &player.library,
+            };
+            let card_instance_ids = cards
+                .iter()
+                .map(|card| card.instance_id.clone())
+                .collect::<Vec<_>>();
+            self.state.rule_modifiers.push(json!({
+                "kind": CARD_VISIBILITY,
+                "viewerId": chooser,
+                "playerId": owner,
+                "zone": zone_kind,
+                "cardInstanceIds": card_instance_ids,
+                "reason": "search",
+                "sourceCardInstanceId": stack_object.card.instance_id,
+                "stackObjectId": stack_object.id,
+                "duration": { "kind": "whileResolving" },
+            }));
+            opened = true;
+        }
+        opened
+    }
+
+    /// Whether `viewer` holds a search grant made by `stack_object_id`.
+    pub(in crate::engine) fn has_resolution_visibility(
+        &self,
+        viewer: &str,
+        stack_object_id: &str,
+    ) -> bool {
+        self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some(CARD_VISIBILITY)
+                && modifier["viewerId"].as_str() == Some(viewer)
+                && modifier["stackObjectId"].as_str() == Some(stack_object_id)
+        })
+    }
+
+    /// The end of a resolution ends every `whileResolving` grant: the
+    /// searched cards are hidden again (CR 401.2, 402.3).
+    pub(in crate::engine) fn end_resolution_visibility(&mut self) {
+        self.state.rule_modifiers.retain(|modifier| {
+            value_kind(modifier) != Some(CARD_VISIBILITY)
+                || value_kind(&modifier["duration"]) != Some("whileResolving")
+        });
+    }
+
     /// `look at CARDS` (CR 401.2, 402.3, 406.3): the viewer learns each
     /// named card in the zone it is in now. A hand card becomes a known hand
     /// card of that viewer; a face-down exiled card a known hidden card. The
