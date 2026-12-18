@@ -1762,3 +1762,49 @@ mod tests;
 #[cfg(test)]
 #[path = "cost_modification_x_tests.rs"]
 mod cost_modification_x_tests;
+
+/// One mana cost from the total cost's components: their generic amounts
+/// summed first, then every other symbol in order (`{1}{R}` + `{1}` is
+/// `{2}{R}`). A cost with nothing to pay is `{0}`.
+pub(super) fn combined_mana_cost(components: &[String]) -> String {
+    let generic = components
+        .iter()
+        .map(|cost| mana_cost_generic_amount(cost).max(0))
+        .sum::<i32>();
+    let symbols = components
+        .iter()
+        .flat_map(|cost| parse_mana_symbols(cost))
+        .filter(|symbol| symbol.parse::<i32>().is_err())
+        .map(|symbol| format!("{{{symbol}}}"))
+        .collect::<String>();
+    match (generic, symbols.is_empty()) {
+        (0, false) => symbols,
+        (generic, _) => format!("{{{generic}}}{symbols}"),
+    }
+}
+
+impl GameEngine {
+    /// The total mana cost an offered cast pays: its selected base or
+    /// alternative cost with every increase and reduction applied (CR
+    /// 601.2f), from the characteristics the cast uses (an Adventure, a back
+    /// face). `None` when the cost cannot be queried.
+    pub(super) fn offered_cast_cost(&self, action: &LegalAction) -> Option<String> {
+        if action.kind != ActionKind::CastSpell {
+            return None;
+        }
+        let instance_id = action.card_instance_id.as_deref()?;
+        let source = self.card_outside_battlefield(instance_id)?;
+        let definition =
+            adventure::casting_definition(&action.decisions, source.definition.clone()).ok()?;
+        let definition =
+            self.transformed_casting_definition(&action.decisions, Some(instance_id), definition);
+        self.checked_casting_mana_costs(
+            &definition,
+            &action.player_id,
+            &action.decisions,
+            Some(source),
+        )
+        .ok()
+        .map(|components| combined_mana_cost(&components))
+    }
+}
