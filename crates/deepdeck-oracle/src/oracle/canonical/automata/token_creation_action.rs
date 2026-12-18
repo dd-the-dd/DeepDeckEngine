@@ -242,7 +242,8 @@ fn restated_object_operand(
         PermanentOperandNode::Targets(_)
         | PermanentOperandNode::Collection { .. }
         | PermanentOperandNode::Chosen(_)
-        | PermanentOperandNode::RestatedResult { .. } => Err(cursor.fail(
+        | PermanentOperandNode::RestatedResult { .. }
+        | PermanentOperandNode::CopiedCardTarget(_) => Err(cursor.fail(
             "an earlier creation whose copied or attached object is one declared or bound object",
         )),
     }

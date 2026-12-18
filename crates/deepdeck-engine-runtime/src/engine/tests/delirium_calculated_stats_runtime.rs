@@ -105,3 +105,129 @@ fn card_type_count_defines_the_published_power_toughness_over_all_graveyards() {
         assert!(stats.keywords.iter().any(|published| published == keyword));
     }
 }
+
+const SHIFTING_WOODLAND: &str = "This land enters tapped unless you control a Forest.\n{T}: Add {G}.\nDelirium — {2}{G}{G}: This land becomes a copy of target permanent card in your graveyard until end of turn. Activate only if there are four or more card types among cards in your graveyard.";
+
+/// Shifting Woodland: with delirium, the land becomes a copy of a permanent
+/// card declared in its controller's graveyard (CR 707.2, copiable values in
+/// any zone) until end of turn, then is itself again after cleanup (CR
+/// 514.2). Below four card types the ability isn't offered.
+#[test]
+fn a_land_becomes_a_copy_of_a_graveyard_card_until_end_of_turn() {
+    let rules = parsed_rules("Shifting Woodland", "Land", SHIFTING_WOODLAND);
+    let mut woodland_definition = test_definition("shifting-woodland", "Land");
+    woodland_definition.name = "Shifting Woodland".to_string();
+    woodland_definition.rules = rules.clone();
+    let woodland = test_instance("shifting-woodland", woodland_definition, "player-0");
+
+    let mut bear_definition = test_definition("grave-bear", "Creature - Bear");
+    bear_definition.name = "Grave Bear".to_string();
+    bear_definition.power = Some("2".to_string());
+    bear_definition.toughness = Some("2".to_string());
+    let bear = test_instance("grave-bear", bear_definition, "player-0");
+
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![
+        woodland.clone(),
+        mana_source("forest-1", "Basic Land - Forest", "{G}", None),
+        mana_source("forest-2", "Basic Land - Forest", "{G}", None),
+        mana_source("forest-3", "Basic Land - Forest", "{G}", None),
+        mana_source("forest-4", "Basic Land - Forest", "{G}", None),
+    ];
+    engine.state.players[0].graveyard = vec![
+        bear,
+        graveyard_card("grave-instant", "Instant"),
+        graveyard_card("grave-sorcery", "Sorcery"),
+    ];
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    engine.state.step = GameStep::PrecombatMain;
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let copy_offered = |engine: &GameEngine| {
+        engine.legal_priority_actions(0).iter().any(|action| {
+            action.kind == ActionKind::ActivateAbility
+                && action.card_instance_id.as_deref() == Some("shifting-woodland")
+                && action.targets.values().any(|target| {
+                    *target
+                        == TargetRef::Card {
+                            instance_id: "grave-bear".to_string(),
+                        }
+                })
+        })
+    };
+    assert!(!copy_offered(&engine), "three card types: no delirium");
+    engine.state.players[0]
+        .graveyard
+        .push(graveyard_card("grave-artifact", "Artifact"));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    assert!(
+        copy_offered(&engine),
+        "four card types: the copy is offered"
+    );
+    assert!(
+        !engine.legal_priority_actions(0).iter().any(|action| {
+            action.card_instance_id.as_deref() == Some("shifting-woodland")
+                && action.targets.values().any(|target| {
+                    *target
+                        == TargetRef::Card {
+                            instance_id: "grave-instant".to_string(),
+                        }
+                })
+        }),
+        "only a permanent card is a legal copy target"
+    );
+
+    let rule = rules
+        .iter()
+        .find(|rule| rule["kind"] == "activatedAbility")
+        .expect("the delirium copy ability")
+        .clone();
+    let stack_object = StackObject {
+        id: "stack:shifting-woodland".to_string(),
+        controller: "player-0".to_string(),
+        card: woodland,
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: Some("activatedAbility".to_string()),
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::from([(
+            "copiedCardTarget0".to_string(),
+            TargetRef::Card {
+                instance_id: "grave-bear".to_string(),
+            },
+        )]),
+    };
+    engine
+        .execute_effects(
+            &rule["effects"],
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut EmeritusDecisionProvider,
+        )
+        .expect("the land becomes a copy of the graveyard card");
+    let copied = &engine.state.players[0].battlefield[0];
+    assert_eq!(copied.instance_id, "shifting-woodland");
+    assert_eq!(copied.definition.name, "Grave Bear");
+    assert_eq!(copied.definition.power.as_deref(), Some("2"));
+    assert!(
+        engine.state.players[0]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == "grave-bear"),
+        "the copied card stays in the graveyard"
+    );
+
+    engine
+        .cleanup(&mut EmeritusDecisionProvider)
+        .expect("cleanup ends the copy");
+    assert_eq!(
+        engine.state.players[0].battlefield[0].definition.name,
+        "Shifting Woodland"
+    );
+}

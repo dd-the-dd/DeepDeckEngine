@@ -6985,6 +6985,8 @@ fn operand_on_battlefield(operand: &PermanentOperandNode, sequence: &EffectSeque
         // The permanents a damage action of the program dealt damage to,
         // filtered by a permanent noun (`restated_result_subject.rs`).
         | PermanentOperandNode::RestatedResult { .. } => true,
+        // A card outside the battlefield, read only for its copiable values.
+        PermanentOperandNode::CopiedCardTarget(_) => false,
         PermanentOperandNode::BoundReference(reference) => match reference {
             PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_) => true,
             // The permanent target an outcome's producing instruction

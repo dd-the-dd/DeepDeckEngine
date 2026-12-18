@@ -404,6 +404,21 @@ pub(in crate::oracle::canonical) fn lower_ordinary_permanent_subject(
                 chosen_operand_reference(choice, effect_index),
                 bindings,
             )?,
+            // `a copy of target creature card in your graveyard` (CR 707.2):
+            // one declared card, copied by its copiable values where it is.
+            PermanentOperandNode::CopiedCardTarget(target) => {
+                cursor.enter("lower.permanent-subject.copied-card-target");
+                cursor.require(
+                    target.cardinality == ExpressedTargetCardinality::EXACTLY_ONE
+                        && !target.unbounded,
+                    "exactly one copied target card",
+                )?;
+                let id = format!("copiedCardTarget{effect_index}");
+                decisions.push(super::card_action::card_target_declaration(
+                    cursor, target, &id,
+                )?);
+                json!({"kind":"chosenTarget","id":id})
+            }
             _ => lower_nontargeted_permanent_operand(operand)
                 .map_err(|error| cursor.fail(error.expectation()))?,
         }]);

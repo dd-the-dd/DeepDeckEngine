@@ -655,6 +655,8 @@ pub(in crate::oracle::canonical) fn subject_after_operand(
         }
         PermanentOperandNode::BoundReference(reference) => Some(*reference),
         PermanentOperandNode::Reference(source) => Some(PermanentEffectReference::Source(*source)),
+        // A copied card is read once, never named again as a permanent.
+        PermanentOperandNode::CopiedCardTarget(_) => None,
         // A restated set is plural: no singular subject names it.
         PermanentOperandNode::Collection { .. } | PermanentOperandNode::RestatedResult { .. } => {
             None
@@ -1806,6 +1808,25 @@ pub(in crate::oracle::canonical) fn recognize_copied_object_operand(
         }
         cursor.enter("copy.object.complete");
         return Ok(PermanentOperandNode::BoundReference(reference));
+    }
+    // `target creature card in your graveyard`: a copy reads only copiable
+    // values (CR 707.2), so a declared card outside the battlefield is a
+    // copied object too. A permanent target is left to the shared reader.
+    if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("target"))
+    {
+        let mut trial = cursor.clone();
+        match super::try_recognize_card_target_operand(&mut trial) {
+            CollectionOperandAttempt::Recognized(fragment) => {
+                *cursor = trial;
+                cursor.enter("copy.object.complete");
+                return Ok(PermanentOperandNode::CopiedCardTarget(fragment.node));
+            }
+            CollectionOperandAttempt::FailedCommitted(failure) => return Err(failure),
+            CollectionOperandAttempt::NotClaimed
+            | CollectionOperandAttempt::RejectedCandidate(_) => {}
+        }
     }
     recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)
 }

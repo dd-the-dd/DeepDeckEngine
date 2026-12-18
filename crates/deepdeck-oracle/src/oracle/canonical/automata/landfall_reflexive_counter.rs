@@ -498,7 +498,8 @@ pub(in crate::oracle::canonical) fn recognize_labeled_controlled_entry_reflexive
                         | super::PermanentOperandNode::Targets(_)
                         | super::PermanentOperandNode::BoundReference(_)
                         | super::PermanentOperandNode::Chosen(_)
-                        | super::PermanentOperandNode::RestatedResult { .. } => None,
+                        | super::PermanentOperandNode::RestatedResult { .. }
+                        | super::PermanentOperandNode::CopiedCardTarget(_) => None,
                     });
                 condition = Some(recognize_source_counter_threshold(cursor, source)?);
                 LabeledReflexiveState::TargetedPlacement
