@@ -277,10 +277,10 @@ mod mana_value_counter_fsm_runtime;
 #[path = "tests/counter_stack_object_runtime.rs"]
 mod counter_stack_object_runtime;
 
-#[path = "tests/requiting_hex_runtime.rs"]
-mod requiting_hex_runtime;
 #[path = "tests/delirium_calculated_stats_runtime.rs"]
 mod delirium_calculated_stats_runtime;
+#[path = "tests/requiting_hex_runtime.rs"]
+mod requiting_hex_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
