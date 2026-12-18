@@ -30,6 +30,11 @@ use std::time::{Duration, Instant};
 
 const SESSION_SCHEMA_VERSION: &str = "mtg-game-session/v1";
 const SESSION_WAIT_TIMEOUT: Duration = Duration::from_secs(30);
+/// The game thread runs every rule evaluation of its game. A thread spawned
+/// without a size gets Rust's 2 MiB default, a quarter of an HTTP worker's;
+/// rule evaluation recurses through layers, conditions and projections, and
+/// an overflow aborts the whole server, so the stack is sized explicitly.
+const GAME_SESSION_STACK_SIZE: usize = 16 * 1024 * 1024;
 
 fn default_session_wait_timeout_ms() -> u64 {
     SESSION_WAIT_TIMEOUT.as_millis() as u64
@@ -1681,6 +1686,7 @@ impl GameSessionManager {
         let wait_shared = Arc::clone(&shared);
         thread::Builder::new()
             .name("mtg-game-session".to_string())
+            .stack_size(GAME_SESSION_STACK_SIZE)
             .spawn(move || {
                 let provider = InteractiveDecisionProvider {
                     agent_clients,

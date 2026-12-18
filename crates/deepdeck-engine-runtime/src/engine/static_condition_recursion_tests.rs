@@ -70,3 +70,43 @@ fn a_static_condition_over_an_effective_type_reads_without_recursing() {
         assert_eq!(has, granted, "{holder_type}");
     }
 }
+
+/// A static ability whose condition reads the very characteristic its own
+/// effect changes: "As long as this permanent is a creature, it's an
+/// artifact" and "As long as this permanent is an artifact, it's a
+/// creature". The condition reads the type as it stands without the
+/// conditional effects being evaluated (CR 613.8b: a dependency loop is
+/// applied in timestamp order, so an effect never waits on itself), so the
+/// second one never makes a non-artifact a creature, and reading it never
+/// recurses.
+#[test]
+fn a_static_condition_reading_its_own_effective_type_is_evaluated_once() {
+    fn self_typing(read: &str, add: &str) -> Value {
+        json!({"kind":"staticAbility","source":{"kind":"self"},
+            "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
+            "condition":{"kind":"objectMatchesFilter","object":{"kind":"self"},
+                "where":{"kind":"cardTypeContains","value":read}},
+            "modifiers":[{"kind":"addCardType","cardType":add,"objects":{"kind":"self"}}]})
+    }
+    let cases = [
+        // Printed creature: the condition holds, the effect adds Artifact.
+        ("Creature — Golem", "Creature", "Artifact", true),
+        // Printed enchantment: nothing else makes it an artifact.
+        ("Enchantment", "Artifact", "Creature", false),
+        // Printed artifact: the condition holds, the effect adds Creature.
+        ("Artifact", "Artifact", "Creature", true),
+    ];
+    for (printed, read, add, added) in cases {
+        let has = on_small_stack(move || {
+            let mut engine = board("Artifact");
+            let definition: CardDefinition = serde_json::from_value(json!({"id":"looped",
+                "name":"Looped","typeLine":printed,"manaCost":"{3}","power":"1","toughness":"1",
+                "rules":[self_typing(read, add)]}))
+            .unwrap();
+            let permanent = card_instance("p0", &definition, 73);
+            engine.state.players[0].battlefield = vec![permanent.clone()];
+            engine.permanent_has_card_type(&permanent, add)
+        });
+        assert_eq!(has, added, "{printed}: reads {read}, adds {add}");
+    }
+}
