@@ -722,6 +722,17 @@ fn surgical_extraction_finds_and_exiles_the_baubles_in_hand_and_library() {
                 .map(|event| event.player_id.clone())
                 .collect::<Vec<_>>();
             assert_eq!(shuffled, vec![Some("two".to_string())]);
+            // The record of the search names the searcher and whose library
+            // it searched.
+            let searches = after
+                .state
+                .events
+                .iter()
+                .filter(|event| event.kind == "librarySearched")
+                .collect::<Vec<_>>();
+            assert_eq!(searches.len(), 1);
+            assert_eq!(searches[0].player_id.as_deref(), Some("one"));
+            assert_eq!(searches[0].detail["libraryOwnerId"], "two");
         })
         .expect("test worker starts")
         .join()

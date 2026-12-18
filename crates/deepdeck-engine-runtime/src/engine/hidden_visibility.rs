@@ -50,6 +50,10 @@ pub(super) fn look_at_cards_supported(effect: &Value) -> bool {
 /// finishes resolving.
 pub(crate) const CARD_VISIBILITY: &str = "cardVisibility";
 
+/// The resolution binding naming the owner of the library a card choice
+/// searched. Its `@` keeps it apart from every binding the IR declares.
+pub(super) const SEARCHED_LIBRARY_OWNER: &str = "@searchedLibraryOwner";
+
 /// The hidden zones (`hand`, `library`) a card choice draws its candidates
 /// from, with the player whose zone it is: `candidates.zone` of a `cards`
 /// candidate set, and every `cardsInZone` set under `from` (a union of
@@ -145,6 +149,32 @@ impl GameEngine {
             opened = true;
         }
         opened
+    }
+
+    /// Remembers, for the rest of the resolution, whose library a card
+    /// choice searched, so the record of the search (`recordLibrarySearch`)
+    /// names it: Surgical Extraction's caster searches its target's owner's
+    /// library, a tutor its own (CR 701.23a).
+    pub(super) fn remember_searched_library_owner(
+        &self,
+        effect: &Value,
+        chooser: &str,
+        stack_object: &StackObject,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+    ) {
+        let owner = searched_hidden_zone_references(effect)
+            .into_iter()
+            .filter(|zone| value_kind(zone) == Some("library"))
+            .find_map(|zone| match zone.get("player") {
+                Some(player) => self.resolve_player(player, stack_object, bindings),
+                None => Some(chooser.to_string()),
+            });
+        if let Some(owner) = owner {
+            bindings.insert(
+                SEARCHED_LIBRARY_OWNER.to_string(),
+                RuntimeBinding::Player(owner),
+            );
+        }
     }
 
     /// Whether `viewer` holds a search grant made by `stack_object_id`.

@@ -215,4 +215,6 @@ fn path_accept_uses_the_pre_exile_controller_and_completes_the_search() {
         .expect("the search should be recorded");
     assert_eq!(searched.player_id.as_deref(), Some("player-1"));
     assert_eq!(searched.detail["cardIds"], json!(["basic-land"]));
+    // The searcher searched its own library.
+    assert_eq!(searched.detail["libraryOwnerId"], "player-1");
 }

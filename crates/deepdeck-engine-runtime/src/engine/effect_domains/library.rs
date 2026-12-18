@@ -203,11 +203,18 @@ impl GameEngine {
                 let card_ids = self
                     .resolve_runtime_object_ids(&effect["cards"], stack_object, bindings, decisions)
                     .unwrap_or_default();
+                // The searched library's owner: the one a card choice of
+                // this resolution searched, else the searcher's own.
+                let library_owner_id =
+                    match bindings.get(crate::engine::hidden_visibility::SEARCHED_LIBRARY_OWNER) {
+                        Some(RuntimeBinding::Player(owner)) => owner.clone(),
+                        _ => player_id.clone(),
+                    };
                 self.record_event(
                     "librarySearched",
                     Some(player_id.clone()),
                     Some(stack_object.card.instance_id.clone()),
-                    json!({ "cardIds": card_ids }),
+                    json!({ "cardIds": card_ids, "libraryOwnerId": library_owner_id }),
                 );
                 self.enqueue_library_searched_triggers(&player_id);
                 self.publish_library_searched(&player_id);
