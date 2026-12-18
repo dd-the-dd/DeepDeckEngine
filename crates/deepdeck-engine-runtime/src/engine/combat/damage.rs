@@ -10,105 +10,155 @@ impl GameEngine {
         if self.skip_combat_phase_if_scheduled() {
             return Ok(());
         }
-        self.clear_combat_state();
-        self.transition_to_step(GameStep::BeginningOfCombat);
-        self.record_event(
-            "combatPhaseStarted",
-            Some(self.state.players[self.state.active_player].id.clone()),
-            None,
-            json!({}),
-        );
-        self.enqueue_step_triggers("beginCombat");
-        self.run_priority_window(provider)?;
-        if self.state.outcome.is_some() || self.force_end_turn {
-            return Ok(());
-        }
-        self.transition_to_step(GameStep::DeclareAttackers);
-        let mut attacks = BTreeMap::<String, AttackAssignment>::new();
-        let mut selected = BTreeSet::new();
-        let mut tapped_attackers = Vec::new();
-        let active_player_id = self.state.players[self.state.active_player].id.clone();
-        let allow_revisions = provider.allows_combat_declaration_revisions(&active_player_id);
-        let declaration_start_state = allow_revisions.then(|| self.state.clone());
-        let mut declared_actions = Vec::<LegalAction>::new();
-        loop {
-            if provider.is_cancelled() {
-                return Err(EngineError::new("game session cancelled"));
+        self.run_combat_from(provider, None)
+    }
+
+    /// Runs one combat phase. A configured position may resume it inside a
+    /// step, with its attackers (and blockers) already declared in state.
+    pub(in crate::engine) fn run_combat_from(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        resume: Option<game_position::TurnEntry>,
+    ) -> Result<(), EngineError> {
+        let resume_step = resume
+            .as_ref()
+            .map(|entry| (entry.step.clone(), entry.begin_step));
+        // (begin combat, its priority window, attackers already declared,
+        // their priority window still due, blockers already declared)
+        let (
+            begins_combat,
+            runs_beginning,
+            attackers_declared,
+            attackers_window,
+            blockers_declared,
+        ) = match resume_step {
+            None => (true, true, false, false, false),
+            Some((GameStep::BeginningOfCombat, begin)) => (begin, true, false, false, false),
+            Some((GameStep::DeclareAttackers, true)) => (false, false, false, false, false),
+            Some((GameStep::DeclareAttackers, false)) => (false, false, true, true, false),
+            Some((GameStep::DeclareBlockers, begin)) => (false, false, true, false, !begin),
+            Some(_) => {
+                return Err(EngineError::new(
+                    "combat can resume only in beginning of combat, declare attackers or declare blockers",
+                ));
             }
-            let options = self.legal_attacker_actions_with_revisions(&selected, allow_revisions)?;
-            if selected.is_empty()
-                && options.len() == 1
-                && options[0].kind == ActionKind::FinishAttackers
-            {
-                break;
-            }
-            let action = self.choose_action(
-                provider,
-                EngineDecisionRequest {
-                    id: format!("attackers:{}", self.state.turn_number),
-                    kind: DecisionKind::Attackers,
-                    player_id: self.state.players[self.state.active_player].id.clone(),
-                    source_card: None,
-                    source_card_instance_id: None,
-                    choice: None,
-                    options,
-                },
-            )?;
-            if action.kind == ActionKind::FinishAttackers {
-                break;
-            }
-            if action.kind == ActionKind::CancelAttacker {
-                let attacker_id = action
-                    .attacker_id
-                    .as_deref()
-                    .ok_or_else(|| EngineError::new("cancel attacker action has no attacker"))?;
-                declared_actions
-                    .retain(|declared| declared.attacker_id.as_deref() != Some(attacker_id));
-                self.state = declaration_start_state.clone().ok_or_else(|| {
-                    EngineError::new("combat declaration revision is unavailable")
-                })?;
-                selected.clear();
-                attacks.clear();
-                tapped_attackers.clear();
-                for declared in &declared_actions {
-                    self.apply_attacker_declaration(
-                        declared,
-                        &mut selected,
-                        &mut attacks,
-                        &mut tapped_attackers,
-                        provider,
-                    )?;
-                }
-                continue;
-            }
-            self.apply_attacker_declaration(
-                &action,
-                &mut selected,
-                &mut attacks,
-                &mut tapped_attackers,
-                provider,
-            )?;
-            declared_actions.push(action);
-        }
-        if attacks.is_empty() {
-            return self.end_combat_without_attackers(provider);
-        }
-        let attacker_ids = attacks.keys().cloned().collect::<Vec<_>>();
-        self.record_event(
-            "attackDeclared",
-            Some(active_player_id),
-            None,
-            json!({ "attackerIds": attacker_ids }),
-        );
-        for source in tapped_attackers {
-            self.enqueue_permanent_tapped_triggers(&source);
-        }
-        self.enqueue_declared_attacker_triggers(&attacker_ids);
-        self.enqueue_exert_reflexive_triggers();
-        self.run_priority_window(provider)?;
-        if self.state.outcome.is_some() || self.force_end_turn {
+        };
+        if begins_combat {
             self.clear_combat_state();
-            return Ok(());
+            self.transition_to_step(GameStep::BeginningOfCombat);
+            self.record_event(
+                "combatPhaseStarted",
+                Some(self.state.players[self.state.active_player].id.clone()),
+                None,
+                json!({}),
+            );
+            self.enqueue_step_triggers("beginCombat");
+        }
+        if runs_beginning {
+            self.run_priority_window(provider)?;
+            if self.state.outcome.is_some() || self.force_end_turn {
+                return Ok(());
+            }
+        }
+        let mut attacks = BTreeMap::<String, AttackAssignment>::new();
+        if attackers_declared {
+            if self.state.combat.attackers.is_empty() {
+                return self.end_combat_without_attackers(provider);
+            }
+            if attackers_window {
+                self.run_priority_window(provider)?;
+                if self.state.outcome.is_some() || self.force_end_turn {
+                    self.clear_combat_state();
+                    return Ok(());
+                }
+            }
+        } else {
+            self.transition_to_step(GameStep::DeclareAttackers);
+            let mut selected = BTreeSet::new();
+            let mut tapped_attackers = Vec::new();
+            let active_player_id = self.state.players[self.state.active_player].id.clone();
+            let allow_revisions = provider.allows_combat_declaration_revisions(&active_player_id);
+            let declaration_start_state = allow_revisions.then(|| self.state.clone());
+            let mut declared_actions = Vec::<LegalAction>::new();
+            loop {
+                if provider.is_cancelled() {
+                    return Err(EngineError::new("game session cancelled"));
+                }
+                let options =
+                    self.legal_attacker_actions_with_revisions(&selected, allow_revisions)?;
+                if selected.is_empty()
+                    && options.len() == 1
+                    && options[0].kind == ActionKind::FinishAttackers
+                {
+                    break;
+                }
+                let action = self.choose_action(
+                    provider,
+                    EngineDecisionRequest {
+                        id: format!("attackers:{}", self.state.turn_number),
+                        kind: DecisionKind::Attackers,
+                        player_id: self.state.players[self.state.active_player].id.clone(),
+                        source_card: None,
+                        source_card_instance_id: None,
+                        choice: None,
+                        options,
+                    },
+                )?;
+                if action.kind == ActionKind::FinishAttackers {
+                    break;
+                }
+                if action.kind == ActionKind::CancelAttacker {
+                    let attacker_id = action.attacker_id.as_deref().ok_or_else(|| {
+                        EngineError::new("cancel attacker action has no attacker")
+                    })?;
+                    declared_actions
+                        .retain(|declared| declared.attacker_id.as_deref() != Some(attacker_id));
+                    self.state = declaration_start_state.clone().ok_or_else(|| {
+                        EngineError::new("combat declaration revision is unavailable")
+                    })?;
+                    selected.clear();
+                    attacks.clear();
+                    tapped_attackers.clear();
+                    for declared in &declared_actions {
+                        self.apply_attacker_declaration(
+                            declared,
+                            &mut selected,
+                            &mut attacks,
+                            &mut tapped_attackers,
+                            provider,
+                        )?;
+                    }
+                    continue;
+                }
+                self.apply_attacker_declaration(
+                    &action,
+                    &mut selected,
+                    &mut attacks,
+                    &mut tapped_attackers,
+                    provider,
+                )?;
+                declared_actions.push(action);
+            }
+            if attacks.is_empty() {
+                return self.end_combat_without_attackers(provider);
+            }
+            let attacker_ids = attacks.keys().cloned().collect::<Vec<_>>();
+            self.record_event(
+                "attackDeclared",
+                Some(active_player_id),
+                None,
+                json!({ "attackerIds": attacker_ids }),
+            );
+            for source in tapped_attackers {
+                self.enqueue_permanent_tapped_triggers(&source);
+            }
+            self.enqueue_declared_attacker_triggers(&attacker_ids);
+            self.enqueue_exert_reflexive_triggers();
+            self.run_priority_window(provider)?;
+            if self.state.outcome.is_some() || self.force_end_turn {
+                self.clear_combat_state();
+                return Ok(());
+            }
         }
         for assignment in self.state.combat.attackers.clone() {
             attacks
@@ -119,206 +169,217 @@ impl GameEngine {
                 });
         }
 
-        self.transition_to_step(GameStep::DeclareBlockers);
         let mut blocks = BTreeMap::<String, Vec<String>>::new();
-        let active_index = self.state.active_player;
-        let defending_indices = (1..self.state.players.len())
-            .map(|offset| (active_index + offset) % self.state.players.len())
-            .filter(|index| !self.state.players[*index].has_lost)
-            .filter(|index| {
-                attacks
-                    .values()
-                    .any(|attack| attack.defending_player_id == self.state.players[*index].id)
-            })
-            .collect::<Vec<_>>();
-        // Blockers are declared simultaneously (CR 509.1): one event for
-        // observers that aggregate the declaration.
-        let block_declaration = self.begin_event_batch();
-        for defending_index in defending_indices {
-            let defender_id = self.state.players[defending_index].id.clone();
-            let block_chooser_id = self
-                .state
-                .rule_modifiers
-                .iter()
-                .find(|modifier| {
-                    value_kind(modifier) == Some("odricChoosesBlocks")
-                        && modifier["expiresAfterTurn"].as_u64()
-                            == Some(u64::from(self.state.turn_number))
+        if blockers_declared {
+            for declared in &self.state.combat.blockers {
+                blocks
+                    .entry(declared.attacker_id.clone())
+                    .or_default()
+                    .push(declared.blocker_id.clone());
+            }
+        } else {
+            self.transition_to_step(GameStep::DeclareBlockers);
+            let active_index = self.state.active_player;
+            let defending_indices = (1..self.state.players.len())
+                .map(|offset| (active_index + offset) % self.state.players.len())
+                .filter(|index| !self.state.players[*index].has_lost)
+                .filter(|index| {
+                    attacks
+                        .values()
+                        .any(|attack| attack.defending_player_id == self.state.players[*index].id)
                 })
-                .and_then(|modifier| modifier["playerId"].as_str())
-                .unwrap_or(defender_id.as_str())
-                .to_string();
-            let attackers = attacks
-                .iter()
-                .filter(|(_, attack)| attack.defending_player_id == defender_id)
-                .map(|(attacker_id, _)| attacker_id.clone())
                 .collect::<Vec<_>>();
-            let mut used_blockers = BTreeSet::new();
-            loop {
-                if provider.is_cancelled() {
-                    return Err(EngineError::new("game session cancelled"));
-                }
-                let options = self.legal_blocker_actions(
-                    defending_index,
-                    &attackers,
-                    &used_blockers,
-                    &blocks,
-                );
-                if used_blockers.is_empty()
-                    && options.len() == 1
-                    && options[0].kind == ActionKind::FinishBlockers
-                {
-                    break;
-                }
-                if options.is_empty() {
-                    return Err(EngineError::new(
-                        "block declaration can't end: a creature that can't block alone has no \
-                         other blocker left to declare (CR 506.5)",
-                    ));
-                }
-                let action = self.choose_action(
-                    provider,
-                    EngineDecisionRequest {
-                        id: format!("blockers:{}:{}", self.state.turn_number, defender_id),
-                        kind: DecisionKind::Blockers,
-                        player_id: block_chooser_id.clone(),
-                        source_card: None,
-                        source_card_instance_id: None,
-                        choice: None,
-                        options,
-                    },
-                )?;
-                if action.kind == ActionKind::FinishBlockers {
-                    break;
-                }
-                let attacker_id = action
-                    .attacker_id
-                    .ok_or_else(|| EngineError::new("block action has no attacker"))?;
-                let blocker_id = action
-                    .blocker_id
-                    .ok_or_else(|| EngineError::new("block action has no blocker"))?;
-                used_blockers.insert(blocker_id.clone());
-                if let Some((player_index, card_index)) = self.permanent_position(&blocker_id) {
-                    self.state.players[player_index].battlefield[card_index]
-                        .flags
-                        .insert("blocking".to_string(), true);
-                }
-                self.state.combat.blockers.push(DeclaredBlocker {
-                    attacker_id: attacker_id.clone(),
-                    blocker_id: blocker_id.clone(),
-                });
-                self.record_event(
-                    "blockerDeclared",
-                    Some(defender_id.clone()),
-                    Some(blocker_id.clone()),
-                    json!({
-                        "attackerId": attacker_id,
-                        "attackerIdentity": self.object_identity_value(&attacker_id),
-                        "objectIdentity": self.object_identity_value(&blocker_id),
-                    }),
-                );
-                // One typed record per declared block pair (event_model).
-                let block_record = self.block_record(&attacker_id, &blocker_id, &defender_id);
-                self.publish_block_observer_triggers(&block_record)?;
-                if let Some((blocker_player_index, blocker_card_index)) =
-                    self.permanent_position(&blocker_id)
-                {
-                    let blocker = self.state.players[blocker_player_index].battlefield
-                        [blocker_card_index]
-                        .clone();
-                    if self.current_power(&blocker) <= 1 || self.current_toughness(&blocker) <= 1 {
-                        let sources = self
-                            .state
-                            .players
-                            .iter()
-                            .flat_map(|player| player.battlefield.iter().cloned())
-                            .collect::<Vec<_>>();
-                        for source in sources {
-                            if source.controller == blocker.controller {
-                                continue;
-                            }
-                            let rules = source
-                                .definition
-                                .printed_rules()
+            // Blockers are declared simultaneously (CR 509.1): one event for
+            // observers that aggregate the declaration.
+            let block_declaration = self.begin_event_batch();
+            for defending_index in defending_indices {
+                let defender_id = self.state.players[defending_index].id.clone();
+                let block_chooser_id = self
+                    .state
+                    .rule_modifiers
+                    .iter()
+                    .find(|modifier| {
+                        value_kind(modifier) == Some("odricChoosesBlocks")
+                            && modifier["expiresAfterTurn"].as_u64()
+                                == Some(u64::from(self.state.turn_number))
+                    })
+                    .and_then(|modifier| modifier["playerId"].as_str())
+                    .unwrap_or(defender_id.as_str())
+                    .to_string();
+                let attackers = attacks
+                    .iter()
+                    .filter(|(_, attack)| attack.defending_player_id == defender_id)
+                    .map(|(attacker_id, _)| attacker_id.clone())
+                    .collect::<Vec<_>>();
+                let mut used_blockers = BTreeSet::new();
+                loop {
+                    if provider.is_cancelled() {
+                        return Err(EngineError::new("game session cancelled"));
+                    }
+                    let options = self.legal_blocker_actions(
+                        defending_index,
+                        &attackers,
+                        &used_blockers,
+                        &blocks,
+                    );
+                    if used_blockers.is_empty()
+                        && options.len() == 1
+                        && options[0].kind == ActionKind::FinishBlockers
+                    {
+                        break;
+                    }
+                    if options.is_empty() {
+                        return Err(EngineError::new(
+                            "block declaration can't end: a creature that can't block alone has no \
+                             other blocker left to declare (CR 506.5)",
+                        ));
+                    }
+                    let action = self.choose_action(
+                        provider,
+                        EngineDecisionRequest {
+                            id: format!("blockers:{}:{}", self.state.turn_number, defender_id),
+                            kind: DecisionKind::Blockers,
+                            player_id: block_chooser_id.clone(),
+                            source_card: None,
+                            source_card_instance_id: None,
+                            choice: None,
+                            options,
+                        },
+                    )?;
+                    if action.kind == ActionKind::FinishBlockers {
+                        break;
+                    }
+                    let attacker_id = action
+                        .attacker_id
+                        .ok_or_else(|| EngineError::new("block action has no attacker"))?;
+                    let blocker_id = action
+                        .blocker_id
+                        .ok_or_else(|| EngineError::new("block action has no blocker"))?;
+                    used_blockers.insert(blocker_id.clone());
+                    if let Some((player_index, card_index)) = self.permanent_position(&blocker_id) {
+                        self.state.players[player_index].battlefield[card_index]
+                            .flags
+                            .insert("blocking".to_string(), true);
+                    }
+                    self.state.combat.blockers.push(DeclaredBlocker {
+                        attacker_id: attacker_id.clone(),
+                        blocker_id: blocker_id.clone(),
+                    });
+                    self.record_event(
+                        "blockerDeclared",
+                        Some(defender_id.clone()),
+                        Some(blocker_id.clone()),
+                        json!({
+                            "attackerId": attacker_id,
+                            "attackerIdentity": self.object_identity_value(&attacker_id),
+                            "objectIdentity": self.object_identity_value(&blocker_id),
+                        }),
+                    );
+                    // One typed record per declared block pair (event_model).
+                    let block_record = self.block_record(&attacker_id, &blocker_id, &defender_id);
+                    self.publish_block_observer_triggers(&block_record)?;
+                    if let Some((blocker_player_index, blocker_card_index)) =
+                        self.permanent_position(&blocker_id)
+                    {
+                        let blocker = self.state.players[blocker_player_index].battlefield
+                            [blocker_card_index]
+                            .clone();
+                        if self.current_power(&blocker) <= 1
+                            || self.current_toughness(&blocker) <= 1
+                        {
+                            let sources = self
+                                .state
+                                .players
                                 .iter()
-                                .filter(|rule| {
-                                    triggered_rule_supported(rule)
-                                        && triggered_event_variants(&rule["event"]).iter().any(
-                                            |event| {
-                                                value_kind(event)
-                                                    == Some("opponentSmallCreatureBlocks")
-                                            },
-                                        )
-                                })
-                                .cloned()
+                                .flat_map(|player| player.battlefield.iter().cloned())
                                 .collect::<Vec<_>>();
-                            for rule in rules {
-                                self.put_triggered_ability_on_stack_with_decisions(
-                                    &source,
-                                    rule,
-                                    BTreeMap::from([(
-                                        "triggeringPlayerId".to_string(),
-                                        Value::String(blocker.controller.clone()),
-                                    )]),
-                                );
-                                self.check_quantity_failure()?;
+                            for source in sources {
+                                if source.controller == blocker.controller {
+                                    continue;
+                                }
+                                let rules = source
+                                    .definition
+                                    .printed_rules()
+                                    .iter()
+                                    .filter(|rule| {
+                                        triggered_rule_supported(rule)
+                                            && triggered_event_variants(&rule["event"]).iter().any(
+                                                |event| {
+                                                    value_kind(event)
+                                                        == Some("opponentSmallCreatureBlocks")
+                                                },
+                                            )
+                                    })
+                                    .cloned()
+                                    .collect::<Vec<_>>();
+                                for rule in rules {
+                                    self.put_triggered_ability_on_stack_with_decisions(
+                                        &source,
+                                        rule,
+                                        BTreeMap::from([(
+                                            "triggeringPlayerId".to_string(),
+                                            Value::String(blocker.controller.clone()),
+                                        )]),
+                                    );
+                                    self.check_quantity_failure()?;
+                                }
                             }
                         }
                     }
-                }
-                let flanking_source = self
-                    .permanent_position(&attacker_id)
-                    .map(|(player_index, card_index)| {
-                        self.state.players[player_index].battlefield[card_index].clone()
-                    })
-                    .filter(|attacker| self.permanent_has_keyword(attacker, "flanking"));
-                let blocker_has_flanking = self.permanent_position(&blocker_id).is_some_and(
-                    |(player_index, card_index)| {
-                        self.permanent_has_keyword(
-                            &self.state.players[player_index].battlefield[card_index],
-                            "flanking",
-                        )
-                    },
-                );
-                if let Some(source) = flanking_source.filter(|_| !blocker_has_flanking) {
-                    self.put_triggered_ability_on_stack_with_decisions(
-                        &source,
-                        json!({
-                            "kind": "triggeredAbility",
-                            "source": { "kind": "self" },
-                            "event": { "kind": "becameBlocked", "object": { "kind": "self" } },
-                            "effects": [{
-                                "kind": "modifyPowerToughness",
-                                "object": { "kind": "blockingPermanent" },
-                                "power": { "kind": "integer", "value": -1 },
-                                "toughness": { "kind": "integer", "value": -1 },
-                                "duration": { "kind": "untilEndOfCurrentTurn" },
-                            }],
-                        }),
-                        BTreeMap::from([(
-                            "blockingPermanentId".to_string(),
-                            Value::String(blocker_id.clone()),
-                        )]),
+                    let flanking_source = self
+                        .permanent_position(&attacker_id)
+                        .map(|(player_index, card_index)| {
+                            self.state.players[player_index].battlefield[card_index].clone()
+                        })
+                        .filter(|attacker| self.permanent_has_keyword(attacker, "flanking"));
+                    let blocker_has_flanking = self.permanent_position(&blocker_id).is_some_and(
+                        |(player_index, card_index)| {
+                            self.permanent_has_keyword(
+                                &self.state.players[player_index].battlefield[card_index],
+                                "flanking",
+                            )
+                        },
                     );
-                    self.check_quantity_failure()?;
+                    if let Some(source) = flanking_source.filter(|_| !blocker_has_flanking) {
+                        self.put_triggered_ability_on_stack_with_decisions(
+                            &source,
+                            json!({
+                                "kind": "triggeredAbility",
+                                "source": { "kind": "self" },
+                                "event": { "kind": "becameBlocked", "object": { "kind": "self" } },
+                                "effects": [{
+                                    "kind": "modifyPowerToughness",
+                                    "object": { "kind": "blockingPermanent" },
+                                    "power": { "kind": "integer", "value": -1 },
+                                    "toughness": { "kind": "integer", "value": -1 },
+                                    "duration": { "kind": "untilEndOfCurrentTurn" },
+                                }],
+                            }),
+                            BTreeMap::from([(
+                                "blockingPermanentId".to_string(),
+                                Value::String(blocker_id.clone()),
+                            )]),
+                        );
+                        self.check_quantity_failure()?;
+                    }
+                    self.enqueue_ring_bearer_blocked_trigger(&attacker_id, &blocker_id);
+                    self.publish_block_attachment_triggers(&block_record)?;
+                    blocks.entry(attacker_id).or_default().push(blocker_id);
                 }
-                self.enqueue_ring_bearer_blocked_trigger(&attacker_id, &blocker_id);
-                self.publish_block_attachment_triggers(&block_record)?;
-                blocks.entry(attacker_id).or_default().push(blocker_id);
+                if !used_blockers.is_empty() {
+                    self.record_event(
+                        "blockDeclared",
+                        Some(defender_id),
+                        None,
+                        json!({ "blockerIds": used_blockers }),
+                    );
+                }
             }
-            if !used_blockers.is_empty() {
-                self.record_event(
-                    "blockDeclared",
-                    Some(defender_id),
-                    None,
-                    json!({ "blockerIds": used_blockers }),
-                );
-            }
-        }
 
-        self.end_event_batch(block_declaration);
-        // CR 509.1h: attacking creatures without blockers become unblocked.
-        self.publish_unblocked_triggers(&blocks)?;
+            self.end_event_batch(block_declaration);
+            // CR 509.1h: attacking creatures without blockers become unblocked.
+            self.publish_unblocked_triggers(&blocks)?;
+        }
         self.run_priority_window(provider)?;
         if self.state.outcome.is_some() || self.force_end_turn {
             self.clear_combat_state();

@@ -28,6 +28,8 @@ impl GameEngine {
         &mut self,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
+        // A new turn ends any position entry that was not resumed.
+        self.turn_entry = None;
         self.clear_combat_state();
         self.transition_to_step(GameStep::Untap);
         self.state.priority_player = None;
@@ -613,77 +615,164 @@ impl GameEngine {
         &mut self,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
-        self.start_turn(provider)?;
-        if self.state.outcome.is_some() {
-            return Ok(());
+        // A configured position resumes its turn inside a step; every later
+        // turn starts from the untap step.
+        let entry = self.turn_entry.take();
+        let runs = |step: GameStep| entry.as_ref().is_none_or(|entry| entry.runs(&step));
+        let begins = |step: GameStep| entry.as_ref().is_none_or(|entry| entry.begins(&step));
+        if begins(GameStep::Untap) {
+            self.start_turn(provider)?;
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
         }
-        // CR 500.11: a skipped upkeep step doesn't happen; nothing triggers
-        // at its beginning and no player receives priority in it.
-        let active_player_id = self.state.players[self.state.active_player].id.clone();
-        if self.player_has_battlefield_static_modifier(&active_player_id, "skipUpkeepStep") {
-            self.record_event("upkeepStepSkipped", Some(active_player_id), None, json!({}));
-        } else {
-            self.enqueue_step_triggers("upkeep");
+        if runs(GameStep::Upkeep) {
+            // CR 500.11: a skipped upkeep step doesn't happen; nothing triggers
+            // at its beginning and no player receives priority in it.
+            let active_player_id = self.state.players[self.state.active_player].id.clone();
+            if begins(GameStep::Upkeep)
+                && self.player_has_battlefield_static_modifier(&active_player_id, "skipUpkeepStep")
+            {
+                self.record_event("upkeepStepSkipped", Some(active_player_id), None, json!({}));
+            } else {
+                if begins(GameStep::Upkeep) {
+                    self.enqueue_step_triggers("upkeep");
+                }
+                self.run_priority_window(provider)?;
+            }
+            if self.finish_forced_turn(provider)? {
+                return Ok(());
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
+        }
+        if runs(GameStep::Draw) {
+            if begins(GameStep::Draw) {
+                self.begin_draw_step(provider)?;
+            }
             self.run_priority_window(provider)?;
+            if self.finish_forced_turn(provider)? {
+                return Ok(());
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
         }
-        if self.finish_forced_turn(provider)? {
-            return Ok(());
+        if runs(GameStep::PrecombatMain) {
+            if begins(GameStep::PrecombatMain) {
+                self.transition_to_step(GameStep::PrecombatMain);
+                self.advance_active_player_sagas(provider)?;
+                // CR 505.5: after the lore counters, the active player rolls to
+                // visit their Attractions.
+                self.roll_to_visit_turn_based_action()?;
+                // Unstable Contraptions: then their CRANK! counter moves to the
+                // next sprocket and they crank that sprocket's Contraptions.
+                self.crank_turn_based_action(provider)?;
+                self.enqueue_step_triggers("precombatMain");
+                self.enqueue_paradigm_triggers();
+            }
+            self.run_priority_window(provider)?;
+            if self.finish_forced_turn(provider)? {
+                return Ok(());
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
+            if self.run_phases_added_after_main_phase(provider)? {
+                return Ok(());
+            }
         }
-        if self.state.outcome.is_some() {
-            return Ok(());
+        if runs(GameStep::CombatDamage) {
+            let resume = entry.clone().filter(|entry| entry.is_inside_combat());
+            if self.run_turn_combats(provider, resume)? || self.state.outcome.is_some() {
+                return Ok(());
+            }
+            if self.run_phases_added_after_combat_phase(provider)? {
+                return Ok(());
+            }
         }
-        self.begin_draw_step(provider)?;
-        self.run_priority_window(provider)?;
-        if self.finish_forced_turn(provider)? {
-            return Ok(());
+        if runs(GameStep::PostcombatMain) {
+            if begins(GameStep::PostcombatMain) {
+                self.transition_to_step(GameStep::PostcombatMain);
+                self.enqueue_step_triggers("postcombatMain");
+            }
+            self.run_priority_window(provider)?;
+            if self.finish_forced_turn(provider)? {
+                return Ok(());
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
+            if self.run_phases_added_after_main_phase(provider)? {
+                return Ok(());
+            }
         }
-        if self.state.outcome.is_some() {
-            return Ok(());
+        if runs(GameStep::EndStep) {
+            if begins(GameStep::EndStep) {
+                self.transition_to_step(GameStep::EndStep);
+                self.enqueue_step_triggers("endStep");
+                self.draw_monarch_card(provider)?;
+                self.process_synthetic_destiny(provider)?;
+                self.process_end_step_sacrifices(provider)?;
+                self.drain_linked_exile_returns(provider)?;
+                self.process_end_step_dash_returns()?;
+                self.drain_linked_exile_returns(provider)?;
+                self.process_end_step_warp()?;
+                self.drain_linked_exile_returns(provider)?;
+                self.process_end_step_exiles()?;
+                self.drain_linked_exile_returns(provider)?;
+                self.process_end_step_returns(provider)?;
+                self.drain_linked_exile_returns(provider)?;
+            }
+            self.run_priority_window(provider)?;
+            if self.finish_forced_turn(provider)? {
+                return Ok(());
+            }
+            if self.state.outcome.is_some() {
+                return Ok(());
+            }
         }
-        self.transition_to_step(GameStep::PrecombatMain);
-        self.advance_active_player_sagas(provider)?;
-        // CR 505.5: after the lore counters, the active player rolls to
-        // visit their Attractions.
-        self.roll_to_visit_turn_based_action()?;
-        // Unstable Contraptions: then their CRANK! counter moves to the
-        // next sprocket and they crank that sprocket's Contraptions.
-        self.crank_turn_based_action(provider)?;
-        self.enqueue_step_triggers("precombatMain");
-        self.enqueue_paradigm_triggers();
-        self.run_priority_window(provider)?;
-        if self.finish_forced_turn(provider)? {
-            return Ok(());
-        }
-        if self.state.outcome.is_some() {
-            return Ok(());
-        }
-        if self.run_phases_added_after_main_phase(provider)? {
-            return Ok(());
-        }
+        self.cleanup(provider)?;
+        Ok(())
+    }
+
+    /// The turn's combat phase and any additional combat phases; true when an
+    /// effect ended the turn. `resume` is a configured position that starts
+    /// inside the first combat.
+    fn run_turn_combats(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+        resume: Option<game_position::TurnEntry>,
+    ) -> Result<bool, EngineError> {
         let active_player_id = self.state.players[self.state.active_player].id.clone();
-        let skip_combat = self.state.rule_modifiers.iter().position(|modifier| {
-            value_kind(modifier) == Some("skipCombatNextTurn")
-                && modifier["playerId"].as_str() == Some(active_player_id.as_str())
-                && modifier["installedTurn"]
-                    .as_u64()
-                    .is_some_and(|turn| turn < u64::from(self.state.turn_number))
-        });
-        if let Some(modifier_index) = skip_combat {
-            self.state.rule_modifiers.remove(modifier_index);
-            self.record_event(
-                "combatPhasesSkipped",
-                Some(active_player_id.clone()),
-                None,
-                json!({}),
-            );
+        if resume.is_some() {
+            self.run_combat_from(provider, resume)?;
         } else {
-            self.run_combat(provider)?;
+            let skip_combat = self.state.rule_modifiers.iter().position(|modifier| {
+                value_kind(modifier) == Some("skipCombatNextTurn")
+                    && modifier["playerId"].as_str() == Some(active_player_id.as_str())
+                    && modifier["installedTurn"]
+                        .as_u64()
+                        .is_some_and(|turn| turn < u64::from(self.state.turn_number))
+            });
+            if let Some(modifier_index) = skip_combat {
+                self.state.rule_modifiers.remove(modifier_index);
+                self.record_event(
+                    "combatPhasesSkipped",
+                    Some(active_player_id.clone()),
+                    None,
+                    json!({}),
+                );
+            } else {
+                self.run_combat(provider)?;
+            }
         }
         if self.finish_forced_turn(provider)? {
-            return Ok(());
+            return Ok(true);
         }
         if self.state.outcome.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let mut additional_combat_count = 0;
         while let Some(modifier_index) = self.state.rule_modifiers.iter().position(|modifier| {
@@ -697,51 +786,14 @@ impl GameEngine {
             }
             self.run_combat(provider)?;
             if self.finish_forced_turn(provider)? {
-                return Ok(());
+                return Ok(true);
             }
             self.state.rule_modifiers.remove(modifier_index);
             if self.state.outcome.is_some() {
-                return Ok(());
+                return Ok(false);
             }
         }
-        if self.run_phases_added_after_combat_phase(provider)? {
-            return Ok(());
-        }
-        self.transition_to_step(GameStep::PostcombatMain);
-        self.enqueue_step_triggers("postcombatMain");
-        self.run_priority_window(provider)?;
-        if self.finish_forced_turn(provider)? {
-            return Ok(());
-        }
-        if self.state.outcome.is_some() {
-            return Ok(());
-        }
-        if self.run_phases_added_after_main_phase(provider)? {
-            return Ok(());
-        }
-        self.transition_to_step(GameStep::EndStep);
-        self.enqueue_step_triggers("endStep");
-        self.draw_monarch_card(provider)?;
-        self.process_synthetic_destiny(provider)?;
-        self.process_end_step_sacrifices(provider)?;
-        self.drain_linked_exile_returns(provider)?;
-        self.process_end_step_dash_returns()?;
-        self.drain_linked_exile_returns(provider)?;
-        self.process_end_step_warp()?;
-        self.drain_linked_exile_returns(provider)?;
-        self.process_end_step_exiles()?;
-        self.drain_linked_exile_returns(provider)?;
-        self.process_end_step_returns(provider)?;
-        self.drain_linked_exile_returns(provider)?;
-        self.run_priority_window(provider)?;
-        if self.finish_forced_turn(provider)? {
-            return Ok(());
-        }
-        if self.state.outcome.is_some() {
-            return Ok(());
-        }
-        self.cleanup(provider)?;
-        Ok(())
+        Ok(false)
     }
 
     pub fn run_until_next_untap<P: DecisionProvider>(
@@ -819,6 +871,8 @@ impl GameEngine {
                 "run_from_postcombat_main requires a postcombat main position",
             ));
         }
+        // This entry point resumes the step itself.
+        self.turn_entry = None;
         if maximum_turn_number < self.state.turn_number {
             return Err(EngineError::new(
                 "maximum_turn_number precedes the deterministic position",

@@ -290,6 +290,7 @@ mod effects;
 mod evaluation;
 mod filters;
 mod game_engine;
+mod game_position;
 mod players;
 mod pregame_actions;
 mod priority;

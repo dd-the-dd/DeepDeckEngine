@@ -182,6 +182,106 @@ pub struct DeterministicGamePosition {
     pub players: Vec<DeterministicPlayerPosition>,
 }
 
+/// A complete game position. Every card a player owns that is not listed in
+/// one of the zones below is removed from the game (sideboards are kept).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GamePosition {
+    pub turn_number: u32,
+    pub active_player_id: String,
+    /// The step the game resumes in.
+    pub step: GameStep,
+    /// `false` (default): the step has already begun. Its turn-based actions
+    /// (the draw, attack or block declarations) and beginning-of-step
+    /// triggers are over, and the active player receives priority.
+    /// `true`: the step begins now, so those actions and triggers happen.
+    #[serde(default)]
+    pub begin_step: bool,
+    pub players: Vec<GamePositionPlayer>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GamePositionPlayer {
+    pub player_id: String,
+    pub life: i32,
+    /// Player counters such as `poison`.
+    #[serde(default)]
+    pub counters: BTreeMap<String, i32>,
+    /// Lands the active player has already played this turn.
+    #[serde(default)]
+    pub lands_played_this_turn: u32,
+    #[serde(default)]
+    pub mana_pool: Vec<String>,
+    #[serde(default)]
+    pub hand: Vec<GamePositionCard>,
+    /// Ordered from the top card to the bottom card.
+    #[serde(default)]
+    pub library: Vec<GamePositionCard>,
+    /// Ordered from the bottom card to the top (most recent) card.
+    #[serde(default)]
+    pub graveyard: Vec<GamePositionCard>,
+    #[serde(default)]
+    pub exile: Vec<GamePositionCard>,
+    #[serde(default)]
+    pub command: Vec<GamePositionCard>,
+    /// Permanents this player controls.
+    #[serde(default)]
+    pub battlefield: Vec<GamePositionCard>,
+}
+
+/// One card. Exactly one of `definitionId` and `definition` is required.
+/// Permanent fields are accepted only in `battlefield`.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GamePositionCard {
+    /// A card of the owner's setup deck. Each listed card consumes one copy,
+    /// except tokens, which copy the definition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_id: Option<String>,
+    /// An inline definition, for cards outside the setup deck and tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<CardDefinition>,
+    /// A name other cards of the position use to refer to this card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_id: Option<String>,
+    /// Owner when different from the controller (battlefield only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+    #[serde(default)]
+    pub tapped: bool,
+    #[serde(default)]
+    pub counters: BTreeMap<String, i32>,
+    /// Damage marked on the permanent this turn.
+    #[serde(default)]
+    pub damage: i32,
+    /// Local id of the permanent this Aura, Equipment or Fortification is
+    /// attached to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached_to: Option<String>,
+    #[serde(default)]
+    pub is_token: bool,
+    /// Entered the battlefield this turn: summoning sick and observed by
+    /// "entered this turn" conditions.
+    #[serde(default)]
+    pub entered_this_turn: bool,
+    /// Put onto the battlefield without its enters-the-battlefield event,
+    /// so no enters trigger fires for it.
+    #[serde(default)]
+    pub no_enter_triggers: bool,
+    /// Shows its back face (transforming double-faced cards).
+    #[serde(default)]
+    pub transformed: bool,
+    /// Attacking the given player id, or the planeswalker or battle with the
+    /// given local id. Requires step `declareAttackers` or `declareBlockers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacking: Option<String>,
+    /// Blocking the attacker with the given local id. Requires step
+    /// `declareBlockers` with `beginStep` false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocking: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GameStatus {

@@ -8,8 +8,8 @@ use crate::analytics::{
 };
 use crate::engine::{
     ActionKind, CalculatedPermanentStats, DecisionChoice, DecisionKind, DecisionProvider,
-    EngineDecisionRequest, EngineError, GameEngine, GameMode, GameSetup, GameState, LegalAction,
-    PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
+    EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition, GameSetup, GameState,
+    LegalAction, PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
     validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
@@ -233,6 +233,57 @@ pub struct CreateGameSessionRequest {
     pub human_decision_timeout_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_clock: Option<DecisionClockConfig>,
+    /// Start the game from this position instead of a shuffled opening:
+    /// no shuffle, opening hand or mulligan. Requires a single game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<GamePosition>,
+}
+
+/// A position replaces the opening of a single game; options that build
+/// or replace an opening of their own cannot be combined with it.
+fn validate_position_request(
+    request: &CreateGameSessionRequest,
+    accepted_best_of: u32,
+) -> Result<(), GameSessionError> {
+    if matches!(request.game_mode, GameMode::Training | GameMode::Training2) {
+        return Err(GameSessionError::new(
+            "position requires a free, legacy or commander game mode",
+        ));
+    }
+    if accepted_best_of != 1 {
+        return Err(GameSessionError::new("position requires bestOf 1"));
+    }
+    let conflicting = [
+        ("startWithSideboarding", request.start_with_sideboarding),
+        (
+            "punchingBagPlayerIds",
+            !request.punching_bag_player_ids.is_empty(),
+        ),
+        (
+            "openingHandSelectionPoolSizeByPlayerId",
+            !request
+                .opening_hand_selection_pool_size_by_player_id
+                .is_empty(),
+        ),
+        (
+            "fixedOpeningHandDefinitionIdsByPlayerId",
+            !request
+                .fixed_opening_hand_definition_ids_by_player_id
+                .is_empty(),
+        ),
+        (
+            "trainingAnchorDeadlineRoundByPlayerId",
+            !request
+                .training_anchor_deadline_round_by_player_id
+                .is_empty(),
+        ),
+    ];
+    if let Some((field, _)) = conflicting.iter().find(|(_, set)| *set) {
+        return Err(GameSessionError::new(format!(
+            "position cannot be combined with {field}"
+        )));
+    }
+    Ok(())
 }
 
 pub(crate) fn resolve_session_best_of(
@@ -1337,8 +1388,15 @@ impl GameSessionManager {
             )));
         }
 
+        if request.position.is_some() {
+            validate_position_request(&request, accepted_best_of)?;
+        }
         let analytics_setup = request.setup.clone();
         let mut match_setup = request.setup.clone();
+        if request.position.is_some() {
+            // The position lists every hand card; nothing is drawn at setup.
+            match_setup.opening_hand_size = 0;
+        }
         let analytics_context_id = request
             .analytics_context_id
             .as_deref()
@@ -1405,6 +1463,12 @@ impl GameSessionManager {
                 .configure_fixed_opening_hand(player_id, definition_ids)
                 .map_err(|error| GameSessionError::new(error.to_string()))?;
         }
+        if let Some(position) = &request.position {
+            engine
+                .configure_game_position(position)
+                .map_err(|error| GameSessionError::new(format!("invalid position: {error}")))?;
+        }
+        let starts_from_position = request.position.is_some();
         let session_id = format!(
             "game-session:{}",
             self.next_id.fetch_add(1, Ordering::Relaxed)
@@ -1623,7 +1687,8 @@ impl GameSessionManager {
                     }
                     let mut error = None;
                     let mut setup_failures = 0;
-                    loop {
+                    // A position has no opening hands to keep or mulligan.
+                    while !starts_from_position {
                         let checkpoint = engine.clone();
                         let analytics_checkpoint = provider.analytics_checkpoint();
                         let attempt_error = session_run_error(|| {
@@ -2219,6 +2284,7 @@ mod tests {
                 wait_timeout_ms: 10_000,
                 human_decision_timeout_ms: None,
                 decision_clock: None,
+                position: None,
             })
             .expect("automated session starts in the background");
 
