@@ -1261,14 +1261,13 @@ impl GameEngine {
 }
 
 /// A mana ability automatic payment may activate in order although it does
-/// more than add mana: no activation decision, and every followup only
-/// damages its controller or makes them lose life (Ancient Tomb, City of
-/// Brass). A followup the player may want to choose, such as gaining life
-/// or drawing, keeps the ability explicit.
+/// more than add mana: no activation decision, and every followup is a
+/// forced drawback with nothing to choose. It damages its controller or
+/// makes them lose life (Ancient Tomb, City of Brass), or sacrifices its
+/// source, possibly under a condition (Sandstone Needle's last depletion
+/// counter, CR 605.1a). A followup the player may want to choose, such as
+/// gaining life or drawing, keeps the ability explicit.
 fn automatic_drawback_producer(rule: &Value) -> bool {
-    let controller = |player: &Value| {
-        value_kind(player) == Some("controllerOf") && value_kind(&player["object"]) == Some("self")
-    };
     mana_ability_execution::automatic_payment_capability(rule)
         == mana_ability_execution::AutomaticManaPaymentCapability::NeedsOrderedExecution
         && rule["costs"].as_array().into_iter().flatten().all(|cost| {
@@ -1277,9 +1276,27 @@ fn automatic_drawback_producer(rule: &Value) -> bool {
                 Some("putCounters" | "putCountersOnSource")
             )
         })
-        && mana_ability_execution::followup_effects(rule).all(|effect| match value_kind(effect) {
-            Some("dealDamage") => controller(&effect["recipient"]),
-            Some("loseLife") => controller(&effect["player"]),
-            _ => false,
-        })
+        && mana_ability_execution::followup_effects(rule).all(forced_drawback)
+}
+
+fn forced_drawback(effect: &Value) -> bool {
+    let this = |object: &Value| value_kind(object) == Some("self");
+    let controller =
+        |player: &Value| value_kind(player) == Some("controllerOf") && this(&player["object"]);
+    let branch = |effects: &Value| {
+        effects.is_null()
+            || effects
+                .as_array()
+                .is_some_and(|effects| effects.iter().all(forced_drawback))
+    };
+    match value_kind(effect) {
+        Some("dealDamage") => controller(&effect["recipient"]),
+        Some("loseLife") => controller(&effect["player"]),
+        Some("sacrificePermanent") => this(&effect["permanent"]),
+        Some("sacrificeAbilitySource") => true,
+        Some("conditional" | "conditionalEffect") => {
+            branch(&effect["then"]) && branch(&effect["else"])
+        }
+        _ => false,
+    }
 }
