@@ -2434,6 +2434,44 @@ fn route_game_session(
             });
         }
     }
+    if method == "POST"
+        && let Some(session_id) = suffix.strip_suffix("/concede")
+    {
+        if session_id.is_empty() || session_id.contains('/') {
+            return None;
+        }
+        let access = match authenticated_network_access(session_id, headers) {
+            Ok(access) => access,
+            Err(response) => return Some(response),
+        };
+        // A network seat concedes for itself; a local table names the seat.
+        let player_id = match &access {
+            Some(access) => access.player_id.clone(),
+            None => match serde_json::from_str::<Value>(body)
+                .ok()
+                .and_then(|request| request["playerId"].as_str().map(str::to_string))
+            {
+                Some(player_id) => player_id,
+                None => {
+                    return Some(error_response(
+                        400,
+                        "A concession requires the conceding playerId",
+                    ));
+                }
+            },
+        };
+        return Some(
+            match game_session_manager().concede(session_id, &player_id) {
+                Ok(view) => json_response(
+                    200,
+                    &access
+                        .map(|access| project_network_session_view(view.clone(), &access))
+                        .unwrap_or(view),
+                ),
+                Err(error) => session_error_response(error),
+            },
+        );
+    }
     if method == "POST" {
         let session_id = suffix.strip_suffix("/actions")?;
         if session_id.is_empty() || session_id.contains('/') {
