@@ -279,6 +279,8 @@ mod counter_stack_object_runtime;
 
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
+#[path = "tests/counter_cost_mana_source_runtime.rs"]
+mod counter_cost_mana_source_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
