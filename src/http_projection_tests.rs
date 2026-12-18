@@ -694,6 +694,16 @@ fn surgical_extraction_finds_and_exiles_the_baubles_in_hand_and_library() {
             );
             assert_eq!(baubles_in(&opponent.graveyard), 0, "the target is exiled");
             assert_eq!(baubles_in(&opponent.exile), 3);
+            // `Then that player shuffles`: the searched player's library,
+            // not the caster's (CR 701.20a).
+            let shuffled = after
+                .state
+                .events
+                .iter()
+                .filter(|event| event.kind == "zoneShuffled")
+                .map(|event| event.player_id.clone())
+                .collect::<Vec<_>>();
+            assert_eq!(shuffled, vec![Some("two".to_string())]);
         })
         .expect("test worker starts")
         .join()
