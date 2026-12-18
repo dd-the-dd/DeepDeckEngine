@@ -958,3 +958,101 @@ fn manual_mana_ability_adds_to_and_spends_the_authoritative_pool() {
     assert!(view.state.players[0].mana_pool.is_empty());
     assert_eq!(view.state.stack.len(), 1);
 }
+
+/// Feature: the spectator stream shows the engine's calculated stats, as the
+/// live view does, instead of the printed power and toughness.
+#[test]
+fn spectator_frames_carry_the_engine_calculated_stats_of_the_battlefield() {
+    let manager = GameSessionManager::new();
+    let pumped_land = |index: usize| {
+        let mut definition = card(
+            &format!("arbor-{index}"),
+            "Pumped Arbor",
+            "Land Creature - Forest Dryad",
+            "",
+        );
+        definition.power = Some("1".to_string());
+        definition.toughness = Some("1".to_string());
+        definition.rules = vec![json!({
+            "kind": "staticAbility",
+            "source": { "kind": "self" },
+            "activeWhile": {
+                "kind": "inZone",
+                "object": { "kind": "self" },
+                "zone": { "kind": "battlefield" },
+            },
+            "modifiers": [{
+                "kind": "modifyPowerToughness",
+                "objects": { "kind": "self" },
+                "power": { "kind": "integer", "value": 2 },
+                "toughness": { "kind": "integer", "value": 2 },
+            }],
+        })];
+        definition
+    };
+    let forests = (0..8)
+        .map(|index| {
+            card(
+                &format!("forest-{index}"),
+                "Forest",
+                "Basic Land - Forest",
+                "",
+            )
+        })
+        .collect();
+    let view = manager
+        .create(human_request(
+            setup(
+                vec![
+                    PlayerDeck {
+                        cards: (0..8).map(pumped_land).collect(),
+                        id: "one".to_string(),
+                        name: "One".to_string(),
+                        starting_life: 20,
+                    },
+                    PlayerDeck {
+                        cards: forests,
+                        id: "two".to_string(),
+                        name: "Two".to_string(),
+                        starting_life: 20,
+                    },
+                ],
+                7,
+            ),
+            47,
+        ))
+        .expect("session starts");
+    let land = action(&view, |action| action.kind == ActionKind::PlayLand);
+    let played = submit(&manager, &view, &land);
+    let arbor = played.state.players[0].battlefield[0].instance_id.clone();
+    assert_eq!(played.calculated_stats[&arbor].current_power, Some(3));
+
+    // A frame records the state a decision was answered in: answer the
+    // decision that follows the land so the stream sees the permanent.
+    let pass = action(&played, |action| action.kind == ActionKind::PassPriority);
+    submit(&manager, &played, &pass);
+    let frames = manager
+        .spectator_frames(&view.session_id, Some(0))
+        .expect("spectator frames are readable");
+    let last = frames["frames"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rfind(|frame| {
+            frame["state"]["players"][0]["battlefield"]
+                .as_array()
+                .is_some_and(|cards| {
+                    cards
+                        .iter()
+                        .any(|card| card["instanceId"] == arbor.as_str())
+                })
+        })
+        .expect("a spectator frame shows the played land");
+    for stats in [
+        &last["calculatedStats"][&arbor],
+        &last["state"]["calculatedStats"][&arbor],
+    ] {
+        assert_eq!(stats["currentPower"], 3, "{last}");
+        assert_eq!(stats["currentToughness"], 3);
+    }
+}

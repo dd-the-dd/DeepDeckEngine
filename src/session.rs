@@ -430,11 +430,17 @@ impl SharedSession {
                 }
             }
         }
+        // Spectators see the engine's power, toughness and keywords, as the
+        // live view does, not the printed values (CR 613).
+        let calculated_stats = serde_json::to_value(GameEngine::calculated_permanent_stats(state))
+            .expect("calculated stats serialize");
+        public_state["calculatedStats"] = calculated_stats.clone();
         let mut stream = self.spectator.lock().expect("spectator stream lock");
         stream.sequence += 1;
         let frame = serde_json::json!({
             "sequence": stream.sequence, "revision": stream.sequence,
             "state": public_state, "matchState": match_state,
+            "calculatedStats": calculated_stats,
             "decision": request.map(|r| serde_json::json!({"id": r.id, "kind": r.kind, "playerId": r.player_id})),
             "selectedAction": selected,
         });
