@@ -327,6 +327,8 @@ pub enum GameEndReason {
     SpellOrAbility,
     UnpaidPact,
     Time,
+    /// A player conceded the game (CR 104.3a).
+    Concession,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]

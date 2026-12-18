@@ -649,15 +649,18 @@ impl GameEngine {
         let counter = cost["counter"]
             .as_str()
             .ok_or_else(|| EngineError::new("counter cost has no counter kind"))?;
+        let announced = (value_kind(&cost["count"]) == Some("decisionResult"))
+            .then(|| cost["count"]["decisionId"].as_str())
+            .flatten()
+            .and_then(|decision_id| action.decisions.get(decision_id))
+            .and_then(Value::as_i64)
+            .and_then(|value| i32::try_from(value).ok());
+        // `blight X` with X announced as 0 puts no counter (CR 107.3a).
+        if announced == Some(0) {
+            return Ok(());
+        }
         let count = integer_value(&cost["count"])
-            .or_else(|| {
-                (value_kind(&cost["count"]) == Some("decisionResult"))
-                    .then(|| cost["count"]["decisionId"].as_str())
-                    .flatten()
-                    .and_then(|decision_id| action.decisions.get(decision_id))
-                    .and_then(Value::as_i64)
-                    .and_then(|value| i32::try_from(value).ok())
-            })
+            .or(announced)
             .filter(|count| *count > 0)
             .ok_or_else(|| EngineError::new("counter cost has no positive count"))?;
         self.pay_counter_placement_cost(&instance_id, counter, count, &action.player_id, provider)?;

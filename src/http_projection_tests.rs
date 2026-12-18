@@ -55,6 +55,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             analytics_recording: false,
             state,
             calculated_stats: BTreeMap::new(),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: None,
             error: None,

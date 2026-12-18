@@ -277,8 +277,19 @@ mod mana_value_counter_fsm_runtime;
 #[path = "tests/counter_stack_object_runtime.rs"]
 mod counter_stack_object_runtime;
 
+#[path = "tests/counter_cost_mana_source_runtime.rs"]
+mod counter_cost_mana_source_runtime;
+#[path = "tests/delirium_calculated_stats_runtime.rs"]
+mod delirium_calculated_stats_runtime;
+#[path = "tests/offered_cast_cost_runtime.rs"]
+mod offered_cast_cost_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
+
+#[path = "tests/announced_x_blight_runtime.rs"]
+mod announced_x_blight_runtime;
+#[path = "tests/outside_game_wish_runtime.rs"]
+mod outside_game_wish_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;

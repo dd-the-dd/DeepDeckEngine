@@ -289,6 +289,14 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     let calculated_stats = crate::engine::GameEngine::calculated_permanent_stats(&view.state);
     view.state.calculated_stats = calculated_stats.clone();
     view.calculated_stats = calculated_stats;
+    // A cast's total cost is the viewer's own information: only the seat
+    // the decision belongs to sees the costs of what it may cast.
+    view.cast_costs = view
+        .decision
+        .as_ref()
+        .filter(|decision| decision.player_id == viewer_player_id)
+        .map(|decision| crate::engine::GameEngine::offered_cast_costs(&view.state, decision))
+        .unwrap_or_default();
     let mut hidden_instance_ids = BTreeSet::new();
     let viewer_is_sideboarding = view.decision.as_ref().is_some_and(|decision| {
         decision.kind == crate::engine::DecisionKind::Sideboarding
@@ -585,6 +593,7 @@ pub(crate) fn project_ai_state(
             revision: 0,
             state,
             calculated_stats: BTreeMap::new(),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(request.clone()),
             error: None,
@@ -2449,6 +2458,44 @@ fn route_game_session(
             });
         }
     }
+    if method == "POST"
+        && let Some(session_id) = suffix.strip_suffix("/concede")
+    {
+        if session_id.is_empty() || session_id.contains('/') {
+            return None;
+        }
+        let access = match authenticated_network_access(session_id, headers) {
+            Ok(access) => access,
+            Err(response) => return Some(response),
+        };
+        // A network seat concedes for itself; a local table names the seat.
+        let player_id = match &access {
+            Some(access) => access.player_id.clone(),
+            None => match serde_json::from_str::<Value>(body)
+                .ok()
+                .and_then(|request| request["playerId"].as_str().map(str::to_string))
+            {
+                Some(player_id) => player_id,
+                None => {
+                    return Some(error_response(
+                        400,
+                        "A concession requires the conceding playerId",
+                    ));
+                }
+            },
+        };
+        return Some(
+            match game_session_manager().concede(session_id, &player_id) {
+                Ok(view) => json_response(
+                    200,
+                    &access
+                        .map(|access| project_network_session_view(view.clone(), &access))
+                        .unwrap_or(view),
+                ),
+                Err(error) => session_error_response(error),
+            },
+        );
+    }
     if method == "POST" {
         let session_id = suffix.strip_suffix("/actions")?;
         if session_id.is_empty() || session_id.contains('/') {
@@ -3173,6 +3220,7 @@ mod tests {
                 calculated_stats: Default::default(),
             },
             calculated_stats: BTreeMap::new(),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
                 id: "priority:1".to_string(),

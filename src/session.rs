@@ -182,6 +182,25 @@ fn clock_expired_player(error: &str) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
+/// The player whose concession interrupted the pending decision.
+fn conceded_player(error: &str) -> Option<&str> {
+    error
+        .strip_prefix("player ")
+        .and_then(|rest| rest.strip_suffix(" conceded the game"))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// How a session ends a game that a clock or a concession interrupted.
+fn interrupted_game_loser(error: &str) -> Option<(&str, crate::engine::GameEndReason)> {
+    clock_expired_player(error)
+        .map(|player_id| (player_id, crate::engine::GameEndReason::Time))
+        .or_else(|| {
+            conceded_player(error)
+                .map(|player_id| (player_id, crate::engine::GameEndReason::Concession))
+        })
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGameSessionRequest {
@@ -333,6 +352,11 @@ pub struct GameSessionView {
     pub state: GameState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub calculated_stats: BTreeMap<String, CalculatedPermanentStats>,
+    /// The total mana cost of each cast the pending decision offers, keyed
+    /// by action id: the printed cost with every tax and reduction applied
+    /// (CR 601.2f), so a table shows what a playable card really costs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cast_costs: BTreeMap<String, String>,
     /// Public as-enters choices of battlefield permanents (a Pithing Needle's
     /// named card, a chosen color or creature type), keyed by permanent
     /// instance id, then by decision id. Filled by the per-viewer projection.
@@ -384,6 +408,9 @@ struct SessionChoice {
     decision_id: String,
     number_value: Option<i32>,
     card_name: Option<String>,
+    /// A concession, available at any time: it interrupts whichever human
+    /// decision is pending and ends the game for that player.
+    conceding_player_id: Option<String>,
 }
 
 struct SharedSession {
@@ -430,11 +457,17 @@ impl SharedSession {
                 }
             }
         }
+        // Spectators see the engine's power, toughness and keywords, as the
+        // live view does, not the printed values (CR 613).
+        let calculated_stats = serde_json::to_value(GameEngine::calculated_permanent_stats(state))
+            .expect("calculated stats serialize");
+        public_state["calculatedStats"] = calculated_stats.clone();
         let mut stream = self.spectator.lock().expect("spectator stream lock");
         stream.sequence += 1;
         let frame = serde_json::json!({
             "sequence": stream.sequence, "revision": stream.sequence,
             "state": public_state, "matchState": match_state,
+            "calculatedStats": calculated_stats,
             "decision": request.map(|r| serde_json::json!({"id": r.id, "kind": r.kind, "playerId": r.player_id})),
             "selectedAction": selected,
         });
@@ -501,6 +534,7 @@ impl SharedSession {
         view.revision += 1;
         view.state = state.clone();
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
+        view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
         self.changed.notify_all();
@@ -526,6 +560,7 @@ impl SharedSession {
         view.revision += 1;
         view.state = state.clone();
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
+        view.cast_costs = BTreeMap::new();
         view.decision = None;
         view.error = error.or(recovery_error);
         self.changed.notify_all();
@@ -800,6 +835,11 @@ impl InteractiveDecisionProvider {
                 .recv()
                 .map_err(|_| EngineError::new("interactive session action channel closed"))?
         };
+        if let Some(player_id) = &choice.conceding_player_id {
+            return Err(EngineError::new(format!(
+                "player {player_id} conceded the game"
+            )));
+        }
         if choice.decision_id != request.id {
             return Err(EngineError::new(format!(
                 "session answered decision {} while {} was pending",
@@ -1490,6 +1530,7 @@ impl GameSessionManager {
         let initial_view = GameSessionView {
             analytics_recording: analytics.is_some(),
             calculated_stats: GameEngine::calculated_permanent_stats(engine.state()),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: None,
             error: None,
@@ -1725,8 +1766,8 @@ impl GameSessionManager {
                         };
                         engine = checkpoint;
                         provider.restore_analytics_checkpoint(analytics_checkpoint);
-                        if let Some(player_id) = clock_expired_player(&attempt_error) {
-                            engine.forfeit_player(player_id, crate::engine::GameEndReason::Time);
+                        if let Some((player_id, reason)) = interrupted_game_loser(&attempt_error) {
+                            engine.forfeit_player(player_id, reason);
                             break;
                         }
                         if provider.is_cancelled() {
@@ -1764,11 +1805,10 @@ impl GameSessionManager {
                             };
                             engine = checkpoint.clone();
                             provider.restore_analytics_checkpoint(analytics_checkpoint);
-                            if let Some(player_id) = clock_expired_player(&attempt_error) {
-                                engine.forfeit_player(
-                                    player_id,
-                                    crate::engine::GameEndReason::Time,
-                                );
+                            if let Some((player_id, reason)) =
+                                interrupted_game_loser(&attempt_error)
+                            {
+                                engine.forfeit_player(player_id, reason);
                                 break;
                             }
                             if provider.is_cancelled() {
@@ -1920,6 +1960,59 @@ impl GameSessionManager {
             .cloned()
             .ok_or_else(|| GameSessionError::new(format!("unknown game session: {session_id}")))?;
         Ok(handle.shared.snapshot())
+    }
+
+    /// A human seat concedes the current game, at any time (CR 104.3a). The
+    /// pending decision, whoever it belongs to, is interrupted and the game
+    /// ends for that player; in a match the next game or sideboarding
+    /// follows as after any other game.
+    pub fn concede(
+        &self,
+        session_id: &str,
+        player_id: &str,
+    ) -> Result<GameSessionView, GameSessionError> {
+        let handle = self
+            .sessions
+            .lock()
+            .expect("session registry lock")
+            .get(session_id)
+            .cloned()
+            .ok_or_else(|| GameSessionError::new(format!("unknown game session: {session_id}")))?;
+        if !handle.human_player_ids.contains(player_id) {
+            return Err(GameSessionError::new(format!(
+                "{player_id} is not a human seat of this game session"
+            )));
+        }
+        let _submit = handle.submit_guard.lock().expect("session submit lock");
+        let current = handle.shared.snapshot();
+        if current.state.outcome.is_some()
+            || current
+                .state
+                .players
+                .iter()
+                .any(|player| player.id == player_id && player.has_lost)
+        {
+            return Err(GameSessionError::new(format!(
+                "{player_id} has no game in progress to concede"
+            )));
+        }
+        handle
+            .choices
+            .send(SessionChoice {
+                action_id: String::new(),
+                card_instance_ids: None,
+                decision_id: String::new(),
+                number_value: None,
+                card_name: None,
+                conceding_player_id: Some(player_id.to_string()),
+            })
+            .map_err(|_| GameSessionError::new("game session is no longer running"))?;
+        // The concession is read by the next human decision: when an AI is
+        // deciding, the view is unchanged until then.
+        Ok(handle
+            .shared
+            .wait_after(current.revision, handle.wait_timeout)
+            .unwrap_or_else(|_| handle.shared.snapshot()))
     }
 
     pub fn spectator_frames(
@@ -2090,6 +2183,7 @@ impl GameSessionManager {
                 decision_id: submission.decision_id,
                 number_value: submission.number_value,
                 card_name: submission.card_name.map(|name| name.trim().to_string()),
+                conceding_player_id: None,
             })
             .map_err(|_| GameSessionError::new("game session is no longer running"))?;
         match handle

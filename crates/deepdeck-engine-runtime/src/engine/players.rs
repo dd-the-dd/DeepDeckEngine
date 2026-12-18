@@ -282,7 +282,8 @@ impl GameEngine {
     }
 
     /// Eliminate a player because an authoritative session resource was
-    /// exhausted, such as its decision clock.
+    /// exhausted, such as its decision clock, or because the player
+    /// conceded (CR 104.3a).
     pub fn forfeit_player(&mut self, player_id: &str, reason: GameEndReason) {
         self.eliminate_players(reason, vec![player_id.to_string()]);
     }

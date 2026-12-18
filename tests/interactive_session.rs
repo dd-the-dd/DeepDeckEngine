@@ -958,3 +958,336 @@ fn manual_mana_ability_adds_to_and_spends_the_authoritative_pool() {
     assert!(view.state.players[0].mana_pool.is_empty());
     assert_eq!(view.state.stack.len(), 1);
 }
+
+/// Feature: the spectator stream shows the engine's calculated stats, as the
+/// live view does, instead of the printed power and toughness.
+#[test]
+fn spectator_frames_carry_the_engine_calculated_stats_of_the_battlefield() {
+    let manager = GameSessionManager::new();
+    let pumped_land = |index: usize| {
+        let mut definition = card(
+            &format!("arbor-{index}"),
+            "Pumped Arbor",
+            "Land Creature - Forest Dryad",
+            "",
+        );
+        definition.power = Some("1".to_string());
+        definition.toughness = Some("1".to_string());
+        definition.rules = vec![json!({
+            "kind": "staticAbility",
+            "source": { "kind": "self" },
+            "activeWhile": {
+                "kind": "inZone",
+                "object": { "kind": "self" },
+                "zone": { "kind": "battlefield" },
+            },
+            "modifiers": [{
+                "kind": "modifyPowerToughness",
+                "objects": { "kind": "self" },
+                "power": { "kind": "integer", "value": 2 },
+                "toughness": { "kind": "integer", "value": 2 },
+            }],
+        })];
+        definition
+    };
+    let forests = (0..8)
+        .map(|index| {
+            card(
+                &format!("forest-{index}"),
+                "Forest",
+                "Basic Land - Forest",
+                "",
+            )
+        })
+        .collect();
+    let view = manager
+        .create(human_request(
+            setup(
+                vec![
+                    PlayerDeck {
+                        cards: (0..8).map(pumped_land).collect(),
+                        id: "one".to_string(),
+                        name: "One".to_string(),
+                        starting_life: 20,
+                    },
+                    PlayerDeck {
+                        cards: forests,
+                        id: "two".to_string(),
+                        name: "Two".to_string(),
+                        starting_life: 20,
+                    },
+                ],
+                7,
+            ),
+            47,
+        ))
+        .expect("session starts");
+    let land = action(&view, |action| action.kind == ActionKind::PlayLand);
+    let played = submit(&manager, &view, &land);
+    let arbor = played.state.players[0].battlefield[0].instance_id.clone();
+    assert_eq!(played.calculated_stats[&arbor].current_power, Some(3));
+
+    // A frame records the state a decision was answered in: answer the
+    // decision that follows the land so the stream sees the permanent.
+    let pass = action(&played, |action| action.kind == ActionKind::PassPriority);
+    submit(&manager, &played, &pass);
+    let frames = manager
+        .spectator_frames(&view.session_id, Some(0))
+        .expect("spectator frames are readable");
+    let last = frames["frames"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rfind(|frame| {
+            frame["state"]["players"][0]["battlefield"]
+                .as_array()
+                .is_some_and(|cards| {
+                    cards
+                        .iter()
+                        .any(|card| card["instanceId"] == arbor.as_str())
+                })
+        })
+        .expect("a spectator frame shows the played land");
+    for stats in [
+        &last["calculatedStats"][&arbor],
+        &last["state"]["calculatedStats"][&arbor],
+    ] {
+        assert_eq!(stats["currentPower"], 3, "{last}");
+        assert_eq!(stats["currentToughness"], 3);
+    }
+}
+
+/// Feature: a wish played in a session offers its owner's sideboard (the
+/// cards they own from outside the game, CR 400.11b) and fetches the chosen
+/// card, with both seats human.
+#[test]
+fn a_session_wish_offers_and_fetches_a_sideboard_sorcery() {
+    let parsed = mtg_engine::oracle::parse_oracle_card(mtg_engine::oracle::OracleCardParseRequest {
+        card_name: "Burning Wish".to_string(),
+        type_line: "Sorcery".to_string(),
+        mana_cost: Some("{1}{R}".to_string()),
+        oracle_text: Some(
+            "You may reveal a sorcery card you own from outside the game and put it into your hand. Exile Burning Wish."
+                .to_string(),
+        ),
+        layout: Some("normal".to_string()),
+        faces: Vec::new(),
+    });
+    let wish_rules = parsed
+        .abilities
+        .into_iter()
+        .map(|ability| ability.rule.expect("primitive IR"))
+        .collect::<Vec<_>>();
+    let mut cards = Vec::new();
+    for index in 0..4 {
+        let mut wish = card(
+            &format!("wish-{index}"),
+            "Burning Wish",
+            "Sorcery",
+            "{1}{R}",
+        );
+        wish.rules = wish_rules.clone();
+        cards.push(wish);
+    }
+    cards.extend((0..56).map(|index| {
+        card(
+            &format!("mountain-{index}"),
+            "Mountain",
+            "Basic Land - Mountain",
+            "",
+        )
+    }));
+    for (id, name) in [("grapeshot", "Grapeshot"), ("empty", "Empty the Warrens")] {
+        let mut sideboard = card(id, name, "Sorcery", "{1}{R}");
+        sideboard.is_sideboard = true;
+        cards.push(sideboard);
+    }
+    let forests = (0..60)
+        .map(|index| {
+            card(
+                &format!("forest-{index}"),
+                "Forest",
+                "Basic Land - Forest",
+                "",
+            )
+        })
+        .collect();
+    let (manager, mut current) = manager_view(cards, forests);
+    let mut trail = Vec::new();
+    let mut cast_wish = false;
+    for _ in 0..400 {
+        let Some(request) = current.decision.clone() else {
+            break;
+        };
+        let hand = &current.state.players[0].hand;
+        if hand
+            .iter()
+            .any(|card| card.definition.id == "grapeshot" || card.definition.id == "empty")
+        {
+            break;
+        }
+        if cast_wish && request.player_id == "one" {
+            trail.push(format!(
+                "{:?}: {:?}",
+                request.kind,
+                request.options.iter().map(|o| &o.label).collect::<Vec<_>>()
+            ));
+        }
+        let pick = |predicate: &dyn Fn(&LegalAction) -> bool| {
+            request
+                .options
+                .iter()
+                .find(|action| predicate(action))
+                .cloned()
+        };
+        let chosen = if request.player_id == "one" {
+            pick(&|action| action.kind == ActionKind::PlayLand)
+                .or_else(|| {
+                    pick(&|action| {
+                        action.kind == ActionKind::CastSpell
+                            && action.label.contains("Burning Wish")
+                    })
+                    .inspect(|_| cast_wish = true)
+                })
+                .or_else(|| {
+                    pick(&|action| {
+                        let text = serde_json::to_string(action).unwrap_or_default();
+                        action.label.contains("optional") || text.contains("grapeshot")
+                    })
+                })
+                .or_else(|| pick(&|action| action.kind == ActionKind::PassPriority))
+                .unwrap_or_else(|| request.options[0].clone())
+        } else {
+            pick(&|action| action.kind == ActionKind::PassPriority)
+                .unwrap_or_else(|| request.options[0].clone())
+        };
+        current = submit(&manager, &current, &chosen);
+    }
+    assert!(
+        cast_wish,
+        "the wish was cast; turn {}, hand {:?}, decision {:?}",
+        current.state.turn_number,
+        current.state.players[0]
+            .hand
+            .iter()
+            .map(|card| &card.definition.name)
+            .collect::<Vec<_>>(),
+        current.decision.as_ref().map(|d| (
+            &d.player_id,
+            &d.kind,
+            d.options.iter().map(|o| &o.label).collect::<Vec<_>>()
+        ))
+    );
+    let player = &current.state.players[0];
+    assert!(
+        player
+            .hand
+            .iter()
+            .any(|card| card.definition.id == "grapeshot" || card.definition.id == "empty"),
+        "a sideboard sorcery reaches the hand; decisions after the cast: {trail:#?}; sideboard: {:?}",
+        player
+            .sideboard
+            .iter()
+            .map(|card| &card.definition.id)
+            .collect::<Vec<_>>()
+    );
+}
+
+fn manager_view(
+    first: Vec<CardDefinition>,
+    second: Vec<CardDefinition>,
+) -> (GameSessionManager, GameSessionView) {
+    let manager = GameSessionManager::new();
+    let mut request = human_request(
+        setup(
+            vec![
+                PlayerDeck {
+                    cards: first,
+                    id: "one".to_string(),
+                    name: "One".to_string(),
+                    starting_life: 20,
+                },
+                PlayerDeck {
+                    cards: second,
+                    id: "two".to_string(),
+                    name: "Two".to_string(),
+                    starting_life: 20,
+                },
+            ],
+            7,
+        ),
+        53,
+    );
+    // A Legacy match keeps the sideboard for sideboarding between games;
+    // the wish still reads it as the cards outside the game.
+    request.game_mode = mtg_engine::engine::GameMode::Legacy;
+    request
+        .fixed_opening_hand_definition_ids_by_player_id
+        .insert(
+            "one".to_string(),
+            [
+                "wish-0",
+                "wish-1",
+                "mountain-0",
+                "mountain-1",
+                "mountain-2",
+                "mountain-3",
+                "mountain-4",
+            ]
+            .map(str::to_string)
+            .to_vec(),
+        );
+    let view = manager.create(request).expect("session starts");
+    (manager, view)
+}
+
+fn land_session(manager: &GameSessionManager, seed: u64) -> GameSessionView {
+    let player = |id: &str, land: &str| PlayerDeck {
+        cards: (0..10)
+            .map(|index| {
+                card(
+                    &format!("{id}-{index}"),
+                    land,
+                    &format!("Basic Land - {land}"),
+                    "",
+                )
+            })
+            .collect(),
+        id: id.to_string(),
+        name: id.to_string(),
+        starting_life: 20,
+    };
+    manager
+        .create(human_request(
+            setup(vec![player("one", "Mountain"), player("two", "Forest")], 7),
+            seed,
+        ))
+        .expect("session starts")
+}
+
+/// Feature: a human seat concedes at any time (CR 104.3a): during its own
+/// decision or while another player's decision is pending, the game ends
+/// with that player's loss; only a seat of the session can concede.
+#[test]
+fn a_human_seat_concedes_the_game_at_any_time() {
+    use mtg_engine::engine::GameEndReason;
+    for (conceding, winner) in [("one", "two"), ("two", "one")] {
+        let manager = GameSessionManager::new();
+        let view = land_session(&manager, 61);
+        assert_eq!(decision(&view).player_id, "one");
+        assert!(manager.concede(&view.session_id, "nobody").is_err());
+
+        let ended = manager
+            .concede(&view.session_id, conceding)
+            .expect("the seat concedes");
+        let outcome = ended
+            .state
+            .outcome
+            .as_ref()
+            .unwrap_or_else(|| panic!("{conceding}'s concession ends the game"));
+        assert_eq!(outcome.reason, GameEndReason::Concession);
+        assert_eq!(outcome.winner.as_deref(), Some(winner));
+        assert_eq!(outcome.losers, vec![conceding.to_string()]);
+        assert!(manager.concede(&view.session_id, winner).is_err());
+    }
+}
