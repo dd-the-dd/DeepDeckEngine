@@ -8,9 +8,10 @@ fn token_is(input: &AbilityInput<'_>, index: usize, expected: &str) -> bool {
         .is_some_and(|token| token.raw.eq_ignore_ascii_case(expected))
 }
 
-/// Claims the structural `as SOURCE enters, choose ... card name` family:
-/// `enters , choose a|an|any` followed by the `card name` head before the
-/// sentence ends. The source width and the shared card-name domain remain
+/// Claims the structural `as SOURCE enters, [look at ... hand, then] choose
+/// ... card name` family: `enters ,`, an optional look preface ending in
+/// `, then`, `choose a|an|any` and the `card name` head before the sentence
+/// ends. The source width and the shared card-name domain remain
 /// owned by the FSM, which fails explicitly on any other domain.
 pub(in crate::oracle::canonical) fn claims_promoted_as_enters_named_object_choice_family(
     input: &AbilityInput<'_>,
@@ -19,11 +20,29 @@ pub(in crate::oracle::canonical) fn claims_promoted_as_enters_named_object_choic
         return false;
     }
     let tokens = input.tokens;
-    (0..tokens.len().saturating_sub(4)).any(|start| {
-        let window = &tokens[start..start + 4];
-        window[0].raw.eq_ignore_ascii_case("enters")
-            && window[1].raw == ","
-            && window[2].raw.eq_ignore_ascii_case("choose")
+    (0..tokens.len().saturating_sub(4)).any(|enters| {
+        if !(tokens[enters].raw.eq_ignore_ascii_case("enters") && tokens[enters + 1].raw == ",") {
+            return false;
+        }
+        // `look at ..., then`: the choice starts after the preface's `then`
+        // when the preface stays inside the sentence.
+        let start = if tokens[enters + 2].raw.eq_ignore_ascii_case("look") {
+            let Some(then) = tokens[enters + 2..]
+                .iter()
+                .take_while(|token| token.raw != ".")
+                .position(|token| token.raw.eq_ignore_ascii_case("then"))
+            else {
+                return false;
+            };
+            enters + 2 + then - 1
+        } else {
+            enters
+        };
+        let Some(window) = tokens.get(start + 2..start + 4) else {
+            return false;
+        };
+        let window = [&tokens[start], &tokens[start + 1], &window[0], &window[1]];
+        window[2].raw.eq_ignore_ascii_case("choose")
             && ["a", "an", "any"]
                 .iter()
                 .any(|article| window[3].raw.eq_ignore_ascii_case(article))
@@ -159,7 +178,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_as_enters_named_object_choice
                 "id": decision_id,
                 "kind": "chooseCardName",
                 "where": domain,
-                "lookAtOpponentHand": false,
+                "lookAtOpponentHand": node.looks_at_opponent_hand,
             }],
             "replacement": [{
                 "kind": "storeDecision",

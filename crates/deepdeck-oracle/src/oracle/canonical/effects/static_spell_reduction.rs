@@ -182,6 +182,21 @@ pub(in crate::oracle::canonical) fn lower_activation_population(
         cursor.enter("activation-cost.lower.sources");
         population["sources"] = lower_static_permanent_query(cursor, sources)?;
     }
+    if let Some(predicate) = abilities.sources_named {
+        cursor.enter("activation-cost.lower.named-sources");
+        cursor.require(
+            predicate.binding == ChoiceBinding::CardName,
+            "the stored card-name choice",
+        )?;
+        population["sourceWhere"] = json!({
+            "kind": "nameEquals",
+            "value": {
+                "kind": "storedDecision",
+                "object": self_ref(),
+                "decisionId": lower_choice_binding(predicate.binding),
+            },
+        });
+    }
     if let Some(target) = &abilities.target {
         cursor.enter("activation-cost.lower.target");
         population["target"] = match target {
