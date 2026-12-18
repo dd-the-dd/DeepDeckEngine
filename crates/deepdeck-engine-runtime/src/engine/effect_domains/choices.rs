@@ -780,6 +780,7 @@ impl GameEngine {
                         self.resolve_player(&effect["player"], stack_object, bindings)
                 {
                     self.grant_searched_zone_visibility(effect, &chooser, stack_object, bindings);
+                    self.remember_searched_library_owner(effect, &chooser, stack_object, bindings);
                 }
                 if card_selection::ordinary_bound_selection(effect) {
                     return self.execute_bound_card_selection(
