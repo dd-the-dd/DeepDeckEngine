@@ -139,7 +139,8 @@ impl DecisionProvider for CastAndAttackClients {
             | DecisionKind::CombatDamage
             | DecisionKind::ReplacementChoice
             | DecisionKind::ResolutionChoice
-            | DecisionKind::Sideboarding => Some(0),
+            | DecisionKind::Sideboarding
+            | DecisionKind::Chance => Some(0),
         };
         Ok(preferred.unwrap_or(0))
     }

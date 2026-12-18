@@ -300,10 +300,25 @@ impl GameEngine {
                     return Ok(());
                 };
                 let hand_owner_index = self.player_index(&hand_owner_id)?;
-                let viewed_card_id = self.state.players[hand_owner_index]
+                let hand_ids = self.state.players[hand_owner_index]
                     .hand
-                    .choose(&mut self.rng)
-                    .map(|card| card.instance_id.clone());
+                    .iter()
+                    .map(|card| card.instance_id.clone())
+                    .collect::<Vec<_>>();
+                let viewed_card_id = match self.impose_random_selection(
+                    provider,
+                    &viewer_id,
+                    "randomHandCard",
+                    &hand_ids,
+                    1,
+                    crate::engine::chance::ChanceIdentity::CardName,
+                )? {
+                    Some(imposed) => imposed.into_iter().next(),
+                    None => self.state.players[hand_owner_index]
+                        .hand
+                        .choose(&mut self.rng)
+                        .map(|card| card.instance_id.clone()),
+                };
                 self.record_event(
                     "randomHandCardLookedAt",
                     Some(viewer_id.clone()),

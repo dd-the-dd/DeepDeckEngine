@@ -248,13 +248,24 @@ impl GameEngine {
                 let minimum = minimum.min(maximum);
                 if value_kind(&effect["selection"]) == Some("random") {
                     // The game picks, not the chooser: no decision request.
-                    let mut shuffled = candidates.clone();
-                    shuffled.shuffle(&mut self.rng);
-                    let selected = shuffled
-                        .into_iter()
-                        .take(maximum)
-                        .map(Value::String)
-                        .collect::<Vec<_>>();
+                    let selected = match self.impose_random_selection(
+                        provider,
+                        &player_id,
+                        "randomPlayers",
+                        &candidates,
+                        maximum,
+                        crate::engine::chance::ChanceIdentity::Value,
+                    )? {
+                        Some(imposed) => imposed,
+                        None => {
+                            let mut shuffled = candidates.clone();
+                            shuffled.shuffle(&mut self.rng);
+                            shuffled.into_iter().take(maximum).collect()
+                        }
+                    }
+                    .into_iter()
+                    .map(Value::String)
+                    .collect::<Vec<_>>();
                     decisions.insert(decision_id.to_string(), Value::Array(selected.clone()));
                     self.record_event(
                         "playersRandomlySelected",
@@ -926,13 +937,24 @@ impl GameEngine {
                 let effective_maximum = maximum.min(objects.len());
                 let effective_minimum = minimum.min(effective_maximum);
                 if random_selection {
-                    let mut shuffled = objects.clone();
-                    shuffled.shuffle(&mut self.rng);
-                    let selected = shuffled
-                        .into_iter()
-                        .take(effective_maximum)
-                        .map(Value::String)
-                        .collect::<Vec<_>>();
+                    let selected = match self.impose_random_selection(
+                        provider,
+                        &player_id,
+                        "randomCards",
+                        &objects,
+                        effective_maximum,
+                        crate::engine::chance::ChanceIdentity::CardName,
+                    )? {
+                        Some(imposed) => imposed,
+                        None => {
+                            let mut shuffled = objects.clone();
+                            shuffled.shuffle(&mut self.rng);
+                            shuffled.into_iter().take(effective_maximum).collect()
+                        }
+                    }
+                    .into_iter()
+                    .map(Value::String)
+                    .collect::<Vec<_>>();
                     decisions.insert(decision_id.to_string(), Value::Array(selected.clone()));
                     self.record_event(
                         "cardsRandomlySelected",

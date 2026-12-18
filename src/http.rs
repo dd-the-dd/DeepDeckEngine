@@ -14,8 +14,9 @@ use crate::model::playable_rules_for_face;
 use crate::oracle::{OracleCardParseRequest, parse_oracle_card};
 use crate::remote_ai::controller_catalog;
 use crate::session::{
-    CreateGameSessionRequest, GameSessionError, GameSessionManager, GameSessionView,
-    SubmitGameSessionAction, UpdateGameSessionSettings, game_format_catalog,
+    CreateGameSessionRequest, ForkGameSessionRequest, GameSessionError, GameSessionManager,
+    GameSessionView, SubmitGameSessionAction, UpdateGameSessionSettings, game_format_catalog,
+    session_view_with_fingerprint,
 };
 use rand::{
     Rng, SeedableRng,
@@ -2318,6 +2319,18 @@ fn session_error_response(error: GameSessionError) -> JsonResponse {
     error_response(status, message)
 }
 
+/// A network seat sees its projection; a local table sees the whole view and
+/// its state fingerprint.
+fn session_view_response(
+    view: GameSessionView,
+    access: Option<&NetworkGameAccess>,
+) -> JsonResponse {
+    match access {
+        Some(access) => json_response(200, &project_network_session_view(view, access)),
+        None => json_response(200, &session_view_with_fingerprint(&view)),
+    }
+}
+
 fn route_game_session(
     method: &str,
     path: &str,
@@ -2334,7 +2347,7 @@ fn route_game_session(
         return Some(
             match serde_json::from_str::<CreateGameSessionRequest>(body) {
                 Ok(request) => match game_session_manager().create(request) {
-                    Ok(view) => json_response(200, &view),
+                    Ok(view) => session_view_response(view, None),
                     Err(error) => session_error_response(error),
                 },
                 Err(error) => error_response(400, format!("Invalid game session request: {error}")),
@@ -2399,12 +2412,7 @@ fn route_game_session(
             Err(response) => return Some(response),
         };
         return Some(match game_session_manager().view(suffix) {
-            Ok(view) => json_response(
-                200,
-                &access
-                    .map(|access| project_network_session_view(view.clone(), &access))
-                    .unwrap_or(view),
-            ),
+            Ok(view) => session_view_response(view, access.as_ref()),
             Err(error) => session_error_response(error),
         });
     }
@@ -2496,6 +2504,31 @@ fn route_game_session(
             },
         );
     }
+    if method == "POST"
+        && let Some(session_id) = suffix.strip_suffix("/fork")
+    {
+        if session_id.is_empty() || session_id.contains('/') {
+            return None;
+        }
+        // A copy replays every input, hidden ones included: local tables only.
+        match authenticated_network_access(session_id, headers) {
+            Ok(None) => {}
+            Ok(Some(_)) => return Some(error_response(403, "Network games cannot be copied")),
+            Err(response) => return Some(response),
+        }
+        let fork = if body.trim().is_empty() {
+            Ok(ForkGameSessionRequest::default())
+        } else {
+            serde_json::from_str::<ForkGameSessionRequest>(body)
+        };
+        return Some(match fork {
+            Ok(fork) => match game_session_manager().fork(session_id, fork) {
+                Ok(view) => session_view_response(view, None),
+                Err(error) => session_error_response(error),
+            },
+            Err(error) => error_response(400, format!("Invalid fork request: {error}")),
+        });
+    }
     if method == "POST" {
         let session_id = suffix.strip_suffix("/actions")?;
         if session_id.is_empty() || session_id.contains('/') {
@@ -2525,12 +2558,7 @@ fn route_game_session(
                         }
                     }
                     match game_session_manager().submit(session_id, submission) {
-                        Ok(view) => json_response(
-                            200,
-                            &access
-                                .map(|access| project_network_session_view(view.clone(), &access))
-                                .unwrap_or(view),
-                        ),
+                        Ok(view) => session_view_response(view, access.as_ref()),
                         Err(error) => session_error_response(error),
                     }
                 }

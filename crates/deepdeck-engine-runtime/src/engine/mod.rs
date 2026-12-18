@@ -50,6 +50,7 @@ mod card_movement;
 mod card_zone_observers;
 mod card_zone_transition;
 mod cast_events;
+mod chance;
 mod casting_cost;
 mod casting_payment_schema;
 mod casting_permission_modes;
