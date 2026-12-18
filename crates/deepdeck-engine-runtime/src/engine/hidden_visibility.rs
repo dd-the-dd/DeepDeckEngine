@@ -123,6 +123,14 @@ impl GameEngine {
                 .iter()
                 .map(|card| card.instance_id.clone())
                 .collect::<Vec<_>>();
+            // A hand card the searcher saw stays known to it while it stays
+            // in that hand (`knownHandCards`); a library is shuffled after a
+            // search, so what was seen there tells nothing once it resolves.
+            if zone_kind == "hand" {
+                for instance_id in &card_instance_ids {
+                    self.remember_known_hand_card(&owner, chooser, instance_id);
+                }
+            }
             self.state.rule_modifiers.push(json!({
                 "kind": CARD_VISIBILITY,
                 "viewerId": chooser,
