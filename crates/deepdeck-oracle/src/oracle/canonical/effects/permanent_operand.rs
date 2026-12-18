@@ -13,7 +13,9 @@ pub(in crate::oracle::canonical) fn lower_nontargeted_permanent_operand(
         // A resolution choice is emitted by the program lowering before its
         // action (`chosen_operand.rs`); a single-effect lowering has no step
         // to put it in.
-        PermanentOperandNode::Chosen(_) => Err(TargetlessLoweringError::UnsupportedEffect),
+        PermanentOperandNode::Chosen(_) | PermanentOperandNode::CopiedCardTarget(_) => {
+            Err(TargetlessLoweringError::UnsupportedEffect)
+        }
         // The objects the producer recorded (its `bind`, installed by
         // `install_action_result_bindings`), filtered by the restated noun
         // (CR 608.2c, 611.2c): a damaged planeswalker is no `creature`.

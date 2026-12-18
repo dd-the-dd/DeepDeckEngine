@@ -2086,60 +2086,9 @@ impl CardCollectionMemory {
         if let CardOperandNode::Targets(target) = operand {
             validate_object_predicate_numeric_expressions(&target.predicate, declarations)
                 .map_err(|error| cursor.fail(error.expectation()))?;
-            cursor.require(
-                target.zone == CardZoneName::Graveyard,
-                "an admitted target-card source zone",
-            )?;
-            let zone = match target.owner {
-                CardTargetZoneOwner::Player(LocalPlayerReference::Controller) => {
-                    graveyard(controller())
-                }
-                // `from that player's graveyard`: the event's player owns
-                // the zone the targets are declared in.
-                CardTargetZoneOwner::Player(LocalPlayerReference::Bound(player)) => graveyard(
-                    lower_event_bound_player(&player)
-                        .ok_or_else(|| cursor.fail("a bound target-card zone owner"))?,
-                ),
-                CardTargetZoneOwner::AnyPlayer
-                | CardTargetZoneOwner::OnePlayer
-                | CardTargetZoneOwner::Opponent => json!({"kind":"anyGraveyard"}),
-                _ => return Err(cursor.fail("a bound target-card zone owner")),
-            };
             let id = fresh("targetCardOperand", &mut self.next_card_target);
             self.allocated_ids.insert(id.clone());
-            let mut decision = json!({"id":id,"kind":"chooseTargets",
-                "minimum":lower_target_cardinality_bound(target.cardinality.minimum),
-                "maximum":lower_target_cardinality_bound(target.cardinality.maximum),
-                "candidates":{"kind":"cards","zone":zone,"where":lower_card_object_predicate(&target.predicate)}});
-            // `another target ... card`: the source card is not a candidate.
-            if target.exclude_source {
-                decision["candidates"]["excludeSource"] = json!(true);
-            }
-            // `... chosen at random`, `... of an opponent's choice`: the
-            // slot's chooser travels on its declaration (CR 115.1).
-            if let Some(chooser) = super::target_chooser::lower_target_chooser(target.chooser) {
-                decision[super::target_chooser::TARGET_CHOOSER_KEY] = chooser;
-            }
-            // `from an opponent's graveyard`: cards an opponent owns.
-            if target.owner == CardTargetZoneOwner::Opponent {
-                decision["candidates"]["owner"] =
-                    json!({"kind":"opponentsOf", "player":controller()});
-            }
-            // `any number of target ... cards` (CR 601.2c): the shared count.
-            if target.unbounded {
-                let applied = apply_target_count_to_decision(&mut decision, &target.count());
-                cursor
-                    .require_value(applied, "an unbounded card-target count the IR represents")?;
-            }
-            if matches!(
-                target.owner,
-                CardTargetZoneOwner::OnePlayer | CardTargetZoneOwner::Opponent
-            ) && (target.unbounded
-                || target.cardinality != ExpressedTargetCardinality::EXACTLY_ONE)
-            {
-                decision["selectionConstraint"] =
-                    json!({"kind":"sameZoneOwner","zone":target.zone.ir_name()});
-            }
+            let decision = card_target_declaration(cursor, target, &id)?;
             target_decisions.push(decision);
             self.clear_antecedent();
             let maximum = match target.cardinality.maximum {
@@ -4931,3 +4880,62 @@ fn pair_name(
 #[cfg(test)]
 #[path = "library_top_operand_tests.rs"]
 mod library_top_operand_tests;
+
+/// The declaration of one card target slot (CR 115.1, 601.2c): its
+/// candidates (the cards of the named graveyard matching the slot query),
+/// count, chooser, owner and source exclusion. Card actions and copy readers
+/// (`becomes a copy of target ... card in your graveyard`) declare it alike.
+pub(in crate::oracle::canonical) fn card_target_declaration(
+    cursor: &OracleTokenCursor<'_>,
+    target: &CardTargetOperandNode,
+    id: &str,
+) -> MachineResult<Value> {
+    cursor.require(
+        target.zone == CardZoneName::Graveyard,
+        "an admitted target-card source zone",
+    )?;
+    let zone = match target.owner {
+        CardTargetZoneOwner::Player(LocalPlayerReference::Controller) => graveyard(controller()),
+        // `from that player's graveyard`: the event's player owns
+        // the zone the targets are declared in.
+        CardTargetZoneOwner::Player(LocalPlayerReference::Bound(player)) => graveyard(
+            lower_event_bound_player(&player)
+                .ok_or_else(|| cursor.fail("a bound target-card zone owner"))?,
+        ),
+        CardTargetZoneOwner::AnyPlayer
+        | CardTargetZoneOwner::OnePlayer
+        | CardTargetZoneOwner::Opponent => json!({"kind":"anyGraveyard"}),
+        _ => return Err(cursor.fail("a bound target-card zone owner")),
+    };
+    let mut decision = json!({"id":id,"kind":"chooseTargets",
+        "minimum":lower_target_cardinality_bound(target.cardinality.minimum),
+        "maximum":lower_target_cardinality_bound(target.cardinality.maximum),
+        "candidates":{"kind":"cards","zone":zone,"where":lower_card_object_predicate(&target.predicate)}});
+    // `another target ... card`: the source card is not a candidate.
+    if target.exclude_source {
+        decision["candidates"]["excludeSource"] = json!(true);
+    }
+    // `... chosen at random`, `... of an opponent's choice`: the
+    // slot's chooser travels on its declaration (CR 115.1).
+    if let Some(chooser) = super::target_chooser::lower_target_chooser(target.chooser) {
+        decision[super::target_chooser::TARGET_CHOOSER_KEY] = chooser;
+    }
+    // `from an opponent's graveyard`: cards an opponent owns.
+    if target.owner == CardTargetZoneOwner::Opponent {
+        decision["candidates"]["owner"] = json!({"kind":"opponentsOf", "player":controller()});
+    }
+    // `any number of target ... cards` (CR 601.2c): the shared count.
+    if target.unbounded {
+        let applied = apply_target_count_to_decision(&mut decision, &target.count());
+        cursor.require_value(applied, "an unbounded card-target count the IR represents")?;
+    }
+    if matches!(
+        target.owner,
+        CardTargetZoneOwner::OnePlayer | CardTargetZoneOwner::Opponent
+    ) && (target.unbounded || target.cardinality != ExpressedTargetCardinality::EXACTLY_ONE)
+    {
+        decision["selectionConstraint"] =
+            json!({"kind":"sameZoneOwner","zone":target.zone.ir_name()});
+    }
+    Ok(decision)
+}

@@ -89,7 +89,8 @@ fn reminder_object_phrase(operand: &PermanentOperandNode) -> Option<[&'static st
         // reminder object this reader restates.
         PermanentOperandNode::Collection { .. }
         | PermanentOperandNode::Chosen(_)
-        | PermanentOperandNode::RestatedResult { .. } => None,
+        | PermanentOperandNode::RestatedResult { .. }
+        | PermanentOperandNode::CopiedCardTarget(_) => None,
     }
 }
 

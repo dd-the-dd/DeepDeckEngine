@@ -109,7 +109,8 @@ fn doubled_object_reference(
         }
         PermanentOperandNode::Collection { .. }
         | PermanentOperandNode::Chosen(_)
-        | PermanentOperandNode::RestatedResult { .. } => Err(cursor.fail(
+        | PermanentOperandNode::RestatedResult { .. }
+        | PermanentOperandNode::CopiedCardTarget(_) => Err(cursor.fail(
             "a single object; doubling each member of a collection reads each member's own value",
         )),
     }

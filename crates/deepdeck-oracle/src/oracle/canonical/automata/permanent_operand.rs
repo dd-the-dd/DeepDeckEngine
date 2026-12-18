@@ -33,6 +33,10 @@ pub(in crate::oracle::canonical) enum PermanentOperandNode {
         effect_index: usize,
         noun: super::ObjectPredicate,
     },
+    /// `target creature card in your graveyard` read only for its copiable
+    /// values (CR 707.2): a declared card target outside the battlefield.
+    /// Only a copy reader produces it; every permanent action refuses it.
+    CopiedCardTarget(super::CardTargetOperandNode),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

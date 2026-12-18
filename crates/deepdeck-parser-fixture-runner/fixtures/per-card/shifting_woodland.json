@@ -1,0 +1,232 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "per-card/shifting_woodland",
+  "cases": [
+    {
+      "id": "exact-shifting-woodland-copies-a-graveyard-permanent-card",
+      "request": {
+        "cardName": "Shifting Woodland",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped unless you control a Forest.\n{T}: Add {G}.\nDelirium — {2}{G}{G}: This land becomes a copy of target permanent card in your graveyard until end of turn. Activate only if there are four or more card types among cards in your graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "rule": {
+              "activationCondition": {
+                "kind": "compare",
+                "left": {
+                  "kind": "countDistinctCardTypes",
+                  "zone": {
+                    "kind": "graveyard",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                },
+                "operator": ">=",
+                "right": {
+                  "kind": "integer",
+                  "value": 4
+                }
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{2}{G}{G}"
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "isPermanentCard"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "copiedCardTarget0",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "copy": {
+                    "id": "copiedCardTarget0",
+                    "kind": "chosenTarget"
+                  },
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  },
+                  "kind": "becomeCopyOfPermanent",
+                  "object": {
+                    "kind": "self"
+                  },
+                  "retainResolvingAbility": false
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-token-copy-of-a-graveyard-creature-card",
+      "request": {
+        "cardName": "Probe Reliquary",
+        "typeLine": "Artifact",
+        "manaCost": "",
+        "oracleText": "{3}, {T}: Create a token that's a copy of target creature card in your graveyard.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{3}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "cards",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      },
+                      "zone": {
+                        "kind": "graveyard",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "copiedCardTarget0",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "createTokens",
+                  "quantity": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "token": {
+                    "except": [],
+                    "kind": "copyOf",
+                    "object": {
+                      "id": "copiedCardTarget0",
+                      "kind": "chosenTarget"
+                    }
+                  }
+                }
+              ],
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-of-a-hand-card-stays-explicit",
+      "request": {
+        "cardName": "Probe Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{2}: This land becomes a copy of target creature card in your hand until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "card-target.source-capability"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-of-several-graveyard-cards-stays-explicit",
+      "request": {
+        "cardName": "Probe Land",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "{2}: This land becomes a copy of up to two target creature cards in your graveyard until end of turn.",
+        "layout": "normal"
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "target-list.complete"
+          }
+        ]
+      }
+    }
+  ]
+}
