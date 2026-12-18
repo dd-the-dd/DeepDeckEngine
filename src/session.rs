@@ -1393,8 +1393,18 @@ impl GameSessionManager {
         }
         let analytics_setup = request.setup.clone();
         let mut match_setup = request.setup.clone();
-        if request.position.is_some() {
-            // The position lists every hand card; nothing is drawn at setup.
+        // The position lists every hand card, so the opening draw does not
+        // matter: the position gathers every zone back before dealing them
+        // (`configure_game_position`). A format whose rules fix the opening
+        // hand size (Legacy, Commander: seven) keeps it so its rules accept
+        // the setup; the free format draws nothing, so a puzzle deck may be
+        // shorter than a hand.
+        if request.position.is_some()
+            && !matches!(
+                request.game_mode,
+                GameMode::Legacy | GameMode::Commander | GameMode::DuelCommander
+            )
+        {
             match_setup.opening_hand_size = 0;
         }
         let analytics_context_id = request
