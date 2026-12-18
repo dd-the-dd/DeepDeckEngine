@@ -279,6 +279,8 @@ mod counter_stack_object_runtime;
 
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
+#[path = "tests/outside_game_wish_runtime.rs"]
+mod outside_game_wish_runtime;
 
 #[path = "tests/antecedent_registry_residuals_b24_runtime.rs"]
 mod antecedent_registry_residuals_b24_runtime;
