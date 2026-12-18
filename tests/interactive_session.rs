@@ -1240,3 +1240,54 @@ fn manager_view(
     let view = manager.create(request).expect("session starts");
     (manager, view)
 }
+
+fn land_session(manager: &GameSessionManager, seed: u64) -> GameSessionView {
+    let player = |id: &str, land: &str| PlayerDeck {
+        cards: (0..10)
+            .map(|index| {
+                card(
+                    &format!("{id}-{index}"),
+                    land,
+                    &format!("Basic Land - {land}"),
+                    "",
+                )
+            })
+            .collect(),
+        id: id.to_string(),
+        name: id.to_string(),
+        starting_life: 20,
+    };
+    manager
+        .create(human_request(
+            setup(vec![player("one", "Mountain"), player("two", "Forest")], 7),
+            seed,
+        ))
+        .expect("session starts")
+}
+
+/// Feature: a human seat concedes at any time (CR 104.3a): during its own
+/// decision or while another player's decision is pending, the game ends
+/// with that player's loss; only a seat of the session can concede.
+#[test]
+fn a_human_seat_concedes_the_game_at_any_time() {
+    use mtg_engine::engine::GameEndReason;
+    for (conceding, winner) in [("one", "two"), ("two", "one")] {
+        let manager = GameSessionManager::new();
+        let view = land_session(&manager, 61);
+        assert_eq!(decision(&view).player_id, "one");
+        assert!(manager.concede(&view.session_id, "nobody").is_err());
+
+        let ended = manager
+            .concede(&view.session_id, conceding)
+            .expect("the seat concedes");
+        let outcome = ended
+            .state
+            .outcome
+            .as_ref()
+            .unwrap_or_else(|| panic!("{conceding}'s concession ends the game"));
+        assert_eq!(outcome.reason, GameEndReason::Concession);
+        assert_eq!(outcome.winner.as_deref(), Some(winner));
+        assert_eq!(outcome.losers, vec![conceding.to_string()]);
+        assert!(manager.concede(&view.session_id, winner).is_err());
+    }
+}
