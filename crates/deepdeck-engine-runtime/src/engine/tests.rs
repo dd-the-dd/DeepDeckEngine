@@ -277,6 +277,8 @@ mod mana_value_counter_fsm_runtime;
 #[path = "tests/counter_stack_object_runtime.rs"]
 mod counter_stack_object_runtime;
 
+#[path = "tests/offered_cast_cost_runtime.rs"]
+mod offered_cast_cost_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 

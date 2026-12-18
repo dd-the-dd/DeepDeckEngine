@@ -282,6 +282,11 @@ pub struct GameSessionView {
     pub state: GameState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub calculated_stats: BTreeMap<String, CalculatedPermanentStats>,
+    /// The total mana cost of each cast the pending decision offers, keyed
+    /// by action id: the printed cost with every tax and reduction applied
+    /// (CR 601.2f), so a table shows what a playable card really costs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cast_costs: BTreeMap<String, String>,
     /// Public as-enters choices of battlefield permanents (a Pithing Needle's
     /// named card, a chosen color or creature type), keyed by permanent
     /// instance id, then by decision id. Filled by the per-viewer projection.
@@ -450,6 +455,7 @@ impl SharedSession {
         view.revision += 1;
         view.state = state.clone();
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
+        view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
         self.changed.notify_all();
@@ -475,6 +481,7 @@ impl SharedSession {
         view.revision += 1;
         view.state = state.clone();
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
+        view.cast_costs = BTreeMap::new();
         view.decision = None;
         view.error = error.or(recovery_error);
         self.changed.notify_all();
@@ -1416,6 +1423,7 @@ impl GameSessionManager {
         let initial_view = GameSessionView {
             analytics_recording: analytics.is_some(),
             calculated_stats: GameEngine::calculated_permanent_stats(engine.state()),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: None,
             error: None,

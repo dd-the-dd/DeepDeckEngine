@@ -289,6 +289,14 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
     let calculated_stats = crate::engine::GameEngine::calculated_permanent_stats(&view.state);
     view.state.calculated_stats = calculated_stats.clone();
     view.calculated_stats = calculated_stats;
+    // A cast's total cost is the viewer's own information: only the seat
+    // the decision belongs to sees the costs of what it may cast.
+    view.cast_costs = view
+        .decision
+        .as_ref()
+        .filter(|decision| decision.player_id == viewer_player_id)
+        .map(|decision| crate::engine::GameEngine::offered_cast_costs(&view.state, decision))
+        .unwrap_or_default();
     let mut hidden_instance_ids = BTreeSet::new();
     let viewer_is_sideboarding = view.decision.as_ref().is_some_and(|decision| {
         decision.kind == crate::engine::DecisionKind::Sideboarding
@@ -571,6 +579,7 @@ pub(crate) fn project_ai_state(
             revision: 0,
             state,
             calculated_stats: BTreeMap::new(),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(request.clone()),
             error: None,
@@ -3158,6 +3167,7 @@ mod tests {
                 calculated_stats: Default::default(),
             },
             calculated_stats: BTreeMap::new(),
+            cast_costs: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
                 id: "priority:1".to_string(),

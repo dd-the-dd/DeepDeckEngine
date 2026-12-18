@@ -382,6 +382,21 @@ impl GameEngine {
             .collect()
     }
 
+    /// The total mana cost of every cast a decision offers, keyed by action
+    /// id: the printed cost with every tax and reduction applied (CR
+    /// 601.2f), as a table shows the cost of a playable card.
+    pub fn offered_cast_costs(
+        state: &GameState,
+        decision: &EngineDecisionRequest,
+    ) -> BTreeMap<String, String> {
+        let evaluator = Self::view_evaluator(state);
+        decision
+            .options
+            .iter()
+            .filter_map(|action| Some((action.id.clone(), evaluator.offered_cast_cost(action)?)))
+            .collect()
+    }
+
     fn permanent_shows_power_toughness(&self, permanent: &CardInstance) -> bool {
         self.permanent_is_creature(permanent)
             || permanent.definition.power.is_some()
