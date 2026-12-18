@@ -415,6 +415,25 @@ impl GameEngine {
         object: &'a CardInstance,
         modifiers: &[(CardInstance, Value)],
     ) -> EffectiveRules<'a> {
+        // As in `effective_rules`: an object that prints no rule and that no
+        // given grant reaches has no rules. This skips the battlefield-wide
+        // queries below, which an observer pass makes for every permanent.
+        if object.definition.rules.is_empty()
+            && (self.collecting_rule_grants.get()
+                || self
+                    .with_rule_grant_collection(|engine| {
+                        engine.granted_rules_from(object, modifiers)
+                    })
+                    .is_empty())
+        {
+            return EffectiveRules {
+                object,
+                functioning: true,
+                rules_text_lost: false,
+                on_battlefield: false,
+                granted: Vec::new(),
+            };
+        }
         let on_battlefield = self.permanent_position(&object.instance_id).is_some();
         let functioning = !self.object_loses_all_abilities(object, on_battlefield);
         let granted = if functioning && on_battlefield && !self.collecting_rule_grants.get() {

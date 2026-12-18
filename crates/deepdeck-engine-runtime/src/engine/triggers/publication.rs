@@ -806,16 +806,14 @@ impl GameEngine {
                 "wasCreature": is_creature(&source.definition),
             }),
         );
-        let enter_triggers_suppressed =
-            self.battlefield_static_modifiers()
-                .into_iter()
-                .any(|(_, modifier)| {
-                    value_kind(&modifier) == Some("suppressTriggerCreation")
-                        && matches_card_filter(
-                            &source.definition,
-                            &modifier["causedBy"]["object"]["where"],
-                        )
-                });
+        // One collection serves every observer below: reading each
+        // permanent's effective rules on its own would collect the static
+        // modifiers once per permanent, per entering permanent.
+        let modifiers = self.battlefield_static_modifiers();
+        let enter_triggers_suppressed = modifiers.iter().any(|(_, modifier)| {
+            value_kind(modifier) == Some("suppressTriggerCreation")
+                && matches_card_filter(&source.definition, &modifier["causedBy"]["object"]["where"])
+        });
         if enter_triggers_suppressed {
             self.record_event(
                 "enterBattlefieldTriggersSuppressed",
@@ -843,7 +841,7 @@ impl GameEngine {
             .flat_map(|player| player.battlefield.iter())
             .map(|trigger_source| {
                 let rules = self
-                    .effective_rules(trigger_source)
+                    .effective_rules_with_modifiers(trigger_source, &modifiers)
                     .iter()
                     .filter(|rule| {
                         triggered_rule_supported(rule)
