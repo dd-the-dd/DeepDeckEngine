@@ -312,6 +312,17 @@ impl GameEngine {
             engine.configure_deterministic_position_body(position)
         })
     }
+    /// Replaces every zone, permanent state and the turn with `position`.
+    /// The next turn the engine runs resumes inside the position's step.
+    pub fn configure_game_position(&mut self, position: &GamePosition) -> Result<(), EngineError> {
+        let mut entering = Vec::new();
+        self.with_setup_identity_update(|engine| {
+            entering = engine.configure_game_position_body(position)?;
+            Ok(())
+        })?;
+        self.publish_position_entries(&entering);
+        Ok(())
+    }
     pub fn configure_deterministic_battlefield_token(
         &mut self,
         owner_id: &str,

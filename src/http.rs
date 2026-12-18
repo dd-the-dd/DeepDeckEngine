@@ -2089,6 +2089,7 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
         wait_timeout_ms: request.wait_timeout_ms,
         human_decision_timeout_ms: request.human_decision_timeout_ms,
         decision_clock: request.decision_clock,
+        position: None,
     }) {
         Ok(session) => session,
         Err(error) => return session_error_response(error),

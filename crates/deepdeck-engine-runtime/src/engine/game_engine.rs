@@ -48,6 +48,8 @@ pub struct GameEngine {
     /// Card definitions the game state does not carry (named tokens,
     /// conjured cards, related tokens, outside-game dungeons).
     pub(in crate::engine) card_source: Arc<dyn CardDefinitionSource>,
+    /// Set by a configured position: the next turn resumes inside this step.
+    pub(in crate::engine) turn_entry: Option<game_position::TurnEntry>,
 }
 
 impl GameEngine {
@@ -282,6 +284,7 @@ impl GameEngine {
             graveyard_observer_frame: None,
             simultaneous_entry_frame: BTreeSet::new(),
             card_source: definition_source::process_card_source().clone(),
+            turn_entry: None,
         };
         engine.setup_command_zone_variants(&setup.players);
         engine.setup_attraction_decks(&setup.players);
@@ -328,6 +331,7 @@ impl GameEngine {
             graveyard_observer_frame: None,
             simultaneous_entry_frame: BTreeSet::new(),
             card_source: definition_source::process_card_source().clone(),
+            turn_entry: None,
         }
     }
 

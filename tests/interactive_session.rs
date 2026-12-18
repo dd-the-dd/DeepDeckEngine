@@ -269,6 +269,7 @@ fn human_request(setup: GameSetup, seed: u64) -> CreateGameSessionRequest {
         free_mulligans: 0,
         human_decision_timeout_ms: None,
         decision_clock: None,
+        position: None,
         max_mulligans: None,
         wait_timeout_ms: 30_000,
         game_mode: Default::default(),
