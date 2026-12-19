@@ -172,7 +172,20 @@ impl GameEngine {
                 sources.push((permanent.instance_id.clone(), choices));
             }
         }
-        sources.sort_by_key(|(source_id, choices)| {
+        // Among sources of the same kind, spend first those whose colors the
+        // rest of the hand needs least (see `mana_hand_preference`).
+        let demand = self.hand_color_demand(player_index, spending_card);
+        let source_colors = |choices: &[ManaChoice]| {
+            mana_hand_preference::produced_colors(
+                choices.iter().flat_map(|choice| choice.symbols.iter()),
+            )
+        };
+        let mut supply = [0_u32; 5];
+        for (_, choices) in &sources {
+            mana_hand_preference::add_supply(&mut supply, &source_colors(choices));
+        }
+        let weights = mana_hand_preference::color_weights(&demand, &supply);
+        sources.sort_by_cached_key(|(source_id, choices)| {
             let permanent = self.state.players[player_index]
                 .battlefield
                 .iter()
@@ -216,7 +229,16 @@ impl GameEngine {
             } else {
                 3
             };
-            (priority, source_id.clone())
+            // Restricted, ordinary, animated-land and extra-cost sources stay
+            // in that order; within the ordinary ones the hand decides first.
+            let class = match priority {
+                0 => 0,
+                1..=4 => 1,
+                other => other,
+            };
+            let hand_cost =
+                mana_hand_preference::preference_cost(&weights, &source_colors(choices));
+            (class, hand_cost, priority, source_id.clone())
         });
 
         let pool_options = eligible_pool_indices
@@ -584,8 +606,26 @@ impl GameEngine {
     /// Searches actual activation order. The projection pays each activation's
     /// declared costs and produces its mana before exposing the next state.
     /// Pool indices in the result refer to that final projected pool.
+    #[cfg(test)]
     pub(super) fn try_plan_ordered_mana_requirement<P>(
         requirement: &ManaRequirement,
+        project: &mut P,
+    ) -> Result<Option<ManaPayment>, EngineError>
+    where
+        P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
+    {
+        Self::try_plan_ordered_mana_requirement_for_hand(requirement, [0; 5], project)
+    }
+
+    /// `try_plan_ordered_mana_requirement` for a payer whose rest of the
+    /// hand asks for `demand` (see `mana_hand_preference`). At each node the
+    /// search tries first the activations whose source's colors the hand
+    /// needs least; every activation is still tried, so only the payment
+    /// found first changes. The payment found then gives up each activation
+    /// it can still pay without (see `trim_ordered_payment`).
+    pub(super) fn try_plan_ordered_mana_requirement_for_hand<P>(
+        requirement: &ManaRequirement,
+        demand: mana_hand_preference::HandColorDemand,
         project: &mut P,
     ) -> Result<Option<ManaPayment>, EngineError>
     where
@@ -605,6 +645,7 @@ impl GameEngine {
             projections: &mut usize,
             max_tier: u8,
             skipped: &mut bool,
+            preference: &mut OrderedPreference,
         ) -> Result<Option<ManaPayment>, EngineError>
         where
             P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
@@ -631,54 +672,8 @@ impl GameEngine {
                 ));
             }
 
-            // Reuse the existing allocator with no hypothetical sources. It
-            // handles hybrid, snow and Phyrexian requirements from the actual
-            // final pool and remaining life. Activation costs are already paid.
-            let mut used_pool = vec![false; state.available_mana.len()];
-            let mut used_sources = Vec::new();
-            let mut selected_pool = Vec::new();
-            let mut selected_sources = Vec::new();
-            let mut mana = Vec::new();
-            let mut phyrexian_life_paid = 0;
-            let mut failed_states = BTreeSet::new();
-            if search_payment(
-                &state.available_mana,
-                &[],
-                requirement,
-                &mut used_pool,
-                &mut used_sources,
-                &mut selected_pool,
-                &mut selected_sources,
-                &mut mana,
-                state.available_life,
-                &mut phyrexian_life_paid,
-                &mut failed_states,
-            ) {
-                let pool_symbols = selected_pool
-                    .iter()
-                    .map(|index| {
-                        state
-                            .available_mana
-                            .iter()
-                            .find(|(pool_index, _, _)| pool_index == index)
-                            .expect("allocator selected an index from its pool options")
-                            .1
-                            .clone()
-                    })
-                    .collect();
-                let cant_be_countered = selected_pool.iter().any(|index| {
-                    state
-                        .available_mana_cant_be_countered_indices
-                        .contains(index)
-                });
-                return Ok(Some(ManaPayment {
-                    activations: prefix.clone(),
-                    phyrexian_life_paid,
-                    pool_indices: selected_pool,
-                    pool_symbols,
-                    cant_be_countered,
-                    ordered: true,
-                }));
+            if let Some(payment) = payment_from_world(requirement, prefix, &state) {
+                return Ok(Some(payment));
             }
 
             let mut unresolved_branch = state.deferred_branch_error;
@@ -729,7 +724,8 @@ impl GameEngine {
                 ));
             }
             let last_rank = ranks.last().copied().flatten();
-            for option in state.choices {
+            let choices = preference.order(state.choices);
+            for option in choices {
                 if option.cost_tier > max_tier {
                     *skipped = true;
                     continue;
@@ -761,6 +757,7 @@ impl GameEngine {
                     projections,
                     max_tier,
                     skipped,
+                    preference,
                 );
                 prefix.pop();
                 ranks.pop();
@@ -789,6 +786,11 @@ impl GameEngine {
         // life (Ancient Tomb), and only then sources that sacrifice
         // themselves or cost extra mana (Lotus Petal). A cheaper pass that
         // skipped a source falls back to the next one with a fresh budget.
+        let mut preference = OrderedPreference {
+            demand,
+            weights: None,
+            source_colors: BTreeMap::new(),
+        };
         for max_tier in 0..=2 {
             let mut skipped = false;
             let outcome = visit(
@@ -799,13 +801,192 @@ impl GameEngine {
                 &mut 0,
                 max_tier,
                 &mut skipped,
+                &mut preference,
             );
+            if let Ok(Some(payment)) = outcome {
+                return Ok(Some(trim_ordered_payment(
+                    requirement,
+                    payment,
+                    project,
+                    &preference,
+                )));
+            }
             // A pass that skipped nothing explored the whole search.
-            if !skipped || max_tier == 2 || matches!(outcome, Ok(Some(_))) {
+            if !skipped || max_tier == 2 {
                 return outcome;
             }
         }
         unreachable!("the last pass admits every cost tier")
+    }
+}
+
+/// The payment `state`, the world after `prefix`, can make from its pool
+/// (the ordinary allocator with no hypothetical sources: it handles
+/// hybrid, snow and Phyrexian requirements from the actual final pool and
+/// remaining life; activation costs are already paid).
+fn payment_from_world(
+    requirement: &ManaRequirement,
+    prefix: &[ManaActivation],
+    state: &OrderedManaState,
+) -> Option<ManaPayment> {
+    let mut used_pool = vec![false; state.available_mana.len()];
+    let mut used_sources = Vec::new();
+    let mut selected_pool = Vec::new();
+    let mut selected_sources = Vec::new();
+    let mut mana = Vec::new();
+    let mut phyrexian_life_paid = 0;
+    let mut failed_states = BTreeSet::new();
+    if !search_payment(
+        &state.available_mana,
+        &[],
+        requirement,
+        &mut used_pool,
+        &mut used_sources,
+        &mut selected_pool,
+        &mut selected_sources,
+        &mut mana,
+        state.available_life,
+        &mut phyrexian_life_paid,
+        &mut failed_states,
+    ) {
+        return None;
+    }
+    let pool_symbols = selected_pool
+        .iter()
+        .map(|index| {
+            state
+                .available_mana
+                .iter()
+                .find(|(pool_index, _, _)| pool_index == index)
+                .expect("allocator selected an index from its pool options")
+                .1
+                .clone()
+        })
+        .collect();
+    let cant_be_countered = selected_pool.iter().any(|index| {
+        state
+            .available_mana_cant_be_countered_indices
+            .contains(index)
+    });
+    Some(ManaPayment {
+        activations: prefix.to_vec(),
+        phyrexian_life_paid,
+        pool_indices: selected_pool,
+        pool_symbols,
+        cant_be_countered,
+        ordered: true,
+    })
+}
+
+/// `payment` without the activations it does not need. The depth-first
+/// search stops at the first payable world, so it can pass through
+/// sources that add nothing the cost uses (four Forests before the Plains
+/// that pays {W}). Only a payment whose activations add more mana than it
+/// spends can hold such an activation; each is given up, the one the hand
+/// needs most first, when the world without it still pays. Every trial is
+/// a projection of the real activation order, so the result is a payment
+/// the search could have found; a trial that fails keeps the activation.
+fn trim_ordered_payment<P>(
+    requirement: &ManaRequirement,
+    mut payment: ManaPayment,
+    project: &mut P,
+    preference: &OrderedPreference,
+) -> ManaPayment
+where
+    P: FnMut(&[ManaActivation]) -> Result<OrderedManaState, EngineError>,
+{
+    let produced = payment
+        .activations
+        .iter()
+        .map(|activation| activation.symbols.len())
+        .sum::<usize>();
+    if produced <= payment.pool_indices.len() {
+        return payment;
+    }
+    let mut candidates = payment
+        .activations
+        .iter()
+        .enumerate()
+        .map(|(index, activation)| (preference.cost(&activation.source_id), index))
+        .collect::<Vec<_>>();
+    candidates.sort_by(|left, right| right.cmp(left));
+    let activations = payment.activations.clone();
+    let mut kept = vec![true; activations.len()];
+    for (_, index) in candidates {
+        kept[index] = false;
+        let trial = activations
+            .iter()
+            .zip(&kept)
+            .filter(|(_, kept)| **kept)
+            .map(|(activation, _)| activation.clone())
+            .collect::<Vec<_>>();
+        let trimmed = project(&trial).ok().and_then(|state| {
+            let distinct = state
+                .available_mana
+                .iter()
+                .map(|(index, _, _)| *index)
+                .collect::<BTreeSet<_>>();
+            (distinct.len() == state.available_mana.len())
+                .then(|| payment_from_world(requirement, &trial, &state))
+                .flatten()
+        });
+        match trimmed {
+            Some(trimmed) => payment = trimmed,
+            None => kept[index] = true,
+        }
+    }
+    payment
+}
+
+/// The order in which the ordered search tries one node's activations.
+struct OrderedPreference {
+    demand: mana_hand_preference::HandColorDemand,
+    /// Read from the root world's producers, the sources still untapped.
+    weights: Option<mana_hand_preference::ColorWeights>,
+    /// Every color each root producer can add: spending it for one of its
+    /// outputs gives up the others.
+    source_colors: BTreeMap<String, [bool; 5]>,
+}
+
+impl OrderedPreference {
+    /// What spending `source_id` takes from the rest of the hand.
+    fn cost(&self, source_id: &str) -> u32 {
+        match (&self.weights, self.source_colors.get(source_id)) {
+            (Some(weights), Some(colors)) => mana_hand_preference::preference_cost(weights, colors),
+            _ => 0,
+        }
+    }
+
+    /// `choices` with those whose source's colors the hand needs least
+    /// first, the projection's order breaking ties. A permutation: every
+    /// activation stays, and with nothing in hand the order is unchanged.
+    fn order(
+        &mut self,
+        mut choices: Vec<mana_postcost_ordered::OrderedManaChoice>,
+    ) -> Vec<mana_postcost_ordered::OrderedManaChoice> {
+        if self.weights.is_none() {
+            for option in &choices {
+                let colors = self
+                    .source_colors
+                    .entry(option.source_id.clone())
+                    .or_default();
+                for (held, added) in colors.iter_mut().zip(mana_hand_preference::produced_colors(
+                    option.choice.symbols.iter(),
+                )) {
+                    *held |= added;
+                }
+            }
+            let mut supply = [0_u32; 5];
+            for colors in self.source_colors.values() {
+                mana_hand_preference::add_supply(&mut supply, colors);
+            }
+            self.weights = Some(mana_hand_preference::color_weights(&self.demand, &supply));
+        }
+        if self.demand.iter().all(|demand| *demand == 0) {
+            return choices;
+        }
+        choices.sort_by_cached_key(|option| self.cost(&option.source_id));
+        choices
     }
 }
 

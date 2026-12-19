@@ -500,6 +500,8 @@ mod view_keywords_runtime;
 
 #[path = "tests/alternative_additional_cost_runtime.rs"]
 mod alternative_additional_cost_runtime;
+#[path = "tests/autopay_hand_colors_runtime.rs"]
+mod autopay_hand_colors_runtime;
 #[path = "tests/card_zone_chosen_type_runtime.rs"]
 mod card_zone_chosen_type_runtime;
 #[path = "tests/casting_payment_schema_runtime.rs"]
