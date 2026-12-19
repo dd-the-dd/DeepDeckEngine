@@ -238,6 +238,10 @@ pub(in crate::oracle::canonical) fn quoted_ability_grantable(
                 | "keywordAbilityGroup",
             ) => true,
             Some("staticAbility") => single || temporary,
+            // The abilities printed below the granting one (CR 702.165a):
+            // the card composition grants each of them through this same
+            // check once they are compiled.
+            Some(PRINTED_ABILITIES_BELOW_RULE) => single && temporary,
             _ => false,
         }
 }
