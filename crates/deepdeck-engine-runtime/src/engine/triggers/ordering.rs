@@ -8,8 +8,8 @@
 //! then each other player's in turn order (CR 101.4). A player with two or
 //! more different ones chooses, one at a time, the one that resolves first.
 //! The first option keeps the order in which they were collected. Instances
-//! of one ability triggered by one event are interchangeable: they keep that
-//! order without a decision.
+//! of one ability of one source, or of one ability triggered by one event,
+//! are interchangeable: they keep that order without a decision.
 
 use super::super::*;
 
@@ -22,9 +22,11 @@ fn awaits_ordering(object: &StackObject) -> bool {
 }
 
 /// Whether two triggered abilities are interchangeable: the same ability,
-/// triggered by the same event, whatever object has it.
+/// either of one source (triggered by several events) or triggered by one
+/// event (on several objects).
 fn interchangeable(left: &StackObject, right: &StackObject) -> bool {
-    left.ability_rule == right.ability_rule && left.decisions == right.decisions
+    left.ability_rule == right.ability_rule
+        && (left.card.instance_id == right.card.instance_id || left.decisions == right.decisions)
 }
 
 /// A short description of a triggered ability: its source and what it does.
