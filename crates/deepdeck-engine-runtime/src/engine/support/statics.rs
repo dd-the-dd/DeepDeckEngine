@@ -667,13 +667,18 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("multiplyTriggeredAbility") => {
             static_object_selector_supported(&modifier["sources"])
                 && integer_value(&modifier["additionalTriggers"]).is_some_and(|count| count > 0)
-                && modifier
-                    .get("eventWhere")
-                    .is_none_or(|event| match value_kind(event) {
-                        Some("lifeGained") => player_reference_supported(&event["player"]),
-                        Some("permanentEntered") => card_filter_supported(&event["where"]),
+                && modifier.get("eventWhere").is_none_or(|event| {
+                    match (value_kind(event), event.get("object")) {
+                        (Some("lifeGained"), None) => player_reference_supported(&event["player"]),
+                        (Some("permanentEntered"), None) => card_filter_supported(&event["where"]),
+                        // A typed causing event and its causing-object query.
+                        (Some("permanentEntered" | "declaredAttacker"), Some(object)) => {
+                            value_kind(object) == Some("permanents")
+                                && static_object_selector_supported(object)
+                        }
                         _ => false,
-                    })
+                    }
+                })
         }
         Some("nonbasicLandsBecomeMountains") => condition_supported(&modifier["condition"]),
         Some("nonbasicLandsEnterTapped") => true,

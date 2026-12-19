@@ -66,6 +66,9 @@ pub(super) enum CapturedOccurrence {
 
 #[derive(Clone, Debug)]
 pub(super) struct CapturedTriggerModifier {
+    /// The permanent with the modifier: the relations of a causing-object
+    /// selector (`you control`) are relative to it.
+    pub(super) modifier_source: CardInstance,
     pub(super) modifier: Value,
     pub(super) source_matches: Result<bool, EngineError>,
 }
@@ -135,6 +138,70 @@ impl GameEngine {
         Ok(self.permanent_matches_effective_filter(candidate, &prepared))
     }
 
+    /// Whether the event that caused this publication is the modifier's typed
+    /// causing event (CR 603.2d). The cause is the event record the producer
+    /// supplied, never a guess from the rule alone:
+    /// - `permanentEntered`: the entry observation the ETB publisher records
+    ///   (CR 603.6a), whose entering object matches the query;
+    /// - `declaredAttacker`: a rule that observes an attack declaration, not
+    ///   published by an entry, whose triggering object is attacking and
+    ///   matches the query (CR 508.1, 508.3a).
+    fn trigger_cause_matches(
+        &self,
+        modifier_source: &CardInstance,
+        event_where: &Value,
+        rule: &Value,
+        decisions: &BTreeMap<String, Value>,
+    ) -> Result<bool, EngineError> {
+        let entered = entry_observation::observed_entered_instance_id(decisions);
+        let object_id =
+            match value_kind(event_where) {
+                Some("permanentEntered") => entered,
+                Some("declaredAttacker") => {
+                    let observes_attack =
+                        triggered_event_variants(&rule["event"])
+                            .iter()
+                            .any(|event| {
+                                matches!(
+                                    value_kind(event),
+                                    Some(
+                                        "declaredAttacker"
+                                            | "declaredAttackers"
+                                            | "controlledCreaturesAttacked"
+                                            | "attackDeclaredWithSourceOrCommander"
+                                    )
+                                )
+                            })
+                            || super::event_model::rule_combat_patterns(rule).iter().any(
+                                |pattern| pattern.lemma == super::event_model::CombatLemma::Attack,
+                            );
+                    if entered.is_some() || !observes_attack {
+                        return Ok(false);
+                    }
+                    decisions
+                        .get("triggeringPermanentId")
+                        .and_then(Value::as_str)
+                }
+                _ => return Ok(false),
+            };
+        let Some((player_index, card_index)) = object_id.and_then(|id| self.permanent_position(id))
+        else {
+            return Ok(false);
+        };
+        let object = &self.state.players[player_index].battlefield[card_index];
+        if value_kind(event_where) == Some("declaredAttacker")
+            && !object.flags.get("attacking").copied().unwrap_or(false)
+        {
+            return Ok(false);
+        }
+        self.trigger_multiplier_source_matches(
+            modifier_source,
+            &event_where["object"],
+            object,
+            &Ok(true),
+        )
+    }
+
     pub(super) fn capture_trigger_multiplicity_from_modifiers(
         &self,
         source: &CardInstance,
@@ -162,6 +229,7 @@ impl GameEngine {
             .iter()
             .filter(|(_, modifier)| value_kind(modifier) == Some("multiplyTriggeredAbility"))
             .map(|(modifier_source, modifier)| CapturedTriggerModifier {
+                modifier_source: modifier_source.clone(),
                 modifier: modifier.clone(),
                 source_matches: self.trigger_multiplier_source_matches(
                     modifier_source,
@@ -234,9 +302,28 @@ impl GameEngine {
         let mut ordinary = 0;
         for captured in &snapshot.source_modifiers {
             let modifier = &captured.modifier;
+            if let Some(event_where) = modifier.get("eventWhere")
+                && event_where.get("object").is_some()
+            {
+                // A typed causing event: its object query is matched with the
+                // same effective selector service as the sources.
+                if !matches!(occurrence, trigger_multiplicity::CapturedOccurrence::Live)
+                    || !self.trigger_cause_matches(
+                        &captured.modifier_source,
+                        event_where,
+                        rule,
+                        decisions,
+                    )?
+                {
+                    continue;
+                }
+            }
             let event_matches = (|| {
                 value_kind(modifier) == Some("multiplyTriggeredAbility")
                     && modifier.get("eventWhere").is_none_or(|event_where| {
+                        if event_where.get("object").is_some() {
+                            return true;
+                        }
                         // The admitted eventWhere domain is entry/life gain. A
                         // captured departure occurrence is neither, regardless
                         // of generic triggering IDs or a oneOf declaration.

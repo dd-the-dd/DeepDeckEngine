@@ -67,6 +67,15 @@ impl EntryObservation {
     }
 }
 
+/// The instance id of the permanent whose entry caused this publication, as
+/// the entry publisher recorded it; `None` for any other causing event.
+pub(super) fn observed_entered_instance_id(decisions: &BTreeMap<String, Value>) -> Option<&str> {
+    let observed = decisions.get(OBSERVED_OBJECT_DECISION)?;
+    (observed["event"].as_str() == Some("permanentEntered"))
+        .then(|| observed["identity"]["instanceId"].as_str())
+        .flatten()
+}
+
 pub(super) fn entry_state_supported(event: &Value) -> bool {
     event.get("entryState").is_none_or(|state| {
         matches!(

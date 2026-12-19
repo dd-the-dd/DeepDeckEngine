@@ -645,3 +645,114 @@ fn unproved_origin_requires_support_only_when_a_multiplier_actually_applies() {
     assert!(error.to_string().contains("UnsupportedTriggerProvenance"));
     assert_eq!(e.state, before);
 }
+
+fn caused_modifier(event: &str, where_filter: Value) -> Value {
+    let mut rule = modifier(Value::Null, 1);
+    rule["modifiers"][0]["eventWhere"] =
+        json!({"kind":event,"object":{"kind":"permanents","where":where_filter}});
+    rule
+}
+
+fn self_event_rule(event: &str, amount: i32) -> Value {
+    let mut rule = death_rule();
+    rule["event"] = json!({"kind":event,"object":{"kind":"self"}});
+    rule["effects"][0]["amount"] = json!({"kind":"integer","value":amount});
+    rule
+}
+
+fn stacked_with_amount(e: &GameEngine, amount: i32) -> usize {
+    e.state
+        .stack
+        .iter()
+        .filter(|s| {
+            s.ability_rule.as_ref().unwrap()["effects"][0]["amount"]
+                == json!({"kind":"integer","value":amount})
+        })
+        .count()
+}
+
+/// CR 603.2d with a causing event: an entering artifact or creature repeats
+/// the enters abilities it causes; a land's entry and an attack do not.
+#[test]
+fn entering_cause_repeats_only_abilities_its_matching_entry_causes() {
+    let mut e = engine();
+    add(
+        &mut e,
+        "entry-cause",
+        "Artifact",
+        vec![caused_modifier(
+            "permanentEntered",
+            json!({"kind":"or","operands":[{"kind":"cardTypeContains","value":"Artifact"},
+                {"kind":"cardTypeContains","value":"Creature"}]}),
+        )],
+    );
+    let artifact = add(
+        &mut e,
+        "entering-artifact",
+        "Artifact",
+        vec![self_event_rule("enterBattlefield", 2)],
+    );
+    let land = add(
+        &mut e,
+        "entering-land",
+        "Land",
+        vec![self_event_rule("enterBattlefield", 3)],
+    );
+    let mut attacker = add(
+        &mut e,
+        "attacking-creature",
+        "Creature",
+        vec![self_event_rule("declaredAttacker", 4)],
+    );
+    e.with_quantity_transaction(|e| {
+        e.enqueue_enter_battlefield_triggers(&artifact);
+        e.enqueue_enter_battlefield_triggers(&land);
+        e.check_quantity_failure()
+    })
+    .unwrap();
+    assert_eq!(stacked_with_amount(&e, 2), 2);
+    assert_eq!(stacked_with_amount(&e, 3), 1);
+    attacker.flags.insert("attacking".into(), true);
+    *e.state.players[0].battlefield.last_mut().unwrap() = attacker.clone();
+    e.with_quantity_transaction(|e| {
+        e.enqueue_declared_attacker_triggers(&[attacker.instance_id.clone()]);
+        e.check_quantity_failure()
+    })
+    .unwrap();
+    assert_eq!(stacked_with_amount(&e, 4), 1);
+}
+
+/// An attacking cause repeats the abilities a declared attacker causes,
+/// never an enters ability, even of a creature already attacking.
+#[test]
+fn attacking_cause_repeats_attack_abilities_but_not_entry_abilities() {
+    let mut e = engine();
+    add(
+        &mut e,
+        "attack-cause",
+        "Creature",
+        vec![caused_modifier(
+            "declaredAttacker",
+            json!({"kind":"cardTypeContains","value":"Creature"}),
+        )],
+    );
+    let mut attacker = add(
+        &mut e,
+        "cause-attacker",
+        "Creature",
+        vec![
+            self_event_rule("declaredAttacker", 5),
+            self_event_rule("enterBattlefield", 6),
+        ],
+    );
+    attacker.flags.insert("attacking".into(), true);
+    *e.state.players[0].battlefield.last_mut().unwrap() = attacker.clone();
+    e.with_quantity_transaction(|e| {
+        e.enqueue_declared_attacker_triggers(&[attacker.instance_id.clone()]);
+        e.enqueue_enter_battlefield_triggers(&attacker);
+        e.check_quantity_failure()
+    })
+    .unwrap();
+    assert_eq!(stacked_with_amount(&e, 5), 2);
+    assert_eq!(stacked_with_amount(&e, 6), 1);
+}
