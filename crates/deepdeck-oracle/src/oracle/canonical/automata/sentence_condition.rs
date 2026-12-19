@@ -823,8 +823,11 @@ fn read_condition_atom(
     if pronoun_cast_record_starts(cursor) {
         return recognize_pronoun_cast_record(cursor, context);
     }
-    // ObjectSatisfies with a referenced object as subject.
+    // ObjectSatisfies with a referenced object as subject. The
+    // demonstrative `that's` restates the same antecedent as `it's` (`If
+    // that's another creature`, CR 702.165a).
     if super::contraction_is(cursor, 0, "it", "s")
+        || super::contraction_is(cursor, 0, "that", "s")
         || word_is(cursor, 0, "it")
         || word_is(cursor, 0, "its")
         || word_is(cursor, 0, "that")
@@ -2164,7 +2167,10 @@ fn recognize_referenced_object_atom(
         return finish_referenced_object(cursor, context, object, predicate)
             .map(ConditionAtom::ObjectSatisfies);
     }
-    if super::contraction_is(cursor, 0, "it", "s") || gendered == Some(true) {
+    if super::contraction_is(cursor, 0, "it", "s")
+        || super::contraction_is(cursor, 0, "that", "s")
+        || gendered == Some(true)
+    {
         consume_current(cursor)?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
         let phrase = recognize_object_verb_phrase(cursor, true)?;
@@ -3544,7 +3550,11 @@ fn recognize_object_state_predicate(
     } else if let Some(statuses) = recognize_status_list(cursor)? {
         statuses
     } else {
-        if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") {
+        // `another QUERY` (`If that's another creature`): an object other
+        // than the ability's source, the shared identity relation negated
+        // and anchored on the source, composed with the query's predicate.
+        let another = word_is(cursor, 0, "another");
+        if word_is(cursor, 0, "a") || word_is(cursor, 0, "an") || another {
             consume_current(cursor)?;
         }
         let query = recognize_object_query(cursor)?;
@@ -3553,7 +3563,21 @@ fn recognize_object_state_predicate(
             query.controller.is_none(),
             "an object characteristic without a controller relation",
         )?;
-        query.predicate
+        if another {
+            ObjectPredicate::Intersection(vec![
+                ObjectPredicate::Not(Box::new(ObjectPredicate::Relation(
+                    ObjectRelation::Related(super::RelatedObject {
+                        kind: super::ObjectRelationKind::IsAnchor,
+                        anchor: super::RelationAnchor::Object(PermanentEffectReference::Source(
+                            LocalObjectReference::SourceSelf,
+                        )),
+                    }),
+                ))),
+                query.predicate,
+            ])
+        } else {
+            query.predicate
+        }
     };
     Ok(if negated {
         ObjectPredicate::Not(Box::new(predicate))
