@@ -1,0 +1,159 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "adventure/whole-card-characteristics-creature-resolves-with-its-own",
+  "seed": 7154,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "kind": "gainLife",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "amount": {
+          "kind": "integer",
+          "value": 3
+        }
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Adventurer",
+        "manaPool": [
+          "W",
+          "W",
+          "W"
+        ],
+        "hand": [
+          {
+            "id": "trail-sprite",
+            "name": "Trail Sprite // Wayfarer's Boon",
+            "typeLine": "Creature — Faerie // Sorcery — Adventure",
+            "manaCost": "{W} // {1}{W}",
+            "power": "1",
+            "toughness": "1",
+            "rules": [
+              {
+                "kind": "keywordAbility",
+                "ability": {
+                  "kind": "flying"
+                },
+                "source": {
+                  "kind": "self"
+                }
+              },
+              {
+                "kind": "adventureSpell",
+                "spell": {
+                  "id": "wayfarers-boon",
+                  "name": "Wayfarer's Boon",
+                  "typeLine": "Sorcery — Adventure",
+                  "manaCost": "{1}{W}",
+                  "rules": [
+                    {
+                      "kind": "spellAbility",
+                      "source": {
+                        "kind": "self"
+                      },
+                      "effects": [
+                        {
+                          "kind": "gainLife",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          },
+                          "amount": {
+                            "kind": "integer",
+                            "value": 3
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "trail-sprite",
+      "declarationDecisions": {
+        "castAsAdventure": true
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "trail-sprite"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "battlefield",
+      "definitionId": "trail-sprite",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "exile",
+      "definitionId": "trail-sprite",
+      "equals": false
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "trail-sprite",
+      "power": 1,
+      "toughness": 1
+    },
+    {
+      "kind": "permanentHasKeyword",
+      "playerId": "player-0",
+      "definitionId": "trail-sprite",
+      "keyword": "flying",
+      "equals": true
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": []
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

@@ -32,6 +32,34 @@ fn linked_adventure(card: &CardDefinition) -> Option<&Value> {
         .map(|rule| &rule["spell"])
 }
 
+/// CR 715.4, 716.4: outside the stack an adventurer card has only its normal
+/// characteristics. A definition built from the whole card's data carries
+/// both halves ("Name // Adventure", "{W} // {1}{W}", "Creature // Sorcery
+/// — Adventure"); when the second half is exactly its linked Adventure's,
+/// the definition keeps the first half, the creature's.
+pub(in crate::engine) fn restore_adventurer_characteristics(card: &mut CardDefinition) {
+    let Some(spell) = linked_adventure(card) else {
+        return;
+    };
+    let first_half = |whole: &str, adventure: Option<&str>| {
+        let adventure = adventure?;
+        let (first, second) = whole.split_once(" // ")?;
+        (second.trim() == adventure.trim()).then(|| first.trim().to_string())
+    };
+    let name = first_half(&card.name, spell["name"].as_str());
+    let type_line = first_half(&card.type_line, spell["typeLine"].as_str());
+    let mana_cost = first_half(&card.mana_cost, spell["manaCost"].as_str());
+    if let Some(name) = name {
+        card.name = name;
+    }
+    if let Some(type_line) = type_line {
+        card.type_line = type_line;
+    }
+    if let Some(mana_cost) = mana_cost {
+        card.mana_cost = mana_cost;
+    }
+}
+
 pub(super) fn has_adventure(card: &CardDefinition) -> bool {
     linked_adventure(card).is_some()
 }
