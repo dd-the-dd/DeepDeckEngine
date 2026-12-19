@@ -691,3 +691,30 @@ fn ordered_payment_promotes_passive_preflight_and_restores_private_observers() {
     assert!(!e.quantity_preflight_in_progress());
     assert!(!e.quantity_transaction_in_progress());
 }
+
+#[test]
+fn counter_presence_selects_holders_and_unknown_counter_fields_stay_explicit() {
+    // `Each creature you control with a counter on it has "{T}: Add ..."`.
+    let mut e = engine("Creature");
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"]["where"] = json!(
+        {"kind":"and","operands":[{"kind":"cardTypeContains","value":"Creature"},{"kind":"hasCounter"}]}
+    );
+    let holder = e.state.players[0].battlefield[1].clone();
+    assert!(e.admitted_mana_programs(&holder).unwrap().is_empty());
+    e.state.players[0].battlefield[1]
+        .counters
+        .insert("+1/+1".into(), 1);
+    let holder = e.state.players[0].battlefield[1].clone();
+    assert_eq!(e.admitted_mana_programs(&holder).unwrap().len(), 1);
+    // A named counter with a minimum composes the same presence read.
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"]["where"]["operands"]
+        [1] = json!({"kind":"hasCounter","counter":"+1/+1","minimum":2});
+    assert!(e.admitted_mana_programs(&holder).unwrap().is_empty());
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"]["where"]["operands"]
+        [1]["minimum"] = json!(1);
+    assert_eq!(e.admitted_mana_programs(&holder).unwrap().len(), 1);
+    // An unproved field on the counter read is never ignored.
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"]["where"]["operands"]
+        [1]["controller"] = json!("you");
+    assert!(e.admitted_mana_programs(&holder).is_err());
+}

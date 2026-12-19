@@ -200,6 +200,19 @@ pub(super) fn ordered_receipt_declaration(
     Ok(declaration)
 }
 
+/// `hasCounter` with an optional counter name and optional count bounds,
+/// the fields `counter_presence_matches` reads.
+fn counter_presence_filter_supported(filter: &Value) -> bool {
+    filter.as_object().is_some_and(|m| {
+        m.iter().all(|(key, value)| match key.as_str() {
+            "kind" => true,
+            "counter" => value.is_string(),
+            "minimum" | "maximum" => value.as_u64().is_some(),
+            _ => false,
+        })
+    })
+}
+
 fn membership_filter_supported(filter: &Value) -> bool {
     match value_kind(filter) {
         None => filter.is_null(),
@@ -209,6 +222,9 @@ fn membership_filter_supported(filter: &Value) -> bool {
         // Token status is not a characteristic (CR 111.1, 205): no
         // characteristic-changing effect can alter this membership read.
         Some("isToken") => filter.as_object().is_some_and(|m| m.len() == 1),
+        // Counters are not characteristics (CR 122.1, 109.3): no
+        // characteristic-changing effect can alter `with a counter on it`.
+        Some("hasCounter") => counter_presence_filter_supported(filter),
         // `with the chosen name` once bound to the stored name (CR 201.2):
         // the effective name, `setName` statics included.
         Some("nameEquals") => {
@@ -322,6 +338,8 @@ fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
         // Token status reads no characteristic that a modifier can write;
         // a name is no type or subtype a producer writes.
         Some("isToken") => filter.as_object().is_some_and(|m| m.len() == 1),
+        // Counter presence reads no characteristic a modifier can write.
+        Some("hasCounter") => counter_presence_filter_supported(filter),
         Some("nameEquals") => filter["value"].is_string(),
         Some("and" | "or") => filter["operands"]
             .as_array()
