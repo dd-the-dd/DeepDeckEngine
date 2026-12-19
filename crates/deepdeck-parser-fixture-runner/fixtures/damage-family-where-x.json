@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "damage-family-where-x",
+  "cases": [
+    {
+      "id": "targeted-damage-and-life-gain-read-a-postposed-where-x",
+      "request": {
+        "cardName": "Generalized Drain",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}",
+        "oracleText": "This spell deals X damage to target creature and you gain X life, where X is the number of Forests you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "", "contains": "\"id\":\"whereX\",\"kind\":\"bind\"" },
+              { "pointer": "", "contains": "\"value\":\"Forest\"" },
+              { "pointer": "", "notContains": "chooseNumber" },
+              { "pointer": "", "notContains": "\"decisionId\":\"xValue\"" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "any-target-damage-and-life-gain-read-a-creature-count-where-x",
+      "request": {
+        "cardName": "Generalized Siphon",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}{B}",
+        "oracleText": "This spell deals X damage to any target and you gain X life, where X is the number of creatures you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "", "contains": "\"id\":\"whereX\",\"kind\":\"bind\"" },
+              { "pointer": "", "contains": "\"value\":\"Creature\"" },
+              { "pointer": "", "notContains": "chooseNumber" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "announced-x-damage-and-life-gain-keeps-its-x-declaration",
+      "request": {
+        "cardName": "Generalized Announced Drain",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{B}",
+        "oracleText": "This spell deals X damage to any target and you gain X life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              { "pointer": "", "contains": "\"id\":\"xValue\",\"kind\":\"chooseNumber\"" },
+              { "pointer": "", "notContains": "whereX" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
