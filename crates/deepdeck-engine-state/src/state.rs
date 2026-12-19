@@ -218,6 +218,11 @@ pub struct GamePositionPlayer {
     /// Ordered from the top card to the bottom card.
     #[serde(default)]
     pub library: Vec<GamePositionCard>,
+    /// Players who know this library's cards and their order, as after
+    /// looking at all of them (CR 401.2). The library stays hidden from
+    /// everyone else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub library_known_to: Vec<String>,
     /// Ordered from the bottom card to the top (most recent) card.
     #[serde(default)]
     pub graveyard: Vec<GamePositionCard>,

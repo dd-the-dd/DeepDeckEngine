@@ -339,6 +339,33 @@ impl GameEngine {
         self.state.combat = combat;
         self.state.permissions.clear();
         self.state.rule_modifiers.clear();
+        // CR 401.2: a library's order is hidden; a player the position says
+        // knows it keeps that knowledge until a change it cannot follow.
+        for configured in &position.players {
+            let player_index = self.player_index(&configured.player_id)?;
+            let known = self.state.players[player_index]
+                .library
+                .iter()
+                .rev()
+                .map(|card| card.instance_id.clone())
+                .collect::<Vec<_>>();
+            let mut viewers = BTreeSet::new();
+            for viewer_id in &configured.library_known_to {
+                if !player_ids.contains(viewer_id) || !viewers.insert(viewer_id) {
+                    return Err(EngineError::new(format!(
+                        "position libraryKnownTo {viewer_id} is not a distinct game player"
+                    )));
+                }
+                if !known.is_empty() {
+                    self.state.rule_modifiers.push(json!({
+                        "kind": "knownLibraryCards",
+                        "playerId": configured.player_id,
+                        "viewerId": viewer_id,
+                        "cardInstanceIds": known,
+                    }));
+                }
+            }
+        }
         self.state.events.clear();
         self.state.outcome = None;
         self.pending_empty_draws.clear();
