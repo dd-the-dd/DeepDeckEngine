@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "optional-step-target-is-the-later-step-antecedent-when-declined",
+  "seed": 91801,
+  "rule": {
+    "declaration": {
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          },
+          "id": "targetPermanent",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        }
+      ],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "effects": [
+          {
+            "kind": "tapPermanent",
+            "permanent": {
+              "id": "targetPermanent",
+              "kind": "chosenTarget"
+            }
+          }
+        ],
+        "kind": "optionalEffects",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "duration": {
+          "kind": "untilEndOfCurrentTurn"
+        },
+        "kind": "modifyPowerToughness",
+        "object": {
+          "id": "targetPermanent",
+          "kind": "chosenTarget"
+        },
+        "power": {
+          "kind": "integer",
+          "value": -2
+        },
+        "toughness": {
+          "kind": "integer",
+          "value": 0
+        }
+      }
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "B",
+          "B"
+        ],
+        "hand": [
+          {
+            "id": "probe-spell",
+            "name": "Antecedent Scope Probe",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}{B}"
+          }
+        ],
+        "library": [],
+        "battlefield": [
+          {
+            "id": "own-bear",
+            "name": "Own Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "other-bear",
+            "name": "Other Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "target-bear",
+            "name": "Target Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "probe-spell",
+      "declarationDecisions": {
+        "targetPermanent": [
+          {
+            "permanent": {
+              "instanceId": "player-1:target-bear:1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-1",
+      "definitionId": "target-bear",
+      "equals": false
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-1",
+      "definitionId": "target-bear",
+      "power": 0,
+      "toughness": 2
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-1",
+      "definitionId": "other-bear",
+      "power": 2,
+      "toughness": 2
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "own-bear",
+      "power": 2,
+      "toughness": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

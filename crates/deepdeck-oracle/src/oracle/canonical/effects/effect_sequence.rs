@@ -573,6 +573,7 @@ fn lower_local_effect_sequence_with_collections(
     // The permanent targets the enclosing sequence declared, when this is
     // the `you may` sentence of its action (`OptionalSequence`).
     let mut target_bindings = collections.inherited_permanent_targets();
+    let inherited_target_count = target_bindings.len();
     let mut used_target_base_ids = Vec::<&str>::new();
     let card_target_count = sequence
         .effects
@@ -1517,6 +1518,18 @@ fn lower_local_effect_sequence_with_collections(
                 collections.leave_nested_object_scope(enclosing_objects);
                 collections.set_inherited_permanent_targets(outer_permanent_targets);
                 let mut lowered = lowered?;
+                // CR 601.2c: a singular target the sentence declared is
+                // declared with the enclosing ability; a later sentence of
+                // this sequence names it under the key its parser published
+                // (`optional_sentence_target_binding`).
+                target_bindings.extend(
+                    collections
+                        .take_exported_permanent_targets()
+                        .into_iter()
+                        .map(|(inner, id)| {
+                            (optional_sentence_target_binding(effect_index, inner), id)
+                        }),
+                );
                 // `you may choose a card type. If you do, ...`: the type the
                 // optional sentence chose is the one later sentences read.
                 if let Some(reader) =
@@ -4379,6 +4392,17 @@ fn lower_local_effect_sequence_with_collections(
     // this sequence's player targets under their inherited bindings.
     collections
         .set_inherited_player_targets(super::inherited_player_target_ids(&declared_player_targets));
+    // The singular targets this sequence declared itself, for the enclosing
+    // sequence of a `you may` sentence (CR 601.2c).
+    collections.set_exported_permanent_targets(
+        target_bindings
+            .get(inherited_target_count..)
+            .unwrap_or_default()
+            .iter()
+            .filter(|(binding, _)| optional_sentence_declaration(*binding, sequence.effects.len()))
+            .cloned()
+            .collect(),
+    );
 
     Ok(LoweredEffectSequence { decisions, effects })
 }

@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "antecedent-scope-boundaries",
+  "cases": [
+    {
+      "id": "code-of-constraint-exact-addendum-names-target-two-paragraphs-up",
+      "request": {
+        "cardName": "Code of Constraint",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target creature gets -4/-0 until end of turn.\nDraw a card.\nAddendum — If you cast this spell during your main phase, tap that creature and it doesn't untap during its controller's next untap step.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/object/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/2/condition/kind",
+                "equals": "wasCastDuringMainPhase"
+              },
+              {
+                "pointer": "/effects/2/then/0/kind",
+                "equals": "tapPermanent"
+              },
+              {
+                "pointer": "/effects/2/then/0/permanent/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/effects/2/then/1/permanent/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-spell-mastery-names-target-three-paragraphs-up",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "Target creature gets +2/+2 until end of turn.\nYou gain 3 life.\nScry 1.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, that creature gains flying until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/object/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "gainLife"
+              },
+              {
+                "pointer": "/effects/9/kind",
+                "equals": "conditional"
+              },
+              {
+                "pointer": "/effects/9/then/0/keyword",
+                "equals": "flying"
+              },
+              {
+                "pointer": "/effects/9/then/0/object/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-labeled-paragraph-noun-the-earlier-target-lacks",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target creature gets -4/-0 until end of turn.\nDraw a card.\nAddendum — If you cast this spell during your main phase, tap that artifact.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding singular permanent subject in this lexical scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-unlabeled-paragraph-stays-its-own-ability",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}",
+        "oracleText": "Target creature gets -4/-0 until end of turn.\nDraw a card.\nTap that creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 3,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding singular permanent subject in this lexical scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bringer-of-the-red-dawn-exact-optional-step-target",
+      "request": {
+        "cardName": "Bringer of the Red Dawn",
+        "typeLine": "Creature — Bringer",
+        "manaCost": "{7}{R}{R}",
+        "oracleText": "You may pay {W}{U}{B}{R}{G} rather than pay this spell's mana cost.\nTrample\nAt the beginning of your upkeep, you may untap target creature and gain control of it until end of turn. That creature gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/0/effects/0/permanent/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "grantKeyword"
+              },
+              {
+                "pointer": "/effects/1/keyword",
+                "equals": "haste"
+              },
+              {
+                "pointer": "/effects/1/object/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-optional-counter-step-then-draw-then-trample",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You may put a +1/+1 counter on target creature you control. Draw a card. That creature gains trample until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/2/keyword",
+                "equals": "trample"
+              },
+              {
+                "pointer": "/effects/2/object/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-combination-optional-sentence-inside-sequence",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card. You may tap target creature. That creature gets -2/-0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "optionalEffects"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "modifyPowerToughness"
+              },
+              {
+                "pointer": "/effects/2/object/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-optional-step-target-lacks-the-noun",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You may tap target artifact. That creature gets -2/-0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "a preceding singular permanent subject in this lexical scope"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-optional-step-targets-are-ambiguous",
+      "request": {
+        "cardName": "Antecedent Scope Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You may tap target creature. You may untap target creature. Draw a card. That creature gets -2/-0 until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "expectedContains": "exactly one declared target for the nominal anaphor"
+          }
+        ]
+      }
+    }
+  ]
+}

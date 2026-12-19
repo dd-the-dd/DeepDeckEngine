@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "code-of-constraint-addendum-taps-the-first-paragraph-target",
+  "seed": 91802,
+  "rule": {
+    "declaration": {
+      "decisions": [
+        {
+          "candidates": {
+            "kind": "permanents",
+            "where": {
+              "kind": "cardTypeContains",
+              "value": "Creature"
+            }
+          },
+          "id": "targetPermanent",
+          "kind": "chooseTargets",
+          "maximum": 1,
+          "minimum": 1
+        }
+      ],
+      "kind": "castingDeclaration"
+    },
+    "effects": [
+      {
+        "duration": {
+          "kind": "untilEndOfCurrentTurn"
+        },
+        "kind": "modifyPowerToughness",
+        "object": {
+          "id": "targetPermanent",
+          "kind": "chosenTarget"
+        },
+        "power": {
+          "kind": "integer",
+          "value": -4
+        },
+        "toughness": {
+          "kind": "integer",
+          "value": 0
+        }
+      },
+      {
+        "count": {
+          "kind": "integer",
+          "value": 1
+        },
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "condition": {
+          "kind": "wasCastDuringMainPhase",
+          "object": {
+            "kind": "self"
+          }
+        },
+        "else": [],
+        "kind": "conditional",
+        "then": [
+          {
+            "kind": "tapPermanent",
+            "permanent": {
+              "id": "targetPermanent",
+              "kind": "chosenTarget"
+            }
+          },
+          {
+            "duration": {
+              "kind": "nextUntapStep"
+            },
+            "kind": "installUntapRestriction",
+            "permanent": {
+              "id": "targetPermanent",
+              "kind": "chosenTarget"
+            }
+          }
+        ]
+      }
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "U",
+          "U",
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "code-of-constraint",
+            "name": "Code of Constraint",
+            "typeLine": "Instant",
+            "manaCost": "{2}{U}"
+          }
+        ],
+        "library": [
+          {
+            "id": "library-card",
+            "name": "Library Card",
+            "typeLine": "Sorcery",
+            "manaCost": "{1}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "own-bear",
+            "name": "Own Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "other-bear",
+            "name": "Other Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "target-bear",
+            "name": "Target Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "code-of-constraint",
+      "declarationDecisions": {
+        "targetPermanent": [
+          {
+            "permanent": {
+              "instanceId": "player-1:target-bear:1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-1",
+      "definitionId": "target-bear",
+      "equals": true
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-1",
+      "definitionId": "target-bear",
+      "power": -2,
+      "toughness": 2
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-1",
+      "definitionId": "other-bear",
+      "equals": false
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "own-bear",
+      "equals": false
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-0",
+      "zone": "hand",
+      "definitionId": "library-card",
+      "equals": true
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

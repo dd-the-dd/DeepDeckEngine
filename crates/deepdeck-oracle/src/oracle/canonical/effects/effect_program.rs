@@ -67,8 +67,15 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
     let steps = program.steps();
     let mut scope = CardCollectionMemory::default();
     let mut lowered = Vec::with_capacity(steps.len());
+    // CR 601.2c: the singular targets earlier steps declared, under the
+    // step-target keys a later step's references name them with
+    // (`inherit_program_step_antecedents`).
+    let mut step_targets = Vec::<(TargetBinding, String)>::new();
+    let mut step_target_count = 0_usize;
     for (index, step) in steps.iter().enumerate() {
         scope.begin_program_step();
+        scope.set_inherited_permanent_targets(step_targets.clone());
+        scope.take_exported_permanent_targets();
         scope.set_later_step_shuffles_library(later_program_shuffles(&steps[index + 1..]));
         // A producer whose collection this step or a later one restates
         // (`the milled cards`, `cards revealed this way`) records its
@@ -83,7 +90,30 @@ pub(in crate::oracle::canonical) fn lower_program_steps<E>(
             &mut *lower_with,
             &program_failure,
         )?);
+        // The step's own declarations, matched by the bindings its parser
+        // published; a lowering that did not export each of them binds
+        // none, so a later reference keeps an explicit lowering failure.
+        let declared = program_step_declared_objects(step);
+        let exported = scope.take_exported_permanent_targets();
+        let all_exported = declared.iter().all(|declared| {
+            exported
+                .iter()
+                .any(|(binding, _)| *binding == declared.binding)
+        });
+        for (ordinal, declared) in declared.iter().enumerate() {
+            if !all_exported {
+                break;
+            }
+            if let Some((_, id)) = exported
+                .iter()
+                .find(|(binding, _)| *binding == declared.binding)
+            {
+                step_targets.push((step_target_binding(step_target_count + ordinal), id.clone()));
+            }
+        }
+        step_target_count += declared.len();
     }
+    scope.set_inherited_permanent_targets(Vec::new());
     Ok(lowered)
 }
 

@@ -979,6 +979,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         combat_defending_player: false,
         inherited_moved_selector: None,
         inherited_created_tokens: None,
+        inherited_step_targets: Vec::new(),
         replacing_instead_at: None,
         cost_chosen_amount: None,
         prior_step_result: None,

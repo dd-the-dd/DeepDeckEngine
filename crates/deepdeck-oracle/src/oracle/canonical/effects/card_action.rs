@@ -176,6 +176,12 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// declares no target of its own reads them (`Tap target creature. You
     /// may put a stun counter on it.`, CR 601.2c, 608.2c).
     inherited_permanent_targets: Vec<(TargetBinding, String)>,
+    /// The singular permanent targets the sequence lowered last declared
+    /// itself, under its own bindings: a `you may` sentence's declarations
+    /// are made with the enclosing ability (CR 601.2c), so a later sentence
+    /// of the enclosing sequence names them (`you may untap target creature.
+    /// That creature gains haste`).
+    exported_permanent_targets: Vec<(TargetBinding, String)>,
     /// A later step of the same program shuffles a library (`... put it
     /// into your hand. If ..., put that card onto the battlefield instead.
     /// Then shuffle.`): a search of this step that ends at its selection is
@@ -295,6 +301,22 @@ impl CardCollectionMemory {
 
     /// Publishes the permanent targets of the enclosing sequence for the
     /// optional sentence lowered next (empty restores the default).
+    /// Records the permanent targets the sequence just lowered declared
+    /// itself (`exported_permanent_targets`).
+    pub(in crate::oracle::canonical) fn set_exported_permanent_targets(
+        &mut self,
+        targets: Vec<(TargetBinding, String)>,
+    ) {
+        self.exported_permanent_targets = targets;
+    }
+
+    /// The permanent targets the sequence lowered last declared itself.
+    pub(in crate::oracle::canonical) fn take_exported_permanent_targets(
+        &mut self,
+    ) -> Vec<(TargetBinding, String)> {
+        std::mem::take(&mut self.exported_permanent_targets)
+    }
+
     pub(in crate::oracle::canonical) fn set_inherited_permanent_targets(
         &mut self,
         targets: Vec<(TargetBinding, String)>,
