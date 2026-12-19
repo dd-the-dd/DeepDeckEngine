@@ -264,3 +264,50 @@ fn move_cards_source_zone_constraint_does_not_pull_a_bound_card_from_another_zon
     };
     assert_eq!(returned_ids, &["tracked-card".to_string()]);
 }
+
+#[test]
+fn a_bound_permanent_gets_both_a_power_bonus_and_a_keyword() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield.push(test_instance(
+        "tracked-permanent",
+        test_definition("tracked-permanent", "Creature"),
+        "player-0",
+    ));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let mut bindings = BTreeMap::from([(
+        "trackedObject".to_string(),
+        RuntimeBinding::Objects(vec!["tracked-permanent".to_string()]),
+    )]);
+    engine
+        .execute_effects(
+            &json!([
+                {
+                    "kind": "modifyPowerToughness",
+                    "object": single_bound_object(),
+                    "power": { "kind": "integer", "value": 2 },
+                    "toughness": { "kind": "integer", "value": 0 },
+                    "duration": { "kind": "untilEndOfCurrentTurn" },
+                },
+                {
+                    "kind": "grantKeyword",
+                    "object": single_bound_object(),
+                    "keyword": "haste",
+                    "duration": { "kind": "untilEndOfCurrentTurn" },
+                },
+            ]),
+            &stack_object(),
+            &mut bindings,
+            &mut BTreeMap::new(),
+            &mut EmeritusDecisionProvider,
+        )
+        .expect("both instructions resolve");
+    let permanent = &engine.state.players[0].battlefield[0];
+    assert_eq!(
+        (permanent.power_modifier, permanent.toughness_modifier),
+        (2, 0),
+        "+2/+0 applies to the bound permanent, like the keyword does"
+    );
+    assert!(engine.permanent_has_keyword(permanent, "haste"));
+}
