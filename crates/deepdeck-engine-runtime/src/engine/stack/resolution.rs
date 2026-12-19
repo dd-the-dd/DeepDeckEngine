@@ -7,6 +7,7 @@ impl GameEngine {
         &mut self,
         provider: &mut dyn DecisionProvider,
     ) -> Result<(), EngineError> {
+        self.order_simultaneous_triggers(provider)?;
         self.commit_pending_triggered_targets(provider)?;
         if self.state.stack.is_empty() {
             return Ok(());

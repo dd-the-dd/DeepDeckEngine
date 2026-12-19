@@ -136,6 +136,10 @@
   "decisions": [
     {
       "kind": "chooseOption",
+      "index": 0
+    },
+    {
+      "kind": "chooseOption",
       "index": 1
     }
   ],
@@ -155,7 +159,7 @@
       },
       "expectedErrorContains": "DATA synthetic permission failure",
       "providerError": {
-        "atDecision": 1,
+        "atDecision": 2,
         "message": "DATA synthetic permission failure",
         "method": "chooseOption",
         "playerId": "player-0"
@@ -180,7 +184,7 @@
     },
     {
       "kind": "decisionCount",
-      "equals": 2
+      "equals": 4
     }
   ]
 }
