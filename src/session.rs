@@ -430,7 +430,13 @@ struct SharedSession {
     history: Option<HistoryStream>,
     pending_recovery_error: Mutex<Option<String>>,
     spectator: Mutex<SpectatorFrames>,
+    /// The stats table the last published decision computed, with the
+    /// address of the state it read and the request's id: the spectator
+    /// frame of that same decision reads the same borrowed state.
+    published_stats: Mutex<Option<PublishedStats>>,
 }
+
+type PublishedStats = (usize, String, BTreeMap<String, CalculatedPermanentStats>);
 
 #[derive(Default)]
 struct SpectatorFrames {
@@ -469,9 +475,23 @@ impl SharedSession {
             }
         }
         // Spectators see the engine's power, toughness and keywords, as the
-        // live view does, not the printed values (CR 613).
-        let calculated_stats = serde_json::to_value(GameEngine::calculated_permanent_stats(state))
-            .expect("calculated stats serialize");
+        // live view does, not the printed values (CR 613). The frame of a
+        // decision just published reads the very state the view read (the
+        // same borrow), so it reuses that table instead of recomputing it.
+        let published = self
+            .published_stats
+            .lock()
+            .expect("published stats lock")
+            .take();
+        let stats = match (published, request) {
+            (Some((address, request_id, stats)), Some(request))
+                if address == std::ptr::from_ref(state) as usize && request_id == request.id =>
+            {
+                stats
+            }
+            _ => GameEngine::calculated_permanent_stats(state),
+        };
+        let calculated_stats = serde_json::to_value(stats).expect("calculated stats serialize");
         public_state["calculatedStats"] = calculated_stats.clone();
         let mut stream = self.spectator.lock().expect("spectator stream lock");
         stream.sequence += 1;
@@ -545,6 +565,11 @@ impl SharedSession {
         view.revision += 1;
         view.state = state.clone();
         view.calculated_stats = GameEngine::calculated_permanent_stats(state);
+        *self.published_stats.lock().expect("published stats lock") = Some((
+            std::ptr::from_ref(state) as usize,
+            decision.id.clone(),
+            view.calculated_stats.clone(),
+        ));
         view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
@@ -1654,6 +1679,7 @@ impl GameSessionManager {
             history: history.clone(),
             pending_recovery_error: Mutex::new(None),
             spectator: Mutex::new(SpectatorFrames::default()),
+            published_stats: Mutex::new(None),
             view: Mutex::new(initial_view),
         });
         if let Some(history) = &history {
