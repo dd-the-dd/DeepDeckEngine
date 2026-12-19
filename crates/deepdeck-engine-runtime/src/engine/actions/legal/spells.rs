@@ -71,12 +71,25 @@ impl GameEngine {
             // The permission behind this cast, evaluated on the characteristics
             // being cast. An Adventure never uses its own exile permission
             // (CR 716.3d), which admits only the creature.
-            let permission = self.state.permissions.iter().find(|permission| {
-                permission["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
-                    && !(adventure::casting_as_adventure(card)
-                        && value_kind(permission) == Some("adventureCastPermission"))
-                    && self.card_permission_in_scope(permission, &player.id, Some(&card.definition))
-            });
+            let permission = self
+                .state
+                .permissions
+                .iter()
+                .find(|permission| {
+                    permission["cardInstanceId"].as_str() == Some(card.instance_id.as_str())
+                        && !(adventure::casting_as_adventure(card)
+                            && value_kind(permission) == Some("adventureCastPermission"))
+                        && self.card_permission_in_scope(
+                            permission,
+                            &player.id,
+                            Some(&card.definition),
+                        )
+                })
+                .or_else(|| {
+                    self.state.permissions.iter().find(|permission| {
+                        self.zone_play_permission_admits(permission, &player.id, card, source_zone)
+                    })
+                });
             let plotted_permission = permission
                 .filter(|permission| value_kind(permission) == Some("plottedCardPermission"));
             let foretold_permission = permission

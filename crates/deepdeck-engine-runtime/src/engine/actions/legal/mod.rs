@@ -241,6 +241,18 @@ impl GameEngine {
                 let zone = self.card_outside_battlefield_zone(instance_id)?;
                 Some((self.card_outside_battlefield(instance_id)?, zone))
             });
+        // CR 400.11a: the cards a player owns outside the game are played
+        // only through a zone permission over them.
+        let outside_game_permitted = self.state.permissions.iter().any(|permission| {
+            value_kind(permission) == Some(casting_permission_modes::ZONE_PLAY_PERMISSION)
+                && permission["sourceZone"].as_str() == Some("outsideGame")
+                && permission["playerId"].as_str() == Some(player.id.as_str())
+        });
+        let outside_game = player
+            .sideboard
+            .iter()
+            .filter(|_| outside_game_permitted)
+            .map(|card| (card, "outsideGame"));
         let candidates = player
             .command_zone
             .iter()
@@ -248,6 +260,7 @@ impl GameEngine {
             .chain(player.graveyard.iter().map(|card| (card, "graveyard")))
             .chain(player.exile.iter().map(|card| (card, "exile")))
             .chain(player.library.last().map(|card| (card, "library")))
+            .chain(outside_game)
             .chain(permission_named)
             .filter(|(card, _)| admitted(card))
             .collect::<Vec<_>>();
