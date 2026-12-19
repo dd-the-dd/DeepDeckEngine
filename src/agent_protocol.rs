@@ -1,6 +1,6 @@
 use crate::engine::{
-    CardDefinition, DecisionProvider, EngineDecisionRequest, EngineError, GameState,
-    decision_number_bounds, validate_decision_card_instance_ids,
+    CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest, EngineError,
+    GameState, decision_number_bounds, validate_decision_card_instance_ids,
 };
 use crate::history_queue::HistoryStream;
 use crate::observation_delta::merge_patch;
@@ -701,12 +701,73 @@ impl DecisionProvider for WebSocketAgent {
                 "agent returned an unexpected response type",
             ));
         }
-        let selected = reply
-            .card_instance_ids
-            .ok_or_else(|| EngineError::new("agent omitted cardInstanceIds"))?;
-        validate_decision_card_instance_ids(request, &selected)?;
-        Ok(selected)
+        agent_card_selection(request, reply)
     }
+}
+
+/// The cards an agent's reply selects for a card selection or ordering:
+/// its `cardInstanceIds`, or else the cards of the offered option its
+/// `actionId` names, as for any other decision. An option the decision does
+/// not offer, or a reply naming neither, is rejected instead of being read
+/// as some default selection.
+fn agent_card_selection(
+    request: &EngineDecisionRequest,
+    reply: AgentReply,
+) -> Result<Vec<String>, EngineError> {
+    let selected = match (reply.card_instance_ids, reply.action_id) {
+        (Some(selected), _) => selected,
+        (None, Some(action_id)) => {
+            let decision_id = match request.choice.as_ref() {
+                Some(DecisionChoice::CardSelection { decision_id, .. })
+                | Some(DecisionChoice::CardOrder { decision_id, .. }) => decision_id,
+                _ => {
+                    return Err(EngineError::new(format!(
+                        "decision {} is not a card selection",
+                        request.id
+                    )));
+                }
+            };
+            let action = request
+                .options
+                .iter()
+                .find(|action| action.id == action_id)
+                .ok_or_else(|| {
+                    EngineError::new(format!(
+                        "agent answered card selection {} with {action_id}, which is neither \
+                         one of its options nor a cardInstanceIds list",
+                        request.id
+                    ))
+                })?;
+            action
+                .decisions
+                .get(decision_id)
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    EngineError::new(format!(
+                        "option {action_id} of {} carries no card selection",
+                        request.id
+                    ))
+                })?
+                .iter()
+                .map(|card| {
+                    card.as_str().map(ToOwned::to_owned).ok_or_else(|| {
+                        EngineError::new(format!(
+                            "option {action_id} of {} has a non-string card",
+                            request.id
+                        ))
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        }
+        (None, None) => {
+            return Err(EngineError::new(format!(
+                "agent answered card selection {} with neither cardInstanceIds nor actionId",
+                request.id
+            )));
+        }
+    };
+    validate_decision_card_instance_ids(request, &selected)?;
+    Ok(selected)
 }
 
 fn write_json(socket: &mut WebSocket<TcpStream>, value: &Value) -> Result<(), String> {
@@ -872,6 +933,10 @@ pub fn handle_agent_websocket(stream: TcpStream) -> Result<(), String> {
         .filter(|key| !key.is_empty());
     handle_agent_websocket_with_key(stream, expected_api_key.as_deref())
 }
+
+#[cfg(test)]
+#[path = "agent_protocol_tests.rs"]
+mod card_selection_tests;
 
 #[cfg(test)]
 mod tests {
