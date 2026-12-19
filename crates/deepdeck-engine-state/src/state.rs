@@ -679,6 +679,8 @@ pub enum DecisionKind {
     ReplacementChoice,
     ResolutionChoice,
     Sideboarding,
+    /// A hidden random outcome the client imposes (exploration copies only).
+    Chance,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

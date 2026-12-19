@@ -1034,7 +1034,8 @@ impl DecisionProvider for AggressiveProvider {
             | DecisionKind::MulliganBottom
             | DecisionKind::CombatDamage
             | DecisionKind::ResolutionChoice
-            | DecisionKind::Sideboarding => Some(0),
+            | DecisionKind::Sideboarding
+            | DecisionKind::Chance => Some(0),
         };
         Ok(preferred.unwrap_or(0))
     }
@@ -1074,7 +1075,8 @@ impl DecisionProvider for PayLifeProvider {
             | DecisionKind::MulliganBottom
             | DecisionKind::CombatDamage
             | DecisionKind::ResolutionChoice
-            | DecisionKind::Sideboarding => Some(0),
+            | DecisionKind::Sideboarding
+            | DecisionKind::Chance => Some(0),
         };
         Ok(preferred.unwrap_or(0))
     }

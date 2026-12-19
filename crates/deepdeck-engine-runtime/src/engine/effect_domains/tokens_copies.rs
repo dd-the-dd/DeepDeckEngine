@@ -694,7 +694,17 @@ impl GameEngine {
                 let names = self.spellbook_names(source, stack_object)?;
                 for _ in 0..count {
                     let name = match value_kind(&source["selection"]) {
-                        Some("random") => names.choose(&mut self.rng).cloned(),
+                        Some("random") => match self.impose_random_selection(
+                            provider,
+                            &player_id,
+                            "randomSpellbookCard",
+                            &names,
+                            1,
+                            crate::engine::chance::ChanceIdentity::Value,
+                        )? {
+                            Some(imposed) => imposed.into_iter().next(),
+                            None => names.choose(&mut self.rng).cloned(),
+                        },
                         _ => {
                             let mut offered = names.clone();
                             if let Some(limit) = source["selection"]["offered"].as_u64() {

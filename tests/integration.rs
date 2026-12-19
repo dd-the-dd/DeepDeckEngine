@@ -11,6 +11,7 @@ mod agent_manifest_contract;
 mod backend_contract;
 mod commander_qualification;
 mod deck_storage_sections;
+mod exploration_session;
 mod game_position_session;
 mod interactive_session;
 mod oracle_parser_architecture;

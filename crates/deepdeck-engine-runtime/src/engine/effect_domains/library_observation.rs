@@ -84,6 +84,7 @@ impl GameEngine {
                         "lookAtTopCards.count",
                     )?
                     .max(0) as usize;
+                self.impose_library_top(provider, &owner_id, "lookAtTopCards", count)?;
                 let objects = self.state.players[player_index]
                     .library
                     .iter()

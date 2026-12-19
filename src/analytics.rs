@@ -323,6 +323,10 @@ impl<P: DecisionProvider> DecisionProvider for ObservedDecisionProvider<P> {
     fn is_cancelled(&self) -> bool {
         self.inner.is_cancelled()
     }
+
+    fn imposes_chance(&self) -> bool {
+        self.inner.imposes_chance()
+    }
 }
 
 #[derive(Clone, Debug)]

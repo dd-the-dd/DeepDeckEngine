@@ -43,6 +43,12 @@ impl DecisionProvider for OptionalQuantityProvider<'_> {
             })?
             .choose(state, request)
     }
+
+    fn imposes_chance(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|provider| provider.imposes_chance())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

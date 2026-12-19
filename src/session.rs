@@ -28,6 +28,11 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod exploration;
+
+pub use exploration::{ForkGameSessionRequest, session_view_with_fingerprint, state_fingerprint};
+use exploration::{ReplayEntry, ReplayPlan};
+
 const SESSION_SCHEMA_VERSION: &str = "mtg-game-session/v1";
 const SESSION_WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 /// The game thread runs every rule evaluation of its game. A thread spawned
@@ -407,6 +412,7 @@ impl fmt::Display for GameSessionError {
 
 impl std::error::Error for GameSessionError {}
 
+#[derive(Clone)]
 struct SessionChoice {
     action_id: String,
     card_instance_ids: Option<Vec<String>>,
@@ -753,6 +759,10 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         self.inner.is_cancelled()
     }
 
+    fn imposes_chance(&self) -> bool {
+        self.inner.imposes_chance()
+    }
+
     fn choose_loop_shortcut_policy(
         &mut self,
         state: &GameState,
@@ -784,6 +794,26 @@ struct GameSessionHandle {
     shared: Arc<SharedSession>,
     submit_guard: Mutex<()>,
     wait_timeout: Duration,
+    /// The request that created the session, for copies.
+    request: CreateGameSessionRequest,
+    /// Every input the game consumed, in order, for copies.
+    replay_log: Mutex<Vec<ReplayEntry>>,
+    /// Number of choices after which this session imposes chance.
+    exploration_from: Option<usize>,
+}
+
+impl GameSessionHandle {
+    /// Delivers an input to the game and records it for copies.
+    fn send_choice(&self, choice: SessionChoice) -> Result<(), GameSessionError> {
+        self.choices
+            .send(choice.clone())
+            .map_err(|_| GameSessionError::new("game session is no longer running"))?;
+        self.replay_log
+            .lock()
+            .expect("session replay log lock")
+            .push(ReplayEntry::Choice(choice));
+        Ok(())
+    }
 }
 
 struct InteractiveDecisionProvider {
@@ -798,6 +828,11 @@ struct InteractiveDecisionProvider {
     shared: Arc<SharedSession>,
     cancelled: Arc<AtomicBool>,
     human_decision_timeout: Option<Duration>,
+    /// Inputs consumed before any decision is published (a copy's replay).
+    replay: VecDeque<ReplayEntry>,
+    consumed_choices: usize,
+    exploration_from: Option<usize>,
+    imposing_chance: bool,
 }
 
 impl InteractiveDecisionProvider {
@@ -821,8 +856,22 @@ impl InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<SessionChoice, EngineError> {
-        self.shared.publish_decision(state, request);
-        let choice = if let Some(timeout) = self.human_decision_timeout {
+        if self.exploration_from == Some(self.consumed_choices) {
+            self.imposing_chance = true;
+        }
+        while let Some(ReplayEntry::HoldPriority(_)) = self.replay.front() {
+            if let Some(ReplayEntry::HoldPriority(player_ids)) = self.replay.pop_front() {
+                *self
+                    .hold_priority_player_ids
+                    .lock()
+                    .expect("hold-priority settings lock") = player_ids;
+            }
+        }
+        self.consumed_choices += 1;
+        let choice = if let Some(ReplayEntry::Choice(choice)) = self.replay.pop_front() {
+            choice
+        } else if let Some(timeout) = self.human_decision_timeout {
+            self.shared.publish_decision(state, request);
             self.choices
                 .recv_timeout(timeout)
                 .map_err(|error| match error {
@@ -836,6 +885,7 @@ impl InteractiveDecisionProvider {
                     }
                 })?
         } else {
+            self.shared.publish_decision(state, request);
             self.choices
                 .recv()
                 .map_err(|_| EngineError::new("interactive session action channel closed"))?
@@ -861,6 +911,20 @@ impl DecisionProvider for InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
+        // An imposed outcome belongs to the client, whichever seat it concerns.
+        if request.kind == DecisionKind::Chance {
+            let choice = self.receive_human_choice(state, request)?;
+            return request
+                .options
+                .iter()
+                .position(|action| action.id == choice.action_id)
+                .ok_or_else(|| {
+                    EngineError::new(format!(
+                        "session action {} is not legal for {}",
+                        choice.action_id, request.id
+                    ))
+                });
+        }
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
             match agent.choose(&observation, request) {
@@ -1100,6 +1164,10 @@ impl DecisionProvider for InteractiveDecisionProvider {
     fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
     }
+
+    fn imposes_chance(&self) -> bool {
+        self.imposing_chance
+    }
 }
 
 fn sideboard_decision(
@@ -1284,7 +1352,31 @@ impl GameSessionManager {
         &self,
         request: CreateGameSessionRequest,
     ) -> Result<GameSessionView, GameSessionError> {
+        self.create_session(request, None)
+    }
+
+    fn handle(&self, session_id: &str) -> Result<Arc<GameSessionHandle>, GameSessionError> {
+        self.sessions
+            .lock()
+            .expect("session registry lock")
+            .get(session_id)
+            .cloned()
+            .ok_or_else(|| GameSessionError::new(format!("unknown game session: {session_id}")))
+    }
+
+    /// Creates a session; a replay plan makes it consume recorded inputs
+    /// before it publishes its first decision (see `exploration`).
+    fn create_session(
+        &self,
+        request: CreateGameSessionRequest,
+        replay: Option<ReplayPlan>,
+    ) -> Result<GameSessionView, GameSessionError> {
         crate::install_card_compiler();
+        let stored_request = request.clone();
+        let is_copy = replay.is_some();
+        let (replay_log, exploration_from) = replay
+            .map(|plan| (plan.log, plan.exploration_from))
+            .unwrap_or_default();
         let accepted_best_of = resolve_session_best_of(request.game_mode, request.best_of)?;
         let games_to_win = accepted_best_of / 2 + 1;
         if let Some(history) = &self.history {
@@ -1528,9 +1620,11 @@ impl GameSessionManager {
             "game-session:{}",
             self.next_id.fetch_add(1, Ordering::Relaxed)
         );
+        // A copy is a private exploration: it never enters the official history.
         let history = self
             .history
             .as_ref()
+            .filter(|_| !is_copy)
             .map(|queue| queue.stream(session_id.clone()));
         let initial_view = GameSessionView {
             analytics_recording: analytics.is_some(),
@@ -1651,6 +1745,9 @@ impl GameSessionManager {
             shared: Arc::clone(&shared),
             submit_guard: Mutex::new(()),
             wait_timeout,
+            request: stored_request,
+            replay_log: Mutex::new(replay_log.clone()),
+            exploration_from,
         });
         self.sessions
             .lock()
@@ -1700,6 +1797,10 @@ impl GameSessionManager {
                     shared: Arc::clone(&shared),
                     cancelled,
                     human_decision_timeout,
+                    replay: replay_log.into(),
+                    consumed_choices: 0,
+                    exploration_from,
+                    imposing_chance: false,
                 };
                 let provider = HistoryDecisionProvider::new(provider, history, Arc::clone(&shared));
                 let mut provider = ObservedDecisionProvider::with_recording(provider, analytics.is_some());
@@ -2002,17 +2103,14 @@ impl GameSessionManager {
                 "{player_id} has no game in progress to concede"
             )));
         }
-        handle
-            .choices
-            .send(SessionChoice {
-                action_id: String::new(),
-                card_instance_ids: None,
-                decision_id: String::new(),
-                number_value: None,
-                card_name: None,
-                conceding_player_id: Some(player_id.to_string()),
-            })
-            .map_err(|_| GameSessionError::new("game session is no longer running"))?;
+        handle.send_choice(SessionChoice {
+            action_id: String::new(),
+            card_instance_ids: None,
+            decision_id: String::new(),
+            number_value: None,
+            card_name: None,
+            conceding_player_id: Some(player_id.to_string()),
+        })?;
         // The concession is read by the next human decision: when an AI is
         // deciding, the view is unchanged until then.
         Ok(handle
@@ -2066,11 +2164,20 @@ impl GameSessionManager {
                 "hold-priority player is not a human session player: {unknown}"
             )));
         }
+        let _submit = handle.submit_guard.lock().expect("session submit lock");
+        let player_ids = settings
+            .hold_priority_player_ids
+            .into_iter()
+            .collect::<BTreeSet<_>>();
         *handle
             .hold_priority_player_ids
             .lock()
-            .expect("hold-priority settings lock") =
-            settings.hold_priority_player_ids.into_iter().collect();
+            .expect("hold-priority settings lock") = player_ids.clone();
+        handle
+            .replay_log
+            .lock()
+            .expect("session replay log lock")
+            .push(ReplayEntry::HoldPriority(player_ids));
         Ok(handle.shared.snapshot())
     }
 
@@ -2181,17 +2288,14 @@ impl GameSessionManager {
             }
             _ => {}
         }
-        handle
-            .choices
-            .send(SessionChoice {
-                action_id: submission.action_id,
-                card_instance_ids: submission.card_instance_ids,
-                decision_id: submission.decision_id,
-                number_value: submission.number_value,
-                card_name: submission.card_name.map(|name| name.trim().to_string()),
-                conceding_player_id: None,
-            })
-            .map_err(|_| GameSessionError::new("game session is no longer running"))?;
+        handle.send_choice(SessionChoice {
+            action_id: submission.action_id,
+            card_instance_ids: submission.card_instance_ids,
+            decision_id: submission.decision_id,
+            number_value: submission.number_value,
+            card_name: submission.card_name.map(|name| name.trim().to_string()),
+            conceding_player_id: None,
+        })?;
         match handle
             .shared
             .wait_after(current.revision, handle.wait_timeout)

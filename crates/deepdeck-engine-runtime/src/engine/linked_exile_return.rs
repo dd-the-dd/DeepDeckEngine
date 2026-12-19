@@ -521,6 +521,9 @@ impl DecisionProvider for LinkedReturnProvider<'_> {
     fn is_cancelled(&self) -> bool {
         self.inner.is_cancelled()
     }
+    fn imposes_chance(&self) -> bool {
+        self.inner.imposes_chance()
+    }
     fn begin_loop_shortcut(
         &mut self,
         _player_id: &str,

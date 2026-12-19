@@ -804,6 +804,10 @@ impl DecisionProvider for LoopProtocol<'_> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
+        // A chance outcome is the client's, never part of a loop protocol.
+        if request.kind == DecisionKind::Chance {
+            return self.inner.choose(state, request);
+        }
         if let Some(answer) = self.replay_answer(state, request) {
             let index = match &answer {
                 RecordedAnswer::Option(key) => {
@@ -919,6 +923,10 @@ impl DecisionProvider for LoopProtocol<'_> {
 
     fn is_cancelled(&self) -> bool {
         self.inner.is_cancelled()
+    }
+
+    fn imposes_chance(&self) -> bool {
+        self.inner.imposes_chance()
     }
 
     fn begin_loop_shortcut(
