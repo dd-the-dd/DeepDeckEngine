@@ -415,7 +415,8 @@ impl GameEngine {
             Ok(None)
         } else {
             let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();
-            Self::try_plan_ordered_mana_requirement(requirement, &mut |prefix| {
+            let demand = self.hand_color_demand(player_index, spending_card);
+            Self::try_plan_ordered_mana_requirement_for_hand(requirement, demand, &mut |prefix| {
                 self.project_ordered_mana_prefix(
                     player_index,
                     prefix,
