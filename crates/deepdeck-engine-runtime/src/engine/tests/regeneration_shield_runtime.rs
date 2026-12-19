@@ -149,6 +149,40 @@ fn shield_replaces_the_next_destruction_then_is_spent() {
 }
 
 #[test]
+fn a_regenerated_attacker_and_its_blocker_deal_no_combat_damage() {
+    let (mut engine, stack_object, rule) = engine_with_attacking_regenerator();
+    engine.state.players[0].battlefield[0].definition.power = Some("4".to_string());
+    engine.state.players[1].battlefield[0].definition.power = Some("4".to_string());
+    // The combat damage step reads the attacks and blocks declared earlier.
+    let mut attacks = BTreeMap::from([(
+        "skeleton".to_string(),
+        AttackAssignment {
+            defender: TargetRef::Player {
+                player_id: "player-1".to_string(),
+            },
+            defending_player_id: "player-1".to_string(),
+        },
+    )]);
+    let mut blocks = BTreeMap::from([("skeleton".to_string(), vec!["blocker".to_string()])]);
+    resolve_effects(&mut engine, &stack_object, &rule);
+    engine
+        .destroy_permanent_collection_from_stack(vec!["skeleton".to_string()], false, &stack_object)
+        .expect("destruction resolves");
+
+    // CR 701.15b, 506.4: regeneration removed it from combat, so the damage
+    // step neither deals damage to nor from it.
+    engine.prune_removed_from_combat(&mut attacks, &mut blocks);
+    assert!(attacks.is_empty(), "{attacks:?}");
+    assert!(blocks.is_empty(), "{blocks:?}");
+    engine
+        .resolve_combat_damage(&attacks, &blocks, &BTreeMap::new())
+        .expect("combat damage resolves");
+    assert_eq!(engine.state.players[0].battlefield[0].damage_marked, 0);
+    assert_eq!(engine.state.players[1].battlefield[0].damage_marked, 0);
+    assert_eq!(engine.state.players[1].life, 20);
+}
+
+#[test]
 fn a_destruction_that_cannot_be_regenerated_ignores_the_shield() {
     let (mut engine, stack_object, rule) = engine_with_attacking_regenerator();
     resolve_effects(&mut engine, &stack_object, &rule);

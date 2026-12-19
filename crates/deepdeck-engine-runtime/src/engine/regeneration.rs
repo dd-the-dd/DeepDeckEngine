@@ -48,13 +48,9 @@ impl GameEngine {
             permanent.tapped = true;
             permanent.damage_marked = 0;
         }
-        self.state
-            .combat
-            .attackers
-            .retain(|attacker| attacker.attacker_id != instance_id);
-        self.state.combat.blockers.retain(|blocker| {
-            blocker.blocker_id != instance_id && blocker.attacker_id != instance_id
-        });
+        // The shared removal (CR 506.4) also records it for the combat damage
+        // step, which deals no damage to or from a removed creature.
+        self.remove_permanent_from_combat(instance_id);
         self.record_event(
             "permanentRegenerated",
             None,

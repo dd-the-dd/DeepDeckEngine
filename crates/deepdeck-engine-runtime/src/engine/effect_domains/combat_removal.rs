@@ -106,7 +106,7 @@ impl GameEngine {
 
     /// CR 506.4: the permanent is no longer an attacking or blocking
     /// creature. A permanent not in combat is unchanged.
-    fn remove_permanent_from_combat(&mut self, instance_id: &str) {
+    pub(in crate::engine) fn remove_permanent_from_combat(&mut self, instance_id: &str) {
         let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
             return;
         };
