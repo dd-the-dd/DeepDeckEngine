@@ -298,6 +298,13 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         .filter(|decision| decision.player_id == viewer_player_id)
         .map(|decision| crate::engine::GameEngine::offered_cast_costs(&view.state, decision))
         .unwrap_or_default();
+    // Like the costs, the prompts of a decision are its chooser's.
+    view.target_prompts = view
+        .decision
+        .as_ref()
+        .filter(|decision| decision.player_id == viewer_player_id)
+        .map(|decision| crate::engine::GameEngine::offered_target_prompts(&view.state, decision))
+        .unwrap_or_default();
     let mut hidden_instance_ids = BTreeSet::new();
     let viewer_is_sideboarding = view.decision.as_ref().is_some_and(|decision| {
         decision.kind == crate::engine::DecisionKind::Sideboarding
@@ -595,6 +602,7 @@ pub(crate) fn project_ai_state(
             state,
             calculated_stats: BTreeMap::new(),
             cast_costs: BTreeMap::new(),
+            target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(request.clone()),
             error: None,
@@ -3249,6 +3257,7 @@ mod tests {
             },
             calculated_stats: BTreeMap::new(),
             cast_costs: BTreeMap::new(),
+            target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(crate::engine::EngineDecisionRequest {
                 id: "priority:1".to_string(),
