@@ -282,3 +282,56 @@ fn an_ordered_one_white_cost_taps_exactly_two_lands() {
     assert_eq!(untapped(&engine).len(), 5);
     assert!(engine.state.players[0].mana_pool.is_empty());
 }
+
+/// An Aura that grants its land `{T}: Add one mana of any color.` (the
+/// attachment grant): {1}{W} still taps exactly two lands, and the
+/// granted ability is spent at most once.
+#[test]
+fn a_granted_mana_ability_on_an_enchanted_land_pays_exactly_the_cost() {
+    let aura = compile_playable_card(PlayableCardInput {
+        id: "aura".to_string(),
+        face_id: None,
+        is_token: false,
+        is_game_piece: false,
+        is_sideboard: false,
+        power: None,
+        toughness: None,
+        oracle: OracleCardParseRequest {
+            card_name: "Test Sprawl".into(),
+            type_line: "Enchantment — Aura".into(),
+            mana_cost: Some("{G}".into()),
+            oracle_text: Some(
+                "Enchant land\nEnchanted land has \"{T}: Add one mana of any color.\"".into(),
+            ),
+            layout: None,
+            faces: Vec::new(),
+        },
+    })
+    .expect("the Aura compiles")
+    .card;
+    let mut aura = test_instance("z-aura", aura, "player-0");
+    aura.attached_to = Some("a-forest".to_string());
+    let mut engine = main_phase(
+        vec![
+            land("a-forest", "Forest"),
+            land("b-forest", "Forest"),
+            land("c-plains", "Plains"),
+            aura,
+        ],
+        vec![spell("barricade", "{1}{W}")],
+    );
+    let action = cast(&engine, "barricade");
+    assert_eq!(
+        action.payment_sources.len(),
+        2,
+        "{:?}",
+        action.payment_sources
+    );
+
+    engine
+        .apply_priority_action(&action, &mut EmeritusDecisionProvider)
+        .expect("the spell is cast");
+    // One land and the Aura stay untapped.
+    assert_eq!(untapped(&engine).len(), 2);
+    assert!(engine.state.players[0].mana_pool.is_empty());
+}
