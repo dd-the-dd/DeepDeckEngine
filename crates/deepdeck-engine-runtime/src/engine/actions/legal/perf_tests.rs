@@ -1334,7 +1334,7 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // needs and to drop ordered activations a payment does not use: the same
 // actions in the same order, only their payment sources and receipts
 // differ.
-const ALUREN_DIGEST: (usize, &str) = (24, "92c66386c2248385");
+const ALUREN_DIGEST: (usize, &str) = (24, "5efd558ee4cab065");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
 const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
@@ -1343,7 +1343,7 @@ const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
 const CLOUDPOST_DIGEST: (usize, &str) = (56, "7e487f1f64059483");
 const FILTERS_DIGEST: (usize, &str) = (19, "aa048f6c5b77c41f");
-const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "7083dfce42c5e4af");
+const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "39d6237f836b4bd3");
 const UGIN_DIGEST: (usize, &str) = (17, "63216ea40ef58c60");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "05975c962f494135");
 

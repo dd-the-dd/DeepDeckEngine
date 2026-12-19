@@ -641,7 +641,7 @@ impl GameEngine {
             requirement: &ManaRequirement,
             project: &mut P,
             prefix: &mut Vec<ManaActivation>,
-            ranks: &mut Vec<Option<usize>>,
+            ranks: &mut Vec<Option<(u32, usize)>>,
             projections: &mut usize,
             max_tier: u8,
             skipped: &mut bool,
@@ -676,7 +676,6 @@ impl GameEngine {
                 preference.root_pool = Some((state.available_mana.clone(), state.available_life));
             }
             if let Some(payment) = payment_from_world(requirement, prefix, &state) {
-                preference.found_ranks = ranks.clone();
                 return Ok(Some(payment));
             }
 
@@ -729,21 +728,22 @@ impl GameEngine {
             }
             let last_rank = ranks.last().copied().flatten();
             let choices = preference.order(state.choices);
-            for option in choices {
+            for (cost, option) in choices {
                 if option.cost_tier > max_tier {
                     *skipped = true;
                     continue;
                 }
-                // Commuting activations are explored in battlefield order
-                // only: a later-ordered permutation reaches the same world
-                // and is visited after its ordered twin, so it cannot be the
-                // first payment found.
-                if let (Some(last), Some(rank)) = (last_rank, option.commuting_rank)
-                    && rank < last
+                // Commuting activations are explored in one order only, the
+                // hand's preference then battlefield order: a permutation
+                // reaches the same world and is visited after its ordered
+                // twin, so it cannot be the first payment found.
+                let key = option.commuting_rank.map(|rank| (cost, rank));
+                if let (Some(last), Some(key)) = (last_rank, key)
+                    && key < last
                 {
                     continue;
                 }
-                ranks.push(option.commuting_rank);
+                ranks.push(key);
                 prefix.push(ManaActivation {
                     source_id: option.source_id,
                     origin: option.choice.origin.clone(),
@@ -795,7 +795,6 @@ impl GameEngine {
             weights: None,
             source_colors: BTreeMap::new(),
             root_pool: None,
-            found_ranks: Vec::new(),
         };
         for max_tier in 0..=2 {
             let mut skipped = false;
@@ -889,11 +888,12 @@ fn payment_from_world(
 /// sources that add nothing the cost uses (four Forests before the Plains
 /// that pays {W}). Only a payment whose activations add more mana than it
 /// spends can hold such an activation. Each is dropped, the one the hand
-/// needs most first, when the world without it still pays. For commuting
-/// fixed producers that world is the root pool plus their outputs, read
-/// without a projection; any other activation order is projected for each
-/// trial. The trimmed activations are then projected once for real; if
-/// that world does not pay, the payment found is kept unchanged.
+/// needs most first, when the root pool plus the outputs of the activations
+/// kept still pays the cost and those activations' own costs: arithmetic,
+/// without a projection. The trimmed activations are then projected once
+/// for real. Only if that world does not pay (an activation's order
+/// mattered) is each removal projected in turn; a payment no trial
+/// improves is kept unchanged.
 fn trim_ordered_payment<P>(
     requirement: &ManaRequirement,
     payment: ManaPayment,
@@ -914,16 +914,14 @@ where
     let Some((root_pool, root_life)) = &preference.root_pool else {
         return payment;
     };
-    let commuting = preference.found_ranks.len() == payment.activations.len()
-        && preference.found_ranks.iter().all(Option::is_some);
     let next_index = root_pool
         .iter()
         .map(|(index, _, _)| index + 1)
         .max()
         .unwrap_or(0);
+    let activations = payment.activations.clone();
     let kept_activations = |kept: &[bool]| {
-        payment
-            .activations
+        activations
             .iter()
             .zip(kept)
             .filter(|(_, kept)| **kept)
@@ -944,17 +942,11 @@ where
             })
             .and_then(|state| payment_from_world(requirement, trial, &state))
     };
-    let pays = |project: &mut P, kept: &[bool]| {
-        if !commuting {
-            return projected(project, &kept_activations(kept)).is_some();
-        }
+    let pays = |kept: &[bool]| {
         let mut pool = root_pool.clone();
-        for (activation, _) in payment
-            .activations
-            .iter()
-            .zip(kept)
-            .filter(|(_, kept)| **kept)
-        {
+        let mut total = requirement.clone();
+        for (activation, _) in activations.iter().zip(kept).filter(|(_, kept)| **kept) {
+            total.add(&activation.activation_requirement);
             for symbol in &activation.symbols {
                 pool.push((next_index + pool.len(), symbol.clone(), false));
             }
@@ -963,7 +955,7 @@ where
         search_payment(
             &pool,
             &[],
-            requirement,
+            &total,
             &mut used_pool,
             &mut Vec::new(),
             &mut Vec::new(),
@@ -982,17 +974,28 @@ where
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| right.cmp(left));
     let mut kept = vec![true; payment.activations.len()];
-    for (_, index) in candidates {
-        kept[index] = false;
-        if !pays(project, &kept) {
-            kept[index] = true;
+    for (_, index) in &candidates {
+        kept[*index] = false;
+        if !pays(&kept) {
+            kept[*index] = true;
         }
     }
     if kept.iter().all(|kept| *kept) {
         return payment;
     }
-    let trial = kept_activations(&kept);
-    projected(project, &trial).unwrap_or(payment)
+    if let Some(trimmed) = projected(project, &kept_activations(&kept)) {
+        return trimmed;
+    }
+    let mut payment = payment;
+    let mut kept = vec![true; activations.len()];
+    for (_, index) in candidates {
+        kept[index] = false;
+        match projected(project, &kept_activations(&kept)) {
+            Some(trimmed) => payment = trimmed,
+            None => kept[index] = true,
+        }
+    }
+    payment
 }
 
 /// The order in which the ordered search tries one node's activations.
@@ -1005,8 +1008,6 @@ struct OrderedPreference {
     source_colors: BTreeMap<String, [bool; 5]>,
     /// The root world's pool and life, read by `trim_ordered_payment`.
     root_pool: Option<(Vec<(usize, String, bool)>, i32)>,
-    /// The commuting ranks of the activations of the payment found.
-    found_ranks: Vec<Option<usize>>,
 }
 
 impl OrderedPreference {
@@ -1018,13 +1019,14 @@ impl OrderedPreference {
         }
     }
 
-    /// `choices` with those whose source's colors the hand needs least
-    /// first, the projection's order breaking ties. A permutation: every
-    /// activation stays, and with nothing in hand the order is unchanged.
+    /// `choices`, each with its cost, those whose source's colors the hand
+    /// needs least first, the projection's order breaking ties. A
+    /// permutation: every activation stays, and with nothing in hand the
+    /// order is unchanged.
     fn order(
         &mut self,
-        mut choices: Vec<mana_postcost_ordered::OrderedManaChoice>,
-    ) -> Vec<mana_postcost_ordered::OrderedManaChoice> {
+        choices: Vec<mana_postcost_ordered::OrderedManaChoice>,
+    ) -> Vec<(u32, mana_postcost_ordered::OrderedManaChoice)> {
         if self.weights.is_none() {
             for option in &choices {
                 let colors = self
@@ -1044,10 +1046,16 @@ impl OrderedPreference {
             self.weights = Some(mana_hand_preference::color_weights(&self.demand, &supply));
         }
         if self.demand.iter().all(|demand| *demand == 0) {
-            return choices;
+            return choices.into_iter().map(|option| (0, option)).collect();
         }
-        choices.sort_by_cached_key(|option| self.cost(&option.source_id));
-        choices
+        let mut keyed = choices
+            .into_iter()
+            .map(|option| (self.cost(&option.source_id), option))
+            .collect::<Vec<_>>();
+        if !keyed.windows(2).all(|pair| pair[0].0 <= pair[1].0) {
+            keyed.sort_by_key(|(cost, _)| *cost);
+        }
+        keyed
     }
 }
 
