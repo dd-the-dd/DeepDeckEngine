@@ -213,14 +213,62 @@ fn prepare_ability(
 }
 
 /// The labeled spell paragraph `paragraph` read as the continuation of the
-/// spell paragraph `previous` (CR 207.2c: its label has no rules meaning;
-/// CR 608.2c: one spell's instructions in written order). `None` unless the
-/// joined text is one canonical spell ability.
+/// spell paragraphs before it (CR 207.2c: its label has no rules meaning;
+/// CR 608.2c: one spell's instructions in written order, in one lexical
+/// scope). The nearest run of consecutive canonical spell paragraphs of the
+/// same face is tried from the paragraph just before it backwards, so an
+/// antecedent two paragraphs up (`Target creature gets -4/-0 ... / Draw a
+/// card. / Addendum — ..., tap that creature`) is found while a shorter
+/// continuation keeps priority. Returns the index of the first paragraph
+/// the continuation replaces with it; `None` unless one joined text is one
+/// canonical spell ability.
+#[allow(clippy::too_many_arguments)]
+fn continue_spell_paragraph_run(
+    face_name: &str,
+    face_type_line: &str,
+    abilities: &[ParsedOracleAbility],
+    paragraph: &AbilitySource,
+    body_offset: usize,
+    name_context: &NameResolutionContext,
+    named_cards: &CatalogNamedCardIndex,
+    named_tokens: &CatalogNamedTokenIndex,
+    card_structure: &CardStructurePlan,
+) -> Option<(usize, ParsedOracleAbility)> {
+    let run = abilities
+        .iter()
+        .rev()
+        .take_while(|previous| {
+            previous.status == "canonical"
+                && previous.ability_type == "spellAbility"
+                && previous.source.face_id == paragraph.face_id
+        })
+        .count();
+    (1..=run).find_map(|length| {
+        let first = abilities.len() - length;
+        compile_continued_spell_paragraph(
+            face_name,
+            face_type_line,
+            &abilities[first..],
+            paragraph,
+            body_offset,
+            first,
+            name_context,
+            named_cards,
+            named_tokens,
+            card_structure,
+        )
+        .map(|continued| (first, continued))
+    })
+}
+
+/// The labeled spell paragraph `paragraph` read as the continuation of the
+/// consecutive spell paragraphs `previous` (CR 207.2c, 608.2c). `None`
+/// unless the joined text is one canonical spell ability.
 #[allow(clippy::too_many_arguments)]
 fn compile_continued_spell_paragraph(
     face_name: &str,
     face_type_line: &str,
-    previous: &ParsedOracleAbility,
+    previous: &[ParsedOracleAbility],
     paragraph: &AbilitySource,
     body_offset: usize,
     ability_index: usize,
@@ -229,11 +277,17 @@ fn compile_continued_spell_paragraph(
     named_tokens: &CatalogNamedTokenIndex,
     card_structure: &CardStructurePlan,
 ) -> Option<ParsedOracleAbility> {
+    let first = previous.first()?;
     let body = paragraph.text.get(body_offset..)?.trim_start();
+    let previous_text = previous
+        .iter()
+        .map(|ability| ability.source.text.trim_end())
+        .collect::<Vec<_>>()
+        .join(" ");
     let source = AbilitySource {
-        face_id: previous.source.face_id.clone(),
-        text: format!("{} {body}", previous.source.text.trim_end()),
-        line_start: previous.source.line_start,
+        face_id: first.source.face_id.clone(),
+        text: format!("{previous_text} {body}"),
+        line_start: first.source.line_start,
         line_end: paragraph.line_end,
     };
     let PreparedAbility {
@@ -611,24 +665,20 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                 && let CanonicalParseOutcome::Failed { failure, .. } = &parse_outcome
                 && let Some(body_offset) =
                     super::canonical::spell_paragraph_continuation(&entities, failure.state)
-                && let Some(previous) = abilities.last()
-                && previous.status == "canonical"
-                && previous.ability_type == "spellAbility"
-                && previous.source.face_id == source.face_id
-                && let Some(continued) = compile_continued_spell_paragraph(
+                && let Some((first, continued)) = continue_spell_paragraph_run(
                     document.face_name,
                     document.face_type_line,
-                    previous,
+                    &abilities,
                     &source,
                     body_offset,
-                    abilities.len() - 1,
                     &name_context,
                     &named_cards,
                     &named_tokens,
                     &card_structure,
                 )
             {
-                *abilities.last_mut().expect("a previous spell paragraph") = continued;
+                abilities.truncate(first);
+                abilities.push(continued);
                 continue;
             }
 

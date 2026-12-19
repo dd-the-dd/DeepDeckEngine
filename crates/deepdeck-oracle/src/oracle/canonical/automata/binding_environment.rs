@@ -234,6 +234,13 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// triggering player. Only the trigger parent sets it, and only for a
     /// per-object occurrence.
     pub graveyard_holder: bool,
+    /// The singular permanent targets earlier independent steps of the
+    /// program declared (`You may untap target creature. That creature
+    /// gains haste`): targets are declared with the whole ability (CR
+    /// 601.2c), so a later step's nominal anaphor names them. Keyed in the
+    /// step-target space (`step_target_binding`); only the program parent
+    /// sets it (`inherit_program_step_antecedents`).
+    pub inherited_step_targets: Vec<DeclaredTargetAntecedent>,
 }
 
 /// The index space of a producer result read across an outcome connector:
@@ -822,7 +829,15 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.restated_damage_recipient = restated_damage_recipient(effects);
     environment.card_target = program_card_target(effects);
     environment.verbed_targets = super::program_verbed_targets(effects);
-    environment.declared_objects = program_declared_objects(effects);
+    // The targets earlier steps declared come first (CR 601.2c); the keys
+    // of the two spaces never collide.
+    environment.declared_objects = environment
+        .frame
+        .inherited_step_targets
+        .iter()
+        .cloned()
+        .chain(program_declared_objects(effects))
+        .collect();
     environment.chosen_objects = program_chosen_objects(effects);
     environment.damage_source = latest_damage_source(effects);
     environment.declared_damage_source = sole_declared_damage_source(effects);
@@ -1000,11 +1015,94 @@ fn latest_damage_source(effects: &[super::LocalEffectNode]) -> Option<PermanentE
     }
 }
 
+/// The width of the slot space a `you may` sentence's own declarations are
+/// published in (`optional_sentence_target_binding`): an action index and a
+/// slot index of the sentence each fit in it.
+const OPTIONAL_SENTENCE_SLOT_WIDTH: usize = 1 << 8;
+
+/// Whether `binding` is a declaration of one of the `effect_count` actions
+/// of a `you may` sentence the enclosing sequence can publish
+/// (`optional_sentence_target_binding`).
+pub(in crate::oracle::canonical) fn optional_sentence_declaration(
+    binding: super::TargetBinding,
+    effect_count: usize,
+) -> bool {
+    binding.effect_index < effect_count.min(OPTIONAL_SENTENCE_SLOT_WIDTH)
+        && binding.slot_index < OPTIONAL_SENTENCE_SLOT_WIDTH
+}
+
+/// The binding under which the enclosing sequence names the target slot
+/// `inner` that its `you may` sentence at `effect_index` declared (CR
+/// 601.2c: the sentence's targets are declared with the enclosing ability,
+/// whether or not the player performs it). The sentence declares nothing
+/// at the enclosing level, so its slot space holds every slot it declared,
+/// keyed by the sentence's own action and slot.
+pub(in crate::oracle::canonical) fn optional_sentence_target_binding(
+    effect_index: usize,
+    inner: super::TargetBinding,
+) -> super::TargetBinding {
+    super::TargetBinding {
+        effect_index,
+        slot_index: inner.effect_index * OPTIONAL_SENTENCE_SLOT_WIDTH + inner.slot_index,
+    }
+}
+
+/// The index space of the singular permanent targets earlier independent
+/// steps of a program declared (`FrameBindings::inherited_step_targets`):
+/// the `n`th such declaration of the program is keyed
+/// `STEP_TARGET_OFFSET + n`, disjoint from every action index of a step
+/// and below the outcome producer space (`PRIOR_STEP_RESULT_OFFSET`).
+const STEP_TARGET_OFFSET: usize = 1 << 18;
+
+/// The binding of the `ordinal`th target an earlier program step declared.
+pub(in crate::oracle::canonical) fn step_target_binding(ordinal: usize) -> super::TargetBinding {
+    super::TargetBinding {
+        effect_index: STEP_TARGET_OFFSET + ordinal,
+        slot_index: 0,
+    }
+}
+
+/// The singular permanent targets an independent program step declared, in
+/// declaration order, under the step's own bindings: those of a plain
+/// sentence group and of an optional one (`You may untap target
+/// creature.`). Any other step publishes none, so a later reference to
+/// its targets keeps its diagnostic.
+pub(in crate::oracle::canonical) fn program_step_declared_objects(
+    step: &super::EffectProgramNode,
+) -> Vec<DeclaredTargetAntecedent> {
+    match step {
+        super::EffectProgramNode::Sequence(sequence) => program_declared_objects(&sequence.effects),
+        super::EffectProgramNode::Optional { body, .. } => match body.as_ref() {
+            super::EffectProgramNode::Sequence(sequence) => {
+                program_declared_objects(&sequence.effects)
+            }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 /// Every exactly-one permanent target slot the actions read so far declared,
-/// with the binding the lowering records it under (CR 115.1, 601.2c).
+/// with the binding the lowering records it under (CR 115.1, 601.2c). A
+/// `you may` sentence's own declarations are the enclosing sequence's too
+/// (`optional_sentence_target_binding`).
 fn program_declared_objects(effects: &[super::LocalEffectNode]) -> Vec<DeclaredTargetAntecedent> {
     let mut declared = Vec::new();
     for (effect_index, effect) in effects.iter().enumerate() {
+        if let super::LocalEffectNode::OptionalSequence(body) = effect {
+            declared.extend(
+                program_declared_objects(&body.effects)
+                    .into_iter()
+                    .filter(|nested| {
+                        optional_sentence_declaration(nested.binding, body.effects.len())
+                    })
+                    .map(|nested| DeclaredTargetAntecedent {
+                        binding: optional_sentence_target_binding(effect_index, nested.binding),
+                        selector: nested.selector,
+                    }),
+            );
+            continue;
+        }
         let Some(targets) = super::permanent_subject::declared_target_list(effect) else {
             continue;
         };
@@ -1351,6 +1449,18 @@ pub(in crate::oracle::canonical) fn inherit_program_step_antecedents(
     context: &EffectRecognitionContext,
     previous: &super::EffectProgramNode,
 ) -> EffectRecognitionContext {
+    let mut context = context.clone();
+    let base = context.frame.inherited_step_targets.len();
+    context.frame.inherited_step_targets.extend(
+        program_step_declared_objects(previous)
+            .into_iter()
+            .enumerate()
+            .map(|(index, declared)| DeclaredTargetAntecedent {
+                binding: step_target_binding(base + index),
+                selector: declared.selector,
+            }),
+    );
+    let context = &context;
     let sequence = match previous {
         super::EffectProgramNode::Sequence(sequence) => sequence,
         super::EffectProgramNode::Optional { body, .. } => match body.as_ref() {
