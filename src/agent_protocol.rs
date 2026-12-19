@@ -40,6 +40,8 @@ pub enum TimeoutCategory {
     Standard,
     Extended,
     Offline,
+    /// Research runs: an agent may search up to twenty minutes per decision.
+    Research,
 }
 
 impl TimeoutCategory {
@@ -49,6 +51,7 @@ impl TimeoutCategory {
             Self::Standard => 5_000,
             Self::Extended => 30_000,
             Self::Offline => 300_000,
+            Self::Research => 1_200_000,
         })
     }
 
@@ -1045,12 +1048,37 @@ mod tests {
             TimeoutCategory::Standard,
             TimeoutCategory::Extended,
             TimeoutCategory::Offline,
+            TimeoutCategory::Research,
         ] {
             assert_eq!(
                 category.starting_analysis_timeout(),
                 category.decision_timeout() * 5
             );
         }
+    }
+
+    #[test]
+    fn a_research_decision_may_last_past_the_offline_cap() {
+        let category: TimeoutCategory =
+            serde_json::from_value(json!("research")).expect("research is a time control");
+        assert_eq!(category, TimeoutCategory::Research);
+        assert!(category.decision_timeout() > TimeoutCategory::Offline.decision_timeout());
+        let mut clock = DecisionClock::new(DecisionClockConfig {
+            initial_time_ms: 3_600_000,
+            increment_ms: 0,
+            delay_ms: 0,
+            max_decision_ms: Some(1_200_000),
+            reserve_ms: 0,
+        })
+        .expect("valid decision clock");
+        let offline = clock
+            .budget("player-a", 1, TimeoutCategory::Offline.decision_timeout())
+            .expect("offline budget");
+        assert_eq!(offline.allowed_ms, 300_000);
+        let research = clock
+            .budget("player-a", 1, category.decision_timeout())
+            .expect("research budget");
+        assert_eq!(research.allowed_ms, 1_200_000);
     }
 
     #[test]
