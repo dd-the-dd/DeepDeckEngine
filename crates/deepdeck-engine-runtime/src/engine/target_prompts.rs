@@ -58,6 +58,10 @@ fn declaring_rules(state: &GameState, action: &LegalAction) -> Vec<Value> {
     {
         return vec![rule.clone()];
     }
+    // A granted activated ability carries its own rule.
+    if let Some(rule) = action.decisions.get("grantedAbilityRule") {
+        return vec![rule.clone()];
+    }
     let Some(card_id) = action.card_instance_id.as_deref() else {
         return Vec::new();
     };
@@ -84,6 +88,16 @@ fn declaring_rules(state: &GameState, action: &LegalAction) -> Vec<Value> {
         ActionKind::ChooseResolution => Some("triggeredAbility"),
         _ => None,
     };
+    // An activation names its printed rule.
+    if action.kind == ActionKind::ActivateAbility
+        && let Some(rule) = action
+            .decisions
+            .get("abilityRuleIndex")
+            .and_then(Value::as_u64)
+            .and_then(|index| card.definition.printed_rules().get(index as usize))
+    {
+        return vec![rule.clone()];
+    }
     let mut rules = card.definition.rules.clone();
     rules.sort_by_key(|rule| {
         let kind = value_kind(rule);
@@ -161,9 +175,21 @@ fn target_verb(rule: &Value, key: &str) -> String {
         .flatten()
         .find(|effect| reads_target(effect, key))
         .and_then(value_kind);
-    let Some(kind) = effect_kind else {
-        return "Target".to_string();
-    };
+    effect_kind.map_or_else(|| "Target".to_string(), effect_verb)
+}
+
+/// What an ability does, read from its first effect: `Deal damage`,
+/// `Return to hand`. Tells two abilities of one permanent apart.
+pub(super) fn ability_summary(rule: &Value) -> Option<String> {
+    rule["effects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(value_kind)
+        .map(effect_verb)
+}
+
+fn effect_verb(kind: &str) -> String {
     let known = match kind {
         "tapPermanent" | "tap" => Some("Tap"),
         "untapPermanent" | "untap" => Some("Untap"),
@@ -188,7 +214,7 @@ fn target_verb(rule: &Value, key: &str) -> String {
     let mut characters = first.chars();
     match characters.next() {
         Some(initial) => initial.to_ascii_uppercase().to_string() + characters.as_str(),
-        None => "Target".to_string(),
+        None => kind.to_string(),
     }
 }
 
@@ -197,7 +223,12 @@ fn target_verb(rule: &Value, key: &str) -> String {
 pub(super) fn candidates_phrase(candidates: &Value) -> String {
     match value_kind(candidates) {
         Some("permanents") => {
-            let noun = type_noun(&candidates["where"]).unwrap_or_else(|| "permanent".into());
+            let noun = type_noun(&candidates["where"])
+                .or_else(|| {
+                    excluded_type(&candidates["where"])
+                        .map(|excluded| format!("non{excluded} permanent"))
+                })
+                .unwrap_or_else(|| "permanent".into());
             match controller_phrase(&candidates["controller"]) {
                 Some(controller) => format!("{noun} {controller}"),
                 None => noun,
@@ -244,6 +275,14 @@ fn type_noun(filter: &Value) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// `land` for a filter that only excludes one card type.
+fn excluded_type(filter: &Value) -> Option<String> {
+    (value_kind(filter) == Some("not"))
+        .then(|| type_noun(&filter["operand"]))
+        .flatten()
+        .filter(|noun| !noun.contains(' '))
 }
 
 fn controller_phrase(controller: &Value) -> Option<&'static str> {
