@@ -959,20 +959,30 @@ impl DecisionProvider for InteractiveDecisionProvider {
         }
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
-            match agent.choose(&observation, request) {
-                Ok(choice) => return Ok(choice),
+            let failure = match agent.choose(&observation, request) {
+                Ok(choice) => {
+                    let action_id = request.options.get(choice).map(|action| action.id.as_str());
+                    agent.report_resolution(&request.id, action_id, None);
+                    return Ok(choice);
+                }
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
-                Err(error) => eprintln!(
-                    "external agent failed decision {}; using deterministic random fallback: {}",
-                    request.id, error
-                ),
-            }
+                Err(error) => error.to_string(),
+            };
+            eprintln!(
+                "external agent failed decision {}; using deterministic random fallback: {}",
+                request.id, failure
+            );
             let seed = self.player_seed(&request.player_id);
-            return self
+            let choice = self
                 .ai_clients
                 .entry(request.player_id.clone())
                 .or_insert_with(|| RandomAi::seeded(seed))
-                .choose(state, request);
+                .choose(state, request)?;
+            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+                let action_id = request.options.get(choice).map(|action| action.id.as_str());
+                agent.report_resolution(&request.id, action_id, Some(&failure));
+            }
+            return Ok(choice);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
@@ -1007,20 +1017,28 @@ impl DecisionProvider for InteractiveDecisionProvider {
     ) -> Result<i32, EngineError> {
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
-            match agent.choose_number(&observation, request) {
-                Ok(choice) => return Ok(choice),
+            let failure = match agent.choose_number(&observation, request) {
+                Ok(choice) => {
+                    agent.report_resolution(&request.id, None, None);
+                    return Ok(choice);
+                }
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
-                Err(error) => eprintln!(
-                    "external agent failed numeric decision {}; using deterministic random fallback: {}",
-                    request.id, error
-                ),
-            }
+                Err(error) => error.to_string(),
+            };
+            eprintln!(
+                "external agent failed numeric decision {}; using deterministic random fallback: {}",
+                request.id, failure
+            );
             let seed = self.player_seed(&request.player_id);
-            return self
+            let choice = self
                 .ai_clients
                 .entry(request.player_id.clone())
                 .or_insert_with(|| RandomAi::seeded(seed))
-                .choose_number(state, request);
+                .choose_number(state, request)?;
+            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+                agent.report_resolution(&request.id, None, Some(&failure));
+            }
+            return Ok(choice);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
@@ -1071,23 +1089,31 @@ impl DecisionProvider for InteractiveDecisionProvider {
     ) -> Result<Vec<String>, EngineError> {
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
-            match agent.choose_card_instance_ids(&observation, request) {
-                Ok(choice) => return Ok(choice),
+            let failure = match agent.choose_card_instance_ids(&observation, request) {
+                Ok(choice) => {
+                    agent.report_resolution(&request.id, None, None);
+                    return Ok(choice);
+                }
                 Err(error) if Self::agent_clock_expired(&error) => return Err(error),
-                Err(error) => eprintln!(
-                    "external agent failed card selection {}; using deterministic random fallback: {}",
-                    request.id, error
-                ),
+                Err(error) => error.to_string(),
+            };
+            eprintln!(
+                "external agent failed card selection {}; using deterministic random fallback: {}",
+                request.id, failure
+            );
+            let choice = if request.kind == DecisionKind::Sideboarding {
+                Vec::new()
+            } else {
+                let seed = self.player_seed(&request.player_id);
+                self.ai_clients
+                    .entry(request.player_id.clone())
+                    .or_insert_with(|| RandomAi::seeded(seed))
+                    .choose_card_instance_ids(state, request)?
+            };
+            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+                agent.report_resolution(&request.id, None, Some(&failure));
             }
-            if request.kind == DecisionKind::Sideboarding {
-                return Ok(Vec::new());
-            }
-            let seed = self.player_seed(&request.player_id);
-            return self
-                .ai_clients
-                .entry(request.player_id.clone())
-                .or_insert_with(|| RandomAi::seeded(seed))
-                .choose_card_instance_ids(state, request);
+            return Ok(choice);
         }
         if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
             let observation = project_ai_state(state.clone(), request);
