@@ -1,0 +1,304 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "backup/printed-abilities-below",
+  "cases": [
+    {
+      "id": "backup-2-exact-gloomfang-mauler",
+      "request": {
+        "cardName": "Gloomfang Mauler",
+        "typeLine": "Creature — Nightmare",
+        "manaCost": "{5}{B}",
+        "oracleText": "Swampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)\nBackup 2 (When this creature enters, put two +1/+1 counters on target creature. If that's another creature, it gains the following ability until end of turn.)\nMenace",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/1/rule",
+            "equals": {
+              "definition": {
+                "catalogVersion": "2026.11.13-c24",
+                "rulesClause": "backup.cr-702-165a",
+                "rulesEffectiveDate": "2026-11-06",
+                "rulesSection": "702.165a",
+                "templateVersion": 1
+              },
+              "keyword": "backup",
+              "kind": "keywordExpansion",
+              "parameters": {
+                "N": 2
+              },
+              "rules": [
+                {
+                  "declaration": {
+                    "decisions": [
+                      {
+                        "candidates": {
+                          "kind": "permanents",
+                          "where": {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        },
+                        "id": "targetPermanent",
+                        "kind": "chooseTargets",
+                        "maximum": 1,
+                        "minimum": 1
+                      }
+                    ],
+                    "kind": "castingDeclaration"
+                  },
+                  "effects": [
+                    {
+                      "count": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "counter": "+1/+1",
+                      "kind": "putCounters",
+                      "permanent": {
+                        "id": "targetPermanent",
+                        "kind": "chosenTarget"
+                      }
+                    },
+                    {
+                      "condition": {
+                        "kind": "objectMatchesFilter",
+                        "object": {
+                          "id": "targetPermanent",
+                          "kind": "chosenTarget"
+                        },
+                        "where": {
+                          "kind": "and",
+                          "operands": [
+                            {
+                              "kind": "not",
+                              "operand": {
+                                "kind": "isAnchor",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            },
+                            {
+                              "kind": "cardTypeContains",
+                              "value": "Creature"
+                            }
+                          ]
+                        }
+                      },
+                      "else": [],
+                      "kind": "conditional",
+                      "then": [
+                        {
+                          "ability": {
+                            "ability": {
+                              "kind": "menace"
+                            },
+                            "kind": "keywordAbility",
+                            "source": {
+                              "kind": "self"
+                            }
+                          },
+                          "duration": {
+                            "kind": "untilEndOfCurrentTurn"
+                          },
+                          "kind": "grantAbility",
+                          "object": {
+                            "id": "targetPermanent",
+                            "kind": "chosenTarget"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "event": {
+                    "kind": "enterBattlefield",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "kind": "triggeredAbility",
+                  "source": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "backup-1-sibling-keyword-group-boon-bringer-valkyrie",
+      "request": {
+        "cardName": "Boon-Bringer Valkyrie",
+        "typeLine": "Creature — Angel Warrior",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following abilities until end of turn.)\nFlying, first strike, lifelink",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/0/kind",
+            "equals": "grantAbility"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/0/ability/kind",
+            "equals": "keywordAbilityGroup"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/1",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "backup-1-unseen-trigger-and-activated-abilities-below",
+      "request": {
+        "cardName": "Backup Courier",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following abilities until end of turn.)\nWhenever this creature attacks, you gain 1 life.\n{1}, Sacrifice this creature: Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/0/ability/kind",
+            "equals": "triggeredAbility"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/1/ability/kind",
+            "equals": "activatedAbility"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/1/duration/kind",
+            "equals": "untilEndOfCurrentTurn"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/2",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/0/rule",
+            "notContains": "printedAbilitiesBelow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backup-non-backup-abilities-below-skip-a-later-backup",
+      "request": {
+        "cardName": "Backup Twins",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{3}{W}",
+        "oracleText": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following ability until end of turn.)\nBackup 1\nFlying",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/0/ability/ability/kind",
+            "equals": "flying"
+          },
+          {
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/1",
+            "absent": true
+          },
+          {
+            "pointer": "/abilities/1/rule/rules/0/effects/1/then/0/ability/ability/kind",
+            "equals": "flying"
+          }
+        ]
+      }
+    },
+    {
+      "id": "that-s-another-creature-condition-sibling",
+      "request": {
+        "cardName": "Probe Sentry",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, tap target creature. If that's another creature, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
+          {
+            "pointer": "/abilities/0/rule/effects/1/condition/where/operands/0",
+            "equals": {
+              "kind": "not",
+              "operand": {
+                "kind": "isAnchor",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-backup-without-abilities-below",
+      "request": {
+        "cardName": "Backup Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Backup 1 (When this creature enters, put a +1/+1 counter on target creature. If that's another creature, it gains the following ability until end of turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_card_composition_failure",
+            "state": "composition.printed-abilities-below"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-printed-abilities-below-of-another-object",
+      "request": {
+        "cardName": "Grant Probe",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "When this creature enters, target creature gains the abilities of that creature printed below this one until end of turn.\nFlying",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

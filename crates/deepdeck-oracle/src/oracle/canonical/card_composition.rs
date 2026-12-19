@@ -848,6 +848,9 @@ fn compose_card_rules_with_sources(
             });
         }
     }
+    // CR 702.165a: a grant of the abilities printed below the granting one
+    // reads the card's compiled abilities.
+    super::printed_ability_grants::resolve_printed_ability_grants(abilities);
     link_exiles_to_linked_readers(abilities);
     validate_cast_payment_readers(abilities);
     validate_random_outcome_readers(abilities);

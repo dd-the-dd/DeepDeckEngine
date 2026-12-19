@@ -9,6 +9,7 @@ use crate::oracle::characteristic_vocabulary::lookup_landwalk_word;
 
 mod compiled_keyword;
 mod landwalk;
+mod printed_abilities;
 mod quoted_ability;
 mod reminder;
 
@@ -17,6 +18,8 @@ pub(in crate::oracle::canonical) use landwalk::{
 };
 
 use reminder::recognize_optional_keyword_reminder;
+
+pub(in crate::oracle::canonical) use printed_abilities::PRINTED_ABILITIES_BELOW_RULE;
 
 pub(in crate::oracle::canonical) use quoted_ability::{
     GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, quoted_ability_grantee_type_line,
@@ -274,6 +277,13 @@ fn recognize_keyword_atoms(
     resource_commitment: &mut KeywordResourceCommitment,
     preceding: &[KeywordAtomNode],
 ) -> MachineResult<Vec<KeywordAtomNode>> {
+    if quoted_type_line.is_some() && printed_abilities::printed_abilities_below_starts(cursor) {
+        // The abilities printed below this one on the card (CR 702.165a):
+        // a symbolic item the card composition resolves.
+        let node = printed_abilities::recognize_printed_abilities_below(cursor)
+            .inspect_err(|_| *resource_commitment = KeywordResourceCommitment::Failed)?;
+        return Ok(vec![KeywordAtomNode::Quoted(node)]);
+    }
     if let Some(type_line) = quoted_type_line
         && let Some(head) = compiled_keyword::compiled_keyword_head(cursor)
     {
