@@ -157,7 +157,11 @@ fn the_chosen_trigger_is_the_first_to_resolve() {
     };
     engine.resolve_top_stack(&mut provider).unwrap();
     assert_eq!(provider.seen.len(), 1, "the order is chosen once");
-    assert_eq!(engine.state.players[0].life, life + 3, "the life gain resolved");
+    assert_eq!(
+        engine.state.players[0].life,
+        life + 3,
+        "the life gain resolved"
+    );
     assert_eq!(engine.state.players[0].hand.len(), hand, "the draw waits");
     assert_eq!(stack_ids(&engine), ["draw"]);
 }
