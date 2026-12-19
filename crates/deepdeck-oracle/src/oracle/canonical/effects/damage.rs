@@ -688,8 +688,11 @@ pub(in crate::oracle::canonical) fn try_parse_promoted_damage_family(
         Err(failure) => return DamageFamilyParseAttempt::Failed(failure),
     };
     // `A or B` is one resolution choice (CR 608.2d): only the shared program
-    // lowering frames it; this family lowers a plain sequence.
+    // lowering frames it; this family lowers a plain sequence. A postposed
+    // `where X is EXPR` (CR 107.3) defines X for its sentence: the shared
+    // lowering owns that scope, while this family would read X as announced.
     if sequence.connectors.contains(&EffectConnector::Or)
+        || !sequence.where_x.is_empty()
         || sequence.effects.iter().any(|effect| {
             let subject = match effect {
                 LocalEffectNode::PutCounters(node) => Some(&node.permanent),
