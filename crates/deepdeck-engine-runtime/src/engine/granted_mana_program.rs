@@ -377,6 +377,44 @@ impl GameEngine {
         }
     }
 
+    /// Whether an active granted mana ability can be held by a permanent of
+    /// `player_index`. A grant to the permanents its controller controls
+    /// (or to the other players') never reaches a player that relation
+    /// excludes, whatever enters during a payment, and no mana ability
+    /// changes who controls a permanent, so such a grant leaves the excluded
+    /// player's production fixed. Any other selector, and a rejected
+    /// context, reaches every player (as in `has_active_granted_mana_programs`).
+    pub(super) fn has_granted_mana_programs_reaching(&self, player_index: usize) -> bool {
+        let Some(player) = self.state.players.get(player_index) else {
+            return self.has_active_granted_mana_programs();
+        };
+        match self.checked_granted_mana_static_modifier_sites() {
+            Ok(sites) => sites.iter().any(|site| {
+                value_kind(&site.modifier) == Some("grantActivatedAbility")
+                    && value_kind(&site.modifier["ability"]) == Some("manaAbility")
+                    && {
+                        let selector = &site.modifier["objects"];
+                        let relation = &selector["controller"];
+                        let grantor_is_player = site.source.controller == player.id;
+                        match (value_kind(selector), value_kind(relation)) {
+                            (Some("permanents"), Some("controllerOf"))
+                                if source_controller(relation) =>
+                            {
+                                grantor_is_player
+                            }
+                            (Some("permanents"), Some("opponentsOf" | "playersExcept"))
+                                if source_controller(&relation["player"]) =>
+                            {
+                                !grantor_is_player
+                            }
+                            _ => true,
+                        }
+                    }
+            }),
+            Err(_) => true,
+        }
+    }
+
     pub(super) fn certify_granted_mana_characteristics(&self) -> Result<(), EngineError> {
         self.validate_granted_mana_static_context()?;
         let statics = self.battlefield_static_modifiers();

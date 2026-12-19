@@ -368,13 +368,14 @@ impl GameEngine {
         })
     }
 
-    /// Whether no mana activation can change what any producer outputs: no
-    /// world-dependent production modifier (see `requires_ordered_mana_payment`),
-    /// no granted producer, no land mana replacement and no extra mana on a
-    /// land tap. Only then do fixed tap producers commute.
-    fn ordered_production_world_is_fixed(&self) -> bool {
+    /// Whether no mana activation can change what any producer of the paying
+    /// player outputs: no world-dependent production modifier (see
+    /// `requires_ordered_mana_payment`), no granted producer that can reach
+    /// that player's permanents, no land mana replacement and no extra mana
+    /// on a land tap. Only then do fixed tap producers commute.
+    fn ordered_production_world_is_fixed(&self, player_index: usize) -> bool {
         !self.mana_production_requires_postcost(None)
-            && !self.has_active_granted_mana_programs()
+            && !self.has_granted_mana_programs_reaching(player_index)
             && !self
                 .state
                 .rule_modifiers
@@ -468,7 +469,7 @@ impl GameEngine {
             return false;
         };
         let mana_costs = self.activation_costs_are_printed();
-        if !self.ordered_production_world_is_fixed()
+        if !self.ordered_production_world_is_fixed(player_index)
             || !self.mana_abilities_are_once_per_source(player, excluded_sources, mana_costs)
         {
             return false;
@@ -683,7 +684,7 @@ impl GameEngine {
             .players
             .get(player_index)
             .ok_or_else(|| EngineError::new("ordered mana projection player is missing"))?;
-        let fixed_world = shadow.ordered_production_world_is_fixed();
+        let fixed_world = shadow.ordered_production_world_is_fixed(player_index);
         let context =
             mana_projection_context::ManaProjectionContext::for_value_interpretation(shadow);
         // Each source's certified producers, read once for this world: the

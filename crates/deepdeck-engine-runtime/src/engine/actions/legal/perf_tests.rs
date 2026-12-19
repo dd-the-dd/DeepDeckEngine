@@ -1516,3 +1516,73 @@ fn two_color_lands_pay_a_two_white_cost_within_the_search_budget() {
         "four green-or-white lands and four more lands pay {{3}}{{W}}{{W}}"
     );
 }
+
+/// Seven basic lands pay a {5}{U}{U} sorcery while the opponent controls a
+/// grant of a mana ability to its own creatures with a counter. That grant
+/// can never reach the caster's permanents, so their lands still commute and
+/// the ordered search stays within its budget instead of trying every
+/// activation order of seven producers.
+fn foreign_mana_grant_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let island = compiled("Island", "Basic Land — Island", "", "({T}: Add {U}.)", None);
+    let swamp = compiled("Swamp", "Basic Land — Swamp", "", "({T}: Add {B}.)", None);
+    let flood = compiled(
+        "Abyssal Lurker",
+        "Creature — Eldrazi Octopus",
+        "{6}{U}{U}",
+        "Flash\nEmerge {5}{U}{U}\nWhen you cast this spell, tap up to four target permanents.",
+        Some("5/6"),
+    );
+    let small = compiled(
+        "Reef Scout",
+        "Creature — Merfolk",
+        "{1}{U}",
+        "",
+        Some("1/1"),
+    );
+    let large = compiled(
+        "Reef Brute",
+        "Creature — Horror",
+        "{3}{B}{B}",
+        "",
+        Some("5/5"),
+    );
+    let warden = compiled(
+        "Grove Warden",
+        "Creature — Elf Druid",
+        "{2}{G}",
+        "Each creature you control with a counter on it has \"{T}: Add {G}.\"",
+        Some("2/2"),
+    );
+    let bear = compiled("Grove Bear", "Creature — Bear", "{1}{G}", "", Some("2/2"));
+    let mut serial = 950;
+    let mut put = |owner: &str, definition: &CardDefinition| {
+        serial += 1;
+        card_instance(owner, definition, serial)
+    };
+    engine.state.players[0].battlefield = [
+        &island, &island, &island, &island, &swamp, &swamp, &swamp, &small, &large,
+    ]
+    .into_iter()
+    .map(|definition| put("player-0", definition))
+    .collect();
+    engine.state.players[0].hand = vec![put("player-0", &flood)];
+    let mut counted = put("player-1", &bear);
+    counted.counters.insert("+1/+1".to_string(), 2);
+    engine.state.players[1].battlefield = vec![put("player-1", &warden), counted];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+#[test]
+fn an_opponents_mana_grant_leaves_the_casters_lands_commuting() {
+    let actions = foreign_mana_grant_board()
+        .try_legal_priority_actions(0)
+        .unwrap();
+    assert!(
+        actions
+            .iter()
+            .any(|action| action.kind == ActionKind::CastSpell),
+        "four Islands and three Swamps pay {{5}}{{U}}{{U}}"
+    );
+}
