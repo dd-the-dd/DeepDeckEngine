@@ -241,3 +241,44 @@ fn a_scarce_needed_color_weighs_more_than_a_plentiful_one() {
     assert_eq!(island, 0);
     assert!(mountain < plains, "{mountain} < {plains}");
 }
+
+/// {1}{W} paid automatically in the ordered search taps exactly two lands:
+/// the Plains and one Forest, never every Forest before the Plains, and
+/// leaves no mana floating for later spells to miss.
+#[test]
+fn an_ordered_one_white_cost_taps_exactly_two_lands() {
+    let mut engine = main_phase(
+        vec![
+            land("a-forest-1", "Forest"),
+            land("a-forest-2", "Forest"),
+            land("a-forest-3", "Forest"),
+            land("a-forest-4", "Forest"),
+            land("b-plains-1", "Plains"),
+            land("b-plains-2", "Plains"),
+            ancient_tomb("z-tomb"),
+        ],
+        vec![spell("barricade", "{1}{W}")],
+    );
+    let action = cast(&engine, "barricade");
+    assert!(ordered_payment(&action));
+    assert_eq!(
+        action.payment_sources.len(),
+        2,
+        "{:?}",
+        action.payment_sources
+    );
+    assert_eq!(
+        action
+            .payment_sources
+            .iter()
+            .filter(|source| source.contains("plains"))
+            .count(),
+        1
+    );
+
+    engine
+        .apply_priority_action(&action, &mut EmeritusDecisionProvider)
+        .expect("the spell is cast");
+    assert_eq!(untapped(&engine).len(), 5);
+    assert!(engine.state.players[0].mana_pool.is_empty());
+}

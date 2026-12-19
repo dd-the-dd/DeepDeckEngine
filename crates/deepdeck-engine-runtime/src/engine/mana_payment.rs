@@ -672,7 +672,11 @@ impl GameEngine {
                 ));
             }
 
+            if prefix.is_empty() {
+                preference.root_pool = Some((state.available_mana.clone(), state.available_life));
+            }
             if let Some(payment) = payment_from_world(requirement, prefix, &state) {
+                preference.found_ranks = ranks.clone();
                 return Ok(Some(payment));
             }
 
@@ -790,6 +794,8 @@ impl GameEngine {
             demand,
             weights: None,
             source_colors: BTreeMap::new(),
+            root_pool: None,
+            found_ranks: Vec::new(),
         };
         for max_tier in 0..=2 {
             let mut skipped = false;
@@ -882,13 +888,15 @@ fn payment_from_world(
 /// search stops at the first payable world, so it can pass through
 /// sources that add nothing the cost uses (four Forests before the Plains
 /// that pays {W}). Only a payment whose activations add more mana than it
-/// spends can hold such an activation; each is given up, the one the hand
-/// needs most first, when the world without it still pays. Every trial is
-/// a projection of the real activation order, so the result is a payment
-/// the search could have found; a trial that fails keeps the activation.
+/// spends can hold such an activation. Each is dropped, the one the hand
+/// needs most first, when the world without it still pays. For commuting
+/// fixed producers that world is the root pool plus their outputs, read
+/// without a projection; any other activation order is projected for each
+/// trial. The trimmed activations are then projected once for real; if
+/// that world does not pay, the payment found is kept unchanged.
 fn trim_ordered_payment<P>(
     requirement: &ManaRequirement,
-    mut payment: ManaPayment,
+    payment: ManaPayment,
     project: &mut P,
     preference: &OrderedPreference,
 ) -> ManaPayment
@@ -900,9 +908,72 @@ where
         .iter()
         .map(|activation| activation.symbols.len())
         .sum::<usize>();
-    if produced <= payment.pool_indices.len() {
+    if produced <= payment.pool_indices.len() || requirement.snow > 0 {
         return payment;
     }
+    let Some((root_pool, root_life)) = &preference.root_pool else {
+        return payment;
+    };
+    let commuting = preference.found_ranks.len() == payment.activations.len()
+        && preference.found_ranks.iter().all(Option::is_some);
+    let next_index = root_pool
+        .iter()
+        .map(|(index, _, _)| index + 1)
+        .max()
+        .unwrap_or(0);
+    let kept_activations = |kept: &[bool]| {
+        payment
+            .activations
+            .iter()
+            .zip(kept)
+            .filter(|(_, kept)| **kept)
+            .map(|(activation, _)| activation.clone())
+            .collect::<Vec<_>>()
+    };
+    let projected = |project: &mut P, trial: &[ManaActivation]| {
+        project(trial)
+            .ok()
+            .filter(|state| {
+                state
+                    .available_mana
+                    .iter()
+                    .map(|(index, _, _)| *index)
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    == state.available_mana.len()
+            })
+            .and_then(|state| payment_from_world(requirement, trial, &state))
+    };
+    let pays = |project: &mut P, kept: &[bool]| {
+        if !commuting {
+            return projected(project, &kept_activations(kept)).is_some();
+        }
+        let mut pool = root_pool.clone();
+        for (activation, _) in payment
+            .activations
+            .iter()
+            .zip(kept)
+            .filter(|(_, kept)| **kept)
+        {
+            for symbol in &activation.symbols {
+                pool.push((next_index + pool.len(), symbol.clone(), false));
+            }
+        }
+        let mut used_pool = vec![false; pool.len()];
+        search_payment(
+            &pool,
+            &[],
+            requirement,
+            &mut used_pool,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            *root_life,
+            &mut 0,
+            &mut BTreeSet::new(),
+        )
+    };
     let mut candidates = payment
         .activations
         .iter()
@@ -910,32 +981,18 @@ where
         .map(|(index, activation)| (preference.cost(&activation.source_id), index))
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| right.cmp(left));
-    let activations = payment.activations.clone();
-    let mut kept = vec![true; activations.len()];
+    let mut kept = vec![true; payment.activations.len()];
     for (_, index) in candidates {
         kept[index] = false;
-        let trial = activations
-            .iter()
-            .zip(&kept)
-            .filter(|(_, kept)| **kept)
-            .map(|(activation, _)| activation.clone())
-            .collect::<Vec<_>>();
-        let trimmed = project(&trial).ok().and_then(|state| {
-            let distinct = state
-                .available_mana
-                .iter()
-                .map(|(index, _, _)| *index)
-                .collect::<BTreeSet<_>>();
-            (distinct.len() == state.available_mana.len())
-                .then(|| payment_from_world(requirement, &trial, &state))
-                .flatten()
-        });
-        match trimmed {
-            Some(trimmed) => payment = trimmed,
-            None => kept[index] = true,
+        if !pays(project, &kept) {
+            kept[index] = true;
         }
     }
-    payment
+    if kept.iter().all(|kept| *kept) {
+        return payment;
+    }
+    let trial = kept_activations(&kept);
+    projected(project, &trial).unwrap_or(payment)
 }
 
 /// The order in which the ordered search tries one node's activations.
@@ -946,6 +1003,10 @@ struct OrderedPreference {
     /// Every color each root producer can add: spending it for one of its
     /// outputs gives up the others.
     source_colors: BTreeMap<String, [bool; 5]>,
+    /// The root world's pool and life, read by `trim_ordered_payment`.
+    root_pool: Option<(Vec<(usize, String, bool)>, i32)>,
+    /// The commuting ranks of the activations of the payment found.
+    found_ranks: Vec<Option<usize>>,
 }
 
 impl OrderedPreference {

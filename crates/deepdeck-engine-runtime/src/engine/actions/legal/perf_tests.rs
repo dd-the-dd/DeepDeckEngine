@@ -1329,12 +1329,12 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // rule 3 instead of rule 1, the actions are otherwise identical), and the
 // commander_signet board's before Glacial Fortress, Arcane Signet and
 // Exotic Orchard joined that bound. The cloudpost, filters,
-// commander_signet, ugin and eldrazi_confluence digests were re-recorded
+// commander_signet, ugin, eldrazi_confluence and aluren digests were re-recorded
 // when automatic payment began to keep the colors the rest of the hand
 // needs and to drop ordered activations a payment does not use: the same
 // actions in the same order, only their payment sources and receipts
 // differ.
-const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
+const ALUREN_DIGEST: (usize, &str) = (24, "92c66386c2248385");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
 const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
