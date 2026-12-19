@@ -1448,7 +1448,15 @@ pub(in crate::oracle::canonical) fn inherit_sequence_antecedents(
     // pronoun names the card the exile produced (CR 400.7, 608.2c), read
     // from the producer's observed exile collection; the enclosing
     // ability's subject (`When this creature enters`) is no antecedent of it.
-    if exiles_another_object(last) {
+    // A payment names no object (CR 118.1): after `exile target creature.
+    // ... you may pay {3}{B}.` the exile is still the latest object action.
+    let object_action = sequence
+        .effects
+        .iter()
+        .rev()
+        .find(|effect| !super::is_payment_instruction(effect))
+        .unwrap_or(last);
+    if exiles_another_object(object_action) {
         inherited.permanent_subject_scope = PermanentSubjectScope::Local(None);
         inherited.permanent_subject_selector = None;
         return inherited;

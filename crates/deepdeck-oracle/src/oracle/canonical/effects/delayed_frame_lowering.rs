@@ -510,6 +510,107 @@ pub(super) fn apply_delayed_frames(
     Ok(())
 }
 
+/// The delayed step frame of an outcome producer whose outcome belongs to the
+/// created trigger: the frame governs the whole final sentence of `producer`
+/// (`At the beginning of the next end step, you may pay {2}.`) and has no
+/// intervening `if`. The outcome sentence (`If you do|don't, ...`) restates
+/// that delayed instruction, so it is performed by the delayed trigger when
+/// that instruction is (CR 603.7, 608.2c). Returns the frame's first action.
+pub(in crate::oracle::canonical) fn outcome_delayed_step_frame(
+    producer: &EffectSequenceNode,
+) -> Option<usize> {
+    producer
+        .delayed
+        .iter()
+        .find(|frame| {
+            frame.whole_sentence
+                && frame.end_effect == producer.effects.len()
+                && frame.intervening.is_none()
+                && matches!(frame.rule, EffectCreatedRuleNode::Step(_))
+        })
+        .map(|frame| frame.first_effect)
+}
+
+/// Moves a lowered outcome block into the delayed step trigger whose
+/// instruction it observes (`outcome_delayed_step_frame`). The trigger's
+/// actions become the whole outcome program; the outcome sentences, lowered
+/// outside the frame, capture the objects and players they read exactly as
+/// the delayed instruction does (CR 603.7c), and may read only results
+/// bound before the trigger was created (`before`, `inherited_bindings`).
+pub(in crate::oracle::canonical) fn extend_delayed_step_trigger(
+    cursor: &mut OracleTokenCursor<'_>,
+    install: &mut Value,
+    mut effects: Vec<Value>,
+    first_effect: usize,
+    before: &[Value],
+    inherited_bindings: &BTreeSet<String>,
+) -> MachineResult<()> {
+    cursor.enter("lower.delayed.outcome");
+    cursor.require(
+        install["kind"] == "installDelayedStepTrigger" && install.get("condition").is_none(),
+        "a delayed step trigger without an intervening `if` whose instruction the outcome observes",
+    )?;
+    let mut captures = Captures::new(first_effect);
+    if let Some(existing) = install["captureReferences"].as_array() {
+        for entry in existing {
+            let binding = entry["binding"]
+                .as_str()
+                .ok_or_else(|| cursor.fail("a named capture of the delayed trigger"))?;
+            captures
+                .references
+                .push((entry["reference"].clone(), binding.to_owned()));
+        }
+    }
+    let own_targets = BTreeSet::new();
+    effects.iter_mut().for_each(|effect| {
+        capture_references(
+            effect,
+            None,
+            None,
+            EventScope::Step,
+            &own_targets,
+            &mut captures,
+        )
+    });
+    cursor.require(
+        captures.untransported.is_none(),
+        "delayed outcome actions reading only results bound earlier, single objects and players the trigger captures",
+    )?;
+    let inside = binding_use(&effects);
+    let captured_names = captures.names();
+    let mut earlier = binding_use(before);
+    if before.iter().any(super::creates_tokens) {
+        earlier.produced.insert(CREATED_TOKENS_BINDING.to_owned());
+    }
+    let captured = inside
+        .read
+        .difference(&inside.produced)
+        .filter(|binding| !captured_names.contains(*binding))
+        .cloned()
+        .collect::<Vec<_>>();
+    cursor.require(
+        captured.iter().all(|binding| {
+            earlier.produced.contains(binding) || inherited_bindings.contains(binding)
+        }) && inside
+            .decisions_read
+            .iter()
+            .all(|decision| inside.produced.contains(decision)),
+        "delayed outcome actions whose bound operands are produced before the trigger",
+    )?;
+    install["effects"] = Value::Array(effects);
+    if let Some(fields) = install.as_object_mut() {
+        fields.remove("captureBindings");
+        fields.remove("captureReferences");
+    }
+    if !captured.is_empty() {
+        install["captureBindings"] = json!(captured);
+    }
+    if !captures.references.is_empty() {
+        install["captureReferences"] = captures.lowered();
+    }
+    Ok(())
+}
+
 /// The end of a created trigger's range over its own sentence and the
 /// immediately following actions of the program that read a result its
 /// actions produce (`When that creature dies this turn, exile ... cards ...,

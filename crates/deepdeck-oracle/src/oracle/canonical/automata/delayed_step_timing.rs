@@ -50,6 +50,12 @@ pub(in crate::oracle::canonical) struct DelayedFrameNode {
     /// the lowering checks its condition when the trigger would trigger and
     /// as it resolves, never when the creating ability resolves.
     pub intervening: Option<usize>,
+    /// The range is every action of the sentence that states its timing: a
+    /// preposed `At the beginning of ..., ACTIONS.` or a trailing timing
+    /// after the sentence's only action. An outcome sentence after it (`If
+    /// you do|don't, ...`) restates the delayed instruction itself, so it
+    /// belongs to the created trigger (CR 603.7, 608.2c).
+    pub whole_sentence: bool,
 }
 
 impl DelayedFrameNode {

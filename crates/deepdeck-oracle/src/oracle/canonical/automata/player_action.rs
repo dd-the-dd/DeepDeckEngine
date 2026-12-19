@@ -596,6 +596,23 @@ pub(in crate::oracle::canonical) struct PlayerActionNode {
     pub action: SingularPlayerAction,
 }
 
+/// A player's payment instruction (`pay {3}{B}`, `you may pay {2}`): it
+/// pays a resource and introduces no object or card antecedent (CR 118.1),
+/// so a later pronoun still names the object an earlier action affected.
+pub(in crate::oracle::canonical) fn is_payment_instruction(
+    effect: &super::LocalEffectNode,
+) -> bool {
+    match effect {
+        super::LocalEffectNode::PlayerAction(node) => {
+            matches!(node.action, SingularPlayerAction::Pay(_))
+        }
+        super::LocalEffectNode::OptionalSequence(body) => {
+            !body.effects.is_empty() && body.effects.iter().all(is_payment_instruction)
+        }
+        _ => false,
+    }
+}
+
 /// A nonmatching action restores the cursor and leaves established readers in
 /// charge. An action headed by a supported verb owns its complete child tail.
 pub(in crate::oracle::canonical) fn try_recognize_player_action(

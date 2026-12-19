@@ -299,13 +299,34 @@ fn lower_unlimited_program_step<E>(
         // ones those sentences left. A reflexive ability is its own
         // resolution and reads no observation of this one (CR 603.12).
         let before = scope.clone();
+        // A declined body after a producer that also runs earlier sentences
+        // reads the cards those sentences observed (`exile up to one other
+        // target creature. At the beginning of the next end step, you may
+        // pay {3}{B}. If you don't, return that card ...`).
+        let body_reads_producer_cards = match (outcome, producer_scope) {
+            (PerformanceOutcome::Performed, _)
+            | (PerformanceOutcome::Declined, ProducerScope::FinalInstruction) => true,
+            _ => false,
+        };
         scope.set_continuation_reads_cards(
-            *outcome == PerformanceOutcome::Performed
+            body_reads_producer_cards
                 && super::effect_sequence::reads_card_collection_reference(
                     &body.inner_sequence().effects,
                 ),
         );
         let producer = action.inner_sequence();
+        // The producer's closing payment (`you may pay {3}{B}`) observes no
+        // cards: the body reads what the action before it observed.
+        if *producer_scope == ProducerScope::FinalInstruction {
+            scope.set_continuation_transparent_tail(
+                producer
+                    .effects
+                    .iter()
+                    .rev()
+                    .take_while(|effect| is_payment_instruction(effect))
+                    .count(),
+            );
+        }
         let mut action = lower_with(cursor, producer, scope)?;
         scope.set_continuation_reads_cards(false);
         // Every outcome sentence names the producer's player targets (`If
@@ -396,6 +417,14 @@ fn lower_unlimited_program_step<E>(
         let mut paths = vec![&produced, &after_body];
         paths.extend(after_otherwise.as_ref());
         scope.continue_after_paths(&before, &paths);
+        // `At the beginning of the next end step, you may pay {2}. If you
+        // don't, ...`: the outcome observes the delayed instruction, so the
+        // whole block is the created trigger's (CR 603.7, 608.2c).
+        let delayed =
+            super::outcome_delayed_step_frame(producer).map(|first_effect| DelayedOutcome {
+                first_effect,
+                inherited_bindings: before.allocated_binding_ids(),
+            });
         return lower_action_outcome(
             cursor,
             permission.as_ref(),
@@ -405,6 +434,7 @@ fn lower_unlimited_program_step<E>(
             *outcome,
             body,
             otherwise,
+            delayed,
         )
         .and_then(|mut lowered| {
             if *result_each_object {
@@ -834,6 +864,15 @@ enum OutcomeInstructionRole {
 /// (`performAction`). A producer that extends over earlier sentences (whose
 /// antecedents its own sentence reads) runs them first, unmeasured: the
 /// outcome observes only its final instruction.
+/// The delayed step trigger an outcome block belongs to: the frame's first
+/// action names its captures, and the bindings of earlier sentences are the
+/// results the trigger may read.
+struct DelayedOutcome {
+    first_effect: usize,
+    inherited_bindings: std::collections::BTreeSet<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn lower_action_outcome(
     cursor: &mut OracleTokenCursor<'_>,
     permission: Option<&LocalPlayerReference>,
@@ -843,6 +882,7 @@ fn lower_action_outcome(
     outcome: PerformanceOutcome,
     body: LoweredEffectSequence,
     otherwise: Option<LoweredEffectSequence>,
+    delayed: Option<DelayedOutcome>,
 ) -> MachineResult<LoweredEffectSequence> {
     let LoweredEffectSequence {
         decisions: mut declarations,
@@ -857,17 +897,18 @@ fn lower_action_outcome(
         ProducerScope::FinalInstruction if result.is_some() => Vec::new(),
         ProducerScope::FinalInstruction => {
             cursor.enter("lower.program.outcome.final-instruction");
-            // Only a node that wraps its whole sentence (a sentence condition
-            // or the sentence's own permission) is known to be that
-            // sentence's instruction; any other final effect may be one of
-            // several actions of the final sentence.
+            // Only a node that wraps its whole sentence (a sentence condition,
+            // the sentence's own permission, or the delayed trigger its
+            // timing creates) is known to be that sentence's instruction; any
+            // other final effect may be one of several actions of the final
+            // sentence.
             let last = effects
                 .pop()
                 .filter(|last| {
                     matches!(
                         last["kind"].as_str(),
                         Some("conditional" | "optionalEffects")
-                    )
+                    ) || (delayed.is_some() && last["kind"] == "installDelayedStepTrigger")
                 })
                 .ok_or_else(|| {
                     cursor
@@ -883,8 +924,39 @@ fn lower_action_outcome(
         }
         None => None,
     };
+    // The delayed trigger's own actions are the instruction the outcome
+    // observes; the lowered block then replaces them inside the trigger.
+    let delayed = match delayed {
+        Some(delayed) => {
+            cursor.enter("lower.program.outcome.delayed-instruction");
+            let [install] = effects.as_slice() else {
+                return Err(
+                    cursor.fail("one delayed step trigger whose instruction the outcome observes")
+                );
+            };
+            let install = install.clone();
+            effects = install["effects"]
+                .as_array()
+                .cloned()
+                .ok_or_else(|| cursor.fail("the delayed trigger's lowered instruction"))?;
+            Some((install, delayed))
+        }
+        None => None,
+    };
     let optional = player.is_some();
-    let lowered = lower_gated_outcome(cursor, player, effects, result, outcome, body, otherwise)?;
+    let mut lowered =
+        lower_gated_outcome(cursor, player, effects, result, outcome, body, otherwise)?;
+    if let Some((mut install, delayed)) = delayed {
+        super::extend_delayed_step_trigger(
+            cursor,
+            &mut install,
+            std::mem::take(&mut lowered.effects),
+            delayed.first_effect,
+            &prefix,
+            &delayed.inherited_bindings,
+        )?;
+        lowered.effects = vec![install];
+    }
     declarations.extend(lowered.decisions);
     cursor.enter(if optional {
         "lower.program.optional-action.declarations"
@@ -1023,10 +1095,35 @@ fn lower_gated_outcome(
     if let Some(result) = result {
         return lower_reflexive_result(cursor, player, effects, result, body);
     }
+    // `Pay {3}{U}{U}. If you don't, ...` (CR 118.12): the controller is
+    // never forced to pay mana, so the written payment instruction is the
+    // offer `you may pay {3}{U}{U}` the outcome observes, the same optional
+    // resolution cost as its permission form.
+    if player.is_none()
+        && outcome != PerformanceOutcome::Reflexive
+        && declinable_mana_payment(&effects)
+    {
+        cursor.enter("lower.program.outcome.declinable-payment");
+        return lower_optional_action(cursor, controller(), effects, outcome, body, otherwise);
+    }
     match player {
         Some(player) => lower_optional_action(cursor, player, effects, outcome, body, otherwise),
         None => lower_performed_action(cursor, effects, outcome, body, otherwise),
     }
+}
+
+/// The controller's payment of a fixed mana cost (`pay {3}{U}{U}`), the one
+/// instruction a player may always decline by not activating mana
+/// abilities (CR 118.12, 605.3a).
+fn declinable_mana_payment(effects: &[Value]) -> bool {
+    matches!(
+        effects,
+        [payment] if payment["kind"] == "payCost"
+            && payment["player"] == controller()
+            && payment["cost"]["kind"] == "payMana"
+            && payment["cost"]["manaCost"].is_string()
+            && payment["cost"].get("genericAmount").is_none()
+    )
 }
 
 /// `effect` with every reference to the ability controller replaced by the

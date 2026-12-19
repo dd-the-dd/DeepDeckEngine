@@ -163,6 +163,9 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// the sequence's last action observes what it moved as if a later
     /// action of the sequence read it (CR 608.2c).
     continuation_reads_cards: bool,
+    /// The trailing actions of the sequence lowered next that observe no
+    /// cards (a payment): the continuation reads the observation before them.
+    continuation_transparent_tail: usize,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -327,6 +330,17 @@ impl CardCollectionMemory {
     /// collection reference after the sequence lowered next.
     pub(in crate::oracle::canonical) fn set_continuation_reads_cards(&mut self, reads: bool) {
         self.continuation_reads_cards = reads;
+        if !reads {
+            self.continuation_transparent_tail = 0;
+        }
+    }
+
+    /// The continuation set by `set_continuation_reads_cards` reads past the
+    /// `tail` last actions of the sequence lowered next, which observe no
+    /// cards (`exile target creature. You may pay {2}. If you don't, return
+    /// that card ...` read as one producer).
+    pub(in crate::oracle::canonical) fn set_continuation_transparent_tail(&mut self, tail: usize) {
+        self.continuation_transparent_tail = tail;
     }
 
     /// Whether a card collection reference follows the action at `index`
@@ -337,7 +351,7 @@ impl CardCollectionMemory {
         index: usize,
         length: usize,
     ) -> bool {
-        self.continuation_reads_cards && index + 1 == length
+        self.continuation_reads_cards && index + 1 + self.continuation_transparent_tail == length
     }
 
     /// An instruction of this resolution created tokens: a later step's
@@ -364,6 +378,7 @@ impl CardCollectionMemory {
                 .insert(MOVED_ONTO_BATTLEFIELD_BINDING.to_string());
         }
         self.continuation_reads_cards = false;
+        self.continuation_transparent_tail = 0;
     }
 
     /// The antecedent scope after a block whose `paths` are its alternative
