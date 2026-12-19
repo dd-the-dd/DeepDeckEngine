@@ -218,3 +218,7 @@ impl GameEngine {
             .collect())
     }
 }
+
+#[cfg(test)]
+#[path = "static_condition_recursion_tests.rs"]
+mod static_condition_recursion_tests;

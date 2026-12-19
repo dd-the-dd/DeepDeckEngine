@@ -522,16 +522,17 @@ impl GameEngine {
         )
     }
 
+    pub(in crate::engine) fn card_draw_is_prevented(&self, player_id: &str) -> bool {
+        self.battlefield_static_modifiers()
+            .iter()
+            .any(|(_, modifier)| value_kind(modifier) == Some("preventPlayersDrawCards"))
+            || self.static_draw_limit_reached(player_id)
+            || self.player_draw_prohibited(player_id)
+    }
+
     fn draw_one_card_without_state_check(&mut self, player_id: &str) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
-        let draw_prevented = self
-            .battlefield_static_modifiers()
-            .iter()
-            .any(|(_, modifier)| value_kind(modifier) == Some("preventPlayersDrawCards"));
-        let draw_prevented = draw_prevented
-            || self.static_draw_limit_reached(player_id)
-            || self.player_draw_prohibited(player_id);
-        if draw_prevented {
+        if self.card_draw_is_prevented(player_id) {
             self.record_event(
                 "cardDrawPrevented",
                 Some(player_id.to_string()),
@@ -644,6 +645,7 @@ impl GameEngine {
                 continue;
             }
             if dredge_cards.is_empty() {
+                self.impose_next_draw(provider, player_id)?;
                 self.draw_one_card_without_state_check(player_id)?;
                 continue;
             }
@@ -700,6 +702,7 @@ impl GameEngine {
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
             else {
+                self.impose_next_draw(provider, player_id)?;
                 self.draw_one_card_without_state_check(player_id)?;
                 continue;
             };

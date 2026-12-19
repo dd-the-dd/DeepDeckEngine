@@ -410,6 +410,8 @@ impl GameEngine {
         });
         revealed.extend(prohibited);
         self.state.players[player_index].library.extend(revealed);
+        let shuffled_player_id = self.state.players[player_index].id.clone();
+        self.forget_imposed_library_cards(&shuffled_player_id);
         self.state.players[player_index]
             .library
             .shuffle(&mut self.rng);

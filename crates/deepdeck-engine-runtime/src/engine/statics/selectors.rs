@@ -248,7 +248,10 @@ impl GameEngine {
     pub(in crate::engine) fn battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
         // While layer-6 grants are collected the result differs (granted
         // statics are hidden), so only the ordinary read is shared.
-        let shareable = !self.collecting_rule_grants.get();
+        // A read nested in this engine's own collection is partial (see
+        // `collect_battlefield_static_modifiers`), so it is never shared.
+        let shareable =
+            !self.collecting_rule_grants.get() && !StaticConditionCollection::active(self);
         if shareable && let Some(cached) = StaticModifierFrame::get(self) {
             return cached;
         }
@@ -259,16 +262,32 @@ impl GameEngine {
         modifiers
     }
 
+    /// The active static modifiers. Collecting them evaluates the conditions
+    /// of conditional static abilities and grants, and such a condition can
+    /// read effective characteristics (`as long as enchanted permanent is a
+    /// creature`), which read these modifiers again. A read nested in the
+    /// evaluation of those conditions sees only the unconditional modifiers: the
+    /// conditions being evaluated never depend on themselves, and the
+    /// collection cannot recurse without bound.
     fn collect_battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
         #[cfg(test)]
         STATIC_MODIFIER_COLLECTIONS.with(|count| count.set(count.get() + 1));
-        self.with_granted_static_modifiers(
-            self.battlefield_static_modifier_sites()
+        let sites = self.battlefield_static_modifier_sites();
+        let Some(collection) = StaticConditionCollection::enter(self) else {
+            return sites
                 .into_iter()
-                .filter(|site| self.static_modifier_site_is_active(site))
+                .filter(|site| site.outer_rule_supported && site.outer_condition.is_none())
                 .map(|site| (site.source, site.modifier))
-                .collect(),
-        )
+                .collect();
+        };
+        let active = sites
+            .into_iter()
+            .filter(|site| self.static_modifier_site_is_active(site))
+            .map(|site| (site.source, site.modifier))
+            .collect();
+        // Grant conditions are bounded by the grant layer's own guard.
+        drop(collection);
+        self.with_granted_static_modifiers(active)
     }
 
     pub(in crate::engine) fn eminence_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
@@ -363,5 +382,49 @@ impl Drop for StaticModifierFrame {
         if self.installed {
             STATIC_MODIFIER_FRAME.with(|frame| *frame.borrow_mut() = None);
         }
+    }
+}
+
+thread_local! {
+    /// Addresses of the engines whose static modifiers this thread is
+    /// collecting.
+    static STATIC_CONDITION_COLLECTIONS: std::cell::RefCell<Vec<usize>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Marks one engine's static-modifier collection in progress on this thread.
+/// Engines cloned meanwhile (projected worlds) have other addresses and
+/// collect normally.
+struct StaticConditionCollection {
+    address: usize,
+}
+
+impl StaticConditionCollection {
+    fn active(engine: &GameEngine) -> bool {
+        let address = std::ptr::from_ref(engine) as usize;
+        STATIC_CONDITION_COLLECTIONS.with(|engines| engines.borrow().contains(&address))
+    }
+
+    /// `None` when this engine's collection is already in progress.
+    fn enter(engine: &GameEngine) -> Option<Self> {
+        let address = std::ptr::from_ref(engine) as usize;
+        STATIC_CONDITION_COLLECTIONS.with(|engines| {
+            let mut engines = engines.borrow_mut();
+            (!engines.contains(&address)).then(|| {
+                engines.push(address);
+                Self { address }
+            })
+        })
+    }
+}
+
+impl Drop for StaticConditionCollection {
+    fn drop(&mut self) {
+        STATIC_CONDITION_COLLECTIONS.with(|engines| {
+            let mut engines = engines.borrow_mut();
+            if let Some(index) = engines.iter().rposition(|address| *address == self.address) {
+                engines.remove(index);
+            }
+        });
     }
 }
