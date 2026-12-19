@@ -825,6 +825,419 @@
           }
         ]
       }
+    },
+    {
+      "id": "real-panharmonicon-entering-cause",
+      "request": {
+        "cardName": "Panharmonicon",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "kind": "staticAbility",
+              "source": {
+                "kind": "self"
+              },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "modifiers": [
+                {
+                  "kind": "multiplyTriggeredAbility",
+                  "sources": {
+                    "kind": "permanents",
+                    "where": null,
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "additionalTriggers": 1,
+                  "eventWhere": {
+                    "kind": "permanentEntered",
+                    "object": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Artifact"
+                          },
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Creature"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-isshin-attacking-cause",
+      "request": {
+        "cardName": "Isshin, Two Heavens as One",
+        "typeLine": "Legendary Creature — Human Samurai",
+        "manaCost": "{R}{W}{B}",
+        "oracleText": "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "kind": "staticAbility",
+              "source": {
+                "kind": "self"
+              },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "modifiers": [
+                {
+                  "kind": "multiplyTriggeredAbility",
+                  "sources": {
+                    "kind": "permanents",
+                    "where": null,
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "additionalTriggers": 1,
+                  "eventWhere": {
+                    "kind": "declaredAttacker",
+                    "object": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-traveling-chocobo-controlled-entering-cause",
+      "request": {
+        "cardName": "Traveling Chocobo",
+        "typeLine": "Creature — Bird",
+        "manaCost": "{2}{G}",
+        "oracleText": "If a land or Bird you control entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "kind": "staticAbility",
+              "source": {
+                "kind": "self"
+              },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "modifiers": [
+                {
+                  "kind": "multiplyTriggeredAbility",
+                  "sources": {
+                    "kind": "permanents",
+                    "where": null,
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "additionalTriggers": 1,
+                  "eventWhere": {
+                    "kind": "permanentEntered",
+                    "object": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "or",
+                        "operands": [
+                          {
+                            "kind": "cardTypeContains",
+                            "value": "Land"
+                          },
+                          {
+                            "kind": "subtypeContains",
+                            "value": "Bird"
+                          }
+                        ]
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-controlled-enchantment-entry-creature-sources",
+      "request": {
+        "cardName": "Multiplicity Contract",
+        "typeLine": "Artifact",
+        "manaCost": "{0}",
+        "oracleText": "If an enchantment you control entering causes a triggered ability of a creature you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "kind": "staticAbility",
+              "source": {
+                "kind": "self"
+              },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "modifiers": [
+                {
+                  "kind": "multiplyTriggeredAbility",
+                  "sources": {
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "cardTypeContains",
+                      "value": "Creature"
+                    },
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  "additionalTriggers": 1,
+                  "eventWhere": {
+                    "kind": "permanentEntered",
+                    "object": {
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Enchantment"
+                      },
+                      "controller": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-twinflame-another-source-it-triggers",
+      "request": {
+        "cardName": "Twinflame Travelers",
+        "typeLine": "Creature — Elemental Sorcerer",
+        "manaCost": "{2}{U}{R}",
+        "oracleText": "If a triggered ability of another Elemental you control triggers, it triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "recognizer": "native",
+            "rule": {
+              "kind": "staticAbility",
+              "source": {
+                "kind": "self"
+              },
+              "activeWhile": {
+                "kind": "inZone",
+                "object": {
+                  "kind": "self"
+                },
+                "zone": {
+                  "kind": "battlefield"
+                }
+              },
+              "modifiers": [
+                {
+                  "kind": "multiplyTriggeredAbility",
+                  "sources": {
+                    "kind": "permanents",
+                    "where": {
+                      "kind": "subtypeContains",
+                      "value": "Elemental"
+                    },
+                    "controller": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    },
+                    "excludeSource": true
+                  },
+                  "additionalTriggers": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "reject-player-drawing-cause",
+      "request": {
+        "cardName": "Krang, the All-Powerful",
+        "typeLine": "Legendary Artifact Creature — Utrom Robot",
+        "manaCost": "{4}{U}",
+        "oracleText": "If a player drawing a card causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start",
+            "expectedContains": "object predicate"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reject-entering-or-leaving-cause",
+      "request": {
+        "cardName": "Gandalf the White",
+        "typeLine": "Legendary Creature — Avatar Wizard",
+        "manaCost": "{3}{W}{W}",
+        "oracleText": "If a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "trigger-multiplicity.cause-alternative",
+            "expectedContains": "one causing event"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reject-dying-cause",
+      "request": {
+        "cardName": "Teysa Karlov",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{2}{W}{B}",
+        "oracleText": "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "trigger-multiplicity.cause-event",
+            "expectedContains": "entering or attacking"
+          }
+        ]
+      }
     }
   ]
 }
