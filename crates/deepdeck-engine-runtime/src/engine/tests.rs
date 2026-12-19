@@ -21301,3 +21301,5 @@ mod fixed_set_cost_b29_runtime;
 mod legacy_residual_clusters_b28_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]
 mod pregame_opening_hand_b28_runtime;
+#[path = "tests/player_count_target_bound_runtime.rs"]
+mod player_count_target_bound_runtime;
