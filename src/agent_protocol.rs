@@ -542,6 +542,25 @@ impl WebSocketAgent {
         registered_connection(&self.controller_id)
     }
 
+    /// Tells the agent how its decision was resolved (`decisionResolved`):
+    /// the option applied, and why its own answer was replaced when the
+    /// Engine fell back to another choice. Best effort: a disconnected agent
+    /// is not told.
+    pub fn report_resolution(
+        &self,
+        request_id: &str,
+        action_id: Option<&str>,
+        fallback_reason: Option<&str>,
+    ) {
+        if let Ok(connection) = self.connection() {
+            let _ = connection.outgoing.send(decision_resolved_message(
+                request_id,
+                action_id,
+                fallback_reason,
+            ));
+        }
+    }
+
     fn observation_update(&mut self, connection: &AgentConnection, observation: &Value) -> Value {
         self.sequence += 1;
         let update = match (
@@ -706,6 +725,22 @@ impl DecisionProvider for WebSocketAgent {
         }
         agent_card_selection(request, reply)
     }
+}
+
+/// The `decisionResolved` message: the decision, the option applied (none
+/// for a number or a card selection), and the reason the agent's answer was
+/// replaced, if it was.
+fn decision_resolved_message(
+    request_id: &str,
+    action_id: Option<&str>,
+    fallback_reason: Option<&str>,
+) -> Value {
+    json!({
+        "type": "decisionResolved",
+        "requestId": request_id,
+        "actionId": action_id,
+        "fallbackReason": fallback_reason,
+    })
 }
 
 /// The cards an agent's reply selects for a card selection or ordering:
@@ -1016,6 +1051,59 @@ mod tests {
         assert!(!is_registered_agent_controller(&format!(
             "agent:{agent_id}"
         )));
+    }
+
+    #[test]
+    fn the_agent_is_told_how_each_decision_was_resolved() {
+        let agent_id = "org.example.resolution";
+        let (outgoing, incoming) = mpsc::channel();
+        let mut agent_manifest = manifest();
+        agent_manifest.agent_id = agent_id.to_string();
+        let connection = Arc::new(AgentConnection {
+            manifest: agent_manifest,
+            observation_stream: ObservationStream::FullObservationStream,
+            timeout_category: TimeoutCategory::Standard,
+            game_sharing: GameSharing::PublicReplay,
+            outgoing,
+            pending: Mutex::new(HashMap::new()),
+        });
+        registry()
+            .lock()
+            .expect("registry lock")
+            .insert(agent_id.to_string(), Arc::clone(&connection));
+        let agent = WebSocketAgent::new(
+            format!("agent:{agent_id}"),
+            "context",
+            "player-a",
+            Vec::new(),
+            None,
+            None,
+        )
+        .expect("registered agent");
+
+        agent.report_resolution("priority:1", Some("pass:player-a:3"), None);
+        agent.report_resolution("number:2", None, Some("agent timed out after 5000 ms"));
+
+        // Exactly the fields the agent SDK's DecisionResolvedRequest accepts.
+        assert_eq!(
+            incoming.try_recv().expect("applied answer"),
+            json!({
+                "type": "decisionResolved",
+                "requestId": "priority:1",
+                "actionId": "pass:player-a:3",
+                "fallbackReason": null,
+            })
+        );
+        assert_eq!(
+            incoming.try_recv().expect("fallback"),
+            json!({
+                "type": "decisionResolved",
+                "requestId": "number:2",
+                "actionId": null,
+                "fallbackReason": "agent timed out after 5000 ms",
+            })
+        );
+        unregister_connection(agent_id, &connection);
     }
 
     #[test]
