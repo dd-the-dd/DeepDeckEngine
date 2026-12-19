@@ -317,6 +317,16 @@ fn selector_shape_supported(selector: &Value) -> bool {
         && membership_filter_supported(&selector["where"])
 }
 
+/// `{"kind":"attachedPermanent","attachment":{"kind":"self"}}` and nothing else.
+fn attached_to_self_selector(selector: &Value) -> bool {
+    value_kind(selector) == Some("attachedPermanent")
+        && selector.as_object().is_some_and(|m| m.len() == 2)
+        && selector["attachment"]
+            .as_object()
+            .is_some_and(|m| m.len() == 1)
+        && value_kind(&selector["attachment"]) == Some("self")
+}
+
 fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
     match value_kind(filter) {
         None => filter.is_null(),
@@ -407,6 +417,14 @@ impl GameEngine {
                             {
                                 !grantor_is_player
                             }
+                            // No mana ability moves an Aura or Equipment or
+                            // changes who controls the object it is attached to.
+                            _ if attached_to_self_selector(selector) => site
+                                .source
+                                .attached_to
+                                .as_deref()
+                                .and_then(|id| self.permanent_position(id))
+                                .is_some_and(|(p, _)| p == player_index),
                             _ => true,
                         }
                     }
@@ -536,6 +554,14 @@ impl GameEngine {
         selector: &Value,
         holder: &CardInstance,
     ) -> Result<bool, EngineError> {
+        // "Enchanted land has ..." / "Equipped creature has ...": the holder is
+        // the object the grantor is attached to (CR 303.4a, 301.5a). That
+        // relation is no characteristic (CR 109.3), so no characteristic-
+        // changing effect alters it and no layer certificate is needed.
+        if attached_to_self_selector(selector) {
+            return Ok(!holder.flags.get("phasedOut").copied().unwrap_or(false)
+                && grantor.attached_to.as_deref() == Some(holder.instance_id.as_str()));
+        }
         if !selector_shape_supported(selector) {
             return Err(EngineError::new(
                 "unsupported granted mana selector/domain context",

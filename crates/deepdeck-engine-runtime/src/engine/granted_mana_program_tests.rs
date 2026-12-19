@@ -718,3 +718,29 @@ fn counter_presence_selects_holders_and_unknown_counter_fields_stay_explicit() {
         [1]["controller"] = json!("you");
     assert!(e.admitted_mana_programs(&holder).is_err());
 }
+
+#[test]
+fn an_aura_grants_its_mana_ability_to_the_permanent_it_enchants_only() {
+    // `Enchanted land has "{T}: Add one mana of any color."` (CR 303.4a).
+    let mut e = engine("Land");
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"] =
+        json!({"kind":"attachedPermanent","attachment":{"kind":"self"}});
+    let holder = e.state.players[0].battlefield[1].clone();
+    // Unattached, the grant reaches nothing and nobody's production.
+    assert!(e.admitted_mana_programs(&holder).unwrap().is_empty());
+    assert!(!e.has_granted_mana_programs_reaching(0));
+    e.state.players[0].battlefield[0].attached_to = Some(holder.instance_id.clone());
+    assert_eq!(e.admitted_mana_programs(&holder).unwrap().len(), 1);
+    assert!(e.has_granted_mana_programs_reaching(0));
+    assert!(!e.has_granted_mana_programs_reaching(1));
+    // The grantor itself is not the enchanted permanent.
+    let grantor = e.state.players[0].battlefield[0].clone();
+    assert_eq!(
+        e.admitted_mana_programs(&grantor).unwrap().len(),
+        native_mana_programs(&grantor).len()
+    );
+    // Any other field on the attachment selector stays explicit.
+    e.state.players[0].battlefield[0].definition.rules[0]["modifiers"][0]["objects"]["controller"] =
+        json!({"kind":"controllerOf","object":{"kind":"self"}});
+    assert!(e.admitted_mana_programs(&holder).is_err());
+}
