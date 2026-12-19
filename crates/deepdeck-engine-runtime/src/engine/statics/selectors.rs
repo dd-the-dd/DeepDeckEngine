@@ -247,17 +247,21 @@ impl GameEngine {
 
     pub(in crate::engine) fn battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
         // While layer-6 grants are collected the result differs (granted
-        // statics are hidden), so only the ordinary read is shared.
+        // statics are hidden), so that read has its own slot.
         // A read nested in this engine's own collection is partial (see
         // `collect_battlefield_static_modifiers`), so it is never shared.
-        let shareable =
-            !self.collecting_rule_grants.get() && !StaticConditionCollection::active(self);
-        if shareable && let Some(cached) = StaticModifierFrame::get(self) {
+        let layer = if self.collecting_rule_grants.get() {
+            StaticModifierLayer::PrintedGrants
+        } else {
+            StaticModifierLayer::Ordinary
+        };
+        let shareable = !StaticConditionCollection::active(self);
+        if shareable && let Some(cached) = StaticModifierFrame::get(self, layer) {
             return cached;
         }
         let modifiers = self.collect_battlefield_static_modifiers();
         if shareable {
-            StaticModifierFrame::insert(self, &modifiers);
+            StaticModifierFrame::insert(self, layer, &modifiers);
         }
         modifiers
     }
@@ -313,6 +317,15 @@ impl GameEngine {
 #[cfg(test)]
 thread_local! {
     static STATIC_MODIFIER_COLLECTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static PRINTED_BOARD_FACT_COLLECTIONS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has scanned the battlefield's printed rules
+/// for its printed board facts.
+#[cfg(test)]
+pub(in crate::engine) fn printed_board_fact_collections() -> usize {
+    PRINTED_BOARD_FACT_COLLECTIONS.with(std::cell::Cell::get)
 }
 
 /// How many times this thread has collected the battlefield static modifiers.
@@ -321,8 +334,22 @@ pub(in crate::engine) fn static_modifier_collections() -> usize {
     STATIC_MODIFIER_COLLECTIONS.with(std::cell::Cell::get)
 }
 
-/// The engine address a frame belongs to, and its list once collected.
-type StaticModifierFrameSlot = (usize, Option<Vec<(CardInstance, Value)>>);
+/// Which read of the static modifiers a frame slot holds: the ordinary one,
+/// or the one made while layer-6 grants are collected, which hides granted
+/// statics so that the grant layer never depends on itself.
+#[derive(Clone, Copy)]
+enum StaticModifierLayer {
+    Ordinary,
+    PrintedGrants,
+}
+
+/// The engine address a frame belongs to, and its lists once collected:
+/// the ordinary read, then the grant-layer read.
+type StaticModifierFrameSlot = (
+    usize,
+    [Option<Vec<(CardInstance, Value)>>; 2],
+    Option<crate::engine::effective_rules::PrintedBoardFacts>,
+);
 
 thread_local! {
     /// The battlefield static modifiers read during one legal-priority
@@ -338,7 +365,10 @@ thread_local! {
 /// cloned meanwhile (projected payment worlds) have other addresses and read
 /// nothing from it. Every keyword, selector, cost and condition query of
 /// the computation reads this list, and a board with conditional statics
-/// rebuilt it thousands of times per call.
+/// rebuilt it thousands of times per call. The grant-layer read is shared the
+/// same way, in its own slot: every permanent's effective rules read it once
+/// a grant is on the battlefield, so a board of N permanents rebuilt it N
+/// times per target or activation check.
 pub(in crate::engine) struct StaticModifierFrame {
     installed: bool,
 }
@@ -350,30 +380,67 @@ impl StaticModifierFrame {
             let mut frame = frame.borrow_mut();
             let free = frame.is_none();
             if free {
-                *frame = Some((address, None));
+                *frame = Some((address, [None, None], None));
             }
             free
         });
         Self { installed }
     }
 
-    fn get(engine: &GameEngine) -> Option<Vec<(CardInstance, Value)>> {
+    fn get(engine: &GameEngine, layer: StaticModifierLayer) -> Option<Vec<(CardInstance, Value)>> {
         let address = std::ptr::from_ref(engine) as usize;
         STATIC_MODIFIER_FRAME.with(|frame| match frame.borrow().as_ref() {
-            Some((owner, Some(modifiers))) if *owner == address => Some(modifiers.clone()),
+            Some((owner, slots, _)) if *owner == address => slots[layer as usize].clone(),
             _ => None,
         })
     }
 
-    fn insert(engine: &GameEngine, modifiers: &[(CardInstance, Value)]) {
+    fn insert(
+        engine: &GameEngine,
+        layer: StaticModifierLayer,
+        modifiers: &[(CardInstance, Value)],
+    ) {
         let address = std::ptr::from_ref(engine) as usize;
         STATIC_MODIFIER_FRAME.with(|frame| {
-            if let Some((owner, cached)) = frame.borrow_mut().as_mut()
+            if let Some((owner, slots, _)) = frame.borrow_mut().as_mut()
                 && *owner == address
             {
-                *cached = Some(modifiers.to_vec());
+                slots[layer as usize] = Some(modifiers.to_vec());
             }
         });
+    }
+
+    /// The printed board facts of `engine`, collected once while its frame
+    /// is installed, and on every read otherwise.
+    pub(in crate::engine) fn printed_board_facts(
+        engine: &GameEngine,
+        collect: impl FnOnce() -> crate::engine::effective_rules::PrintedBoardFacts,
+    ) -> crate::engine::effective_rules::PrintedBoardFacts {
+        let collect = || {
+            #[cfg(test)]
+            PRINTED_BOARD_FACT_COLLECTIONS.with(|count| count.set(count.get() + 1));
+            collect()
+        };
+        let address = std::ptr::from_ref(engine) as usize;
+        let cached = STATIC_MODIFIER_FRAME.with(|frame| match frame.borrow().as_ref() {
+            Some((owner, _, facts)) if *owner == address => Some(facts.clone()),
+            _ => None,
+        });
+        match cached {
+            Some(Some(facts)) => facts,
+            Some(None) => {
+                let facts = collect();
+                STATIC_MODIFIER_FRAME.with(|frame| {
+                    if let Some((owner, _, cached)) = frame.borrow_mut().as_mut()
+                        && *owner == address
+                    {
+                        *cached = Some(facts.clone());
+                    }
+                });
+                facts
+            }
+            None => collect(),
+        }
     }
 }
 

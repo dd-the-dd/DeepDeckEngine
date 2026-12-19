@@ -1,7 +1,7 @@
 //! One legal-priority computation collects the battlefield static modifiers
 //! once and shares them (`statics::StaticModifierFrame`); every other read
-//! (another engine, the layer-6 grant collection, after the frame) collects
-//! its own.
+//! (another engine, after the frame) collects its own. The layer-6 grant
+//! collection is shared in a slot of its own.
 use super::*;
 
 fn engine_with_an_anthem() -> GameEngine {
@@ -52,15 +52,24 @@ fn a_frame_collects_the_static_modifiers_once_for_its_engine() {
     projected.state.players[0].battlefield.remove(0);
     assert!(projected.battlefield_static_modifiers().is_empty());
 
-    // The layer-6 grant collection hides granted statics: never shared.
+    // The layer-6 grant collection hides granted statics: it has its own
+    // shared read, which never answers the ordinary one.
     engine.collecting_rule_grants.set(true);
     assert_eq!(
         collected_while(|| {
             engine.battlefield_static_modifiers();
+            engine.battlefield_static_modifiers();
         }),
-        1
+        1,
+        "the grant-layer read is collected once per frame too"
     );
     engine.collecting_rule_grants.set(false);
+    assert_eq!(
+        collected_while(|| {
+            assert_eq!(engine.battlefield_static_modifiers(), unframed);
+        }),
+        0
+    );
 
     drop(frame);
     assert_eq!(
@@ -239,4 +248,75 @@ fn lethal_damage_and_attacker_checks_do_not_collect_per_creature() {
     };
     let (small, large) = (attackers(5), attackers(50));
     assert_eq!(small, large, "{small} for 5 creatures, {large} for 50");
+}
+
+/// A legal-priority computation with a targeted spell in hand reads the
+/// effective rules of every candidate creature. With a granted ability on
+/// the battlefield each read collected the grant-layer statics again, so N
+/// candidates cost N collections (a thousand tokens took minutes). The
+/// number of collections no longer grows with the board.
+#[test]
+fn target_enumeration_does_not_collect_the_statics_per_candidate() {
+    let collections = |tokens: usize| {
+        let (mut engine, _) = entering_tokens_board(tokens);
+        let mut spell = test_definition("tapper", "Instant");
+        spell.rules = vec![json!({"kind":"spellAbility","source":{"kind":"self"},
+            "declaration":{"kind":"castingDeclaration","decisions":[{"kind":"chooseTargets",
+                "id":"targetCreature","minimum":1,"maximum":1,
+                "candidates":{"kind":"permanents",
+                    "where":{"kind":"cardTypeContains","value":"Creature"}}}]},
+            "effects":[{"kind":"tapPermanent",
+                "permanent":{"kind":"chosenTarget","id":"targetCreature"}}]})];
+        engine.state.players[0]
+            .hand
+            .push(test_instance("tapper", spell, "player-0"));
+        engine
+            .admit_explicit_test_fixture_objects()
+            .expect("fixture objects are admitted");
+        let mut casts = 0;
+        let collections = collected_while(|| {
+            casts = engine
+                .try_legal_priority_actions(0)
+                .unwrap()
+                .iter()
+                .filter(|action| action.kind == ActionKind::CastSpell)
+                .count();
+        });
+        assert_eq!(casts, tokens + 1, "one cast per creature target");
+        collections
+    };
+    let (small, large) = (collections(10), collections(40));
+    assert_eq!(small, large, "{small} for 10 tokens, {large} for 40");
+}
+
+/// Tokens whose colour is a rules marker have rules, so every rule,
+/// keyword and power read of each one asks what the battlefield's printed
+/// rules declare (an ability grant, a land subtype set, an ability loss).
+/// Each answer scanned the whole battlefield, so a view of N tokens cost N²
+/// and the static-modifier collection itself grew with N². Within one frame
+/// those printed facts are read once, however large the board.
+#[test]
+fn a_view_of_marked_tokens_reads_the_printed_board_facts_once() {
+    let facts_read = |tokens: usize| {
+        let (mut engine, _) = entering_tokens_board(0);
+        for index in 0..tokens {
+            let mut token = test_definition("elf", "Token Creature - Elf");
+            token.is_token = true;
+            token.rules = vec![json!({"kind":"colorSetModification","colors":["G"],
+                "copiable":true})];
+            engine.state.players[1].battlefield.push(test_instance(
+                &format!("elf-{index}"),
+                token,
+                "player-1",
+            ));
+        }
+        let before = statics::printed_board_fact_collections();
+        let table = GameEngine::calculated_permanent_stats(&engine.state);
+        assert_eq!(table.len(), tokens + 2);
+        assert_eq!(table["elf-0"].current_power, Some(2));
+        statics::printed_board_fact_collections() - before
+    };
+    let (small, large) = (facts_read(5), facts_read(50));
+    assert!(small <= 2, "{small} reads for 7 permanents");
+    assert_eq!(small, large, "{small} for 7 permanents, {large} for 52");
 }

@@ -59,8 +59,11 @@ impl GameEngine {
                     .printed_rules()
                     .iter()
                     .enumerate()
+                    // Only a rule with modifiers has a site; reading whether
+                    // its source lost its abilities is a battlefield query.
                     .filter(|(_, rule)| {
-                        self.rule_active_for_source(source, rule)
+                        rule["modifiers"].is_array()
+                            && self.rule_active_for_source(source, rule)
                             && rule["minimumClassLevel"].as_i64().is_none_or(|minimum| {
                                 i64::from(source.counters.get("classLevel").copied().unwrap_or(1))
                                     >= minimum

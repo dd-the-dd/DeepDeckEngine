@@ -364,6 +364,17 @@ fn rule_declares_ability_loss(rule: &Value) -> bool {
     })
 }
 
+/// Facts the printed rules of the battlefield's permanents declare: whether
+/// any grants a rule, whether any sets a land's subtype, and the active
+/// `loseAllAbilities` modifiers of the permanents that are not phased out,
+/// with their sources.
+#[derive(Clone, Debug, Default)]
+pub(in crate::engine) struct PrintedBoardFacts {
+    rule_grant: bool,
+    land_subtype_set: bool,
+    ability_loss: Vec<(CardInstance, Value)>,
+}
+
 impl GameEngine {
     /// Rules the object currently has (see module documentation). Ability
     /// loss and grants apply to permanents only (CR 613.1f); an object in
@@ -463,15 +474,7 @@ impl GameEngine {
         object: &CardInstance,
         modifiers: Option<&[(CardInstance, Value)]>,
     ) -> bool {
-        let printed = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| source.definition.rules.iter())
-            .filter_map(|rule| rule["modifiers"].as_array())
-            .flatten()
-            .any(|modifier| value_kind(modifier) == Some("setLandSubtype"));
+        let printed = self.printed_board_facts().land_subtype_set;
         // Like the grant layer, this read is computed from the printed
         // layer: a nested read while it is collected sees no such loss.
         if !printed || self.collecting_rule_grants.get() {
@@ -515,14 +518,47 @@ impl GameEngine {
     /// Cheap printed scan: whether any permanent prints a rule grant. It
     /// avoids evaluating every static condition when no grant exists.
     fn any_rule_grant_printed(&self) -> bool {
-        self.state
+        self.printed_board_facts().rule_grant
+    }
+
+    /// What the battlefield's printed rules declare, read once per static
+    /// modifier frame (see `statics::StaticModifierFrame`): every rule,
+    /// keyword and characteristic read of every permanent asks these, and
+    /// each answer scanned the whole battlefield.
+    pub(super) fn printed_board_facts(&self) -> PrintedBoardFacts {
+        statics::StaticModifierFrame::printed_board_facts(self, || {
+            self.collect_printed_board_facts()
+        })
+    }
+
+    fn collect_printed_board_facts(&self) -> PrintedBoardFacts {
+        let mut facts = PrintedBoardFacts::default();
+        for source in self
+            .state
             .players
             .iter()
             .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| source.definition.rules.iter())
-            .filter_map(|rule| rule["modifiers"].as_array())
-            .flatten()
-            .any(modifier_grants_rule)
+        {
+            for rule in source.definition.rules.iter() {
+                let modifiers = rule["modifiers"].as_array().into_iter().flatten();
+                for modifier in modifiers {
+                    facts.rule_grant |= modifier_grants_rule(modifier);
+                    facts.land_subtype_set |= value_kind(modifier) == Some("setLandSubtype");
+                }
+                if !source.flags.get("phasedOut").copied().unwrap_or(false)
+                    && rule_declares_ability_loss(rule)
+                    && battlefield_static_rule_supported(rule)
+                    && Self::rule_metadata_active_for_source(source, rule)
+                {
+                    for modifier in rule["modifiers"].as_array().into_iter().flatten() {
+                        if value_kind(modifier) == Some("loseAllAbilities") {
+                            facts.ability_loss.push((source.clone(), modifier.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        facts
     }
 
     /// Complete rules granted by the given active static modifiers.
@@ -686,30 +722,11 @@ impl GameEngine {
             return true;
         }
 
-        self.state
-            .players
+        self.printed_board_facts()
+            .ability_loss
             .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .filter(|source| !source.flags.get("phasedOut").copied().unwrap_or(false))
-            .any(|source| {
-                source
-                    .definition
-                    .rules
-                    .iter()
-                    .filter(|rule| {
-                        rule_declares_ability_loss(rule)
-                            && battlefield_static_rule_supported(rule)
-                            && Self::rule_metadata_active_for_source(source, rule)
-                    })
-                    .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
-                    .any(|modifier| {
-                        value_kind(modifier) == Some("loseAllAbilities")
-                            && Self::static_selector_matches(
-                                source,
-                                &modifier["objects"],
-                                permanent,
-                            )
-                    })
+            .any(|(source, modifier)| {
+                Self::static_selector_matches(source, &modifier["objects"], permanent)
             })
     }
 
