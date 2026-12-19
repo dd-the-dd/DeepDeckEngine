@@ -146,3 +146,37 @@ fn entry_publication_collects_the_static_modifiers_per_entry_not_per_permanent()
     let (small, large) = (collections(10), collections(40));
     assert_eq!(large, 4 * small, "{small} for 10 entries, {large} for 40");
 }
+
+/// A view's table of every permanent's power, toughness and keywords reads
+/// one board: its static modifiers are collected a bounded number of times,
+/// not once per characteristic of every permanent (a thousand creatures
+/// under an anthem took seconds per view), and the values do not change.
+#[test]
+fn a_view_table_collects_the_static_modifiers_once_for_the_whole_board() {
+    let collections = |creatures: usize| {
+        let mut engine = engine_with_an_anthem();
+        for index in 0..creatures {
+            engine.state.players[1].battlefield.push(test_instance(
+                &format!("elf-{index}"),
+                test_definition("elf", "Creature - Elf"),
+                "player-1",
+            ));
+        }
+        let mut table = BTreeMap::new();
+        let collections = collected_while(|| {
+            table = GameEngine::calculated_permanent_stats(&engine.state);
+        });
+        let bear = &engine.state.players[0].battlefield[1];
+        assert!(table["bear"].keywords.iter().any(|k| k == "haste"));
+        assert_eq!(
+            table["bear"].current_power,
+            Some(engine.current_power(bear)),
+            "the table shows the layered value"
+        );
+        assert_eq!(table.len(), creatures + 2);
+        collections
+    };
+    let (small, large) = (collections(5), collections(50));
+    assert!(small <= 2, "{small} collections for 7 permanents");
+    assert_eq!(small, large, "{small} for 7 permanents, {large} for 52");
+}

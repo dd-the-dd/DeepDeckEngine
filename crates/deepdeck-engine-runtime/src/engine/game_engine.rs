@@ -339,6 +339,10 @@ impl GameEngine {
         state: &GameState,
     ) -> BTreeMap<String, EffectivePowerToughness> {
         let evaluator = Self::view_evaluator(state);
+        // One view read of the whole board: the board cannot change while
+        // the evaluator is borrowed, so its static modifiers are collected
+        // once instead of once per characteristic of every permanent.
+        let _static_modifier_frame = super::statics::StaticModifierFrame::enter(&evaluator);
         evaluator
             .state
             .players
@@ -365,6 +369,10 @@ impl GameEngine {
         state: &GameState,
     ) -> BTreeMap<String, CalculatedPermanentStats> {
         let evaluator = Self::view_evaluator(state);
+        // One view read of the whole board: the board cannot change while
+        // the evaluator is borrowed, so its static modifiers are collected
+        // once instead of once per characteristic of every permanent.
+        let _static_modifier_frame = super::statics::StaticModifierFrame::enter(&evaluator);
         let statics = std::cell::OnceCell::new();
         evaluator
             .state
@@ -394,6 +402,10 @@ impl GameEngine {
         decision: &EngineDecisionRequest,
     ) -> BTreeMap<String, String> {
         let evaluator = Self::view_evaluator(state);
+        // One view read of the whole board: the board cannot change while
+        // the evaluator is borrowed, so its static modifiers are collected
+        // once instead of once per characteristic of every permanent.
+        let _static_modifier_frame = super::statics::StaticModifierFrame::enter(&evaluator);
         decision
             .options
             .iter()
