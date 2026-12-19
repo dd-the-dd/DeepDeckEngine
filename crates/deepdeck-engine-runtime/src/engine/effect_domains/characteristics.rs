@@ -192,7 +192,25 @@ impl GameEngine {
                                 })
                                 .map(|permanent| permanent.instance_id.clone())
                                 .collect(),
-                            _ => Vec::new(),
+                            // Any other object reference, such as the
+                            // `singleBoundObject` an earlier instruction bound
+                            // (CR 608.2c), names its permanents as it does
+                            // for `grantKeyword`.
+                            _ if object_expression_supported(&effect["object"]) => self
+                                .resolve_runtime_object_ids(
+                                    &effect["object"],
+                                    stack_object,
+                                    bindings,
+                                    decisions,
+                                )
+                                .unwrap_or_default(),
+                            _ => self
+                                .resolve_target(&effect["object"], stack_object, bindings)
+                                .and_then(|target| match target {
+                                    TargetRef::Permanent { instance_id } => Some(vec![instance_id]),
+                                    _ => None,
+                                })
+                                .unwrap_or_default(),
                         }
                     }
                 };
