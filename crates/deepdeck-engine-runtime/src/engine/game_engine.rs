@@ -65,6 +65,13 @@ impl GameEngine {
         GameRules::for_format(game_mode)
             .apply(&mut setup)
             .map_err(|error| EngineError::new(error.to_string()))?;
+        for card in setup
+            .players
+            .iter_mut()
+            .flat_map(|player| &mut player.cards)
+        {
+            adventure::restore_adventurer_characteristics(card);
+        }
         if !(2..=4).contains(&setup.players.len()) {
             return Err(EngineError::new(
                 "the game engine supports two to four players",
