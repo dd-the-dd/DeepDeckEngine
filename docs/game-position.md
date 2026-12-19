@@ -78,6 +78,7 @@ ignored.
 | `manaPool` | array of mana symbols | Floating mana, such as `"R"` or `"C"`. |
 | `hand`, `graveyard`, `exile`, `command` | array of cards | Cards this player owns in that zone. The graveyard is ordered bottom to top. |
 | `library` | array of cards | Ordered top card first. |
+| `libraryKnownTo` | array of player ids | Players who know this library's cards and order, top card first, as if they had just looked at all of them (CR 401.2). Each sees the cards until a shuffle or a reorder it did not make; everyone else sees hidden cards. |
 | `battlefield` | array of cards | Permanents this player controls. |
 
 `cards[]`

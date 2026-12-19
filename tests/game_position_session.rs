@@ -425,9 +425,83 @@ fn session_starts_at_the_position_and_plays_a_decision_from_it() {
     manager.remove(&view.session_id).ok();
 }
 
+/// The `knownLibraryCards` records of a configured position: (library owner,
+/// viewer, card names top first). The HTTP projection shows exactly those
+/// cards to their viewer.
+fn known_libraries(engine: &GameEngine) -> Vec<(String, String, Vec<String>)> {
+    let state = engine.state();
+    let name = |instance_id: &str| {
+        state
+            .players
+            .iter()
+            .flat_map(|player| &player.library)
+            .find(|card| card.instance_id == instance_id)
+            .map(|card| card.definition.name.clone())
+            .expect("a known card is in a library")
+    };
+    state
+        .rule_modifiers
+        .iter()
+        .filter(|modifier| modifier["kind"] == "knownLibraryCards")
+        .map(|modifier| {
+            (
+                modifier["playerId"].as_str().unwrap().to_string(),
+                modifier["viewerId"].as_str().unwrap().to_string(),
+                modifier["cardInstanceIds"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|id| name(id.as_str().unwrap()))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_position_library_known_to_its_owner_is_known_in_order() {
+    let mut position = full_position();
+    position["step"] = json!("precombatMain");
+    for card in position["players"][0]["battlefield"]
+        .as_array_mut()
+        .unwrap()
+    {
+        card.as_object_mut().unwrap().remove("attacking");
+    }
+    position["players"][1]["battlefield"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("blocking");
+    let configure = |position: &Value| {
+        let position: GamePosition = serde_json::from_value(position.clone()).unwrap();
+        let mut engine = GameEngine::new(setup(), 11).unwrap();
+        engine.configure_game_position(&position).unwrap();
+        engine
+    };
+    // A library's order is hidden by default (CR 401.2).
+    assert!(known_libraries(&configure(&position)).is_empty());
+
+    position["players"][0]["libraryKnownTo"] = json!(["p1"]);
+    assert_eq!(
+        known_libraries(&configure(&position)),
+        [(
+            "p1".to_string(),
+            "p1".to_string(),
+            vec!["Island".to_string(), "Swamp".to_string()]
+        )],
+        "the owner knows its whole library, top card first; the opponent learns nothing"
+    );
+}
+
 #[test]
 fn invalid_positions_are_rejected() {
-    let cases: [(&str, fn(&mut Value)); 6] = [
+    let cases: [(&str, fn(&mut Value)); 7] = [
+        (
+            "a library known to someone who is not a player",
+            |request| {
+                request["position"]["players"][0]["libraryKnownTo"] = json!(["p3"]);
+            },
+        ),
         ("unknown deck card", |request| {
             request["position"]["players"][0]["hand"] = json!([{ "definitionId": "missing" }]);
         }),
