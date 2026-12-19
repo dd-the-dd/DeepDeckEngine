@@ -82,6 +82,29 @@ impl GameEngine {
                     })?;
                 zone.remove(card_index)
             }
+            // CR 400.11a: a card its player owns outside the game, played
+            // through a zone permission, which this play uses up.
+            "outsideGame" => {
+                let permission = self
+                    .card_outside_battlefield(instance_id)
+                    .and_then(|card| self.zone_play_permission_index(&action.player_id, card));
+                let Some(permission) = permission else {
+                    return Err(EngineError::new(
+                        "no permission admits the card from outside the game",
+                    ));
+                };
+                self.use_zone_play_permission(permission);
+                let zone = &mut self.state.players[player_index].sideboard;
+                let card_index = zone
+                    .iter()
+                    .position(|card| card.instance_id == instance_id)
+                    .ok_or_else(|| {
+                        EngineError::new(format!(
+                            "card is not in declared source zone {source_zone}: {instance_id}"
+                        ))
+                    })?;
+                zone.remove(card_index)
+            }
             "library" => {
                 let zone = &mut self.state.players[player_index].library;
                 let card_index = zone

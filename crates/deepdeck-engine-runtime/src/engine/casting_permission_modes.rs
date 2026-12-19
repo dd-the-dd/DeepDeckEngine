@@ -23,6 +23,8 @@ pub(super) enum CastingRoute<'a> {
 }
 
 const ADVENTURE_PERMISSION: &str = "adventureCastPermission";
+/// A permission over the cards a player owns in a zone, chosen when played.
+pub(super) const ZONE_PLAY_PERMISSION: &str = "zonePlayPermission";
 
 pub(super) struct PreparedCastingRoute {
     pub declarations: Vec<CastingDeclaration>,
@@ -219,8 +221,62 @@ impl GameEngine {
                         && self.card_permission_in_scope(permission, &player.id, Some(definition))
                 })
                 .filter(|_| self.card_in_permission_zone(&card.instance_id, zone))
+                .or_else(|| {
+                    self.state.permissions.iter().find(|permission| {
+                        self.zone_play_permission_admits(permission, &player.id, card, zone)
+                    })
+                })
                 .map(CastingRoute::CardPermission)
         })
+    }
+
+    /// Whether a zone permission (`zonePlayPermission`) lets `player_id`
+    /// play `card` (with the characteristics being used) from `zone`: a card
+    /// the player owns in the permission's zone that matches its filter,
+    /// chosen when it is played (CR 400.11a). A cast permission admits no
+    /// land (CR 305.9).
+    pub(super) fn zone_play_permission_admits(
+        &self,
+        permission: &Value,
+        player_id: &str,
+        card: &CardInstance,
+        zone: &str,
+    ) -> bool {
+        value_kind(permission) == Some(ZONE_PLAY_PERMISSION)
+            && permission["sourceZone"].as_str() == Some(zone)
+            && card.owner == player_id
+            && permission["uses"].as_u64().is_none_or(|uses| uses > 0)
+            && !(permission["action"].as_str() == Some("cast") && is_land(&card.definition))
+            && self.card_in_permission_zone(&card.instance_id, zone)
+            && self.card_permission_in_scope(permission, player_id, Some(&card.definition))
+    }
+
+    /// The zone permission through which `player_id` plays `card` from
+    /// outside the game, as an index into the permissions.
+    pub(in crate::engine) fn zone_play_permission_index(
+        &self,
+        player_id: &str,
+        card: &CardInstance,
+    ) -> Option<usize> {
+        self.state.permissions.iter().position(|permission| {
+            self.zone_play_permission_admits(permission, player_id, card, "outsideGame")
+        })
+    }
+
+    /// One card played through a zone permission uses it once; a permission
+    /// with no use left ends.
+    pub(in crate::engine) fn use_zone_play_permission(&mut self, index: usize) {
+        let Some(permission) = self.state.permissions.get_mut(index) else {
+            return;
+        };
+        let Some(uses) = permission["uses"].as_u64() else {
+            return;
+        };
+        if uses <= 1 {
+            self.state.permissions.remove(index);
+        } else {
+            permission["uses"] = Value::from(uses - 1);
+        }
     }
 
     /// Whether a card a permission names is really in `zone` and usable from
@@ -234,6 +290,8 @@ impl GameEngine {
             "hand" | "graveyard" | "exile" | "commandZone" => {
                 self.card_zone_owner_id(instance_id, zone).is_some()
             }
+            // CR 400.11a: a player's cards outside the game are their sideboard.
+            "outsideGame" => self.card_zone_owner_id(instance_id, "sideboard").is_some(),
             _ => false,
         }
     }

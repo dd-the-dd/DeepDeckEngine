@@ -484,7 +484,8 @@ impl GameEngine {
 impl GameEngine {
     /// CR 400.11 and 400.7: a card brought into the game from outside it
     /// becomes a new object in its destination zone. It had no incarnation
-    /// outside the game, so it is admitted rather than re-incarnated.
+    /// outside the game, so it is admitted rather than re-incarnated. A card
+    /// cast from outside the game enters on the stack (CR 601.2a).
     fn admit_card_entering_the_game(
         &mut self,
         card: &mut CardInstance,
@@ -498,7 +499,7 @@ impl GameEngine {
             ));
         }
         if !matches!(reason, ObjectTransitionReason::Move)
-            || matches!(destination, ObjectZone::OutsideGame(_) | ObjectZone::Stack)
+            || matches!(destination, ObjectZone::OutsideGame(_))
             || destination.owner().is_some_and(|owner| owner != card.owner)
             || source.zone.owner() != Some(card.owner.as_str())
         {

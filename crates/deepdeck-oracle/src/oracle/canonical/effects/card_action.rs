@@ -3899,20 +3899,53 @@ impl CardCollectionMemory {
                     "the source card's own cast only while the ability resolves",
                 )?;
                 // CR 400.11a: a card the player owns outside the game is
-                // chosen from their sideboard. The runtime admits no card
-                // from outside the game onto the stack or the battlefield by
-                // a play or cast permission yet; the reading is complete and
-                // the missing runtime capability is reported as such.
+                // chosen from their sideboard when it is played, not when
+                // this effect resolves. The permission is one zone
+                // permission over the controller's cards outside the game,
+                // used up by the first card played through it.
                 if let CardOperandNode::HiddenChoice(choice) = &permit.cards {
                     cursor.enter("lower.card-action.permit.hidden-choice");
                     cursor.require(
                         matches!(choice.source, HiddenCardSourceNode::OutsideGame),
                         "cards outside the game as the hidden source of a permission",
                     )?;
-                    return Err(cursor.engine_gap(
-                        crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,
-                        "a play or cast permission over a card chosen from outside the game",
-                    ));
+                    cursor.enter("lower.card-action.permit.outside-game");
+                    let one_card = matches!(
+                        &choice.quantity,
+                        CardSelectionQuantityNode::Exactly(NumericExpression::Atom(
+                            NumericAtom::Integer(1)
+                        ))
+                    );
+                    cursor.require(
+                        one_card
+                            && !choice.random
+                            && matches!(
+                                permit.verb,
+                                CardPermissionVerb::Play | CardPermissionVerb::Cast
+                            )
+                            && permit.grantee == CardPermissionGranteeNode::Controller
+                            && permit.duration == Some(EffectDurationNode::UntilEndOfCurrentTurn)
+                            && permit.window.is_none()
+                            && !permit.look
+                            && permit.cost == CardCastCostNode::Printed
+                            && permit.spending.is_none()
+                            && permit.graveyard_exile.is_none()
+                            && permit.cost_increase.is_none(),
+                        "one card you own from outside the game, played this turn at its usual cost",
+                    )?;
+                    validate_object_predicate_numeric_expressions(&choice.predicate, declarations)
+                        .map_err(|error| cursor.fail(error.expectation()))?;
+                    require_lowerable_card_predicate(cursor, &choice.predicate)?;
+                    let action = if permit.verb == CardPermissionVerb::Play {
+                        "play"
+                    } else {
+                        "cast"
+                    };
+                    effects.push(json!({"kind":"grantZonePlayPermission",
+                        "player":controller(), "action":action, "sourceZone":"outsideGame",
+                        "where":lower_card_object_predicate(&choice.predicate), "uses":1,
+                        "duration":{"kind":"untilEndOfCurrentTurn"}}));
+                    return Ok(effects);
                 }
                 cursor.require(
                     matches!(

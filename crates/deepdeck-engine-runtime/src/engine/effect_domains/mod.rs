@@ -362,6 +362,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "prohibitAbilityClassDuringGrantedExtraTurn"
             | "grantAdditionalLandPlays"
             | "grantZoneCastingUntilEndOfTurn"
+            | "grantZonePlayPermission"
             | "grantHandPlayPermission"
             | "replaceCastSpellDestination"
             | "grantPermission",

@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "card-action/outside-game-play-permission",
+  "cases": [
+    {
+      "id": "exact-wish",
+      "request": {
+        "cardName": "Wish",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "You may play a card you own from outside the game this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              },
+              "effects": [
+                {
+                  "kind": "grantZonePlayPermission",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "action": "play",
+                  "sourceZone": "outsideGame",
+                  "where": null,
+                  "uses": 1,
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-frontier-explorer",
+      "request": {
+        "cardName": "Frontier Explorer",
+        "typeLine": "Creature — Cat Scout",
+        "manaCost": "{W}",
+        "oracleText": "{3}, {T}: Until end of turn, you may play one basic Plains card from outside the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "kind": "activatedAbility",
+              "source": {
+                "kind": "self"
+              },
+              "costs": [
+                {
+                  "kind": "payMana",
+                  "manaCost": "{3}"
+                },
+                {
+                  "kind": "tap",
+                  "object": {
+                    "kind": "self"
+                  }
+                }
+              ],
+              "declaration": {
+                "kind": "castingDeclaration",
+                "decisions": []
+              },
+              "effects": [
+                {
+                  "kind": "grantZonePlayPermission",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "action": "play",
+                  "sourceZone": "outsideGame",
+                  "where": {
+                    "kind": "and",
+                    "operands": [
+                      {
+                        "kind": "typeLineContains",
+                        "value": "Basic"
+                      },
+                      {
+                        "kind": "subtypeContains",
+                        "value": "Plains"
+                      }
+                    ]
+                  },
+                  "uses": 1,
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cast-instant-spell-from-outside-the-game",
+      "request": {
+        "cardName": "Outside Witness",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "You may cast an instant spell you own from outside the game this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              },
+              "effects": [
+                {
+                  "kind": "grantZonePlayPermission",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "action": "cast",
+                  "sourceZone": "outsideGame",
+                  "where": {
+                    "kind": "cardTypeContains",
+                    "value": "Instant"
+                  },
+                  "uses": 1,
+                  "duration": {
+                    "kind": "untilEndOfCurrentTurn"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-two-cards-from-outside-the-game",
+      "request": {
+        "cardName": "Outside Witness",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "You may play up to two cards you own from outside the game this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.permit.outside-game"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -61,6 +61,16 @@ fn supports_known_effect(effect: &Value) -> bool {
                         && value_kind(&effect["duration"]["zone"]) == Some("exile"))
                 && effect.get("condition").is_none_or(condition_supported)
         }
+        // CR 400.11a: one card its player owns outside the game, chosen when
+        // it is played; each play uses the permission once.
+        Some("grantZonePlayPermission") => {
+            player_reference_supported(&effect["player"])
+                && matches!(effect["action"].as_str(), Some("play" | "cast"))
+                && effect["sourceZone"].as_str() == Some("outsideGame")
+                && card_filter_supported(&effect["where"])
+                && effect["uses"].as_u64().is_some_and(|uses| uses > 0)
+                && value_kind(&effect["duration"]) == Some("untilEndOfCurrentTurn")
+        }
         Some("grantHandPlayPermission") => {
             player_reference_supported(&effect["player"])
                 && player_reference_supported(&effect["handOwner"])
@@ -273,6 +283,27 @@ impl GameEngine {
                     "where": effect["where"],
                     "expiresAfterTurn": self.state.turn_number,
                 }));
+            }
+            Some("grantZonePlayPermission") => {
+                let Some(player_id) =
+                    self.resolve_player(&effect["player"], stack_object, bindings)
+                else {
+                    return Ok(());
+                };
+                let permission = json!({
+                    "kind": super::super::casting_permission_modes::ZONE_PLAY_PERMISSION,
+                    "action": effect["action"],
+                    "playerId": player_id.clone(),
+                    "sourceZone": effect["sourceZone"],
+                    "where": effect["where"],
+                    "uses": effect["uses"],
+                    "normalTimingApplies": true,
+                    "normalCostsApply": true,
+                    "expiresAfterTurn": self.state.turn_number,
+                    "sourceCardInstanceId": stack_object.card.instance_id,
+                });
+                self.state.permissions.push(permission.clone());
+                self.record_event("permissionGranted", Some(player_id), None, permission);
             }
             Some("grantHandPlayPermission") => {
                 let permitted_player =
