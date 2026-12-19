@@ -21303,3 +21303,6 @@ mod legacy_residual_clusters_b28_runtime;
 mod player_count_target_bound_runtime;
 #[path = "tests/pregame_opening_hand_b28_runtime.rs"]
 mod pregame_opening_hand_b28_runtime;
+
+#[path = "tests/trigger_ordering_runtime.rs"]
+mod trigger_ordering_runtime;

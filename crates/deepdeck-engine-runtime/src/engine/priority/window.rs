@@ -74,6 +74,7 @@ impl GameEngine {
                 return Ok(());
             }
             self.resolve_commander_zone_choices(provider)?;
+            self.order_simultaneous_triggers(provider)?;
             self.commit_pending_triggered_targets(provider)?;
             self.state.priority_player = Some(priority_player);
             // A replayed decision is answered from the loop body without

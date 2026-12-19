@@ -143,8 +143,9 @@ Promotion of the two cards requires all of the following generic proofs:
 This bounded correction must not be advertised as full simultaneous-event
 support. Multiple competing replacement effects still require a player-choice
 model and ordering policy. Umbra Armor that is itself selected in the same batch
-needs a deduplicated plan. APNAP ordering of simultaneous triggers and arbitrary
-continuous-effect dependencies may require later shared infrastructure.
+needs a deduplicated plan. Arbitrary continuous-effect dependencies may require
+later shared infrastructure. Simultaneous triggers are put on the stack in APNAP
+order, each player ordering theirs (CR 603.3b, `engine/triggers/ordering.rs`).
 
 The bounded implementation defers death-trigger, destruction-trigger, and
 death-replacement `onReplaced` ability construction until every planned move has
