@@ -328,6 +328,16 @@ impl GameEngine {
                         .count() as i32,
                 )
             }
+            // The players still in the game (CR 102.1, 800.4a): the bound of
+            // `any number of target players`, read before anything resolves.
+            Some("countPlayers") if expression.get("players").is_none() => i32::try_from(
+                self.state
+                    .players
+                    .iter()
+                    .filter(|player| !player.has_lost)
+                    .count(),
+            )
+            .ok(),
             Some("minimumHandSize") => self
                 .state
                 .players
