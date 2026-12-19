@@ -186,6 +186,9 @@ impl GameEngine {
         used_blockers: &BTreeSet<String>,
         blocks: &BTreeMap<String, Vec<String>>,
     ) -> Vec<LegalAction> {
+        // One unchanged board for every blocker's checks (see
+        // `statics::StaticModifierFrame`).
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let defender = &self.state.players[defending_index];
         let active = &self.state.players[self.state.active_player];
         // CR 509.1b: an attacker blocked by fewer creatures than its minimum

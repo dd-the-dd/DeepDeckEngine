@@ -70,6 +70,9 @@ impl GameEngine {
         selected: &BTreeSet<String>,
         allow_revisions: bool,
     ) -> Result<Vec<LegalAction>, EngineError> {
+        // One unchanged board for every attacker's checks (see
+        // `statics::StaticModifierFrame`).
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let session = mana_discovery_session::ManaDiscoverySession::new(self);
         let active = &self.state.players[self.state.active_player];
         let active_id = active.id.clone();

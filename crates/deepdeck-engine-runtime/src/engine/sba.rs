@@ -229,18 +229,22 @@ impl GameEngine {
         for instance_id in completed_sagas {
             self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
         }
-        let lethal = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .filter(|card| {
-                self.permanent_is_creature(card)
-                    && card.damage_marked >= self.current_toughness(card)
-                    && !self.permanent_has_keyword(card, "indestructible")
-            })
-            .map(|card| card.instance_id.clone())
-            .collect::<Vec<_>>();
+        // CR 704.5f-g read every creature of one unchanged board: its static
+        // modifiers are collected once for the whole check, not per creature.
+        let lethal = {
+            let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
+            self.state
+                .players
+                .iter()
+                .flat_map(|player| player.battlefield.iter())
+                .filter(|card| {
+                    self.permanent_is_creature(card)
+                        && card.damage_marked >= self.current_toughness(card)
+                        && !self.permanent_has_keyword(card, "indestructible")
+                })
+                .map(|card| card.instance_id.clone())
+                .collect::<Vec<_>>()
+        };
         if !lethal.is_empty() {
             let lethal_trigger_sources = self.capture_death_trigger_source_snapshot();
             let previous_frame = self.enter_graveyard_observer_frame(&lethal_trigger_sources);

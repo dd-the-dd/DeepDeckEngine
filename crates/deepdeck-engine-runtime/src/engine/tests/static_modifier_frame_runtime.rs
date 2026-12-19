@@ -180,3 +180,63 @@ fn a_view_table_collects_the_static_modifiers_once_for_the_whole_board() {
     assert!(small <= 2, "{small} collections for 7 permanents");
     assert_eq!(small, large, "{small} for 7 permanents, {large} for 52");
 }
+
+/// The anthem board with `creatures` more creatures of its controller.
+fn anthem_board_with(creatures: usize) -> GameEngine {
+    let mut engine = engine_with_an_anthem();
+    for index in 0..creatures {
+        engine.state.players[0].battlefield.push(test_instance(
+            &format!("elf-{index}"),
+            test_definition("elf", "Creature - Elf"),
+            "player-0",
+        ));
+    }
+    // Moving a permanent needs its battlefield incarnation (CR 400.7).
+    let mut battlefield = std::mem::take(&mut engine.state.players[0].battlefield);
+    for card in &mut battlefield {
+        engine.prepare_battlefield_entry_identity(card);
+    }
+    engine.state.players[0].battlefield = battlefield;
+    engine
+}
+
+/// The lethal-damage check of a state-based-action pass (CR 704.5f-g) and
+/// the attacker options read every creature of one unchanged board: the
+/// number of static-modifier collections does not grow with the board.
+#[test]
+fn lethal_damage_and_attacker_checks_do_not_collect_per_creature() {
+    let sba = |creatures: usize, damaged: bool| {
+        let mut engine = anthem_board_with(creatures);
+        if damaged {
+            engine.state.players[0].battlefield[1].damage_marked = 5;
+        }
+        let collections = collected_while(|| {
+            engine
+                .check_state_based_actions_with_provider(None)
+                .unwrap();
+        });
+        assert_eq!(engine.permanent_position("bear").is_none(), damaged);
+        collections
+    };
+    // A dying creature's zone change does its own reads; the check alone
+    // is measured on boards where nothing dies.
+    sba(5, true);
+    let (small, large) = (sba(5, false), sba(50, false));
+    assert_eq!(small, large, "{small} for 5 creatures, {large} for 50");
+
+    let attackers = |creatures: usize| {
+        let engine = anthem_board_with(creatures);
+        let mut actions = Vec::new();
+        let collections = collected_while(|| {
+            actions = engine.legal_attacker_actions(&BTreeSet::new());
+        });
+        let declarations = actions
+            .iter()
+            .filter(|action| action.kind == ActionKind::DeclareAttacker)
+            .count();
+        assert!(declarations > creatures, "every hasty creature may attack");
+        collections
+    };
+    let (small, large) = (attackers(5), attackers(50));
+    assert_eq!(small, large, "{small} for 5 creatures, {large} for 50");
+}
