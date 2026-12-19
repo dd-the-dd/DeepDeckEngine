@@ -1,0 +1,76 @@
+use super::*;
+use crate::engine::{ActionKind, DecisionKind, LegalAction};
+
+fn option(id: &str, cards: &[&str]) -> LegalAction {
+    LegalAction {
+        id: id.to_string(),
+        kind: ActionKind::ChooseResolution,
+        player_id: "player-1".to_string(),
+        label: String::new(),
+        card_instance_id: None,
+        payment_sources: Vec::new(),
+        decisions: BTreeMap::from([("sacrifice".to_string(), json!(cards))]),
+        targets: BTreeMap::new(),
+        target_order: Vec::new(),
+        attacker_id: None,
+        blocker_id: None,
+    }
+}
+
+/// A one-card selection over two candidates whose options preview each card,
+/// the second option naming the second candidate.
+fn selection() -> EngineDecisionRequest {
+    EngineDecisionRequest {
+        id: "resolution:stack-1:sacrifice".to_string(),
+        kind: DecisionKind::ResolutionChoice,
+        player_id: "player-1".to_string(),
+        source_card: None,
+        source_card_instance_id: None,
+        choice: Some(DecisionChoice::CardSelection {
+            decision_id: "sacrifice".to_string(),
+            candidate_card_instance_ids: vec!["bear".to_string(), "wurm".to_string()],
+            minimum: 1,
+            maximum: 1,
+            prompt: "Choose 1 permanent(s) to sacrifice".to_string(),
+        }),
+        options: vec![
+            option("pick-bear", &["bear"]),
+            option("pick-wurm", &["wurm"]),
+        ],
+    }
+}
+
+fn reply(action_id: Option<&str>, cards: Option<&[&str]>) -> AgentReply {
+    AgentReply {
+        message_type: "decisionSubmitted".to_string(),
+        request_id: "resolution:stack-1:sacrifice".to_string(),
+        action_id: action_id.map(ToOwned::to_owned),
+        number_value: None,
+        card_instance_ids: cards.map(|cards| cards.iter().map(|c| c.to_string()).collect()),
+    }
+}
+
+#[test]
+fn an_option_id_answers_a_card_selection_with_the_cards_it_names() {
+    // The second option, not the first candidate.
+    assert_eq!(
+        agent_card_selection(&selection(), reply(Some("pick-wurm"), None)).unwrap(),
+        vec!["wurm".to_string()]
+    );
+    // Explicit cards still answer the selection directly.
+    assert_eq!(
+        agent_card_selection(&selection(), reply(None, Some(&["wurm"]))).unwrap(),
+        vec!["wurm".to_string()]
+    );
+}
+
+#[test]
+fn a_card_selection_answer_naming_no_offered_option_or_card_is_rejected() {
+    let unknown = agent_card_selection(&selection(), reply(Some("pick-dragon"), None))
+        .unwrap_err()
+        .to_string();
+    assert!(unknown.contains("pick-dragon"), "{unknown}");
+    assert!(agent_card_selection(&selection(), reply(None, None)).is_err());
+    // An option id is not a card id.
+    assert!(agent_card_selection(&selection(), reply(None, Some(&["pick-wurm"]))).is_err());
+}

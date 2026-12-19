@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 #   * the unit-test total matches the reviewed count (update it with the tests).
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$expectedUnitTestCount = 2897
+$expectedUnitTestCount = 2899
 $expectedDedicatedEngineTestFileCount = 473
 
 function Get-RelativePath([string]$Root,[string]$Path){return [IO.Path]::GetFullPath($Path).Substring([IO.Path]::GetFullPath($Root).Length).TrimStart([char[]]@('\','/')).Replace('\','/')}
@@ -155,7 +155,8 @@ $coreTestModules = @(
 # Dedicated unit-test files of crates outside the engine tree, each included
 # by its companion module.
 $dedicatedCrateTestFiles = @(
-    "crates/deepdeck-engine-state/src/state_tests.rs"
+    "crates/deepdeck-engine-state/src/state_tests.rs",
+    "src/agent_protocol_tests.rs"
 )
 
 # The root package plus the crates that own the moved engine, Oracle,
