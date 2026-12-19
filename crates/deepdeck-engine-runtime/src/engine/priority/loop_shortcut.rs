@@ -169,6 +169,7 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
     ) -> Result<usize, EngineError> {
         let should_manage = self.active.as_ref().is_some_and(|active| {
             request.options.len() > 1
+                && request.kind != DecisionKind::Chance
                 && !(request.kind == DecisionKind::Priority
                     && request.player_id == active.player_id
                     && state.stack.is_empty())
@@ -273,6 +274,10 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
 
     fn is_cancelled(&self) -> bool {
         self.inner.is_cancelled()
+    }
+
+    fn imposes_chance(&self) -> bool {
+        self.inner.imposes_chance()
     }
 
     fn begin_loop_shortcut(

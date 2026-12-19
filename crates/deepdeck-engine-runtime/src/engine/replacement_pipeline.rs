@@ -31,6 +31,12 @@ impl DecisionProvider for RequiredReplacementChoiceProvider<'_> {
             })?
             .choose(state, request)
     }
+
+    fn imposes_chance(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|provider| provider.imposes_chance())
+    }
 }
 
 /// One replacement effect proposed for one event, with a stable identity.
@@ -786,6 +792,7 @@ impl GameEngine {
                 player.library.shuffle(&mut self.rng);
                 let owner_id = player.id.clone();
                 self.forget_known_library_cards(&owner_id);
+                self.forget_imposed_library_cards(&owner_id);
             }
         }
     }

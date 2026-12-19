@@ -114,6 +114,13 @@ pub trait DecisionProvider {
         false
     }
 
+    /// When true, hidden random outcomes (draws, random selections) are
+    /// published as `DecisionKind::Chance` requests instead of being drawn
+    /// from the engine's random generator.
+    fn imposes_chance(&self) -> bool {
+        false
+    }
+
     fn begin_loop_shortcut(
         &mut self,
         _player_id: &str,
@@ -183,6 +190,10 @@ impl<T: DecisionProvider + ?Sized> DecisionProvider for &mut T {
 
     fn is_cancelled(&self) -> bool {
         (**self).is_cancelled()
+    }
+
+    fn imposes_chance(&self) -> bool {
+        (**self).imposes_chance()
     }
 
     fn begin_loop_shortcut(

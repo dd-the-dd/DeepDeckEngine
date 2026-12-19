@@ -91,3 +91,58 @@ fn a_legal_priority_computation_reads_the_shared_list() {
     assert!(engine.permanent_has_effective_keyword(&bear, "haste"));
     assert_eq!(collections, 0, "the board's list is never rebuilt");
 }
+
+/// A board with a granted activated ability, an observer of creatures
+/// entering, and `tokens` creature tokens of the other player, whose ids
+/// are returned.
+fn entering_tokens_board(tokens: usize) -> (GameEngine, Vec<String>) {
+    let mut grantor = test_definition("grantor", "Enchantment");
+    grantor.rules = vec![json!({"kind":"staticAbility","source":{"kind":"self"},
+        "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
+        "modifiers":[{"kind":"grantActivatedAbility",
+            "objects":{"kind":"permanents","where":{"kind":"subtypeContains","value":"Wall"}},
+            "ability":{"kind":"activatedAbility","source":{"kind":"self"},
+                "costs":[{"kind":"tap","object":{"kind":"self"}}],
+                "declaration":{"kind":"castingDeclaration","decisions":[]},
+                "effects":[{"kind":"gainLife","amount":{"kind":"integer","value":1},
+                    "player":{"kind":"controllerOf","object":{"kind":"self"}}}]}}]})];
+    let mut observer = test_definition("observer", "Creature - Wall");
+    observer.rules = vec![json!({"kind":"triggeredAbility","source":{"kind":"self"},
+        "event":{"kind":"permanentEntered","anyController":true,"excludeSource":true,
+            "where":{"kind":"cardTypeContains","value":"Creature"}},
+        "effects":[{"kind":"untapPermanent","permanent":{"kind":"self"}}]})];
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![
+        test_instance("grantor", grantor, "player-0"),
+        test_instance("observer", observer, "player-0"),
+    ];
+    let entering = (0..tokens)
+        .map(|index| format!("token-{index}"))
+        .collect::<Vec<_>>();
+    for id in &entering {
+        let mut token = test_definition("token", "Token Creature - Elf");
+        token.is_token = true;
+        engine.state.players[1]
+            .battlefield
+            .push(test_instance(id, token, "player-1"));
+    }
+    (engine, entering)
+}
+
+/// Publishing the entry of many permanents (a position's setup) reads
+/// every observer's effective rules. With a granted ability on the
+/// battlefield, each permanent's read used to collect the static modifiers
+/// again, so one entry cost a collection per permanent and N entries cost
+/// N² (a position with a thousand tokens took minutes). One entry now
+/// costs the same number of collections whatever the board's size.
+#[test]
+fn entry_publication_collects_the_static_modifiers_per_entry_not_per_permanent() {
+    let collections = |tokens: usize| {
+        let (mut engine, entering) = entering_tokens_board(tokens);
+        let collections = collected_while(|| engine.publish_position_entries(&entering));
+        assert_eq!(engine.state.stack.len(), tokens, "one trigger per entry");
+        collections
+    };
+    let (small, large) = (collections(10), collections(40));
+    assert_eq!(large, 4 * small, "{small} for 10 entries, {large} for 40");
+}

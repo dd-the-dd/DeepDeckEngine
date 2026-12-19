@@ -688,6 +688,8 @@ impl GameEngine {
                     )?;
                 }
                 self.state.players[owner_index].library.push(card);
+                let owner_id = self.state.players[owner_index].id.clone();
+                self.forget_imposed_library_cards(&owner_id);
                 self.state.players[owner_index]
                     .library
                     .shuffle(&mut self.rng);
