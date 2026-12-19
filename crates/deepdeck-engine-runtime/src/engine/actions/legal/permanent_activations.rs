@@ -47,6 +47,12 @@ impl GameEngine {
                         .map(|(index, rule)| (printed_rule_count + index, rule, true)),
                 )
                 .collect::<Vec<_>>();
+            // Once a permanent has gained an activated ability, each of its
+            // activations names what it does, so a printed `{T}:` and a
+            // gained `{T}:` never read alike.
+            let gained_activation = ability_rules.iter().any(|(_, rule, granted)| {
+                value_kind(rule) == Some("activatedAbility") && (*granted || rule_was_gained(rule))
+            });
             for (rule_index, rule, granted) in ability_rules {
                 if !activated_rule_supported(&rule)
                     || !activated_rule_usable_from_zone(&rule, "battlefield")
@@ -630,12 +636,23 @@ impl GameEngine {
                     decisions.insert("tapSource".to_string(), Value::Bool(has_tap_cost));
                     decisions.insert("activatedLifePayment".to_string(), Value::from(life_cost));
                     decisions.insert("loyaltyChange".to_string(), Value::from(loyalty_change));
+                    let name = if gained_activation {
+                        activation_name(
+                            &permanent.definition.name,
+                            &rule,
+                            rule["grantedByInstanceId"]
+                                .as_str()
+                                .and_then(|grantor| self.card_name_in_any_zone(grantor)),
+                        )
+                    } else {
+                        permanent.definition.name.clone()
+                    };
                     let label = if payable_mana_costs.is_empty() && waterbend_sources.is_empty() {
-                        format!("Activate {}", permanent.definition.name)
+                        format!("Activate {name}")
                     } else {
                         format!(
                             "Activate {} ({})",
-                            permanent.definition.name,
+                            name,
                             if waterbend_amount > 0 {
                                 format!("waterbend {waterbend_amount}")
                             } else {
@@ -684,4 +701,46 @@ fn minus_announced_decision(amount: &Value) -> Option<&str> {
     (value_kind(operand) == Some("decisionResult"))
         .then(|| operand["decisionId"].as_str())
         .flatten()
+}
+
+impl GameEngine {
+    /// The name of the card `instance_id` in any zone or on the stack.
+    fn card_name_in_any_zone(&self, instance_id: &str) -> Option<String> {
+        self.state
+            .players
+            .iter()
+            .flat_map(|player| {
+                player
+                    .battlefield
+                    .iter()
+                    .chain(&player.graveyard)
+                    .chain(&player.exile)
+                    .chain(&player.hand)
+                    .chain(&player.command_zone)
+                    .chain(&player.library)
+            })
+            .chain(self.state.stack.iter().map(|object| &object.card))
+            .find(|card| card.instance_id == instance_id)
+            .map(|card| card.definition.name.clone())
+    }
+}
+
+/// A rule an effect added to the object rather than one it was printed with.
+fn rule_was_gained(rule: &Value) -> bool {
+    rule.get("temporaryUntilTurn").is_some() || rule.get("grantedByInstanceId").is_some()
+}
+
+/// `Izzet Staticaster: Deal damage`, `Izzet Staticaster: Return to hand
+/// (gained)`, `Llanowar Elves: Add mana (from Cryptolith Rite)`.
+fn activation_name(permanent: &str, rule: &Value, grantor: Option<String>) -> String {
+    let mut name = match crate::engine::target_prompts::ability_summary(rule) {
+        Some(summary) => format!("{permanent}: {summary}"),
+        None => permanent.to_string(),
+    };
+    if let Some(grantor) = grantor {
+        name.push_str(&format!(" (from {grantor})"));
+    } else if rule_was_gained(rule) {
+        name.push_str(" (gained)");
+    }
+    name
 }

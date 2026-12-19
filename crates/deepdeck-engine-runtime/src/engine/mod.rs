@@ -254,6 +254,7 @@ mod source_bound_operands;
 mod target_chooser;
 mod target_legality;
 mod target_numeric_runtime;
+mod target_prompts;
 mod target_reassignment;
 mod targeting_triggers;
 mod token_creation;

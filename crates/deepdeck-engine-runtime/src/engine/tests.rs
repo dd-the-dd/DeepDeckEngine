@@ -506,6 +506,8 @@ mod card_zone_chosen_type_runtime;
 mod casting_payment_schema_runtime;
 #[path = "tests/declared_target_controllers_runtime.rs"]
 mod declared_target_controllers_runtime;
+#[path = "tests/target_prompts_runtime.rs"]
+mod target_prompts_runtime;
 
 #[path = "tests/activated_rule_execution.rs"]
 mod activated_rule_execution;
