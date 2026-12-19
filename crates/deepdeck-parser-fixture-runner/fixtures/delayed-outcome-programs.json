@@ -1,0 +1,496 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "delayed-outcome-programs",
+  "cases": [
+    {
+      "id": "exact-pact-of-negation",
+      "request": {
+        "cardName": "Pact of Negation",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "Counter target spell.\nAt the beginning of your next upkeep, pay {3}{U}{U}. If you don't, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "kind": "spells"
+                    },
+                    "id": "targetSpell",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 1
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "kind": "counterSpell",
+                  "spell": {
+                    "id": "targetSpell",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "cost": {
+                        "kind": "payMana",
+                        "manaCost": "{3}{U}{U}"
+                      },
+                      "declineEffects": [
+                        {
+                          "kind": "loseGame",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      ],
+                      "effects": [],
+                      "kind": "optionalPayCostPerformEffects",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "upkeep",
+                  "turnOf": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-koya-death-from-above",
+      "request": {
+        "cardName": "Koya, Death from Above",
+        "typeLine": "Legendary Creature — Mutant Ninja Bird",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flying\nWhen Koya enters, exile up to one other target creature. At the beginning of the next end step, you may pay {3}{B}. If you don't, return that card to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "rule": {
+              "declaration": {
+                "decisions": [
+                  {
+                    "candidates": {
+                      "excludeSource": true,
+                      "kind": "permanents",
+                      "where": {
+                        "kind": "cardTypeContains",
+                        "value": "Creature"
+                      }
+                    },
+                    "id": "targetPermanent",
+                    "kind": "chooseTargets",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                ],
+                "kind": "castingDeclaration"
+              },
+              "effects": [
+                {
+                  "bind": "exiledObject",
+                  "kind": "exilePermanent",
+                  "permanent": {
+                    "id": "targetPermanent",
+                    "kind": "chosenTarget"
+                  }
+                },
+                {
+                  "captureBindings": [
+                    "exiledObject"
+                  ],
+                  "controller": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  },
+                  "effects": [
+                    {
+                      "cost": {
+                        "kind": "payMana",
+                        "manaCost": "{3}{B}"
+                      },
+                      "declineEffects": [
+                        {
+                          "bind": "movedOntoBattlefield",
+                          "cards": {
+                            "binding": "exiledObject",
+                            "kind": "boundObjects"
+                          },
+                          "kind": "moveCards",
+                          "to": {
+                            "kind": "battlefield",
+                            "player": {
+                              "kind": "ownerOf",
+                              "object": {
+                                "kind": "candidate"
+                              }
+                            },
+                            "tapped": false
+                          }
+                        }
+                      ],
+                      "effects": [],
+                      "kind": "optionalPayCostPerformEffects",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "kind": "installDelayedStepTrigger",
+                  "step": "endStep"
+                }
+              ],
+              "event": {
+                "kind": "enterBattlefield",
+                "object": {
+                  "kind": "self"
+                }
+              },
+              "kind": "triggeredAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-delayed-optional-sacrifice-if-you-do",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "Draw a card. At the beginning of the next end step, you may sacrifice a creature. If you do, draw two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/effects/1/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "optionalAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-mandatory-mana-payment-is-the-permission-form",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw a card. Pay {2}. If you don't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "declineEffects": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "loseLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "effects": [],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-permission-mana-payment",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw a card. You may pay {2}. If you don't, you lose 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "rule": {
+              "effects": [
+                {
+                  "count": {
+                    "kind": "integer",
+                    "value": 1
+                  },
+                  "kind": "drawCards",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                },
+                {
+                  "cost": {
+                    "kind": "payMana",
+                    "manaCost": "{2}"
+                  },
+                  "declineEffects": [
+                    {
+                      "amount": {
+                        "kind": "integer",
+                        "value": 2
+                      },
+                      "kind": "loseLife",
+                      "player": {
+                        "kind": "controllerOf",
+                        "object": {
+                          "kind": "self"
+                        }
+                      }
+                    }
+                  ],
+                  "effects": [],
+                  "kind": "optionalPayCostPerformEffects",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              ],
+              "kind": "spellAbility",
+              "source": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-delayed-optional-cost-returns-exiled-card-if-you-do",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile target creature. At the beginning of the next end step, you may pay {2}. If you do, return that card to the battlefield under its owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bind",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/effects/1/captureBindings",
+                "equals": [
+                  "exiledObject"
+                ]
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "optionalPayCostPerformEffects"
+              },
+              {
+                "pointer": "/effects/1/effects/0/effects/0/cards/binding",
+                "equals": "exiledObject"
+              },
+              {
+                "pointer": "/effects/1/effects/0/declineEffects",
+                "equals": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mandatory-life-payment-if-you-dont",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw a card. Pay 2 life. If you don't, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-delayed-mandatory-loss-if-you-dont",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw a card. At the beginning of the next end step, you lose 2 life. If you don't, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-mana-payment-with-object-clause",
+      "request": {
+        "cardName": "Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}",
+        "oracleText": "Draw a card. At the beginning of the next end step, pay {2} for each creature you control. If you don't, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -461,6 +461,7 @@ impl SequenceMemory {
                 end_effect: self.effects.len(),
                 rule,
                 intervening,
+                whole_sentence: true,
             });
         }
     }
@@ -3460,6 +3461,7 @@ fn recognize_effect_sequence_attempt_scoped(
                         end_effect,
                         rule,
                         intervening: None,
+                        whole_sentence: false,
                     });
                 }
                 if !matches!(memory.open_branch, Some(ConditionalBranch::Else(_))) {
@@ -4277,6 +4279,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             end_effect,
                             rule: timing.into(),
                             intervening: None,
+                            whole_sentence: end_effect - 1 == memory.sentence_start,
                         });
                         SequenceState::ConnectorOrEnd
                     }

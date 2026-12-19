@@ -1,0 +1,170 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "pact-of-negation-declines-and-loses",
+  "seed": 118,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/delayed-outcome-programs.json",
+    "case": "exact-pact-of-negation",
+    "ability": 0
+  },
+  "initialState": {
+    "activePlayerId": "player-1",
+    "turnNumber": 1,
+    "step": "postcombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Pact controller",
+        "hand": [
+          {
+            "id": "pact-of-negation",
+            "name": "Pact of Negation",
+            "typeLine": "Instant",
+            "manaCost": "{0}"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "island-0",
+            "name": "Island",
+            "typeLine": "Basic Land — Island"
+          },
+          {
+            "id": "island-1",
+            "name": "Island",
+            "typeLine": "Basic Land — Island"
+          },
+          {
+            "id": "island-2",
+            "name": "Island",
+            "typeLine": "Basic Land — Island"
+          },
+          {
+            "id": "island-3",
+            "name": "Island",
+            "typeLine": "Basic Land — Island"
+          },
+          {
+            "id": "island-4",
+            "name": "Island",
+            "typeLine": "Basic Land — Island"
+          }
+        ],
+        "library": [
+          {
+            "id": "p0-card-0",
+            "name": "Filler",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "p0-card-1",
+            "name": "Filler",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "p0-card-2",
+            "name": "Filler",
+            "typeLine": "Instant"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Target spell controller",
+        "hand": [
+          {
+            "id": "target-spell",
+            "name": "Target Spell",
+            "typeLine": "Instant",
+            "manaCost": "",
+            "rules": [
+              {
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                },
+                "effects": []
+              }
+            ]
+          }
+        ],
+        "library": [
+          {
+            "id": "p1-card-0",
+            "name": "Filler",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "p1-card-1",
+            "name": "Filler",
+            "typeLine": "Instant"
+          },
+          {
+            "id": "p1-card-2",
+            "name": "Filler",
+            "typeLine": "Instant"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-1",
+      "sourceDefinitionId": "target-spell"
+    },
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "pact-of-negation"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "runPostcombatMain",
+      "maximumTurnNumber": 2
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "graveyard",
+      "definitionId": "target-spell",
+      "equals": true
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "spellCountered",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "delayedTriggerInstalled",
+      "playerId": "player-0",
+      "step": "postcombatMain",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "playerLostGame",
+      "playerId": "player-0",
+      "step": "upkeep",
+      "equals": 1
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "island-0",
+      "equals": false
+    }
+  ]
+}

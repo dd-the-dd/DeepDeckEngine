@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "koya-paid-keeps-the-card-exiled",
+  "seed": 119,
+  "ruleFrom": {
+    "parserFixture": "../../../deepdeck-parser-fixture-runner/fixtures/delayed-outcome-programs.json",
+    "case": "exact-koya-death-from-above",
+    "ability": 1
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "postcombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Koya controller",
+        "manaPool": [
+          "C",
+          "C",
+          "W"
+        ],
+        "battlefield": [
+          {
+            "id": "swamp-0",
+            "name": "Swamp",
+            "typeLine": "Basic Land — Swamp"
+          },
+          {
+            "id": "swamp-1",
+            "name": "Swamp",
+            "typeLine": "Basic Land — Swamp"
+          },
+          {
+            "id": "swamp-2",
+            "name": "Swamp",
+            "typeLine": "Basic Land — Swamp"
+          },
+          {
+            "id": "swamp-3",
+            "name": "Swamp",
+            "typeLine": "Basic Land — Swamp"
+          }
+        ],
+        "hand": [
+          {
+            "id": "koya",
+            "name": "Koya, Death from Above",
+            "typeLine": "Legendary Creature — Mutant Ninja Bird",
+            "manaCost": "{2}{W}",
+            "power": "3",
+            "toughness": "3"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "opposing-creature",
+            "name": "Opposing Creature",
+            "typeLine": "Creature — Test",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "koya"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "resolveTopStack"
+    },
+    {
+      "kind": "runPostcombatMain",
+      "maximumTurnNumber": 2
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 1
+    },
+    {
+      "kind": "chooseOption",
+      "index": 1
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "delayedTriggerInstalled",
+      "playerId": "player-0",
+      "step": "postcombatMain",
+      "equals": 1
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "opposing-creature",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "opposing-creature",
+      "equals": false
+    },
+    {
+      "kind": "permanentTapped",
+      "playerId": "player-0",
+      "definitionId": "swamp-3",
+      "equals": true
+    }
+  ]
+}

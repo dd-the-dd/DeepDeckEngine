@@ -5837,6 +5837,9 @@ pub(in crate::oracle::canonical) use program_iteration_lowering::wrap_repeated_p
 #[path = "effect_alternatives.rs"]
 mod effect_alternatives;
 use delayed_frame_lowering::apply_delayed_frames;
+pub(in crate::oracle::canonical) use delayed_frame_lowering::{
+    extend_delayed_step_trigger, outcome_delayed_step_frame,
+};
 
 #[path = "optional_outcome.rs"]
 mod optional_outcome;

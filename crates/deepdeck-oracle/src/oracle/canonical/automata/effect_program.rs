@@ -1453,6 +1453,46 @@ fn sentence_permits(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) ->
     })
 }
 
+/// Lexical: the sentence between the absolute positions `start` and `end`
+/// offers its performer a choice the outcome `If you don't` denies: its own
+/// top-level `may`, or a final clause that is only the controller's payment
+/// of mana symbols (`pay {3}{U}{U}`, `At the beginning of your next upkeep,
+/// pay {2}`). Nobody is forced to pay mana (CR 118.12, 605.3a), so that
+/// instruction is the offer `you may pay`; the lowering proves the payment.
+fn sentence_offers_choice(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) -> bool {
+    sentence_permits(cursor, start, end) || sentence_pays_mana(cursor, start, end)
+}
+
+/// Lexical: the last top-level clause of the sentence `start..end` is the
+/// imperative `pay` followed only by mana symbols.
+fn sentence_pays_mana(cursor: &OracleTokenCursor<'_>, start: usize, end: usize) -> bool {
+    let mut tokens = cursor.token_slice(start, end);
+    // The sentence's own period, when the caller's end includes it.
+    if let Some((last, rest)) = tokens.split_last()
+        && last.raw == "."
+    {
+        tokens = rest;
+    }
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut clause = 0;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.raw.as_str() {
+            "\"" => quoted = !quoted,
+            "(" if !quoted => depth += 1,
+            ")" if !quoted => depth = depth.saturating_sub(1),
+            "," if depth == 0 && !quoted => clause = index + 1,
+            _ => {}
+        }
+    }
+    let Some((verb, symbols)) = tokens[clause..].split_first() else {
+        return false;
+    };
+    verb.raw.eq_ignore_ascii_case("pay")
+        && !symbols.is_empty()
+        && symbols.iter().all(|token| token.token_type == "manaSymbol")
+}
+
 /// True when the current top-level sentence is followed by an outcome
 /// connector a mandatory instruction can produce; the connector is read by
 /// the shared ActionResult resolver, whoever performs the instruction.
@@ -1460,7 +1500,7 @@ fn mandatory_outcome_follows_first_sentence(cursor: &OracleTokenCursor<'_>) -> b
     let Some(end) = top_level_sentence_end(cursor) else {
         return false;
     };
-    let permits = sentence_permits(cursor, cursor.position(), end);
+    let permits = sentence_offers_choice(cursor, cursor.position(), end);
     let producer = Some((cursor.position(), end));
     match producer_connector_at(cursor, end - cursor.position(), producer) {
         Some((outcome, _)) => {
@@ -1495,7 +1535,7 @@ fn later_outcome_block(
                     |(outcome, _)| {
                         accepts(
                             outcome,
-                            sentence_permits(cursor, sentence_start, sentence_end)
+                            sentence_offers_choice(cursor, sentence_start, sentence_end)
                                 || restated_connector_at(cursor, offset + 1, producer),
                         )
                     },
@@ -1582,7 +1622,7 @@ fn recognize_instruction_outcome_block(
     sentence.advance_to(final_sentence)?;
     let action_end = top_level_sentence_end(&sentence)
         .ok_or_else(|| cursor.fail("one complete instruction sentence"))?;
-    let permits = sentence_permits(cursor, final_sentence, action_end);
+    let permits = sentence_offers_choice(cursor, final_sentence, action_end);
     let action = cursor.bounded(action_end, |cursor| {
         recognize_effect_sequence_with_context(cursor, name_links, name_failure, context)
     })?;
