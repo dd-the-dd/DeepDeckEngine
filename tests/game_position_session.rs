@@ -559,8 +559,9 @@ fn adventurer(id: &str) -> CardDefinition {
     definition
 }
 
-/// p1 in its main phase with {W} floating and two adventurer cards in exile:
-/// the first on an adventure, the second exiled some other way.
+/// p1 in its main phase with {W} floating, a land to play (so the session
+/// stops for a decision) and two adventurer cards in exile: the first on an
+/// adventure, the second exiled some other way.
 fn adventure_position_request(first: Value) -> CreateGameSessionRequest {
     let mut setup = setup();
     setup.players[0].cards.push(adventurer("adventurer"));
@@ -580,6 +581,7 @@ fn adventure_position_request(first: Value) -> CreateGameSessionRequest {
                     "playerId": "p1",
                     "life": 20,
                     "manaPool": ["W"],
+                    "hand": [{ "definitionId": "forest" }],
                     "library": [{ "definitionId": "island" }],
                     "exile": [first, { "definitionId": "adventurer" }]
                 },

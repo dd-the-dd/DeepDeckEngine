@@ -350,12 +350,18 @@ impl GameEngine {
         self.state.combat = combat;
         self.state.permissions.clear();
         // CR 715.3d: a card on an adventure may be cast as its creature by
-        // its owner for as long as it stays in exile.
-        self.state.permissions.extend(
-            on_adventure
-                .iter()
-                .map(|(card, owner_id)| adventure::adventure_cast_permission(card, owner_id)),
-        );
+        // its owner for as long as it stays in exile. The setup identity
+        // update gives the card its exile incarnation after this body, so the
+        // permission is bound to it then (`bind_position_permissions`).
+        self.state
+            .permissions
+            .extend(on_adventure.iter().map(|(card, owner_id)| {
+                let mut permission = adventure::adventure_cast_permission(card, owner_id);
+                if let Some(fields) = permission.as_object_mut() {
+                    fields.remove("zoneIdentity");
+                }
+                permission
+            }));
         self.state.rule_modifiers.clear();
         // CR 401.2: a library's order is hidden; a player the position says
         // knows it keeps that knowledge until a change it cannot follow.
@@ -397,6 +403,16 @@ impl GameEngine {
             .filter(|permanent| permanent.publish_entry)
             .map(|permanent| permanent.instance_id)
             .collect())
+    }
+
+    /// Binds every permission a position granted to its card's final
+    /// incarnation (CR 400.7), once the setup identity update has run.
+    pub(in crate::engine) fn bind_position_permissions(&mut self) {
+        let mut permissions = std::mem::take(&mut self.state.permissions);
+        for permission in &mut permissions {
+            self.bind_card_permission_to_incarnation(permission);
+        }
+        self.state.permissions = permissions;
     }
 
     fn take_position_card(
