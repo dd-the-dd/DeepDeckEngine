@@ -8,7 +8,10 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::card_catalog::named_card_printing;
 use crate::engine::{CardDefinition, color_identity_marker};
-use crate::model::{PlayableCardInput, compile_playable_card, compile_related_token_definition};
+use crate::model::{
+    PlayableCardInput, add_starting_loyalty_marker, compile_playable_card,
+    compile_related_token_definition,
+};
 use crate::oracle::{OracleCardFace, OracleCardParseRequest};
 
 const LOCAL_APP_PATH_ENV: &str = "MTG_LOCAL_APP_PATH";
@@ -417,6 +420,22 @@ fn compile_session_deck(
             oracle: oracle_request(card),
         })?
         .card;
+        // CR 306.5b: a single-faced planeswalker's printed loyalty comes with
+        // the deck card, not with its Oracle text.
+        let printed_loyalty = selected
+            .get("loyalty")
+            .or_else(|| card.get("loyalty"))
+            .and_then(|loyalty| {
+                loyalty
+                    .as_str()
+                    .map(str::to_string)
+                    .or_else(|| loyalty.as_i64().map(|value| value.to_string()))
+            });
+        add_starting_loyalty_marker(
+            &mut definition.rules,
+            &definition.type_line.clone(),
+            printed_loyalty.as_deref(),
+        );
         if matches!(layout.as_str(), "flip" | "transform") {
             let catalog_faces = selected
                 .get("faces")

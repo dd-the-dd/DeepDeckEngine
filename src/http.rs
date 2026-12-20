@@ -10,7 +10,7 @@ use crate::local_app::{
     compiled_local_deck, local_deck_for_validation, local_deck_session_exists,
     local_meta_deck_session_ids, route_local_app,
 };
-use crate::model::playable_rules_for_face;
+use crate::model::{add_starting_loyalty_marker, playable_rules_for_face};
 use crate::oracle::{OracleCardParseRequest, parse_oracle_card};
 use crate::remote_ai::controller_catalog;
 use crate::session::{
@@ -2201,7 +2201,8 @@ fn collect_canonical_functions(
     }
 }
 
-fn compact_oracle_rules(request: OracleCardParseRequest) -> Value {
+fn compact_oracle_rules(request: OracleCardParseRequest, loyalty: Option<&str>) -> Value {
+    let type_line = request.type_line.clone();
     let result = parse_oracle_card(request);
     let selected_face_id = result.context.faces.first().map(|face| face.id.as_str());
     let candidate_rules = playable_rules_for_face(&result, selected_face_id);
@@ -2242,11 +2243,12 @@ fn compact_oracle_rules(request: OracleCardParseRequest) -> Value {
     } else {
         "incomplete"
     };
-    let rules = candidate_rules
+    let mut rules = candidate_rules
         .iter()
         .filter(|rule| rule_is_executable(rule))
         .cloned()
         .collect::<Vec<_>>();
+    add_starting_loyalty_marker(&mut rules, &type_line, loyalty);
 
     json!({
         "schemaVersion": "oracle-rules/v1",
@@ -2661,7 +2663,18 @@ fn route_json_with_headers(
             Err(error) => error_response(400, format!("Invalid Oracle parse request: {}", error)),
         },
         ("POST", "/oracle/rules") => match serde_json::from_str::<OracleCardParseRequest>(body) {
-            Ok(request) => json_response(200, &compact_oracle_rules(request)),
+            Ok(request) => {
+                // CR 306.5b: the printed loyalty is a card characteristic,
+                // not Oracle text; a request may state it as `loyalty`.
+                let loyalty = serde_json::from_str::<Value>(body).ok().and_then(
+                    |body| match &body["loyalty"] {
+                        Value::String(loyalty) => Some(loyalty.clone()),
+                        Value::Number(loyalty) => Some(loyalty.to_string()),
+                        _ => None,
+                    },
+                );
+                json_response(200, &compact_oracle_rules(request, loyalty.as_deref()))
+            }
             Err(error) => error_response(400, format!("Invalid Oracle rules request: {}", error)),
         },
         ("POST", "/game/decision-options") => match serde_json::from_str::<DecisionRequest>(body) {
