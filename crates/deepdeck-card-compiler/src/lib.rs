@@ -590,6 +590,37 @@ mod tests {
     }
 }
 
+/// CR 306.5b, 306.5d: a planeswalker's printed loyalty is the number of
+/// loyalty counters it enters with. The engine reads it from this marker
+/// (`startingLoyalty`) as the permanent enters; a printed `X` or a missing
+/// value adds none. A transforming card states each face's loyalty with its
+/// faces instead, so its definition gets no marker here.
+pub fn starting_loyalty_marker(type_line: &str, loyalty: Option<&str>) -> Option<Value> {
+    let loyalty = loyalty?.trim().parse::<i64>().ok()?;
+    type_line
+        .to_ascii_lowercase()
+        .contains("planeswalker")
+        .then(|| {
+            json!({
+                "kind": "rulesMarker",
+                "text": "Starting loyalty",
+                "startingLoyalty": { "kind": "integer", "value": loyalty },
+            })
+        })
+}
+
+/// Adds the printed starting loyalty to a compiled rule list, unless the
+/// list already states one or carries transforming faces.
+pub fn add_starting_loyalty_marker(rules: &mut Vec<Value>, type_line: &str, loyalty: Option<&str>) {
+    if rules
+        .iter()
+        .any(|rule| rule.get("startingLoyalty").is_some() || rule["transformFaces"].is_array())
+    {
+        return;
+    }
+    rules.extend(starting_loyalty_marker(type_line, loyalty));
+}
+
 pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCompilation, String> {
     install_oracle_card_source();
     // Fail before selecting a partial face or accepting an empty rule vector.
@@ -635,6 +666,7 @@ pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCom
         .and_then(|face| face.mana_cost.clone())
         .or_else(|| input.oracle.mana_cost.clone())
         .unwrap_or_default();
+    let starting_loyalty = selected_face.and_then(|face| face.loyalty.clone());
     let power = input
         .power
         .clone()
@@ -681,10 +713,11 @@ pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCom
         .filter(|rule| rule_is_executable(rule))
         .count();
     let unexecutable_rule_count = candidate_rules.len() - executable_rule_count;
-    let rules = candidate_rules
+    let mut rules = candidate_rules
         .into_iter()
         .filter(rule_is_executable)
-        .collect();
+        .collect::<Vec<_>>();
+    add_starting_loyalty_marker(&mut rules, &type_line, starting_loyalty.as_deref());
     let engine_status = if unsupported_ability_count == 0 && unexecutable_rule_count == 0 {
         "executable"
     } else {
