@@ -245,14 +245,14 @@ impl GameEngine {
         {
             card.tapped = true;
         }
-        let replacement_rules = card
+        let mut replacement_rules = card
             .definition
             .printed_rules()
             .iter()
             .filter(|rule| replacement_rule_supported(rule))
             .cloned()
-            .collect::<Vec<_>>();
-        for rule in replacement_rules {
+            .collect::<std::collections::VecDeque<_>>();
+        while let Some(rule) = replacement_rules.pop_front() {
             let mut decisions = initial_decisions.clone();
             for decision in rule["decisions"].as_array().into_iter().flatten() {
                 let decision_id = decision["id"].as_str().unwrap_or("replacementChoice");
@@ -423,7 +423,28 @@ impl GameEngine {
             {
                 continue;
             }
+            let definition_before_copy = replacement_copies_entering_object(&rule["replacement"])
+                .then(|| card.definition.clone());
             self.apply_replacement_operations(card, &rule["replacement"], &decisions)?;
+            // CR 614.12, 707.9: once the object would enter as a copy, the
+            // copied values decide which of its own entry replacements apply
+            // (`enters with a counter for each color of mana spent to cast
+            // it` counts the mana spent on this object). Its former ones no
+            // longer exist, and a copied copy ability does not apply again.
+            if let Some(before) = definition_before_copy
+                && card.definition != before
+            {
+                replacement_rules = card
+                    .definition
+                    .printed_rules()
+                    .iter()
+                    .filter(|rule| {
+                        replacement_rule_supported(rule)
+                            && !replacement_copies_entering_object(&rule["replacement"])
+                    })
+                    .cloned()
+                    .collect();
+            }
         }
         // Granted entry abilities are evaluated after intrinsic copy/type
         // replacements have established the object that would enter.
@@ -561,4 +582,23 @@ impl GameEngine {
         }
         Ok(())
     }
+}
+
+/// Whether entry replacement operations make the entering object a copy
+/// (CR 707.9), directly or in a conditional branch.
+fn replacement_copies_entering_object(operations: &Value) -> bool {
+    operations
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|operation| match value_kind(operation) {
+            Some(
+                "copyEnteringPermanent" | "copyEnteringGraveyardCard" | "copyEnteringEquipment",
+            ) => true,
+            Some("conditional") => {
+                replacement_copies_entering_object(&operation["then"])
+                    || replacement_copies_entering_object(&operation["else"])
+            }
+            _ => false,
+        })
 }
