@@ -115,6 +115,8 @@ impl GameEngine {
         let mut attachments = Vec::<(String, String)>::new();
         let mut attacks = Vec::<(String, String, String)>::new();
         let mut blocks = Vec::<(String, String)>::new();
+        // Exiled adventurer cards on an adventure, with their owner.
+        let mut on_adventure = Vec::<(CardInstance, String)>::new();
 
         for configured in &position.players {
             let zone_owner = configured.player_id.clone();
@@ -180,6 +182,15 @@ impl GameEngine {
                             instance_id: card.instance_id.clone(),
                             publish_entry: !entry.no_enter_triggers,
                         });
+                    }
+                    if entry.on_adventure {
+                        if !adventure::has_adventure(&card.definition) {
+                            return Err(EngineError::new(format!(
+                                "position card {} is on an adventure but has no linked Adventure",
+                                card_label(entry)
+                            )));
+                        }
+                        on_adventure.push((card.clone(), owner_id.clone()));
                     }
                     instances.push(card);
                 }
@@ -338,6 +349,13 @@ impl GameEngine {
         self.state.stack.clear();
         self.state.combat = combat;
         self.state.permissions.clear();
+        // CR 715.3d: a card on an adventure may be cast as its creature by
+        // its owner for as long as it stays in exile.
+        self.state.permissions.extend(
+            on_adventure
+                .iter()
+                .map(|(card, owner_id)| adventure::adventure_cast_permission(card, owner_id)),
+        );
         self.state.rule_modifiers.clear();
         // CR 401.2: a library's order is hidden; a player the position says
         // knows it keeps that knowledge until a change it cannot follow.
@@ -541,6 +559,21 @@ fn validate_position_shape(position: &GamePosition) -> Result<(), EngineError> {
                     card_label(card)
                 )));
             }
+            if let Some(card) = cards
+                .iter()
+                .find(|card| card.on_adventure && zone != "exile")
+            {
+                return Err(EngineError::new(format!(
+                    "position card {} in {zone} cannot be on an adventure; only an exiled card is",
+                    card_label(card)
+                )));
+            }
+        }
+        if let Some(card) = player.battlefield.iter().find(|card| card.on_adventure) {
+            return Err(EngineError::new(format!(
+                "position card {} in battlefield cannot be on an adventure; only an exiled card is",
+                card_label(card)
+            )));
         }
         for card in &player.battlefield {
             if card.attacking.is_some() && !combat_step {

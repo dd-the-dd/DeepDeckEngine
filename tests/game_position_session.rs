@@ -533,3 +533,177 @@ fn invalid_positions_are_rejected() {
         );
     }
 }
+
+/// A {W} 1/1 adventurer whose {1}{W} sorcery Adventure gains 2 life.
+fn adventurer(id: &str) -> CardDefinition {
+    let mut definition = creature(id, "Adventurer", "1", "1");
+    definition.mana_cost = "{W}".to_string();
+    definition.rules = vec![json!({
+        "kind": "adventureSpell",
+        "spell": {
+            "id": format!("{id}:adventure"),
+            "name": "Little Quest",
+            "typeLine": "Sorcery - Adventure",
+            "manaCost": "{1}{W}",
+            "rules": [{
+                "kind": "spellAbility",
+                "source": { "kind": "self" },
+                "effects": [{
+                    "kind": "gainLife",
+                    "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+                    "amount": { "kind": "integer", "value": 2 },
+                }],
+            }],
+        },
+    })];
+    definition
+}
+
+/// p1 in its main phase with {W} floating and two adventurer cards in exile:
+/// the first on an adventure, the second exiled some other way.
+fn adventure_position_request(first: Value) -> CreateGameSessionRequest {
+    let mut setup = setup();
+    setup.players[0].cards.push(adventurer("adventurer"));
+    setup.players[0].cards.push(adventurer("adventurer"));
+    serde_json::from_value(json!({
+        "setup": setup,
+        "seed": 5,
+        "maxTurns": 4,
+        "recordAnalytics": false,
+        "humanPlayerIds": ["p1", "p2"],
+        "position": {
+            "turnNumber": 4,
+            "activePlayerId": "p1",
+            "step": "precombatMain",
+            "players": [
+                {
+                    "playerId": "p1",
+                    "life": 20,
+                    "manaPool": ["W"],
+                    "library": [{ "definitionId": "island" }],
+                    "exile": [first, { "definitionId": "adventurer" }]
+                },
+                { "playerId": "p2", "life": 20, "library": [{ "definitionId": "plains" }] }
+            ]
+        }
+    }))
+    .expect("the documented request schema deserializes")
+}
+
+fn exile_casts(view: &GameSessionView) -> Vec<String> {
+    let exiled = view.state.players[0]
+        .exile
+        .iter()
+        .map(|card| card.instance_id.clone())
+        .collect::<Vec<_>>();
+    view.decision
+        .as_ref()
+        .expect("the session awaits a decision")
+        .options
+        .iter()
+        .filter(|action| action.kind == ActionKind::CastSpell)
+        .filter_map(|action| action.card_instance_id.clone())
+        .filter(|id| exiled.contains(id))
+        .collect()
+}
+
+/// CR 715.3d: a position can put an adventurer card in exile on an
+/// adventure. Its owner may cast it as its creature from there, with normal
+/// costs; a copy exiled some other way cannot be cast. Casting it ends the
+/// permission, so the card is no longer on an adventure.
+#[test]
+fn a_position_card_on_an_adventure_is_cast_as_its_creature_from_exile() {
+    let manager = GameSessionManager::new();
+    let view = manager
+        .create(adventure_position_request(
+            json!({ "definitionId": "adventurer", "onAdventure": true }),
+        ))
+        .expect("position session starts");
+    let on_adventure = view.state.players[0].exile[0].instance_id.clone();
+    assert_eq!(
+        exile_casts(&view),
+        [on_adventure.clone()],
+        "only the card on an adventure is castable from exile"
+    );
+    let decision = view.decision.as_ref().unwrap();
+    let cast = decision
+        .options
+        .iter()
+        .find(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.card_instance_id.as_deref() == Some(on_adventure.as_str())
+        })
+        .unwrap();
+    assert_eq!(cast.label, "Cast Adventurer from exile");
+    let view = manager
+        .submit(
+            &view.session_id,
+            SubmitGameSessionAction {
+                revision: view.revision,
+                decision_id: decision.id.clone(),
+                action_id: cast.id.clone(),
+                number_value: None,
+                card_instance_ids: None,
+                card_name: None,
+            },
+        )
+        .expect("the creature is cast from exile");
+    assert!(
+        view.state.players[0]
+            .exile
+            .iter()
+            .all(|card| card.instance_id != on_adventure),
+        "the creature left exile"
+    );
+    assert!(
+        view.state
+            .permissions
+            .iter()
+            .all(|permission| permission["kind"] != "adventureCastPermission"),
+        "casting it ended the adventure"
+    );
+    manager.remove(&view.session_id).ok();
+
+    // The same position without the marker offers no cast from exile.
+    let view = manager
+        .create(adventure_position_request(
+            json!({ "definitionId": "adventurer" }),
+        ))
+        .expect("position session starts");
+    assert!(exile_casts(&view).is_empty());
+    manager.remove(&view.session_id).ok();
+}
+
+#[test]
+fn only_an_exiled_adventurer_card_can_be_on_an_adventure() {
+    let cases: [(&str, fn(&mut Value)); 3] = [
+        ("on an adventure in hand", |request| {
+            let player = &mut request["position"]["players"][0];
+            player["exile"].as_array_mut().unwrap().remove(0);
+            player["hand"] = json!([{ "definitionId": "adventurer", "onAdventure": true }]);
+        }),
+        ("on an adventure on the battlefield", |request| {
+            let player = &mut request["position"]["players"][0];
+            player["exile"].as_array_mut().unwrap().remove(0);
+            player["battlefield"] = json!([
+                { "definitionId": "adventurer", "onAdventure": true, "noEnterTriggers": true }
+            ]);
+        }),
+        ("a card without an Adventure", |request| {
+            request["position"]["players"][0]["exile"][0] =
+                json!({ "definitionId": "bear", "onAdventure": true });
+        }),
+    ];
+    for (label, mutate) in cases {
+        let mut request = serde_json::to_value(adventure_position_request(
+            json!({ "definitionId": "adventurer" }),
+        ))
+        .unwrap();
+        mutate(&mut request);
+        let request: CreateGameSessionRequest = serde_json::from_value(request).unwrap();
+        assert!(
+            GameSessionManager::new().create(request).is_err(),
+            "{label} must be rejected"
+        );
+    }
+}
