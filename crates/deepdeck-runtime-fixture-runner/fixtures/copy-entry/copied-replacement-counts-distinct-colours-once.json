@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "copy-entry/copied-entry-replacement-counts-each-colour-spent-once",
+  "seed": 7162,
+  "rule": {
+    "kind": "replacementEffect",
+    "source": {
+      "kind": "self"
+    },
+    "event": {
+      "kind": "wouldEnterBattlefield",
+      "object": {
+        "kind": "self"
+      }
+    },
+    "decisions": [
+      {
+        "kind": "chooseBattlefieldCreature",
+        "id": "entryCopy",
+        "optional": false
+      }
+    ],
+    "replacement": [
+      {
+        "kind": "copyEnteringPermanent",
+        "decisionId": "entryCopy",
+        "tapped": false
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "turnNumber": 1,
+    "step": "precombatMain",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Copier",
+        "manaPool": [
+          "U",
+          "U",
+          "U"
+        ],
+        "hand": [
+          {
+            "id": "mirror-sprite",
+            "name": "Mirror Sprite",
+            "typeLine": "Creature — Shapeshifter",
+            "manaCost": "{2}{U}",
+            "power": "0",
+            "toughness": "0",
+            "rules": [
+              {
+                "kind": "replacementEffect",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "wouldEnterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "decisions": [
+                  {
+                    "kind": "chooseBattlefieldCreature",
+                    "id": "entryCopy",
+                    "optional": false
+                  }
+                ],
+                "replacement": [
+                  {
+                    "kind": "copyEnteringPermanent",
+                    "decisionId": "entryCopy",
+                    "tapped": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "battlefield": [
+          {
+            "id": "prism-acolyte",
+            "name": "Prism Acolyte",
+            "typeLine": "Creature — Human Cleric",
+            "manaCost": "{1}{G}",
+            "power": "1",
+            "toughness": "1",
+            "rules": [
+              {
+                "kind": "replacementEffect",
+                "source": {
+                  "kind": "self"
+                },
+                "event": {
+                  "kind": "wouldEnterBattlefield",
+                  "object": {
+                    "kind": "self"
+                  }
+                },
+                "replacement": [
+                  {
+                    "kind": "putEnteringCounters",
+                    "counter": "+1/+1",
+                    "count": {
+                      "kind": "colorsOfManaSpentToCastSource"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "mirror-sprite"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "permanentCounter",
+      "playerId": "player-0",
+      "definitionId": "prism-acolyte",
+      "counter": "+1/+1",
+      "equals": 1
+    },
+    {
+      "kind": "permanentPowerToughness",
+      "playerId": "player-0",
+      "definitionId": "prism-acolyte",
+      "power": 2,
+      "toughness": 2
+    },
+    {
+      "kind": "manaPoolEquals",
+      "playerId": "player-0",
+      "symbols": []
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}
