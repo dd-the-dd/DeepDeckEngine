@@ -233,15 +233,22 @@ impl GameEngine {
                     continue;
                 }
                 let existing_blocker_count = blocks.get(attacker_id).map_or(0, Vec::len);
-                if self.permanent_has_keyword(attacker, "maxOneBlocker")
-                    && existing_blocker_count >= 1
-                {
+                let minimum_blockers = self.minimum_blockers(attacker);
+                // CR 509.1b-c: no block is offered once the attacker has its
+                // most blockers, nor when its fewest exceeds its most (menace
+                // with "can't be blocked by more than one creature"): no
+                // complete declaration could contain that block.
+                if self.maximum_blockers(attacker).is_some_and(|maximum| {
+                    existing_blocker_count >= maximum || minimum_blockers > maximum
+                }) {
                     continue;
                 }
-                let minimum_blockers = self.minimum_blockers(attacker);
-                if existing_blocker_count == 0
-                    && minimum_blockers > 1
-                    && defender
+                // The attacker still short of its fewest blockers after this
+                // one needs enough other creatures able to join it, within
+                // the declaration's participant limit (CR 509.1c).
+                let still_needed = minimum_blockers.saturating_sub(existing_blocker_count + 1);
+                if still_needed > 0 {
+                    let (declared_partners, new_partners) = defender
                         .battlefield
                         .iter()
                         .filter(|other| {
@@ -249,13 +256,27 @@ impl GameEngine {
                                 && self.permanent_is_creature(other)
                                 && !other.tapped
                                 && !self.permanent_has_keyword(other, "cantBlock")
-                                && !used_blockers.contains(&other.instance_id)
+                                && !blocks
+                                    .get(attacker_id)
+                                    .is_some_and(|blockers| blockers.contains(&other.instance_id))
+                                && self.blocker_has_capacity(other, blocks)
                                 && self.can_block(other, attacker)
                         })
-                        .count()
-                        < minimum_blockers - 1
-                {
-                    continue;
+                        .fold((0_usize, 0_usize), |(declared, new), other| {
+                            if used_blockers.contains(&other.instance_id) {
+                                (declared + 1, new)
+                            } else {
+                                (declared, new + 1)
+                            }
+                        });
+                    let participants_after = used_blockers.len()
+                        + usize::from(!used_blockers.contains(&blocker.instance_id));
+                    let free_slots = self
+                        .combat_participant_limit("block")
+                        .saturating_sub(participants_after);
+                    if declared_partners + new_partners.min(free_slots) < still_needed {
+                        continue;
+                    }
                 }
                 let mut targets = BTreeMap::new();
                 targets.insert(

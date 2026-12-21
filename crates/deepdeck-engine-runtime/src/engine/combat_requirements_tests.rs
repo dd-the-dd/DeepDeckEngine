@@ -503,3 +503,119 @@ fn a_minimum_blocker_count_needs_that_many_able_blockers_and_completes_first() {
     let actions = engine.legal_blocker_actions(1, &attackers, &used, &blocks);
     assert!(can_finish(&actions, ActionKind::FinishBlockers));
 }
+
+#[test]
+fn menace_with_at_most_one_blocker_offers_only_finishing_the_declaration() {
+    // Menace needs two blockers, `can't be blocked by more than one
+    // creature` allows one: no declaration may block it (CR 509.1b-c).
+    let mut engine = engine();
+    engine.state.players[0].battlefield = vec![instance(
+        "brute",
+        "player-0",
+        "Creature",
+        vec![marker("menace"), marker("maxOneBlocker")],
+    )];
+    engine.state.players[1].battlefield = (0..3)
+        .map(|i| instance(&format!("d{i}"), "player-1", "Creature", vec![]))
+        .collect();
+    attacking(&mut engine, &["brute"]);
+    let attackers = vec!["brute".to_string()];
+    let actions = engine.legal_blocker_actions(1, &attackers, &BTreeSet::new(), &BTreeMap::new());
+    assert_eq!(actions.len(), 1, "only finishing is offered: {actions:?}");
+    assert_eq!(actions[0].kind, ActionKind::FinishBlockers);
+}
+
+#[test]
+fn a_block_declaration_with_no_way_to_finish_is_undone_and_asked_again() {
+    // A menace attacker and a plain one; `forced` must block the plain one.
+    // After `free` blocks the menace attacker, its second blocker can only be
+    // `forced`, whose requirement excludes that block: the declaration can't
+    // finish. It is undone and asked again without that block.
+    struct GreedyBlocks {
+        blocker_requests: usize,
+    }
+    impl DecisionProvider for GreedyBlocks {
+        fn choose(
+            &mut self,
+            _state: &GameState,
+            request: &EngineDecisionRequest,
+        ) -> Result<usize, EngineError> {
+            let position = |kind: ActionKind| {
+                request
+                    .options
+                    .iter()
+                    .position(|action| action.kind == kind)
+            };
+            let chosen = match request.kind {
+                DecisionKind::Attackers => {
+                    position(ActionKind::DeclareAttacker).or(position(ActionKind::FinishAttackers))
+                }
+                DecisionKind::Blockers => {
+                    self.blocker_requests += 1;
+                    request
+                        .options
+                        .iter()
+                        .position(|action| {
+                            action.attacker_id.as_deref() == Some("brute")
+                                && action.blocker_id.as_deref() == Some("free")
+                        })
+                        .or(position(ActionKind::FinishBlockers))
+                        .or(position(ActionKind::DeclareBlocker))
+                }
+                DecisionKind::Priority => position(ActionKind::PassPriority),
+                _ => Some(0),
+            };
+            Ok(chosen.unwrap_or(0))
+        }
+    }
+    let mut engine = engine();
+    engine.state.players[0].battlefield = vec![
+        instance("brute", "player-0", "Creature", vec![marker("menace")]),
+        instance("plain", "player-0", "Creature", vec![]),
+    ];
+    engine.state.players[1].battlefield = vec![
+        instance("free", "player-1", "Creature", vec![]),
+        instance("forced", "player-1", "Creature", vec![]),
+    ];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let turn = engine.state.turn_number;
+    let mut forced = requirement("forced", "block", Some(("attackerId", "plain")), turn);
+    forced["zoneIdentity"] = json!(GameEngine::tracked_zone_identity(
+        &engine.state.players[1].battlefield[1]
+    ));
+    engine.state.rule_modifiers.push(forced);
+    let mut provider = GreedyBlocks {
+        blocker_requests: 0,
+    };
+    engine
+        .run_combat(&mut provider)
+        .expect("the declaration is asked again instead of failing");
+    assert!(provider.blocker_requests >= 2);
+    let declared = engine
+        .state
+        .events
+        .iter()
+        .filter(|event| event.kind == "blockerDeclared")
+        .map(|event| {
+            (
+                event.detail["attackerId"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                event.card_instance_id.clone().unwrap_or_default(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        declared.iter().all(|(attacker, _)| attacker != "brute"),
+        "the undone block leaves no record: {declared:?}"
+    );
+    assert!(
+        declared
+            .iter()
+            .any(|(attacker, blocker)| attacker == "plain" && blocker == "forced"),
+        "the requirement is obeyed in the declaration asked again: {declared:?}"
+    );
+}

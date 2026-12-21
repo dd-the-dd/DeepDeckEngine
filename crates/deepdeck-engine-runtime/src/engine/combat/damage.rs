@@ -212,16 +212,38 @@ impl GameEngine {
                     .map(|(attacker_id, _)| attacker_id.clone())
                     .collect::<Vec<_>>();
                 let mut used_blockers = BTreeSet::new();
+                // A declaration that reaches a state with no legal way to
+                // finish is illegal as a whole (CR 509.1b-c): it is undone
+                // to the state before its first block and asked again
+                // without that sequence of blocks.
+                let mut declared_pairs = Vec::<(String, String)>::new();
+                let mut dead_ends = BTreeSet::<Vec<(String, String)>>::new();
+                let mut restart_point: Option<(
+                    super::super::resolution_checkpoint::ResolutionCheckpoint,
+                    BTreeMap<String, Vec<String>>,
+                )> = None;
                 loop {
                     if provider.is_cancelled() {
                         return Err(EngineError::new("game session cancelled"));
                     }
-                    let options = self.legal_blocker_actions(
+                    let mut options = self.legal_blocker_actions(
                         defending_index,
                         &attackers,
                         &used_blockers,
                         &blocks,
                     );
+                    if !dead_ends.is_empty() {
+                        options.retain(|action| {
+                            let (Some(attacker_id), Some(blocker_id)) =
+                                (&action.attacker_id, &action.blocker_id)
+                            else {
+                                return true;
+                            };
+                            let mut path = declared_pairs.clone();
+                            path.push((attacker_id.clone(), blocker_id.clone()));
+                            !dead_ends.contains(&path)
+                        });
+                    }
                     if used_blockers.is_empty()
                         && options.len() == 1
                         && options[0].kind == ActionKind::FinishBlockers
@@ -229,10 +251,17 @@ impl GameEngine {
                         break;
                     }
                     if options.is_empty() {
-                        return Err(EngineError::new(
-                            "block declaration can't end: a creature that can't block alone has no \
-                             other blocker left to declare (CR 506.5)",
-                        ));
+                        let Some((checkpoint, blocks_before)) = restart_point.take() else {
+                            return Err(EngineError::new(
+                                "block declaration can't end: no legal block declaration \
+                                 remains (CR 509.1b-c, CR 506.5)",
+                            ));
+                        };
+                        dead_ends.insert(std::mem::take(&mut declared_pairs));
+                        checkpoint.rollback(self);
+                        blocks = blocks_before;
+                        used_blockers.clear();
+                        continue;
                     }
                     let action = self.choose_action(
                         provider,
@@ -255,6 +284,15 @@ impl GameEngine {
                     let blocker_id = action
                         .blocker_id
                         .ok_or_else(|| EngineError::new("block action has no blocker"))?;
+                    if restart_point.is_none() {
+                        restart_point = Some((
+                            super::super::resolution_checkpoint::ResolutionCheckpoint::capture(
+                                self,
+                            ),
+                            blocks.clone(),
+                        ));
+                    }
+                    declared_pairs.push((attacker_id.clone(), blocker_id.clone()));
                     used_blockers.insert(blocker_id.clone());
                     if let Some((player_index, card_index)) = self.permanent_position(&blocker_id) {
                         self.state.players[player_index].battlefield[card_index]
