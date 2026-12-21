@@ -289,6 +289,13 @@ impl GameEngine {
             blocks,
             &mut actions,
         );
+        self.retain_lure_maximizing_blocks(
+            defending_index,
+            attackers,
+            used_blockers,
+            blocks,
+            &mut actions,
+        );
         let must_block_available = attackers.iter().any(|attacker_id| {
             active
                 .battlefield

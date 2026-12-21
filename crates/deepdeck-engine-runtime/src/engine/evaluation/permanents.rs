@@ -56,14 +56,14 @@ impl GameEngine {
         keyword: &str,
         statics: &OnceCell<Vec<(CardInstance, Value)>>,
     ) -> bool {
-        if self.permanent_loses_all_abilities(permanent) {
-            return false;
-        }
         if self.keyword_removed_by_resolved_effect(permanent, keyword) {
             return false;
         }
         if self.static_keyword_loss_applies(permanent, keyword) {
             return false;
+        }
+        if let Some(loss) = self.ability_loss_timestamp(permanent) {
+            return self.keyword_granted_after(permanent, keyword, loss);
         }
         let keyword_counter = match keyword {
             "doubleStrike" => Some("double strike"),
@@ -197,6 +197,32 @@ impl GameEngine {
                 .any(|(source, modifier)| match value_kind(modifier) {
                     _ => false,
                 })
+    }
+
+    /// CR 613.7 (layer 6): a keyword a resolved effect granted after the
+    /// timestamp of the ability loss (a spell giving `must be blocked this
+    /// turn if able` to a creature that already lost all abilities) is
+    /// applied after the loss and kept.
+    fn keyword_granted_after(&self, permanent: &CardInstance, keyword: &str, loss: usize) -> bool {
+        let later = |value: &Value| {
+            value["grantedAtIncarnation"]
+                .as_u64()
+                .is_some_and(|granted| granted >= loss as u64)
+        };
+        permanent.definition.printed_rules().iter().any(|rule| {
+            later(rule)
+                && Self::rule_metadata_active_for_source(permanent, rule)
+                && rule_contains_keyword(rule, keyword)
+        }) || self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some("temporaryKeywordUntilTurn")
+                && later(modifier)
+                && modifier["cardInstanceId"].as_str() == Some(permanent.instance_id.as_str())
+                && modifier["keyword"].as_str() == Some(keyword)
+                && self.watched_duration_holds(modifier)
+                && modifier["expiresBeforeTurn"]
+                    .as_u64()
+                    .is_some_and(|turn| turn > u64::from(self.state.turn_number))
+        })
     }
 
     pub(in crate::engine) fn permanent_has_keyword(
