@@ -333,10 +333,8 @@ impl GameEngine {
                         &ability["from"],
                     )
             })
-        }) || self
-            .shared_battlefield_static_modifiers()
-            .iter()
-            .any(|(modifier_source, modifier)| {
+        }) || self.shared_battlefield_static_modifiers().iter().any(
+            |(modifier_source, modifier)| {
                 Self::static_selector_matches(modifier_source, &modifier["objects"], permanent)
                     && match value_kind(modifier) {
                         Some("grantProtection") => self.protection_qualities_cover_source(
@@ -353,7 +351,8 @@ impl GameEngine {
                             .is_some_and(|card_type| has_card_type(source, card_type)),
                         _ => false,
                     }
-            })
+            },
+        )
     }
 
     pub(in crate::engine) fn permanent_has_self_static_modifier(
@@ -619,33 +618,32 @@ impl GameEngine {
                 if let Some(member) = self.static_subtype_membership(permanent, subtype) {
                     return member;
                 }
-                let set_subtypes =
-                    self.shared_battlefield_static_modifiers()
-                        .iter()
-                        .find_map(|(source, modifier)| {
-                            (matches!(value_kind(modifier), Some("setLandSubtype" | "setSubtypes"))
-                                && Self::static_selector_matches(
-                                    source,
-                                    &modifier["objects"],
-                                    permanent,
-                                ))
-                            .then(|| {
-                                if value_kind(modifier) == Some("setLandSubtype") {
-                                    modifier["subtype"]
-                                        .as_str()
-                                        .map(|value| vec![value.to_string()])
-                                } else {
-                                    modifier["subtypes"].as_array().map(|values| {
-                                        values
-                                            .iter()
-                                            .filter_map(Value::as_str)
-                                            .map(ToOwned::to_owned)
-                                            .collect::<Vec<_>>()
-                                    })
-                                }
-                            })
-                            .flatten()
-                        });
+                let set_subtypes = self.shared_battlefield_static_modifiers().iter().find_map(
+                    |(source, modifier)| {
+                        (matches!(value_kind(modifier), Some("setLandSubtype" | "setSubtypes"))
+                            && Self::static_selector_matches(
+                                source,
+                                &modifier["objects"],
+                                permanent,
+                            ))
+                        .then(|| {
+                            if value_kind(modifier) == Some("setLandSubtype") {
+                                modifier["subtype"]
+                                    .as_str()
+                                    .map(|value| vec![value.to_string()])
+                            } else {
+                                modifier["subtypes"].as_array().map(|values| {
+                                    values
+                                        .iter()
+                                        .filter_map(Value::as_str)
+                                        .map(ToOwned::to_owned)
+                                        .collect::<Vec<_>>()
+                                })
+                            }
+                        })
+                        .flatten()
+                    },
+                );
                 // A classless filter names a creature subtype by its registry
                 // membership; the marker's class is that subtype's class.
                 let marker_class = filter["subtypeClass"]
@@ -688,10 +686,8 @@ impl GameEngine {
                                 )
                         },
                     ))
-                    || self
-                        .shared_battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
+                    || self.shared_battlefield_static_modifiers().iter().any(
+                        |(source, modifier)| {
                             value_kind(modifier) == Some("addSubtype")
                                 && modifier["subtype"]
                                     .as_str()
@@ -709,7 +705,8 @@ impl GameEngine {
                                         Some(source),
                                     )
                                 })
-                        })
+                        },
+                    )
                     || self.state.rule_modifiers.iter().any(|modifier| {
                         value_kind(modifier) == Some("temporarySubtype")
                             && modifier["cardInstanceId"].as_str()

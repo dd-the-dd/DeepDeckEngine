@@ -103,14 +103,16 @@ impl GameEngine {
                     .into_iter()
                     .flatten()
                     .enumerate()
-                    .map(move |(modifier_index, modifier)| BattlefieldStaticModifierSite {
-                        source: source.clone(),
-                        rule_index,
-                        modifier_index,
-                        modifier: modifier.clone(),
-                        outer_rule_supported: battlefield_static_rule_supported(rule),
-                        outer_condition: rule.get("condition").cloned(),
-                    })
+                    .map(
+                        move |(modifier_index, modifier)| BattlefieldStaticModifierSite {
+                            source: source.clone(),
+                            rule_index,
+                            modifier_index,
+                            modifier: modifier.clone(),
+                            outer_rule_supported: battlefield_static_rule_supported(rule),
+                            outer_condition: rule.get("condition").cloned(),
+                        },
+                    )
             })
             .collect()
     }

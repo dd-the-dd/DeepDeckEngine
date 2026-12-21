@@ -361,7 +361,10 @@ fn a_view_of_many_tokens_scans_the_battlefield_a_bounded_number_of_times() {
         )
     };
     let (small, large) = (scans(5), scans(60));
-    assert!(small.0 <= 2 && small.1 <= 2, "{small:?} scans for 7 permanents");
+    assert!(
+        small.0 <= 2 && small.1 <= 2,
+        "{small:?} scans for 7 permanents"
+    );
     assert_eq!(small, large, "{small:?} for 7 permanents, {large:?} for 62");
 }
 
