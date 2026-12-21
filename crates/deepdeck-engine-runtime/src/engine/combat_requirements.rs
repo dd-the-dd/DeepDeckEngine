@@ -245,6 +245,14 @@ impl GameEngine {
         minimum
     }
 
+    /// The most creatures that may block `attacker` (CR 509.1b): one with
+    /// "can't be blocked by more than one creature", or `None` for any
+    /// number.
+    pub(super) fn maximum_blockers(&self, attacker: &CardInstance) -> Option<usize> {
+        self.permanent_has_keyword(attacker, "maxOneBlocker")
+            .then_some(1)
+    }
+
     /// The most attackers `blocker` may block (CR 509.1a): one, plus every
     /// additional creature granted, or `None` for any number.
     pub(super) fn blocker_capacity(&self, blocker: &CardInstance) -> Option<usize> {
