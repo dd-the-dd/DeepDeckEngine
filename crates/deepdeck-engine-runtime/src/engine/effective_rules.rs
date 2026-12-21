@@ -705,6 +705,16 @@ impl GameEngine {
     /// can never remove abilities, and reading the effective layer here would
     /// make the layer depend on itself.
     pub(super) fn permanent_loses_all_abilities(&self, permanent: &CardInstance) -> bool {
+        self.ability_loss_timestamp(permanent).is_some()
+    }
+
+    /// The latest timestamp of the effects that make `permanent` lose all
+    /// abilities, or `None` when none does. A static ability's effect has its
+    /// source's timestamp (CR 613.7a): the battlefield incarnation serial of
+    /// the source. A resolved loss records no timestamp and is read as the
+    /// latest one. An ability granted by an effect with a later timestamp is
+    /// kept (CR 613.7, layer 6).
+    pub(super) fn ability_loss_timestamp(&self, permanent: &CardInstance) -> Option<usize> {
         if self.state.rule_modifiers.iter().any(|modifier| {
             (value_kind(modifier) == Some("loseAllAbilities")
                 && modifier["cardInstanceId"].as_str() == Some(permanent.instance_id.as_str())
@@ -719,14 +729,54 @@ impl GameEngine {
                         .and_then(|source_id| self.permanent_position(source_id))
                         .is_some())
         }) {
-            return true;
+            return Some(usize::MAX);
         }
 
         self.printed_board_facts()
             .ability_loss
             .iter()
-            .any(|(source, modifier)| {
-                Self::static_selector_matches(source, &modifier["objects"], permanent)
+            .filter(|(source, modifier)| {
+                self.typed_static_selector_matches(source, &modifier["objects"], permanent)
+            })
+            .map(|(source, _)| Self::incarnation_serial(source).unwrap_or(usize::MAX))
+            .max()
+    }
+
+    /// The battlefield incarnation serial of a permanent: its timestamp
+    /// (CR 613.7d), read from its tracked zone identity.
+    pub(super) fn incarnation_serial(permanent: &CardInstance) -> Option<usize> {
+        Self::tracked_zone_identity(permanent)?
+            .strip_prefix("object:incarnation:")?
+            .split(':')
+            .next()?
+            .parse()
+            .ok()
+    }
+
+    /// A static selector whose filter names a subtype, read against the
+    /// subtypes the permanent has after layer 4 (CR 613.1d): an effect that
+    /// applies in a later layer (ability loss in layer 6, base power and
+    /// toughness in layer 7b) sees the types an earlier layer gave
+    /// (`non-Spirit creatures`, on a creature that is every creature type).
+    /// The type read nested in it uses the printed selector, so the layer
+    /// never depends on itself.
+    pub(super) fn typed_static_selector_matches(
+        &self,
+        source: &CardInstance,
+        selector: &Value,
+        permanent: &CardInstance,
+    ) -> bool {
+        if self.collecting_rule_grants.get()
+            || value_kind(selector) != Some("permanents")
+            || !rule_contains_kind(&selector["where"], "subtypeContains")
+        {
+            return Self::static_selector_matches(source, selector, permanent);
+        }
+        Self::static_selector_relations_match(source, selector, permanent)
+            && !(selector["excludeSource"].as_bool().unwrap_or(false)
+                && source.instance_id == permanent.instance_id)
+            && self.with_rule_grant_collection(|engine| {
+                engine.permanent_matches_effective_filter(permanent, &selector["where"])
             })
     }
 

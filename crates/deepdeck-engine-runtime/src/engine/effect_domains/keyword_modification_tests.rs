@@ -419,3 +419,140 @@ fn keyword_loss_over_a_card_zone_or_an_unknown_duration_stays_unsupported() {
         "untilEndOfCurrentTurn"
     )));
 }
+
+/// A static loss: non-Spirit creatures with a mark counter lose all
+/// abilities and have base power and toughness 2/2.
+fn marked_loss_static() -> Value {
+    let marked = json!({ "kind": "permanents", "where": { "kind": "and", "operands": [
+        { "kind": "not", "operand": { "kind": "subtypeContains", "value": "Spirit" } },
+        { "kind": "cardTypeContains", "value": "Creature" },
+        { "kind": "hasCounter", "counter": "mark" },
+    ] } });
+    json!({
+        "kind": "staticAbility",
+        "source": { "kind": "self" },
+        "activeWhile": { "kind": "inZone", "object": { "kind": "self" }, "zone": { "kind": "battlefield" } },
+        "modifiers": [
+            { "kind": "loseAllAbilities", "objects": marked },
+            {
+                "kind": "setBasePowerToughness",
+                "objects": marked,
+                "power": { "kind": "integer", "value": 2 },
+                "toughness": { "kind": "integer", "value": 2 },
+            },
+        ],
+    })
+}
+
+fn marked(engine: &mut GameEngine, id: &str, type_line: &str, rules: Vec<Value>) -> String {
+    let id = add(engine, id, type_line, rules);
+    let (player, index) = engine.permanent_position(&id).expect("permanent exists");
+    let card = &mut engine.state.players[player].battlefield[index];
+    card.counters.insert("mark".to_string(), 1);
+    card.definition.power = Some("6".to_string());
+    card.definition.toughness = Some("6".to_string());
+    id
+}
+
+#[test]
+fn a_keyword_granted_after_the_ability_loss_began_is_kept() {
+    // CR 613.7a, 613.7 (layer 6): the loss has the timestamp of the static
+    // ability's source; `must be blocked this turn if able`, granted by a
+    // spell that resolves later, applies after it. Before the fix every
+    // ability of the marked creature was dropped, so the requirement was
+    // never enforced.
+    let mut engine = engine();
+    add(
+        &mut engine,
+        "loss-source",
+        "Creature - Spirit",
+        vec![marked_loss_static()],
+    );
+    let construct = marked(
+        &mut engine,
+        "construct",
+        "Artifact Creature - Construct",
+        vec![keyword("flying")],
+    );
+    let rule = json!({
+        "kind": "spellAbility",
+        "source": { "kind": "self" },
+        "effects": [{
+            "kind": "grantKeyword",
+            "keyword": "mustBeBlockedIfAble",
+            "object": { "kind": "self" },
+            "duration": { "kind": "untilEndOfCurrentTurn" },
+        }],
+    });
+    assert!(rule_is_executable(&rule), "{rule}");
+    let stack = stack_for(&engine, &construct, &rule);
+    resolve(&mut engine, &rule, &stack, &mut BTreeMap::new());
+    assert!(
+        !has(&engine, &construct, "flying"),
+        "the printed keyword is lost"
+    );
+    assert!(has(&engine, &construct, "mustBeBlockedIfAble"));
+    // A second source entering now has a later timestamp than the grant.
+    add(
+        &mut engine,
+        "late-loss-source",
+        "Creature - Spirit",
+        vec![marked_loss_static()],
+    );
+    assert!(!has(&engine, &construct, "mustBeBlockedIfAble"));
+}
+
+#[test]
+fn an_ability_loss_for_non_spirits_reads_the_types_layer_four_gave() {
+    // CR 613.1d before 613.1f: an Aura making the creature every creature
+    // type makes it a Spirit before the loss is applied, so it keeps its
+    // `can't attack` and its printed base power. Before the fix the loss read
+    // the printed `Construct` only.
+    let mut engine = engine();
+    add(
+        &mut engine,
+        "loss-source",
+        "Creature - Spirit",
+        vec![marked_loss_static()],
+    );
+    let cant_attack = json!({
+        "kind": "staticAbility",
+        "source": { "kind": "self" },
+        "activeWhile": { "kind": "inZone", "object": { "kind": "self" }, "zone": { "kind": "battlefield" } },
+        "modifiers": [{ "kind": "grantKeyword", "objects": { "kind": "self" }, "keyword": "cantAttack" }],
+    });
+    let construct = marked(
+        &mut engine,
+        "construct",
+        "Artifact Creature - Construct",
+        vec![cant_attack.clone()],
+    );
+    let other = marked(
+        &mut engine,
+        "other",
+        "Artifact Creature - Construct",
+        vec![cant_attack],
+    );
+    let every_type = json!({
+        "kind": "staticAbility",
+        "source": { "kind": "self" },
+        "activeWhile": { "kind": "inZone", "object": { "kind": "self" }, "zone": { "kind": "battlefield" } },
+        "modifiers": [{
+            "kind": "modifySubtypeSet",
+            "mode": "all",
+            "subtypeClass": "creature",
+            "objects": { "kind": "attachedPermanent", "attachment": { "kind": "self" } },
+        }],
+    });
+    let aura = add(&mut engine, "aura", "Enchantment - Aura", vec![every_type]);
+    let (player, index) = engine.permanent_position(&aura).expect("aura exists");
+    engine.state.players[player].battlefield[index].attached_to = Some(construct.clone());
+    let power = |engine: &GameEngine, id: &str| engine.current_power(&permanent(engine, id));
+    assert!(has(&engine, &construct, "cantAttack"));
+    assert_eq!(power(&engine, &construct), 6, "the printed base power");
+    assert!(
+        !has(&engine, &other, "cantAttack"),
+        "a marked Construct loses it"
+    );
+    assert_eq!(power(&engine, &other), 2);
+}

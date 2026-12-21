@@ -390,6 +390,122 @@ impl GameEngine {
         })
     }
 
+    /// CR 509.1c: the most `must be blocked if able` requirements the
+    /// defending player can still obey: a maximum matching between the
+    /// attackers with that requirement that nothing blocks yet and the
+    /// untapped creatures not yet blocking that can block them.
+    fn lure_requirements_obeyable(
+        &self,
+        defending_index: usize,
+        attackers: &[String],
+        used_blockers: &BTreeSet<String>,
+        blocks: &BTreeMap<String, Vec<String>>,
+    ) -> usize {
+        let active = &self.state.players[self.state.active_player];
+        let lured = attackers
+            .iter()
+            .filter(|id| blocks.get(*id).is_none_or(Vec::is_empty))
+            .filter_map(|id| {
+                active
+                    .battlefield
+                    .iter()
+                    .find(|card| card.instance_id == *id)
+            })
+            .filter(|attacker| self.permanent_has_keyword(attacker, "mustBeBlockedIfAble"))
+            .collect::<Vec<_>>();
+        if lured.is_empty() {
+            return 0;
+        }
+        let blockers = self.state.players[defending_index]
+            .battlefield
+            .iter()
+            .filter(|blocker| {
+                self.permanent_is_creature(blocker)
+                    && !blocker.tapped
+                    && !used_blockers.contains(&blocker.instance_id)
+                    && !self.permanent_has_keyword(blocker, "cantBlock")
+            })
+            .collect::<Vec<_>>();
+        let edges = lured
+            .iter()
+            .map(|attacker| {
+                (0..blockers.len())
+                    .filter(|index| self.can_block(blockers[*index], attacker))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        // Kuhn's augmenting paths; `owner[blocker]` is the lured attacker it
+        // is matched to.
+        fn augment(
+            attacker: usize,
+            edges: &[Vec<usize>],
+            seen: &mut [bool],
+            owner: &mut [Option<usize>],
+        ) -> bool {
+            for &blocker in &edges[attacker] {
+                if std::mem::replace(&mut seen[blocker], true) {
+                    continue;
+                }
+                if owner[blocker].is_none_or(|other| augment(other, edges, seen, owner)) {
+                    owner[blocker] = Some(attacker);
+                    return true;
+                }
+            }
+            false
+        }
+        let mut owner = vec![None; blockers.len()];
+        (0..lured.len())
+            .filter(|attacker| {
+                augment(
+                    *attacker,
+                    &edges,
+                    &mut vec![false; blockers.len()],
+                    &mut owner,
+                )
+            })
+            .count()
+    }
+
+    /// CR 509.1c: the block declaration obeys the maximum number of
+    /// `must be blocked if able` requirements. A block is offered only if,
+    /// counting the requirement it obeys, the requirements still obeyable
+    /// after it stay at that maximum: the only creature able to block the
+    /// lured attacker is not offered for another attacker.
+    pub(super) fn retain_lure_maximizing_blocks(
+        &self,
+        defending_index: usize,
+        attackers: &[String],
+        used_blockers: &BTreeSet<String>,
+        blocks: &BTreeMap<String, Vec<String>>,
+        actions: &mut Vec<LegalAction>,
+    ) {
+        let maximum =
+            self.lure_requirements_obeyable(defending_index, attackers, used_blockers, blocks);
+        if maximum == 0 {
+            return;
+        }
+        actions.retain(|action| {
+            let (Some(blocker), Some(attacker)) = (&action.blocker_id, &action.attacker_id) else {
+                return true;
+            };
+            let obeyed = self.lure_requirements_obeyable(
+                defending_index,
+                &[attacker.clone()],
+                used_blockers,
+                blocks,
+            );
+            let mut used = used_blockers.clone();
+            used.insert(blocker.clone());
+            let mut after = blocks.clone();
+            after
+                .entry(attacker.clone())
+                .or_default()
+                .push(blocker.clone());
+            obeyed + self.lure_requirements_obeyable(defending_index, attackers, &used, &after)
+                >= maximum
+        });
+    }
+
     /// CR 506.5: a creature that can't attack alone is offered, while no
     /// attacker is declared yet, only if the declaration offered after it
     /// still contains another attacker. The partner test asks the same

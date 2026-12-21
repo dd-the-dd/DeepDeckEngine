@@ -1036,6 +1036,7 @@ impl GameEngine {
                             "cardInstanceId": instance_id,
                             "keyword": keyword,
                             "expiresBeforeTurn": expires_before_turn,
+                            "grantedAtIncarnation": self.state.battlefield_incarnation_sequence,
                         });
                         if let Some(watch) = &watch {
                             modifier[condition_durations::WATCH_FIELD] = watch.clone();
@@ -1048,6 +1049,7 @@ impl GameEngine {
                             "kind": "keywordAbility",
                             "source": { "kind": "self" },
                             "ability": { "kind": keyword },
+                            "grantedAtIncarnation": self.state.battlefield_incarnation_sequence,
                         });
                         if let Some(quantity) = effect.get("quantity") {
                             rule["ability"]["quantity"] = quantity.clone();

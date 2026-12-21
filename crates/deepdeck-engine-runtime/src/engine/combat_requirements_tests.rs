@@ -503,3 +503,36 @@ fn a_minimum_blocker_count_needs_that_many_able_blockers_and_completes_first() {
     let actions = engine.legal_blocker_actions(1, &attackers, &used, &blocks);
     assert!(can_finish(&actions, ActionKind::FinishBlockers));
 }
+
+#[test]
+fn a_lured_attacker_keeps_the_only_blocker_able_to_block_it() {
+    // `must be blocked this turn if able` (CR 509.1c): the defender's only
+    // creature must block the lured attacker. Before the fix it was offered
+    // for the other attacker, after which nothing could obey the
+    // requirement and the declaration could end.
+    let mut engine = engine();
+    engine.state.players[0].battlefield = vec![
+        instance(
+            "lured",
+            "player-0",
+            "Creature",
+            vec![marker("mustBeBlockedIfAble")],
+        ),
+        instance("other", "player-0", "Creature", vec![]),
+    ];
+    engine.state.players[1].battlefield = vec![instance("wall", "player-1", "Creature", vec![])];
+    attacking(&mut engine, &["lured", "other"]);
+    let attackers = vec!["lured".to_string(), "other".to_string()];
+    let actions = engine.legal_blocker_actions(1, &attackers, &BTreeSet::new(), &BTreeMap::new());
+    assert_eq!(
+        block_pairs(&actions),
+        vec![("wall".to_string(), "lured".to_string())]
+    );
+    assert!(!can_finish(&actions, ActionKind::FinishBlockers));
+    // With a second able blocker, either may take the other attacker.
+    engine.state.players[1]
+        .battlefield
+        .push(instance("second", "player-1", "Creature", vec![]));
+    let actions = engine.legal_blocker_actions(1, &attackers, &BTreeSet::new(), &BTreeMap::new());
+    assert_eq!(block_pairs(&actions).len(), 4);
+}

@@ -258,7 +258,7 @@ impl GameEngine {
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("setBasePowerToughness")
                     && !Self::is_layer_7a_modifier(modifier)
-                    && Self::static_selector_matches(source, &modifier["objects"], permanent)
+                    && self.typed_static_selector_matches(source, &modifier["objects"], permanent)
                     && modifier.get("condition").is_none_or(|condition| {
                         self.condition_value_with_source(
                             condition,
