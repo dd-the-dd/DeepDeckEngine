@@ -675,8 +675,8 @@ impl GameEngine {
     /// The active static layer-4 modifiers of one kind that apply to the
     /// permanent, in battlefield order.
     fn static_type_modifiers_for(&self, permanent: &CardInstance, kind: &str) -> Vec<Value> {
-        self.battlefield_static_modifiers()
-            .into_iter()
+        self.shared_battlefield_static_modifiers()
+            .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some(kind)
                     && Self::static_selector_matches(source, &modifier["objects"], permanent)
@@ -689,7 +689,7 @@ impl GameEngine {
                         )
                     })
             })
-            .map(|(_, modifier)| modifier)
+            .map(|(_, modifier)| modifier.clone())
             .collect()
     }
 

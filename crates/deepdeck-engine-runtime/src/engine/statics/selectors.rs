@@ -246,6 +246,17 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn battlefield_static_modifiers(&self) -> Vec<(CardInstance, Value)> {
+        std::rc::Rc::unwrap_or_clone(self.shared_battlefield_static_modifiers())
+    }
+
+    /// [`Self::battlefield_static_modifiers`] without copying the list:
+    /// inside a static modifier frame every reader shares the frame's one
+    /// collection. Readers asked for every permanent of a board (a view's
+    /// power, toughness and card types) read it here, as a copy of the list
+    /// per read cost a copy of every source object per permanent.
+    pub(in crate::engine) fn shared_battlefield_static_modifiers(
+        &self,
+    ) -> std::rc::Rc<Vec<(CardInstance, Value)>> {
         // While layer-6 grants are collected the result differs (granted
         // statics are hidden), so that read has its own slot.
         // A read nested in this engine's own collection is partial (see
@@ -259,7 +270,7 @@ impl GameEngine {
         if shareable && let Some(cached) = StaticModifierFrame::get(self, layer) {
             return cached;
         }
-        let modifiers = self.collect_battlefield_static_modifiers();
+        let modifiers = std::rc::Rc::new(self.collect_battlefield_static_modifiers());
         if shareable {
             StaticModifierFrame::insert(self, layer, &modifiers);
         }
@@ -347,7 +358,7 @@ enum StaticModifierLayer {
 /// the ordinary read, then the grant-layer read.
 type StaticModifierFrameSlot = (
     usize,
-    [Option<Vec<(CardInstance, Value)>>; 2],
+    [Option<std::rc::Rc<Vec<(CardInstance, Value)>>>; 2],
     Option<crate::engine::effective_rules::PrintedBoardFacts>,
 );
 
@@ -387,7 +398,10 @@ impl StaticModifierFrame {
         Self { installed }
     }
 
-    fn get(engine: &GameEngine, layer: StaticModifierLayer) -> Option<Vec<(CardInstance, Value)>> {
+    fn get(
+        engine: &GameEngine,
+        layer: StaticModifierLayer,
+    ) -> Option<std::rc::Rc<Vec<(CardInstance, Value)>>> {
         let address = std::ptr::from_ref(engine) as usize;
         STATIC_MODIFIER_FRAME.with(|frame| match frame.borrow().as_ref() {
             Some((owner, slots, _)) if *owner == address => slots[layer as usize].clone(),
@@ -398,14 +412,14 @@ impl StaticModifierFrame {
     fn insert(
         engine: &GameEngine,
         layer: StaticModifierLayer,
-        modifiers: &[(CardInstance, Value)],
+        modifiers: &std::rc::Rc<Vec<(CardInstance, Value)>>,
     ) {
         let address = std::ptr::from_ref(engine) as usize;
         STATIC_MODIFIER_FRAME.with(|frame| {
             if let Some((owner, slots, _)) = frame.borrow_mut().as_mut()
                 && *owner == address
             {
-                slots[layer as usize] = Some(modifiers.to_vec());
+                slots[layer as usize] = Some(std::rc::Rc::clone(modifiers));
             }
         });
     }

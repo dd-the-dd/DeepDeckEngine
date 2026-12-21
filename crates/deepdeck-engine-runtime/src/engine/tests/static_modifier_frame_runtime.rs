@@ -320,3 +320,65 @@ fn a_view_of_marked_tokens_reads_the_printed_board_facts_once() {
     assert!(small <= 2, "{small} reads for 7 permanents");
     assert_eq!(small, large, "{small} for 7 permanents, {large} for 52");
 }
+
+/// A board of `tokens` creature tokens whose colour is a rules marker, with
+/// a granted activated ability on the battlefield (as in a position with a
+/// thousand identical tokens and an aura granting a token maker).
+fn marked_tokens_board(tokens: usize) -> GameEngine {
+    let (mut engine, _) = entering_tokens_board(0);
+    for index in 0..tokens {
+        let mut token = test_definition("elf", "Token Creature - Elf");
+        token.is_token = true;
+        token.rules = vec![json!({"kind":"colorSetModification","colors":["G"],
+            "copiable":true})];
+        engine.state.players[1].battlefield.push(test_instance(
+            &format!("elf-{index}"),
+            token,
+            "player-1",
+        ));
+    }
+    engine
+}
+
+/// Each permanent's power and toughness read its own characteristic-
+/// defining abilities, and each keyword read whether a keyword loss or a
+/// keyword grant is printed. Those reads collected every permanent's static
+/// sites, or scanned every permanent's rules, so a view of N tokens cost N².
+/// The battlefield is now scanned a bounded number of times per view.
+#[test]
+fn a_view_of_many_tokens_scans_the_battlefield_a_bounded_number_of_times() {
+    let scans = |tokens: usize| {
+        let engine = marked_tokens_board(tokens);
+        let sites = static_modifier_site::battlefield_site_scans();
+        let facts = statics::printed_board_fact_collections();
+        let table = GameEngine::calculated_permanent_stats(&engine.state);
+        assert_eq!(table.len(), tokens + 2);
+        assert_eq!(table["elf-0"].current_power, Some(2));
+        assert_eq!(table["elf-0"].current_toughness, Some(2));
+        (
+            static_modifier_site::battlefield_site_scans() - sites,
+            statics::printed_board_fact_collections() - facts,
+        )
+    };
+    let (small, large) = (scans(5), scans(60));
+    assert!(small.0 <= 2 && small.1 <= 2, "{small:?} scans for 7 permanents");
+    assert_eq!(small, large, "{small:?} for 7 permanents, {large:?} for 62");
+}
+
+/// Every state-based action check looks for state triggers among the rules
+/// of every permanent. With a granted ability on the battlefield each
+/// permanent's effective rules collected the static modifiers and the
+/// printed board facts again: N collections per check, every priority
+/// pass. One check now collects them a bounded number of times.
+#[test]
+fn the_state_trigger_scan_does_not_collect_per_permanent() {
+    let collections = |tokens: usize| {
+        let mut engine = marked_tokens_board(tokens);
+        let facts = statics::printed_board_fact_collections();
+        let modifiers = collected_while(|| engine.enqueue_state_triggers());
+        assert!(engine.state.stack.is_empty(), "no state trigger is printed");
+        (modifiers, statics::printed_board_fact_collections() - facts)
+    };
+    let (small, large) = (collections(10), collections(40));
+    assert_eq!(small, large, "{small:?} for 10 tokens, {large:?} for 40");
+}

@@ -372,6 +372,10 @@ fn rule_declares_ability_loss(rule: &Value) -> bool {
 pub(in crate::engine) struct PrintedBoardFacts {
     rule_grant: bool,
     land_subtype_set: bool,
+    /// Whether a permanent prints a `grantKeywordAbility` modifier.
+    keyword_grant: bool,
+    /// Whether a permanent prints a `loseKeywords` rule.
+    keyword_loss: bool,
     ability_loss: Vec<(CardInstance, Value)>,
 }
 
@@ -490,7 +494,7 @@ impl GameEngine {
                 .any(|(source, modifier)| applies(source, modifier)),
             None => self.with_rule_grant_collection(|engine| {
                 engine
-                    .battlefield_static_modifiers()
+                    .shared_battlefield_static_modifiers()
                     .iter()
                     .any(|(source, modifier)| applies(source, modifier))
             }),
@@ -521,6 +525,11 @@ impl GameEngine {
         self.printed_board_facts().rule_grant
     }
 
+    /// Cheap printed scan: whether any permanent prints a keyword loss.
+    pub(super) fn any_keyword_loss_printed(&self) -> bool {
+        self.printed_board_facts().keyword_loss
+    }
+
     /// What the battlefield's printed rules declare, read once per static
     /// modifier frame (see `statics::StaticModifierFrame`): every rule,
     /// keyword and characteristic read of every permanent asks these, and
@@ -540,10 +549,12 @@ impl GameEngine {
             .flat_map(|player| player.battlefield.iter())
         {
             for rule in source.definition.rules.iter() {
+                facts.keyword_loss |= rule_contains_kind(rule, "loseKeywords");
                 let modifiers = rule["modifiers"].as_array().into_iter().flatten();
                 for modifier in modifiers {
                     facts.rule_grant |= modifier_grants_rule(modifier);
                     facts.land_subtype_set |= value_kind(modifier) == Some("setLandSubtype");
+                    facts.keyword_grant |= value_kind(modifier) == Some("grantKeywordAbility");
                 }
                 if !source.flags.get("phasedOut").copied().unwrap_or(false)
                     && rule_declares_ability_loss(rule)
@@ -810,17 +821,10 @@ impl GameEngine {
         &self,
         permanent: &CardInstance,
     ) -> Vec<Value> {
-        // Cheap printed scan first: keyword reads are frequent.
-        let any_keyword_grant = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| source.definition.rules.iter())
-            .filter_map(|rule| rule["modifiers"].as_array())
-            .flatten()
-            .any(|modifier| value_kind(modifier) == Some("grantKeywordAbility"));
-        if !any_keyword_grant {
+        // Cheap printed scan first: keyword reads are frequent. It is read
+        // once per static modifier frame (a view reads every keyword of
+        // every permanent of one board).
+        if !self.printed_board_facts().keyword_grant {
             return Vec::new();
         }
         self.effective_rules(permanent)

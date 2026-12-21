@@ -334,7 +334,7 @@ impl GameEngine {
                     )
             })
         }) || self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(modifier_source, modifier)| {
                 Self::static_selector_matches(modifier_source, &modifier["objects"], permanent)
@@ -361,7 +361,7 @@ impl GameEngine {
         permanent: &CardInstance,
         modifier_kind: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.instance_id == permanent.instance_id
@@ -429,7 +429,7 @@ impl GameEngine {
         permanent: &CardInstance,
         modifier_kind: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some(modifier_kind)
@@ -479,7 +479,7 @@ impl GameEngine {
                     .is_some_and(|value| value.eq_ignore_ascii_case(card_type))
         });
         let continuously_added =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("addCardType")
@@ -513,7 +513,7 @@ impl GameEngine {
             return false;
         }
         !self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.instance_id == permanent.instance_id
@@ -620,7 +620,7 @@ impl GameEngine {
                     return member;
                 }
                 let set_subtypes =
-                    self.battlefield_static_modifiers()
+                    self.shared_battlefield_static_modifiers()
                         .iter()
                         .find_map(|(source, modifier)| {
                             (matches!(value_kind(modifier), Some("setLandSubtype" | "setSubtypes"))
@@ -678,7 +678,7 @@ impl GameEngine {
                     || (matches!(
                         subtype.to_ascii_lowercase().as_str(),
                         "plains" | "island" | "swamp" | "mountain" | "forest"
-                    ) && self.battlefield_static_modifiers().iter().any(
+                    ) && self.shared_battlefield_static_modifiers().iter().any(
                         |(source, modifier)| {
                             value_kind(modifier) == Some("addAllBasicLandTypes")
                                 && Self::static_selector_matches(
@@ -689,7 +689,7 @@ impl GameEngine {
                         },
                     ))
                     || self
-                        .battlefield_static_modifiers()
+                        .shared_battlefield_static_modifiers()
                         .iter()
                         .any(|(source, modifier)| {
                             value_kind(modifier) == Some("addSubtype")
@@ -978,7 +978,7 @@ impl GameEngine {
 
     /// A continuous `addSupertype` modifier (CR 205.4) applying to this permanent.
     fn permanent_has_added_supertype(&self, permanent: &CardInstance, supertype: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("addSupertype")
@@ -1124,7 +1124,7 @@ impl GameEngine {
                 .collect();
         }
         if self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("setAllColors")

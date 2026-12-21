@@ -291,10 +291,16 @@ impl GameEngine {
         let defines_self = |modifier: &Value| {
             Self::is_layer_7a_modifier(modifier) && value_kind(&modifier["objects"]) == Some("self")
         };
-        if self.permanent_position(&card.instance_id).is_some() {
+        if let Some((player_index, card_index)) = self.permanent_position(&card.instance_id) {
+            // Only the object's own sites can define it: its printed rules
+            // as a permanent and the static abilities effects created for
+            // it. Collecting every permanent's sites here made each
+            // power/toughness read scan the whole battlefield.
+            let permanent = &self.state.players[player_index].battlefield[card_index];
             return self
-                .battlefield_static_modifier_sites()
+                .permanent_static_modifier_sites(permanent)
                 .into_iter()
+                .chain(self.effect_created_static_modifier_sites())
                 .filter(|site| {
                     site.source.instance_id == card.instance_id
                         && self.static_modifier_site_is_active(site)

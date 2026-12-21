@@ -134,7 +134,7 @@ impl GameEngine {
         permanent: &CardInstance,
     ) -> (i32, i32) {
         let battlefield_bonus = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("modifyPowerToughness")
@@ -171,7 +171,7 @@ impl GameEngine {
                 )
             });
         let creature_type_bonus = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("modifyPowerToughnessByCreatureTypeCount")
@@ -253,7 +253,7 @@ impl GameEngine {
         {
             return Some((9, 9));
         }
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("setBasePowerToughness")
@@ -296,7 +296,7 @@ impl GameEngine {
         }) {
             return integer_value(&modifier["power"]);
         }
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("setPower")
@@ -332,7 +332,7 @@ impl GameEngine {
         if !self.permanent_is_creature(permanent) {
             return 0;
         }
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter_map(|(source, modifier)| {
                 let amount = integer_value(&modifier["amount"])?;
@@ -346,7 +346,7 @@ impl GameEngine {
 
     pub(in crate::engine) fn layered_power(&self, permanent: &CardInstance) -> i32 {
         let reaver_bonus = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("reaverCleaver")
@@ -390,7 +390,7 @@ impl GameEngine {
 
     pub(in crate::engine) fn layered_toughness(&self, permanent: &CardInstance) -> i32 {
         let reaver_bonus = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("reaverCleaver")
@@ -452,7 +452,7 @@ impl GameEngine {
         permanent: &CardInstance,
         admits: impl Fn(&Value) -> bool,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some(expected_kind)
@@ -474,7 +474,7 @@ impl GameEngine {
         permanent: &CardInstance,
         targeting_player: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.controller == targeting_player
@@ -495,7 +495,7 @@ impl GameEngine {
     }
 
     fn ward_is_suppressed_for(&self, permanent: &CardInstance, targeting_player: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.controller == targeting_player
@@ -528,7 +528,7 @@ impl GameEngine {
                 .map(|ability| ability["cost"].clone()),
         );
         costs.extend(
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .filter(|(source, modifier)| {
                     value_kind(modifier) == Some("grantWard")
@@ -537,7 +537,7 @@ impl GameEngine {
                 .map(|(_, modifier)| modifier["cost"].clone()),
         );
         costs.extend(
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .filter(|(source, modifier)| {
                     value_kind(modifier) == Some("grantWardToCounteredPermanents")
@@ -550,7 +550,7 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn mill_factor(&self, player_id: &str) -> i32 {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller != player_id && value_kind(modifier) == Some("multiplyMill")
@@ -562,7 +562,7 @@ impl GameEngine {
 
     pub(in crate::engine) fn additional_land_play_count(&self, player_id: &str) -> i32 {
         let battlefield = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("additionalLandPlay")
@@ -586,7 +586,7 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn can_play_lands_from_graveyard(&self, player_id: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.controller == player_id
@@ -602,7 +602,7 @@ impl GameEngine {
         ability: &str,
         controller_id: Option<&str>,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("eccStaticAbility")
