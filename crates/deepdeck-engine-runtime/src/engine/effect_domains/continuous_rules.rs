@@ -748,20 +748,9 @@ impl GameEngine {
         keyword: &str,
     ) -> bool {
         // Keyword reads are frequent: the layered static-modifier query runs
-        // only while a battlefield permanent prints a keyword loss.
-        let printed = self
-            .state
-            .players
-            .iter()
-            .flat_map(|player| player.battlefield.iter())
-            .any(|source| {
-                source
-                    .definition
-                    .printed_rules()
-                    .iter()
-                    .any(|rule| rule_contains_kind(rule, "loseKeywords"))
-            });
-        printed
+        // only while a battlefield permanent prints a keyword loss. That
+        // printed scan is read once per static modifier frame.
+        self.any_keyword_loss_printed()
             && self.static_modifier_applies_to_where("loseKeywords", permanent, |modifier| {
                 modifier["keywords"].as_array().is_some_and(|keywords| {
                     keywords.iter().any(|value| value.as_str() == Some(keyword))

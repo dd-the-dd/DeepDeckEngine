@@ -833,27 +833,31 @@ impl GameEngine {
                 zone_change_events::ZoneChangeGroup::Entry,
             )
         };
-        let mut trigger_sources = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter())
-            .map(|trigger_source| {
-                let rules = self
-                    .effective_rules_with_modifiers(trigger_source, &modifiers)
-                    .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && self.rule_active_for_source(trigger_source, rule)
-                            && observes_entry(*rule)
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>();
-                (trigger_source.clone(), rules)
-            })
-            .filter(|(_, rules)| !rules.is_empty())
-            .collect::<Vec<_>>();
+        let mut trigger_sources = {
+            // The board does not change while its observers are read: the
+            // printed board facts each permanent's rules read (ability loss,
+            // grants) are collected once for the scan, not per permanent.
+            let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
+            self.state
+                .players
+                .iter()
+                .filter(|player| !player.has_lost)
+                .flat_map(|player| player.battlefield.iter())
+                .filter_map(|trigger_source| {
+                    let rules = self
+                        .effective_rules_with_modifiers(trigger_source, &modifiers)
+                        .iter()
+                        .filter(|rule| {
+                            triggered_rule_supported(rule)
+                                && self.rule_active_for_source(trigger_source, rule)
+                                && observes_entry(*rule)
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    (!rules.is_empty()).then(|| (trigger_source.clone(), rules))
+                })
+                .collect::<Vec<_>>()
+        };
         trigger_sources.extend(
             self.card_zone_observer_rules()
                 .into_iter()

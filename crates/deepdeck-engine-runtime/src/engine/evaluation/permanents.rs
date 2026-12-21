@@ -333,10 +333,8 @@ impl GameEngine {
                         &ability["from"],
                     )
             })
-        }) || self
-            .battlefield_static_modifiers()
-            .iter()
-            .any(|(modifier_source, modifier)| {
+        }) || self.shared_battlefield_static_modifiers().iter().any(
+            |(modifier_source, modifier)| {
                 Self::static_selector_matches(modifier_source, &modifier["objects"], permanent)
                     && match value_kind(modifier) {
                         Some("grantProtection") => self.protection_qualities_cover_source(
@@ -353,7 +351,8 @@ impl GameEngine {
                             .is_some_and(|card_type| has_card_type(source, card_type)),
                         _ => false,
                     }
-            })
+            },
+        )
     }
 
     pub(in crate::engine) fn permanent_has_self_static_modifier(
@@ -361,7 +360,7 @@ impl GameEngine {
         permanent: &CardInstance,
         modifier_kind: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.instance_id == permanent.instance_id
@@ -429,7 +428,7 @@ impl GameEngine {
         permanent: &CardInstance,
         modifier_kind: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some(modifier_kind)
@@ -479,7 +478,7 @@ impl GameEngine {
                     .is_some_and(|value| value.eq_ignore_ascii_case(card_type))
         });
         let continuously_added =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("addCardType")
@@ -513,7 +512,7 @@ impl GameEngine {
             return false;
         }
         !self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.instance_id == permanent.instance_id
@@ -619,33 +618,32 @@ impl GameEngine {
                 if let Some(member) = self.static_subtype_membership(permanent, subtype) {
                     return member;
                 }
-                let set_subtypes =
-                    self.battlefield_static_modifiers()
-                        .iter()
-                        .find_map(|(source, modifier)| {
-                            (matches!(value_kind(modifier), Some("setLandSubtype" | "setSubtypes"))
-                                && Self::static_selector_matches(
-                                    source,
-                                    &modifier["objects"],
-                                    permanent,
-                                ))
-                            .then(|| {
-                                if value_kind(modifier) == Some("setLandSubtype") {
-                                    modifier["subtype"]
-                                        .as_str()
-                                        .map(|value| vec![value.to_string()])
-                                } else {
-                                    modifier["subtypes"].as_array().map(|values| {
-                                        values
-                                            .iter()
-                                            .filter_map(Value::as_str)
-                                            .map(ToOwned::to_owned)
-                                            .collect::<Vec<_>>()
-                                    })
-                                }
-                            })
-                            .flatten()
-                        });
+                let set_subtypes = self.shared_battlefield_static_modifiers().iter().find_map(
+                    |(source, modifier)| {
+                        (matches!(value_kind(modifier), Some("setLandSubtype" | "setSubtypes"))
+                            && Self::static_selector_matches(
+                                source,
+                                &modifier["objects"],
+                                permanent,
+                            ))
+                        .then(|| {
+                            if value_kind(modifier) == Some("setLandSubtype") {
+                                modifier["subtype"]
+                                    .as_str()
+                                    .map(|value| vec![value.to_string()])
+                            } else {
+                                modifier["subtypes"].as_array().map(|values| {
+                                    values
+                                        .iter()
+                                        .filter_map(Value::as_str)
+                                        .map(ToOwned::to_owned)
+                                        .collect::<Vec<_>>()
+                                })
+                            }
+                        })
+                        .flatten()
+                    },
+                );
                 // A classless filter names a creature subtype by its registry
                 // membership; the marker's class is that subtype's class.
                 let marker_class = filter["subtypeClass"]
@@ -678,7 +676,7 @@ impl GameEngine {
                     || (matches!(
                         subtype.to_ascii_lowercase().as_str(),
                         "plains" | "island" | "swamp" | "mountain" | "forest"
-                    ) && self.battlefield_static_modifiers().iter().any(
+                    ) && self.shared_battlefield_static_modifiers().iter().any(
                         |(source, modifier)| {
                             value_kind(modifier) == Some("addAllBasicLandTypes")
                                 && Self::static_selector_matches(
@@ -688,10 +686,8 @@ impl GameEngine {
                                 )
                         },
                     ))
-                    || self
-                        .battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
+                    || self.shared_battlefield_static_modifiers().iter().any(
+                        |(source, modifier)| {
                             value_kind(modifier) == Some("addSubtype")
                                 && modifier["subtype"]
                                     .as_str()
@@ -709,7 +705,8 @@ impl GameEngine {
                                         Some(source),
                                     )
                                 })
-                        })
+                        },
+                    )
                     || self.state.rule_modifiers.iter().any(|modifier| {
                         value_kind(modifier) == Some("temporarySubtype")
                             && modifier["cardInstanceId"].as_str()
@@ -978,7 +975,7 @@ impl GameEngine {
 
     /// A continuous `addSupertype` modifier (CR 205.4) applying to this permanent.
     fn permanent_has_added_supertype(&self, permanent: &CardInstance, supertype: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("addSupertype")
@@ -1124,7 +1121,7 @@ impl GameEngine {
                 .collect();
         }
         if self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("setAllColors")

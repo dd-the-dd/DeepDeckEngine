@@ -46,51 +46,74 @@ fn characteristic_producer(modifier: &Value) -> bool {
     )
 }
 
+#[cfg(test)]
+thread_local! {
+    static BATTLEFIELD_SITE_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has collected the static modifier sites of
+/// the whole battlefield.
+#[cfg(test)]
+pub(in crate::engine) fn battlefield_site_scans() -> usize {
+    BATTLEFIELD_SITE_SCANS.with(std::cell::Cell::get)
+}
+
 impl GameEngine {
     pub(super) fn battlefield_static_modifier_sites(&self) -> Vec<BattlefieldStaticModifierSite> {
+        #[cfg(test)]
+        BATTLEFIELD_SITE_SCANS.with(|count| count.set(count.get() + 1));
         self.state
             .players
             .iter()
             .flat_map(|player| player.battlefield.iter())
             .filter(|source| !source.flags.get("phasedOut").copied().unwrap_or(false))
-            .flat_map(|source| {
-                source
-                    .definition
-                    .printed_rules()
-                    .iter()
-                    .enumerate()
-                    // Only a rule with modifiers has a site; reading whether
-                    // its source lost its abilities is a battlefield query.
-                    .filter(|(_, rule)| {
-                        rule["modifiers"].is_array()
-                            && self.rule_active_for_source(source, rule)
-                            && rule["minimumClassLevel"].as_i64().is_none_or(|minimum| {
-                                i64::from(source.counters.get("classLevel").copied().unwrap_or(1))
-                                    >= minimum
-                            })
-                    })
-                    .flat_map(|(rule_index, rule)| {
-                        rule["modifiers"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .enumerate()
-                            .map(
-                                move |(modifier_index, modifier)| BattlefieldStaticModifierSite {
-                                    source: source.clone(),
-                                    rule_index,
-                                    modifier_index,
-                                    modifier: modifier.clone(),
-                                    outer_rule_supported: battlefield_static_rule_supported(rule),
-                                    outer_condition: rule.get("condition").cloned(),
-                                },
-                            )
-                    })
-                    .collect::<Vec<_>>()
-            })
+            .flat_map(|source| self.permanent_static_modifier_sites(source))
             .chain(self.card_zone_static_modifier_sites())
             .chain(self.command_zone_static_modifier_sites())
             .chain(self.effect_created_static_modifier_sites())
+            .collect()
+    }
+
+    /// The sites of one battlefield permanent's printed static rules: the
+    /// part of [`Self::battlefield_static_modifier_sites`] that `source`
+    /// contributes. A reader of one object's own abilities (its
+    /// characteristic-defining abilities) needs no other permanent's sites.
+    pub(super) fn permanent_static_modifier_sites(
+        &self,
+        source: &CardInstance,
+    ) -> Vec<BattlefieldStaticModifierSite> {
+        source
+            .definition
+            .printed_rules()
+            .iter()
+            .enumerate()
+            // Only a rule with modifiers has a site; reading whether
+            // its source lost its abilities is a battlefield query.
+            .filter(|(_, rule)| {
+                rule["modifiers"].is_array()
+                    && self.rule_active_for_source(source, rule)
+                    && rule["minimumClassLevel"].as_i64().is_none_or(|minimum| {
+                        i64::from(source.counters.get("classLevel").copied().unwrap_or(1))
+                            >= minimum
+                    })
+            })
+            .flat_map(|(rule_index, rule)| {
+                rule["modifiers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .map(
+                        move |(modifier_index, modifier)| BattlefieldStaticModifierSite {
+                            source: source.clone(),
+                            rule_index,
+                            modifier_index,
+                            modifier: modifier.clone(),
+                            outer_rule_supported: battlefield_static_rule_supported(rule),
+                            outer_condition: rule.get("condition").cloned(),
+                        },
+                    )
+            })
             .collect()
     }
 

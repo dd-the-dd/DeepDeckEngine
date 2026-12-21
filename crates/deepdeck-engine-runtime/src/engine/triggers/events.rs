@@ -451,35 +451,43 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn enqueue_state_triggers(&mut self) {
-        let sources = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter().cloned())
-            .collect::<Vec<_>>();
-        let mut triggers = Vec::new();
-        for source in sources {
-            for rule in self.effective_rules(&source).iter().filter(|rule| {
-                triggered_rule_supported(rule)
-                    && value_kind(&rule["event"]) == Some("stateConditionMet")
-                    && self.condition_value_with_source(
-                        &rule["event"]["condition"],
-                        &source.controller,
-                        &BTreeMap::new(),
-                        Some(&source),
-                    )
-            }) {
-                let already_pending = self.state.stack.iter().any(|object| {
-                    object.ability_kind.as_deref() == Some("triggeredAbility")
-                        && object.card.instance_id == source.instance_id
-                        && object.ability_rule.as_ref() == Some(rule)
-                });
-                if !already_pending {
-                    triggers.push((source.clone(), rule.clone()));
+        // Every state-based action check reads the rules of every permanent
+        // of one unchanged board: the battlefield-wide reads behind each
+        // permanent's effective rules (printed board facts, static
+        // modifiers) are made once for the whole scan, not once per
+        // permanent.
+        let triggers = {
+            let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
+            let mut triggers = Vec::new();
+            for source in self
+                .state
+                .players
+                .iter()
+                .filter(|player| !player.has_lost)
+                .flat_map(|player| player.battlefield.iter())
+            {
+                for rule in self.effective_rules(source).iter().filter(|rule| {
+                    triggered_rule_supported(rule)
+                        && value_kind(&rule["event"]) == Some("stateConditionMet")
+                        && self.condition_value_with_source(
+                            &rule["event"]["condition"],
+                            &source.controller,
+                            &BTreeMap::new(),
+                            Some(source),
+                        )
+                }) {
+                    let already_pending = self.state.stack.iter().any(|object| {
+                        object.ability_kind.as_deref() == Some("triggeredAbility")
+                            && object.card.instance_id == source.instance_id
+                            && object.ability_rule.as_ref() == Some(rule)
+                    });
+                    if !already_pending {
+                        triggers.push((source.clone(), rule.clone()));
+                    }
                 }
             }
-        }
+            triggers
+        };
         for (source, rule) in triggers {
             self.put_triggered_ability_on_stack(&source, rule);
             if self.check_quantity_failure().is_err() {
