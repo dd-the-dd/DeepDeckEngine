@@ -27,6 +27,7 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         self.check_quantity_failure()?;
         self.expire_watched_durations();
+        self.remove_ineligible_permanents_from_combat();
         let enduring_story_players = self
             .state
             .players

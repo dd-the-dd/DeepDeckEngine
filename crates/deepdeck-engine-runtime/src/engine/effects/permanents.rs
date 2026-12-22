@@ -92,6 +92,8 @@ impl GameEngine {
         if original_controller == new_controller {
             return Ok(Some(original_controller));
         }
+        // CR 506.4: a permanent whose controller changes leaves combat.
+        self.remove_permanent_from_combat(instance_id);
         let mut permanent = self.state.players[current_player_index]
             .battlefield
             .remove(card_index);

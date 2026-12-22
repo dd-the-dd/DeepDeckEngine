@@ -95,6 +95,8 @@ impl GameEngine {
                 continue;
             };
             self.remove_prepared_spell_copy(&instance_id);
+            // CR 506.4: a permanent that phases out leaves combat.
+            self.remove_permanent_from_combat(&instance_id);
             let permanent = &mut self.state.players[player_index].battlefield[card_index];
             permanent.flags.insert("phasedOut".to_string(), true);
             permanent

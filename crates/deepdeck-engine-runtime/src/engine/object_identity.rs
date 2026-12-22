@@ -166,6 +166,7 @@ impl GameEngine {
             &mut [card],
             prepared,
         )?;
+        self.end_combat_records(&card.instance_id);
         Ok(())
     }
 }

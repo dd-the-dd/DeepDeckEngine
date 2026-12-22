@@ -160,16 +160,8 @@ impl GameEngine {
                 return Ok(());
             }
         }
-        for assignment in self.state.combat.attackers.clone() {
-            attacks
-                .entry(assignment.attacker_id)
-                .or_insert(AttackAssignment {
-                    defender: assignment.defender,
-                    defending_player_id: assignment.defending_player_id,
-                });
-        }
-
         let mut blocks = BTreeMap::<String, Vec<String>>::new();
+        self.prune_removed_from_combat(&mut attacks, &mut blocks);
         if blockers_declared {
             for declared in &self.state.combat.blockers {
                 blocks

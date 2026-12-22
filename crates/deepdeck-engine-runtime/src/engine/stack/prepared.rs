@@ -80,6 +80,8 @@ impl GameEngine {
             return;
         }
         self.remove_prepared_spell_copy(instance_id);
+        // CR 506.4: a permanent that phases out leaves combat.
+        self.remove_permanent_from_combat(instance_id);
         let controller = self.state.players[player_index].battlefield[card_index]
             .controller
             .clone();
