@@ -8,6 +8,7 @@ impl GameEngine {
         self.state.rule_modifiers.retain(|modifier| {
             value_kind(modifier) != Some("delayedCombatDamageTrigger")
                 && !combat_requirements::ends_with_combat(modifier)
+                && !effect_domains::combat_removal_ends_with_combat(modifier)
         });
         for player in &mut self.state.players {
             for permanent in &mut player.battlefield {

@@ -52,6 +52,7 @@ impl GameEngine {
         )?;
         let mut sources = Vec::with_capacity(entries.len());
         for (player, mut card) in entries {
+            self.end_combat_records(&card.instance_id);
             card.flags.insert("enteredThisTurn".to_string(), true);
             sources.push(card.clone());
             self.state.players[player].battlefield.push(card);

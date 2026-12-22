@@ -476,6 +476,9 @@ impl GameEngine {
                 &mut [card],
                 prepared,
             )?;
+            if matches!(destination, ObjectZone::Battlefield) {
+                self.end_combat_records(&card.instance_id);
+            }
         }
         Ok(())
     }
