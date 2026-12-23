@@ -435,7 +435,7 @@ impl GameEngine {
             if self.state.outcome.is_some() {
                 Ok(())
             } else {
-                self.run_priority_window(provider)?;
+                self.run_combat_damage_priority_window(provider)?;
                 if self.state.outcome.is_some() || self.force_end_turn {
                     Ok(())
                 } else {
@@ -472,6 +472,11 @@ impl GameEngine {
         };
         result?;
         self.record_attack_outcomes(&attacks, &blocks, combat_event_start);
+        self.run_combat_damage_priority_window(provider)?;
+        if self.state.outcome.is_some() || self.force_end_turn {
+            self.clear_combat_state();
+            return Ok(());
+        }
         // The end of combat step (CR 511): delayed `at end of combat` triggers.
         if self.begin_end_of_combat_step() > 0 {
             self.run_priority_window(provider)?;
@@ -484,6 +489,23 @@ impl GameEngine {
         self.drain_linked_exile_returns(provider)?;
         self.clear_combat_state();
         self.check_state_based_actions_with_provider(Some(provider))
+    }
+
+    /// The players receive priority once combat damage was dealt (CR 510.3):
+    /// the abilities it triggered resolve in the combat damage step, each of
+    /// the two steps of a combat with first strike (CR 510.4) having its own
+    /// window. A card exiled until a permanent leaves is back before it (CR
+    /// 610.3).
+    fn run_combat_damage_priority_window(
+        &mut self,
+        provider: &mut dyn DecisionProvider,
+    ) -> Result<(), EngineError> {
+        if self.state.outcome.is_some() || self.force_end_turn {
+            return Ok(());
+        }
+        self.drain_linked_exile_returns(provider)?;
+        self.check_state_based_actions_with_provider(Some(&mut *provider))?;
+        self.run_priority_window(provider)
     }
 
     pub(in crate::engine) fn record_attack_outcomes(
