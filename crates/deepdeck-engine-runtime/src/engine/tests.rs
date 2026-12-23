@@ -21153,6 +21153,8 @@ mod player_designations_runtime;
 #[path = "tests/combat_status_rules_runtime.rs"]
 mod combat_status_rules_runtime;
 
+#[path = "tests/combat_damage_priority_runtime.rs"]
+mod combat_damage_priority_runtime;
 #[path = "tests/left_combat_runtime.rs"]
 mod left_combat_runtime;
 
