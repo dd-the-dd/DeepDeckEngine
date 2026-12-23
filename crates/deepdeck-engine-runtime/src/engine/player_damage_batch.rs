@@ -11,6 +11,8 @@ pub(super) struct PlayerDamageRecord {
     pub player_id: String,
     pub amount: i32,
     pub infect: bool,
+    /// The life this damage makes the player lose (CR 120.3a).
+    pub life_lost: i32,
 }
 struct PlayerStatePlan {
     id: String,
@@ -207,6 +209,7 @@ impl GameEngine {
                         player_id,
                         amount: frame.amount,
                         infect,
+                        life_lost: player.life - life_after,
                     });
                     total = total
                         .checked_add(frame.amount)
@@ -315,7 +318,7 @@ impl GameEngine {
         if !batch.records.is_empty() {
             self.record_event("damageDealtTogether",Some(batch.controller.clone()),Some(batch.source.clone()),json!({"batchId":batch_id,"combat":false,"source":batch.source,"recipients":batch.records.iter().map(|r|json!({"playerId":r.player_id,"amount":r.amount})).collect::<Vec<_>>()}));
             for r in &batch.records {
-                self.record_event("damageDealt",Some(r.player_id.clone()),None,json!({"batchId":batch_id,"amount":r.amount,"combat":false,"source":batch.source,"sourceControllerId":batch.controller,"infect":r.infect,"toxic":0}));
+                self.record_event("damageDealt",Some(r.player_id.clone()),None,json!({"batchId":batch_id,"amount":r.amount,"combat":false,"source":batch.source,"sourceControllerId":batch.controller,"infect":r.infect,"lifeLost":r.life_lost,"toxic":0}));
             }
             if let Some(gain) = &batch.life_gain {
                 self.record_prepared_life_gain(gain);
