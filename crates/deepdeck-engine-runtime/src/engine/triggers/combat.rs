@@ -60,7 +60,9 @@ impl GameEngine {
             &[player_damage_batch::PlayerDamageRecord {
                 player_id: damaged_player_id.into(),
                 amount,
+                // Observers read neither field; the damage record has both.
                 infect: false,
+                life_lost: 0,
             }],
             None,
         );

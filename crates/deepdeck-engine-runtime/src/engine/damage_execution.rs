@@ -327,6 +327,7 @@ impl GameEngine {
                 } else {
                     0
                 };
+                let mut life_lost = 0;
                 if infect {
                     *self.state.players[player_index]
                         .counters
@@ -335,8 +336,9 @@ impl GameEngine {
                 } else if !life_total_cannot_change {
                     // CR 614.1a: an active life-total floor bounds the loss.
                     let life_before = self.state.players[player_index].life;
-                    self.state.players[player_index].life =
-                        self.life_after_damage(&player_id, life_before, amount)?;
+                    let life_after = self.life_after_damage(&player_id, life_before, amount)?;
+                    self.state.players[player_index].life = life_after;
+                    life_lost = life_before - life_after;
                 } else {
                     self.record_event(
                         "lifeChangePrevented",
@@ -357,6 +359,7 @@ impl GameEngine {
                     "combat": combat,
                     "source": source,
                     "infect": infect,
+                    "lifeLost": life_lost,
                     "toxic": toxic,
                     "sourceControllerId": source_characteristics.as_ref().map(|value| &value.0),
                 });

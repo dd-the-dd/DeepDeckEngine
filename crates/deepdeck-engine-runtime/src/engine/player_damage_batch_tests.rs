@@ -1056,3 +1056,48 @@ fn filtered_population_reads_each_members_attack_history_of_this_turn() {
         [20, 20, 19, 20]
     );
 }
+
+fn life_lost_this_turn(e: &GameEngine, player: &str) -> i32 {
+    let expression = json!({"kind":"lifeLostThisTurn","player":{"kind":"controllerOf","object":{"kind":"self"}}});
+    e.numeric_expression(&expression, player).unwrap()
+}
+fn damage_player(e: &mut GameEngine, source: &str, player: &str, amount: i32) {
+    e.deal_damage_amount_with_source_profile(
+        TargetRef::Player {
+            player_id: player.into(),
+        },
+        amount,
+        source,
+        false,
+        QuantityOrigin::Effect,
+        None,
+        None,
+    )
+    .unwrap();
+}
+#[test]
+fn damage_dealt_to_a_player_counts_as_life_lost_this_turn() {
+    // CR 120.3a: damage dealt to a player causes that player to lose life.
+    let (mut e, s) = game();
+    damage_player(&mut e, &s, "player-1", 2);
+    assert_eq!(e.state.players[1].life, 18);
+    assert_eq!(life_lost_this_turn(&e, "player-1"), 2);
+    assert_eq!(life_lost_this_turn(&e, "player-0"), 0);
+    run(&mut e, &s, 3);
+    assert_eq!(life_lost_this_turn(&e, "player-1"), 5);
+    assert_eq!(life_lost_this_turn(&e, "player-2"), 3);
+    e.state.turn_number += 1;
+    assert_eq!(life_lost_this_turn(&e, "player-1"), 0);
+}
+#[test]
+fn damage_that_costs_no_life_is_not_life_lost_this_turn() {
+    let (mut e, s) = game();
+    e.state
+        .rule_modifiers
+        .push(json!({"kind":"lifeTotalCannotChange","playerId":"player-1"}));
+    damage_player(&mut e, &s, "player-1", 2);
+    run(&mut e, &s, 2);
+    assert_eq!(e.state.players[1].life, 20);
+    assert_eq!(life_lost_this_turn(&e, "player-1"), 0);
+    assert_eq!(life_lost_this_turn(&e, "player-2"), 2);
+}

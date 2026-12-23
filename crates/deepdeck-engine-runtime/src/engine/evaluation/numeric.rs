@@ -380,21 +380,24 @@ impl GameEngine {
                 )
             }
             Some("lifeGainedThisTurn" | "lifeLostThisTurn") => {
-                let expected_event = if value_kind(expression) == Some("lifeLostThisTurn") {
-                    "lifeLost"
-                } else {
-                    "lifeGained"
-                };
+                let lost = value_kind(expression) == Some("lifeLostThisTurn");
                 Some(
                     self.state
                         .events
                         .iter()
                         .filter(|event| {
                             event.turn_number == self.state.turn_number
-                                && event.kind == expected_event
                                 && event.player_id.as_deref() == Some(controller_id)
                         })
-                        .filter_map(|event| integer_value(&event.detail["amount"]))
+                        .filter_map(|event| match (event.kind.as_str(), lost) {
+                            ("lifeLost", true) | ("lifeGained", false) => {
+                                integer_value(&event.detail["amount"])
+                            }
+                            // CR 120.3a: damage dealt to a player causes that
+                            // player to lose that much life.
+                            ("damageDealt", true) => integer_value(&event.detail["lifeLost"]),
+                            _ => None,
+                        })
                         .sum(),
                 )
             }
