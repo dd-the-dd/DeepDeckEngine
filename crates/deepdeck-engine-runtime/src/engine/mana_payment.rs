@@ -602,12 +602,43 @@ impl GameEngine {
                 ..ManaPayment::default()
             }));
         }
+        /// Worlds of one pass already proved to lead to no payment.
+        #[derive(Default)]
+        struct FailedWorlds {
+            /// The initial world is `OrderedManaState::order_free` and the
+            /// requirement reads no life: the activations alone, in any
+            /// order, identify the world.
+            order_free: bool,
+            by_activations: BTreeSet<Vec<String>>,
+            by_resources: BTreeSet<(Vec<String>, String, i32)>,
+        }
+        impl FailedWorlds {
+            fn record(&mut self, world: (Vec<String>, String, i32)) {
+                if self.order_free {
+                    self.by_activations.insert(world.0.clone());
+                }
+                self.by_resources.insert(world);
+            }
+        }
+        /// The activations of `prefix` without their order.
+        fn activation_set(prefix: &[ManaActivation]) -> Result<Vec<String>, EngineError> {
+            let mut activations = prefix
+                .iter()
+                .map(|activation| {
+                    serde_json::to_string(&activation.declaration)
+                        .map_err(|error| EngineError::new(error.to_string()))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            activations.sort();
+            Ok(activations)
+        }
         fn visit<P>(
             requirement: &ManaRequirement,
             project: &mut P,
             prefix: &mut Vec<ManaActivation>,
             ranks: &mut Vec<Option<usize>>,
             projections: &mut usize,
+            failed: &mut FailedWorlds,
             max_tier: u8,
             skipped: &mut bool,
         ) -> Result<Option<ManaPayment>, EngineError>
@@ -618,6 +649,10 @@ impl GameEngine {
             // no legal payment exists. The pure production path has no such DFS.
             const MAX_PROJECTIONS: usize = 4096;
             const MAX_ACTIVATIONS: usize = 128;
+            let activations = activation_set(prefix)?;
+            if failed.order_free && failed.by_activations.contains(&activations) {
+                return Ok(None);
+            }
             if *projections >= MAX_PROJECTIONS {
                 return Err(EngineError::new(
                     "ordered mana payment search exceeded its projection budget",
@@ -686,6 +721,24 @@ impl GameEngine {
                 }));
             }
 
+            // In closed production the activations made, whatever their
+            // order, with the pool and the life left, decide every
+            // continuation (`OrderedManaState::pool_key`): a world that
+            // failed once is not searched again.
+            if prefix.is_empty() {
+                failed.order_free =
+                    state.order_free && requirement.phyrexian.values().all(|amount| *amount <= 0);
+            }
+            let world = state
+                .closed_production
+                .then(|| (activations, state.pool_key, state.available_life));
+            if world
+                .as_ref()
+                .is_some_and(|world| failed.by_resources.contains(world))
+            {
+                return Ok(None);
+            }
+
             let mut unresolved_branch = state.deferred_branch_error;
             if state.choices.is_empty() {
                 return match unresolved_branch {
@@ -716,15 +769,37 @@ impl GameEngine {
                                 option.choice.symbols.as_slice(),
                                 mana_units_spent(&option.choice.activation_requirement),
                             )
+                        })
+                        .chain(
+                            state
+                                .dormant_outputs
+                                .iter()
+                                .filter(|output| output.cost_tier <= max_tier)
+                                .map(|output| {
+                                    (
+                                        output.source_id.as_str(),
+                                        output.symbols.as_slice(),
+                                        output.spent,
+                                    )
+                                }),
+                        )
+                        .map(|(source, symbols, spent)| {
+                            let spent = if state.every_unit_spendable { spent } else { 0 };
+                            (source, symbols, spent)
                         }),
                 )
             {
                 if state
                     .choices
                     .iter()
-                    .any(|option| option.cost_tier > max_tier)
+                    .map(|option| option.cost_tier)
+                    .chain(state.dormant_outputs.iter().map(|output| output.cost_tier))
+                    .any(|tier| tier > max_tier)
                 {
                     *skipped = true;
+                }
+                if let Some(world) = world {
+                    failed.record(world);
                 }
                 return Ok(None);
             }
@@ -734,6 +809,7 @@ impl GameEngine {
                 ));
             }
             let last_rank = ranks.last().copied().flatten();
+            let mut failed_twins = BTreeSet::new();
             for option in state.choices {
                 if option.cost_tier > max_tier {
                     *skipped = true;
@@ -745,6 +821,14 @@ impl GameEngine {
                 // first payment found.
                 if let (Some(last), Some(rank)) = (last_rank, option.commuting_rank)
                     && rank < last
+                {
+                    continue;
+                }
+                // The twin of an activation that failed here fails too.
+                let symmetry = option.symmetry.filter(|_| state.closed_production);
+                if symmetry
+                    .as_ref()
+                    .is_some_and(|twin| failed_twins.contains(twin))
                 {
                     continue;
                 }
@@ -764,6 +848,7 @@ impl GameEngine {
                     prefix,
                     ranks,
                     projections,
+                    failed,
                     max_tier,
                     skipped,
                 );
@@ -771,7 +856,7 @@ impl GameEngine {
                 ranks.pop();
                 match outcome {
                     Ok(Some(payment)) => return Ok(Some(payment)),
-                    Ok(None) => {}
+                    Ok(None) => failed_twins.extend(symmetry),
                     Err(error) => {
                         // Other complete branches can still prove a payment.
                         // An unexamined/unsupported branch precludes Ok(None).
@@ -786,7 +871,12 @@ impl GameEngine {
             }
             match unresolved_branch {
                 Some(error) => Err(error),
-                None => Ok(None),
+                None => {
+                    if let Some(world) = world {
+                        failed.record(world);
+                    }
+                    Ok(None)
+                }
             }
         }
 
@@ -802,6 +892,7 @@ impl GameEngine {
                 &mut Vec::new(),
                 &mut Vec::new(),
                 &mut 0,
+                &mut FailedWorlds::default(),
                 max_tier,
                 &mut skipped,
             );

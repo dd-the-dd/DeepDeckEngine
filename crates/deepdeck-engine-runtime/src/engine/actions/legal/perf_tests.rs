@@ -1340,6 +1340,8 @@ const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
+const GRANTED_MANA_DIGEST: (usize, &str) = (0, "");
+const TOWER_DIGEST: (usize, &str) = (0, "");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
@@ -1384,6 +1386,10 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
         .try_legal_priority_actions(0)
         .unwrap();
     assert_digest(&commander, COMMANDER_SIGNET_DIGEST, "commander_signet");
+    let granted = granted_mana_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&granted, GRANTED_MANA_DIGEST, "granted_mana");
+    let tower = tower_board().try_legal_priority_actions(0).unwrap();
+    assert_digest(&tower, TOWER_DIGEST, "tower");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -1443,6 +1449,8 @@ fn legal_priority_benchmark() {
             ELDRAZI_CONFLUENCE_DIGEST,
         ),
         ("land", land_board(), LAND_DIGEST),
+        ("granted_mana", granted_mana_board(), GRANTED_MANA_DIGEST),
+        ("tower", tower_board(), TOWER_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),
         ("atraxa", atraxa_board(), ATRAXA_DIGEST),
@@ -1585,4 +1593,324 @@ fn an_opponents_mana_grant_leaves_the_casters_lands_commuting() {
             .any(|action| action.kind == ActionKind::CastSpell),
         "four Islands and three Swamps pay {{5}}{{U}}{{U}}"
     );
+}
+
+fn chosen_land_name(definition: &CardDefinition, name: &str) -> CardDefinition {
+    let mut definition = definition.clone();
+    let mut rules = definition.printed_rules().to_vec();
+    rules.push(json!({
+        "kind": "storedDecisionValue",
+        "decisionId": "chosenCardName",
+        "value": name,
+    }));
+    definition.set_printed_rules(rules);
+    definition
+}
+
+/// Producers whose abilities were long outside every bound of the ordered
+/// search: a granted `{T}: Add {C}` (Petrified Hamlet's chosen name), an
+/// output or an activation condition that counts permanents, mana paid into
+/// a filter, a sacrifice for two mana, life and storage counters.
+fn payment_search_producers() -> Vec<CardDefinition> {
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let artifact = |name: &str, text: &str| compiled(name, "Artifact", "{1}", text, None);
+    vec![
+        land(
+            "Ancient Tomb",
+            "Land",
+            "{T}: Add {C}{C}. This land deals 2 damage to you.",
+        ),
+        land(
+            "Dwarven Ruins",
+            "Land",
+            "This land enters tapped.\n{T}: Add {R}.\n{T}, Sacrifice this land: Add {R}{R}.",
+        ),
+        chosen_land_name(
+            &land(
+                "Petrified Hamlet",
+                "Land",
+                "When this land enters, choose a land card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.\nLands with the chosen name have \"{T}: Add {C}.\"\n{T}: Add {C}.",
+            ),
+            "Dwarven Ruins",
+        ),
+        land(
+            "Hickory Woodlot",
+            "Land",
+            "This land enters tapped with two depletion counters on it.\n{T}, Remove a depletion counter from this land: Add {G}{G}. If there are no depletion counters on this land, sacrifice it.",
+        ),
+        land(
+            "Cloudpost",
+            "Land — Locus",
+            "This land enters tapped.\n{T}: Add {C} for each Locus on the battlefield.",
+        ),
+        land(
+            "Glimmerpost",
+            "Land — Locus",
+            "When this land enters, you gain 1 life for each Locus on the battlefield.\n{T}: Add {C}.",
+        ),
+        land("Forest", "Basic Land — Forest", "({T}: Add {G}.)"),
+        artifact("Gruul Signet", "{1}, {T}: Add {R}{G}."),
+        artifact("Giant's Boulder", "{1}, {T}: Add one mana of any color."),
+        artifact(
+            "Lotus Petal",
+            "{T}, Sacrifice this artifact: Add one mana of any color.",
+        ),
+        artifact(
+            "Mox Opal",
+            "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.",
+        ),
+    ]
+}
+
+/// The bounds, the canonical order and the worlds not searched twice only
+/// skip activations that lead to no payment: over many boards, each cost is
+/// payable exactly when the search without any of them finds a payment, and
+/// both find the same first one.
+#[test]
+fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
+    let producers = payment_search_producers();
+    let costs = [
+        "{R}{G}",
+        "{1}{R}{G}",
+        "{2}{G}{G}",
+        "{3}",
+        "{5}",
+        "{U}{R}",
+        "{G/P}{2}{R}",
+    ];
+    let excluded = BTreeSet::new();
+    let (mut compared, mut payable, mut pruned_worlds, mut searched_worlds) = (0, 0, 0, 0);
+    let mut pick = 7_usize;
+    for board in 0..60 {
+        let mut engine = empty_engine();
+        let mut cards = Vec::new();
+        for slot in 0..3 + board % 2 {
+            pick = (pick * 1_103 + 12_289) % 65_537;
+            let mut card = card_instance(
+                "player-0",
+                &producers[pick % producers.len()],
+                4_000 + board * 10 + slot,
+            );
+            card.summoning_sick = false;
+            if card.definition.name == "Hickory Woodlot" {
+                card.counters
+                    .insert("depletion".to_string(), 1 + (pick / 11 % 2) as i32);
+            }
+            cards.push(card);
+        }
+        engine.state.players[0].battlefield = cards;
+        engine.admit_explicit_test_fixture_objects().unwrap();
+        for cost in costs {
+            let requirement = parse_mana_requirement(cost).unwrap();
+            let search = |pruned: bool, worlds: &mut usize| {
+                let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
+                GameEngine::try_plan_ordered_mana_requirement(&requirement, &mut |prefix| {
+                    *worlds += 1;
+                    let mut state = engine.project_ordered_mana_prefix(
+                        0, prefix, &excluded, None, None, None, &mut cache, None,
+                    )?;
+                    if !pruned {
+                        state.closed_production = false;
+                        state.order_free = false;
+                        for choice in &mut state.choices {
+                            choice.commuting_rank = None;
+                            choice.symmetry = None;
+                        }
+                    }
+                    Ok(state)
+                })
+            };
+            let names = || {
+                engine.state.players[0]
+                    .battlefield
+                    .iter()
+                    .map(|card| card.definition.name.as_str())
+                    .collect::<Vec<_>>()
+            };
+            // A search over its budget proves nothing to compare with.
+            let Ok(expected) = search(false, &mut searched_worlds) else {
+                continue;
+            };
+            let found = search(true, &mut pruned_worlds)
+                .unwrap_or_else(|error| panic!("{cost} from {:?}: {error}", names()));
+            let activations = |payment: Option<ManaPayment>| {
+                payment.map(|payment| {
+                    payment
+                        .activations
+                        .iter()
+                        .map(|activation| {
+                            (activation.source_id.clone(), activation.symbols.clone())
+                        })
+                        .collect::<Vec<_>>()
+                })
+            };
+            let expected = activations(expected);
+            compared += 1;
+            payable += usize::from(expected.is_some());
+            assert_eq!(activations(found), expected, "{cost} from {:?}", names());
+        }
+    }
+    assert!(compared > 300 && payable > 50, "{payable} of {compared}");
+    assert!(
+        pruned_worlds * 4 < searched_worlds,
+        "{pruned_worlds} of {searched_worlds}"
+    );
+}
+
+/// Two Ancient Tombs, Dwarven Ruins, Hickory Woodlot and a Petrified Hamlet
+/// whose chosen name grants a mana ability, with a green spell in hand and
+/// {10}{G/P} on a permanent (batch-65 game, turn 10): twelve seconds for each
+/// priority of its player, spent on orders of the same activations.
+fn granted_mana_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let producers = payment_search_producers();
+    let [tomb, ruins, hamlet, woodlot] = [0, 1, 2, 3].map(|index: usize| &producers[index]);
+    let etali = compiled(
+        "Etali, Primal Conqueror",
+        "Legendary Creature — Elder Dinosaur",
+        "{5}{R}{R}",
+        "Trample\n{10}{G/P}: Draw a card. Activate only as a sorcery.",
+        Some("7/7"),
+    );
+    let outburst = compiled(
+        "Violent Outburst",
+        "Instant",
+        "{1}{R}{G}",
+        "Cascade\nCreatures you control get +1/+0 until end of turn.",
+        None,
+    );
+    let mut serial = 5_000;
+    let mut put = |definition: &CardDefinition| {
+        serial += 1;
+        card_instance("player-0", definition, serial)
+    };
+    engine.state.players[0].battlefield = [tomb, tomb, ruins, hamlet, woodlot, &etali]
+        .into_iter()
+        .map(&mut put)
+        .collect();
+    engine.state.players[0].battlefield[4]
+        .counters
+        .insert("depletion".to_string(), 1);
+    engine.state.players[0].hand = vec![put(&outburst)];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// Two Urza's Towers and a Planar Nexus (every nonbasic land type), whose
+/// outputs count or test the lands their player controls, beside Glimmerpost
+/// and Petrified Hamlet, with costs of four and seven in hand: two minutes
+/// in a recorded game (turn 12).
+fn tower_board() -> GameEngine {
+    let mut engine = empty_engine();
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let nexus = land(
+        "Planar Nexus",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    );
+    let tower = land(
+        "Urza's Tower",
+        "Land — Urza's Tower",
+        "{T}: Add {C}. If you control an Urza's Mine and an Urza's Power-Plant, add {C}{C}{C} instead.",
+    );
+    let producers = payment_search_producers();
+    let hamlet = chosen_land_name(&producers[2], "Urza's Tower");
+    let glimmerpost = &producers[5];
+    let spell =
+        |name: &str, mana: &str| compiled(name, "Artifact", mana, "{T}: Draw a card.", None);
+    let four = spell("Four-Mana Engine", "{4}");
+    let seven = spell("Seven-Mana Engine", "{7}");
+    let nine = spell("Colored Nine-Mana Engine", "{8}{G}");
+    let mut serial = 6_000;
+    let mut put = |definition: &CardDefinition| {
+        serial += 1;
+        card_instance("player-0", definition, serial)
+    };
+    engine.state.players[0].battlefield = [&nexus, &hamlet, &tower, &tower, glimmerpost]
+        .into_iter()
+        .map(&mut put)
+        .collect();
+    engine.state.players[0].hand = [&four, &seven, &nine].into_iter().map(&mut put).collect();
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+#[test]
+fn a_granted_mana_ability_keeps_the_payment_search_bounded() {
+    let mut engine = granted_mana_board();
+    let cost = |engine: &GameEngine, cost: &str| {
+        let mut worlds = 0;
+        let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
+        let excluded = BTreeSet::new();
+        let payment = GameEngine::try_plan_ordered_mana_requirement(
+            &parse_mana_requirement(cost).unwrap(),
+            &mut |prefix| {
+                worlds += 1;
+                engine.project_ordered_mana_prefix(
+                    0, prefix, &excluded, None, None, None, &mut cache, None,
+                )
+            },
+        )
+        .unwrap();
+        (payment.is_some(), worlds)
+    };
+    let (payable, worlds) = cost(&engine, "{1}{R}{G}");
+    assert!(payable && worlds < 20, "{payable} {worlds}");
+    // Nine mana at most from five lands; {G/P} may be paid with life.
+    let (payable, worlds) = cost(&engine, "{10}{G/P}");
+    assert!(!payable && worlds < 20, "{payable} {worlds}");
+    // Without the Woodlot no source makes green.
+    engine.state.players[0].battlefield[4].tapped = true;
+    assert_eq!(cost(&engine, "{1}{R}{G}"), (false, 1));
+    assert!(
+        engine
+            .try_legal_priority_actions(0)
+            .unwrap()
+            .iter()
+            .all(|action| action.kind != ActionKind::CastSpell)
+    );
+}
+
+/// Times the priority player's legal actions in recorded game states. Runs
+/// only with `DEEPDECK_PERF_STATES` naming a directory of JSON files
+/// `{"state": GameState, "player": index}` (cards a view hides removed):
+/// prints each state's action digest, so two builds can be compared.
+#[test]
+fn legal_priority_recorded_states() {
+    let Some(directory) = std::env::var_os("DEEPDECK_PERF_STATES") else {
+        return;
+    };
+    let mut files = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    for file in files {
+        let name = file.file_stem().unwrap().to_string_lossy().into_owned();
+        let mut record: Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let player = record["player"].as_u64().unwrap() as usize;
+        let mut engine = empty_engine();
+        engine.state = serde_json::from_value(record["state"].take())
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let started = Instant::now();
+        let outcome = engine.try_legal_priority_actions(player);
+        let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+        match outcome {
+            Ok(actions) => {
+                let (count, hash) = digest(&actions);
+                println!("[recorded] {name} ms={elapsed:.1} options={count} digest={hash}");
+                if std::env::var_os("DEEPDECK_PERF_ACTIONS").is_some() {
+                    for action in &actions {
+                        println!("[recorded] {name}   {:?} {}", action.kind, action.id);
+                    }
+                }
+            }
+            Err(error) => println!("[recorded] {name} ms={elapsed:.1} error={error}"),
+        }
+    }
 }
