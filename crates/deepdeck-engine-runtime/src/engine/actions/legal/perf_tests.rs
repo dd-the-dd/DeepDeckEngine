@@ -1328,7 +1328,8 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // when Petrified Hamlet's trigger and statics compiled: its mana ability is
 // rule 3 instead of rule 1, the actions are otherwise identical), and the
 // commander_signet board's before Glacial Fortress, Arcane Signet and
-// Exotic Orchard joined that bound.
+// Exotic Orchard joined that bound. The granted_mana and tower boards' were
+// recorded before granted abilities, counted outputs and filters joined it.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -1340,8 +1341,8 @@ const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
 const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
-const GRANTED_MANA_DIGEST: (usize, &str) = (0, "");
-const TOWER_DIGEST: (usize, &str) = (0, "");
+const GRANTED_MANA_DIGEST: (usize, &str) = (8, "b1553c05917089e9");
+const TOWER_DIGEST: (usize, &str) = (12, "04b399abe8bce6bc");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
@@ -1859,9 +1860,9 @@ fn a_granted_mana_ability_keeps_the_payment_search_bounded() {
     // Nine mana at most from five lands; {G/P} may be paid with life.
     let (payable, worlds) = cost(&engine, "{10}{G/P}");
     assert!(!payable && worlds < 20, "{payable} {worlds}");
-    // Without the Woodlot no source makes green.
+    // Without the Woodlot no source makes green: one world per cost tier.
     engine.state.players[0].battlefield[4].tapped = true;
-    assert_eq!(cost(&engine, "{1}{R}{G}"), (false, 1));
+    assert_eq!(cost(&engine, "{1}{R}{G}"), (false, 3));
     assert!(
         engine
             .try_legal_priority_actions(0)

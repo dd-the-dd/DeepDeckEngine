@@ -43,11 +43,13 @@ pub(super) struct OrderedManaState {
     /// A provider-dependent producer is not executable without that choice,
     /// but it must not hide other complete alternatives or an already paid goal.
     pub deferred_branch_error: Option<EngineError>,
-    /// The whole pool, spendable or not, as a multiset. In closed production
-    /// two worlds reached by the same activations with the same pool and life
-    /// offer the same continuations: those activations only tapped,
-    /// sacrificed or paid with their own sources. Outside closed production it
-    /// is no permission to equate worlds.
+    /// The whole pool, spendable or not: a multiset, but in pool order while
+    /// a producer that spends mana remains, since its cost is paid from the
+    /// first units able to pay it. In closed production two worlds reached by
+    /// the same activations with the same pool and life offer the same
+    /// continuations: those activations only tapped, sacrificed or paid with
+    /// their own sources. Outside closed production it is no permission to
+    /// equate worlds.
     pub pool_key: String,
     /// Every activation that can still follow is one of `choices` or makes
     /// one of `dormant_outputs`, once per source: no activation can add a
@@ -1551,6 +1553,7 @@ impl OrderedWorldProjection {
                 .all(|source_id| !admitted(source_id));
         let mut every_unit_spendable = available_mana.len() == self.pool.len();
         let mut order_free = closed_production;
+        let mut pool_order_matters = false;
         let mut dormant_outputs = Vec::new();
         for output in self
             .planned_outputs
@@ -1565,6 +1568,7 @@ impl OrderedWorldProjection {
             );
             every_unit_spendable &= spendable;
             order_free &= !output.pays_life && output.spent == 0;
+            pool_order_matters |= output.spent > 0;
             if output.spent > 0 && spendable {
                 dormant_outputs.push(DormantOutput {
                     source_id: output.source_id.clone(),
@@ -1579,7 +1583,9 @@ impl OrderedWorldProjection {
             .iter()
             .map(|mana| format!("{}{:?}", mana.symbol, mana.spend_restriction))
             .collect::<Vec<_>>();
-        pool.sort();
+        if !pool_order_matters {
+            pool.sort();
+        }
         Ok(OrderedManaState {
             available_mana,
             available_mana_cant_be_countered_indices,
