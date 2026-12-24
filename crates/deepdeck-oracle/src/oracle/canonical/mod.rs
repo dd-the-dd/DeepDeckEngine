@@ -15,6 +15,7 @@ mod machine;
 mod machine_tests;
 mod numeric;
 mod primitive_helpers;
+mod printed_ability_grants;
 mod x_value_sentence;
 
 pub(crate) use abilities::keyword_template_expansion::{

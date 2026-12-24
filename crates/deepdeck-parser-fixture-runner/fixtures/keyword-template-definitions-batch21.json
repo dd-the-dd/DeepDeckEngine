@@ -617,7 +617,7 @@
       }
     },
     {
-      "id": "near-miss-backup-remains-explicit",
+      "id": "backup-1-grants-first-strike-printed-below",
       "request": {
         "cardName": "Backup Probe",
         "typeLine": "Creature — Human Soldier",
@@ -627,12 +627,12 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "resultAssertions": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.template.expansion"
+            "pointer": "/abilities/0/rule/rules/0/effects/1/then/0/ability/ability/kind",
+            "equals": "firstStrike"
           }
         ]
       }

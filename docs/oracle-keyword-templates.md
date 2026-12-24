@@ -540,7 +540,7 @@ Lignes du corpus (toutes cartes) par état d'arrêt de la définition :
 | Provoke | 8 | `choose.verb` |
 | Decayed | 1 | `lower.delayed.object-references` (`sacrifice it at end of combat`) |
 | Unearth | 57 | `effect.move-source.return.destination` résolu ; reste l'antécédent `It gains haste` après un retour de la source et `If it would leave the battlefield, exile it instead…` |
-| Backup | 26 | `condition.sentence.atom-kind` (« the non-backup abilities printed below » : référence au texte imprimé) |
+| Backup | 26 | débloqué (24/26) : `that's another creature` (identité `isAnchor` niée) et `the non-backup abilities of this creature printed below this one` (capacités imprimées en dessous, résolues à la composition de la carte) ; restent `Backup 1, backup 1, backup 1` (`keyword.template.complete`) et un rappel ancien (`enters the battlefield`) |
 | Encore | 26 | `sequence.for-each-player.body` (copie par adversaire qui attaque ce joueur) |
 | Saddle | 34 | effet `becomes saddled until end of turn` (désignation à durée) ; le coût est celui de Crew |
 | Devour | 19 | `ability-frame.entry-replacement.modification` (`As this object enters, you may sacrifice …`) |
@@ -689,7 +689,7 @@ atome de mot-clé suit (`Flying; fear`).
 Limites mesurées : la défausse payée par retrace / jump-start garde le
 cimetière (pas de déclencheur de madness à ce point du lancement) ; une
 `Ward—[coût non mana]` (défausse, sacrifice) a une exécution mais son nœud
-(`KeywordAtomNode::Ward`) traverse des fichiers d'autres thèmes ; Backup,
+(`KeywordAtomNode::Ward`) traverse des fichiers d'autres thèmes ;
 Champion, Miracle, Sneak hors éphémère et Morph à coût non mana
 restent bloqués (voir le rapport du lot ; Hideaway : section dédiée).
 

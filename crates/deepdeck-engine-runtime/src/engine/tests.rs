@@ -21116,6 +21116,9 @@ fn ring_temptation_levels_drive_bearer_combat_rules() {
 #[path = "tests/granted_ability_runtime.rs"]
 mod granted_ability_runtime;
 
+#[path = "tests/backup_keyword_runtime.rs"]
+mod backup_keyword_runtime;
+
 #[path = "tests/quantified_player_sacrifice_runtime.rs"]
 mod quantified_player_sacrifice_runtime;
 
