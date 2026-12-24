@@ -4380,6 +4380,10 @@ fn lower_local_effect_sequence_with_collections(
     super::bind_created_token_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    cursor.enter("lower.performer.member-result.reader");
+    super::member_scope::publish_member_results(&mut effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     // `If you can't` after an instruction of N > 1 objects (CR 609.3).
     action_performance::require_full_performance(&mut effects);
     collections

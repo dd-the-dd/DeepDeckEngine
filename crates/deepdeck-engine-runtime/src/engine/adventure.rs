@@ -33,18 +33,25 @@ fn linked_adventure(card: &CardDefinition) -> Option<&Value> {
 }
 
 /// CR 715.4, 716.4: outside the stack an adventurer card has only its normal
-/// characteristics. A definition built from the whole card's data carries
-/// both halves ("Name // Adventure", "{W} // {1}{W}", "Creature // Sorcery
-/// — Adventure"); when the second half is exactly its linked Adventure's,
-/// the definition keeps the first half, the creature's.
-pub(in crate::engine) fn restore_adventurer_characteristics(card: &mut CardDefinition) {
-    let Some(spell) = linked_adventure(card) else {
+/// characteristics, and a card with a prepare spell is only its creature:
+/// the linked spell exists as the copy a prepared permanent offers. A
+/// definition built from the whole card's data carries both halves ("Name //
+/// Spell", "{W} // {1}{W}", "Creature // Sorcery"); when the second half is
+/// exactly its linked spell's, the definition keeps the first half, the
+/// creature's.
+pub(in crate::engine) fn restore_linked_spell_card_characteristics(card: &mut CardDefinition) {
+    let Some(spell) = card
+        .printed_rules()
+        .iter()
+        .find(|rule| matches!(value_kind(rule), Some("adventureSpell" | "prepareSpell")))
+        .map(|rule| &rule["spell"])
+    else {
         return;
     };
-    let first_half = |whole: &str, adventure: Option<&str>| {
-        let adventure = adventure?;
+    let first_half = |whole: &str, linked: Option<&str>| {
+        let linked = linked?;
         let (first, second) = whole.split_once(" // ")?;
-        (second.trim() == adventure.trim()).then(|| first.trim().to_string())
+        (second.trim() == linked.trim()).then(|| first.trim().to_string())
     };
     let name = first_half(&card.name, spell["name"].as_str());
     let type_line = first_half(&card.type_line, spell["typeLine"].as_str());
