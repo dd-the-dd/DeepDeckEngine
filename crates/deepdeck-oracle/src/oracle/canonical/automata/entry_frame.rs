@@ -651,7 +651,8 @@ fn recognize_entry_condition(
 }
 
 /// A closing reminder restating the rule of a counter whose effect the
-/// counter itself carries (CR 122.1d: a stun counter replaces untapping).
+/// counter itself carries (CR 122.1d: a stun counter replaces untapping;
+/// CR 122.1c: a shield counter replaces damage and destruction).
 /// It adds no rule, so it is read only after such a counter, as the last
 /// parenthesized group of the ability.
 pub(in crate::oracle::canonical) fn recognize_intrinsic_counter_reminder<'c>(
@@ -662,8 +663,8 @@ pub(in crate::oracle::canonical) fn recognize_intrinsic_counter_reminder<'c>(
     cursor.require(
         counters
             .into_iter()
-            .any(|counter| counter.as_str() == "stun"),
-        "a reminder only after a counter with an intrinsic rule (CR 122.1d)",
+            .any(|counter| matches!(counter.as_str(), "stun" | "shield")),
+        "a reminder only after a counter with an intrinsic rule (CR 122.1c-d)",
     )?;
     cursor.consume("(")?;
     let mut depth = 1_usize;
