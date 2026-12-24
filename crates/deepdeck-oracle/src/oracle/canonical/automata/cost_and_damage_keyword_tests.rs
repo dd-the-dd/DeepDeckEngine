@@ -77,3 +77,64 @@ fn keyword_list_combination_and_reminder_near_miss() {
     .expect_err("altered reminder");
     assert_eq!(state, "keyword.reminder.body");
 }
+
+/// One reminder after `Convoke, delve` explains both keywords (CR 702.51,
+/// 702.66); delve also composes with any other keyword of a list.
+#[test]
+fn delve_composes_in_keyword_lists_with_a_shared_reminder() {
+    let shared = "Convoke, delve (Each creature you tap while casting this spell pays for {1} or one mana of that creature's color. Each card you exile from your graveyard pays for {1}.)";
+    for (text, first, second) in [
+        (shared, "convoke", "delve"),
+        ("Convoke, delve", "convoke", "delve"),
+        ("Delve, trample", "delve", "trample"),
+    ] {
+        let rule = single_rule("Generic Colossus", "Creature — Avatar", text)
+            .unwrap_or_else(|state| panic!("{text}: {state}"));
+        assert_eq!(rule["kind"], "keywordAbilityGroup", "{text}");
+        assert_eq!(
+            rule["abilities"],
+            json!([{ "kind": first }, { "kind": second }]),
+            "{text}"
+        );
+    }
+    let altered = shared.replace("from your graveyard", "from your hand");
+    assert!(single_rule("Generic Colossus", "Creature — Avatar", &altered).is_err());
+}
+
+/// `You can't spend mana to cast this spell.` (CR 601.2g-h) is a static
+/// ability of the spell while it is cast; another object or action is not.
+#[test]
+fn a_spell_can_prohibit_mana_in_its_own_payment() {
+    let rule = single_rule(
+        "Generic Colossus",
+        "Creature — Avatar",
+        "You can't spend mana to cast this spell.",
+    )
+    .expect("the mana prohibition of a cast");
+    assert_eq!(rule["kind"], "staticAbility");
+    assert_eq!(
+        rule["activeWhile"],
+        json!({
+            "kind": "inZone",
+            "object": { "kind": "self" },
+            "zone": { "kind": "stackOrCast" },
+        })
+    );
+    assert_eq!(
+        rule["modifiers"],
+        json!([{ "kind": "prohibitManaPayment", "object": { "kind": "self" } }])
+    );
+    for near_miss in [
+        "You can't spend mana to cast creature spells.",
+        "You can't spend mana to activate this ability.",
+        "You can't spend blue mana to cast this spell.",
+    ] {
+        let parsed = single_rule("Generic Colossus", "Creature — Avatar", near_miss);
+        assert!(
+            parsed.as_ref().map_or(true, |rule| !rule
+                .to_string()
+                .contains("prohibitManaPayment")),
+            "{near_miss}: {parsed:?}"
+        );
+    }
+}

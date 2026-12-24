@@ -47,9 +47,7 @@ pub(in crate::engine) fn declared_delve_payment(decisions: &BTreeMap<String, Val
 }
 
 pub(in crate::engine) fn has_delve(card: &CardDefinition) -> bool {
-    card.printed_rules().iter().any(|rule| {
-        value_kind(rule) == Some("keywordAbility") && value_kind(&rule["ability"]) == Some("delve")
-    })
+    printed_keyword_abilities(card).any(|ability| value_kind(ability) == Some("delve"))
 }
 
 /// The decision declaring that the selection selection_key, whose size an

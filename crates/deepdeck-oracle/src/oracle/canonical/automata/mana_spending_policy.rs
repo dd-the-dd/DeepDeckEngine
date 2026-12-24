@@ -837,6 +837,32 @@ pub(in crate::oracle::canonical) fn recognize_x_mana_restriction(
     Ok(mana_type)
 }
 
+/// `you can't spend mana to cast this spell`: no part of the spell's cost is
+/// paid with mana (CR 601.2g-h, 101.2).
+const CAST_MANA_PROHIBITION: [&str; 8] = [
+    "you", "can't", "spend", "mana", "to", "cast", "this", "spell",
+];
+
+/// Whether the mana prohibition of the spell itself starts here. Pure
+/// lookahead.
+pub(in crate::oracle::canonical) fn cast_mana_prohibition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    CAST_MANA_PROHIBITION
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| word_at(cursor, offset, word))
+}
+
+/// The mana prohibition of the spell itself. The sentence terminator stays
+/// with the parent.
+pub(in crate::oracle::canonical) fn recognize_cast_mana_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<()> {
+    cursor.enter("mana.cast-prohibition");
+    cursor.consume_phrase(&CAST_MANA_PROHIBITION)
+}
+
 #[cfg(test)]
 #[path = "mana_spending_policy_tests.rs"]
 mod tests;

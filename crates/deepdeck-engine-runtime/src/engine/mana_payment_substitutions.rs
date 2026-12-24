@@ -94,6 +94,17 @@ impl GameEngine {
                 resolve_choices(permanent, spending_card)?.is_empty(),
             ));
         }
+        // With no mana, creatures (or life for Phyrexian symbols) pay every
+        // symbol: too few creatures of the needed colors end the search
+        // before it enumerates creature groups.
+        if spending_card.is_some_and(mana_spending_policy::cast_prohibits_mana)
+            && !requirement.convoke_can_pay_alone(
+                requested_creature_count,
+                candidates.iter().map(|(_, colors, _, _)| colors),
+            )
+        {
+            return Ok(None);
+        }
         candidates.sort_by_key(|(instance_id, _, summoning_sick, has_no_mana_ability)| {
             (!*summoning_sick, !*has_no_mana_ability, instance_id.clone())
         });

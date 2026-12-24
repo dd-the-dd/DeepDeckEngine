@@ -51,6 +51,8 @@ mod card_zone_operands_runtime;
 mod cast_history_current_object_runtime;
 #[path = "tests/graveyard_exile_payment_runtime.rs"]
 mod graveyard_exile_payment_runtime;
+#[path = "tests/mana_prohibited_cast_runtime.rs"]
+mod mana_prohibited_cast_runtime;
 #[path = "tests/rebound_runtime.rs"]
 mod rebound_runtime;
 #[path = "tests/restated_result_subject_runtime.rs"]

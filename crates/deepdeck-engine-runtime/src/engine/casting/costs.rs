@@ -210,27 +210,25 @@ impl GameEngine {
         controller_id: &str,
         origin: Option<SpellCastOrigin<'_>>,
     ) -> bool {
-        card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && convoke_ability_supported(&rule["ability"])
-        }) || self
-            .battlefield_static_modifiers()
-            .iter()
-            .any(|(source, modifier)| {
-                source.controller == controller_id
-                    && value_kind(modifier) == Some("grantConvoke")
-                    && modifier["spells"]["controller"]
-                        .get("kind")
-                        .and_then(Value::as_str)
-                        == Some("controllerOf")
-                    && matches_stack_filter(card, &modifier["spells"]["where"])
-                    && spell_grant_origin_admits(modifier, controller_id, origin)
-                    && self.spell_grant_ordinal_open(
-                        modifier,
-                        controller_id,
-                        &modifier["spells"]["where"],
-                    )
-            })
+        printed_keyword_abilities(card).any(convoke_ability_supported)
+            || self
+                .battlefield_static_modifiers()
+                .iter()
+                .any(|(source, modifier)| {
+                    source.controller == controller_id
+                        && value_kind(modifier) == Some("grantConvoke")
+                        && modifier["spells"]["controller"]
+                            .get("kind")
+                            .and_then(Value::as_str)
+                            == Some("controllerOf")
+                        && matches_stack_filter(card, &modifier["spells"]["where"])
+                        && spell_grant_origin_admits(modifier, controller_id, origin)
+                        && self.spell_grant_ordinal_open(
+                            modifier,
+                            controller_id,
+                            &modifier["spells"]["where"],
+                        )
+                })
     }
 
     pub(in crate::engine) fn card_has_improvise(
@@ -239,27 +237,25 @@ impl GameEngine {
         controller_id: &str,
         origin: Option<SpellCastOrigin<'_>>,
     ) -> bool {
-        card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && improvise_ability_supported(&rule["ability"])
-        }) || self
-            .battlefield_static_modifiers()
-            .iter()
-            .any(|(source, modifier)| {
-                source.controller == controller_id
-                    && value_kind(modifier) == Some("grantImprovise")
-                    && modifier["spells"]["controller"]
-                        .get("kind")
-                        .and_then(Value::as_str)
-                        == Some("controllerOf")
-                    && matches_stack_filter(card, &modifier["spells"]["where"])
-                    && spell_grant_origin_admits(modifier, controller_id, origin)
-                    && self.spell_grant_ordinal_open(
-                        modifier,
-                        controller_id,
-                        &modifier["spells"]["where"],
-                    )
-            })
+        printed_keyword_abilities(card).any(improvise_ability_supported)
+            || self
+                .battlefield_static_modifiers()
+                .iter()
+                .any(|(source, modifier)| {
+                    source.controller == controller_id
+                        && value_kind(modifier) == Some("grantImprovise")
+                        && modifier["spells"]["controller"]
+                            .get("kind")
+                            .and_then(Value::as_str)
+                            == Some("controllerOf")
+                        && matches_stack_filter(card, &modifier["spells"]["where"])
+                        && spell_grant_origin_admits(modifier, controller_id, origin)
+                        && self.spell_grant_ordinal_open(
+                            modifier,
+                            controller_id,
+                            &modifier["spells"]["where"],
+                        )
+                })
     }
 
     pub(in crate::engine) fn conspire_instance_count(
@@ -1225,10 +1221,7 @@ impl GameEngine {
         if selected.is_empty() {
             return Ok(());
         }
-        if !card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("delve")
-        }) {
+        if !has_delve(card) {
             return Err(EngineError::new(
                 "delve cards were selected for a spell without delve",
             ));

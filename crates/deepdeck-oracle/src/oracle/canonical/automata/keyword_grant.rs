@@ -85,6 +85,7 @@ pub(in crate::oracle::canonical) fn parameterless_keyword_from_oracle_word(
         "convoke" => GrantedKeyword::Convoke,
         "deathtouch" => GrantedKeyword::Deathtouch,
         "defender" => GrantedKeyword::Defender,
+        "delve" => GrantedKeyword::Delve,
         "devoid" => GrantedKeyword::Devoid,
         "exalted" => GrantedKeyword::Exalted,
         "fear" => GrantedKeyword::Fear,
@@ -736,6 +737,11 @@ fn split_granted_atoms(
     };
     for atom in list.keywords {
         match atom {
+            KeywordAtomNode::Parameterless(GrantedKeyword::Delve) => {
+                return Err(cursor.fail(
+                    "a keyword another object can gain (delve is read from the spell itself)",
+                ));
+            }
             KeywordAtomNode::Parameterless(keyword) => granted.keywords.push(keyword),
             KeywordAtomNode::Quoted(ability) => granted.abilities.push(ability),
             KeywordAtomNode::Ward { cost } => {

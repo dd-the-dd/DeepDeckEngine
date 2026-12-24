@@ -1495,6 +1495,9 @@ pub(super) enum GrantedKeyword {
     Convoke,
     Deathtouch,
     Defender,
+    /// CR 702.66: exiling graveyard cards pays for this spell's generic mana.
+    /// It functions on the spell itself, so no effect grants it.
+    Delve,
     /// CR 702.114: characteristic-defining colorlessness.
     Devoid,
     DoubleStrike,
@@ -1569,6 +1572,7 @@ impl GrantedKeyword {
             Self::Convoke => "convoke",
             Self::Deathtouch => "deathtouch",
             Self::Defender => "defender",
+            Self::Delve => "delve",
             Self::Devoid => "devoid",
             Self::DoubleStrike => "doubleStrike",
             Self::Exalted => "exalted",

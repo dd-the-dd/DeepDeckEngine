@@ -591,7 +591,9 @@ impl GameEngine {
                     &declaration.decisions,
                     mana_costs,
                 );
-                if spend_mana_as_any_type {
+                if spend_mana_as_any_type
+                    && !mana_spending_policy::cast_prohibits_mana(&card.definition)
+                {
                     mana_costs = mana_costs
                         .iter()
                         .map(|cost| mana_cost_as_generic(cost))

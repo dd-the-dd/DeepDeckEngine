@@ -180,6 +180,11 @@ impl GameEngine {
         self.validate_impending_cast(action, &source_definition)?;
         self.validate_improvise_payment(action, &source_definition)?;
         self.validate_convoke_payment(action, &source_definition)?;
+        if mana_spending_policy::cast_prohibits_mana(&source_definition)
+            && mana_spending_policy::payment_spends_mana(&action.decisions)
+        {
+            return Err(EngineError::new("mana can't be spent to cast this spell"));
+        }
         self.validate_teamwork_payment(action, &source_definition)?;
         let mut tapped_sources = self.apply_payment(player_index, action)?;
         tapped_sources.extend(self.apply_teamwork_costs(action, &source_definition)?);

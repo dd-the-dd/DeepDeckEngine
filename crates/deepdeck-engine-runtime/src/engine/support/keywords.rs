@@ -280,6 +280,22 @@ pub(in crate::engine) fn awaken_ability_supported(value: &Value) -> bool {
             .is_some_and(|cost| parse_mana_requirement(cost).is_some())
 }
 
+/// The printed keyword abilities of `card`: one rule per keyword, or a
+/// keyword line grouping several (`Convoke, delve`).
+pub(in crate::engine) fn printed_keyword_abilities(
+    card: &CardDefinition,
+) -> impl Iterator<Item = &Value> {
+    card.printed_rules()
+        .iter()
+        .flat_map(|rule| match value_kind(rule) {
+            Some("keywordAbility") => std::slice::from_ref(&rule["ability"]),
+            Some("keywordAbilityGroup") => {
+                rule["abilities"].as_array().map_or(&[][..], Vec::as_slice)
+            }
+            _ => &[],
+        })
+}
+
 pub(in crate::engine) fn convoke_ability_supported(value: &Value) -> bool {
     value_kind(value) == Some("convoke")
 }
@@ -472,6 +488,8 @@ pub(in crate::engine) fn keyword_rule_supported(rule: &Value) -> bool {
                 && abilities.iter().all(|ability| {
                     keyword_kind_supported(ability)
                         || ward_ability_supported(ability)
+                        || convoke_ability_supported(ability)
+                        || improvise_ability_supported(ability)
                         || matches!(value_kind(ability), Some("cascade"))
                         || protection_ability_supported(ability)
                         || keyword_programs::hexproof_from_supported(ability)
