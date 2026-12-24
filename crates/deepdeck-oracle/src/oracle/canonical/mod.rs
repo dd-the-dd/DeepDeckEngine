@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 mod abilities;
 mod automata;
 mod card_composition;
+mod cleave_paragraph;
 mod context;
 mod dispatch;
 mod effects;
@@ -25,6 +26,9 @@ use abilities::*;
 use automata::*;
 pub(crate) use card_composition::{compose_card_rules_for_request, relink_linked_exile_readers};
 
+pub(crate) use cleave_paragraph::{
+    cleave_readings, compile_cleave_paragraph, is_cleave_keyword_line,
+};
 pub(crate) use context::CanonicalRuleDraft;
 
 #[cfg(test)]
