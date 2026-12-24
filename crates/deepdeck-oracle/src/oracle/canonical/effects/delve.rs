@@ -7,6 +7,8 @@ pub(in crate::oracle::canonical) fn claims_promoted_delve_keyword_family(
     input.tokens.first().is_some_and(|token| {
         token.token_type == "keywordWord" && token.raw.eq_ignore_ascii_case("delve")
     })
+    // `Delve, trample` is an ordinary keyword list.
+    && input.tokens.get(1).is_none_or(|token| token.raw != ",")
 }
 
 pub(in crate::oracle::canonical) fn parse_promoted_delve_keyword(

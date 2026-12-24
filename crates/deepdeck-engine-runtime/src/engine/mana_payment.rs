@@ -89,17 +89,21 @@ impl GameEngine {
             return Ok(Some(ManaPayment::default()));
         }
         let player = &self.state.players[player_index];
+        // A spell no mana may be spent on has no pool or source to search.
+        let mana_allowed =
+            !spending_card.is_some_and(super::mana_spending_policy::cast_prohibits_mana);
         let eligible_pool_indices = player
             .mana_pool
             .iter()
             .enumerate()
             .filter(|(_, mana)| {
-                mana_postcost_ordered::mana_pool_entry_can_pay(
-                    mana,
-                    spending_card,
-                    ability_source,
-                    spending_source_zone,
-                )
+                mana_allowed
+                    && mana_postcost_ordered::mana_pool_entry_can_pay(
+                        mana,
+                        spending_card,
+                        ability_source,
+                        spending_source_zone,
+                    )
             })
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
@@ -151,8 +155,9 @@ impl GameEngine {
             .battlefield
             .iter()
             .filter(|permanent| {
-                !(excluded_sources.contains(&permanent.instance_id)
-                    || self.permanent_cannot_pay_tap_symbol(permanent))
+                mana_allowed
+                    && !(excluded_sources.contains(&permanent.instance_id)
+                        || self.permanent_cannot_pay_tap_symbol(permanent))
             })
         {
             let choices = resolve(permanent, spending_card)?

@@ -78,6 +78,33 @@ impl ManaRequirement {
         cost
     }
 
+    /// A necessary condition for `count` of these creatures (by their
+    /// colors) to pay everything but the Phyrexian symbols (CR 702.51a): one
+    /// creature per symbol, each non-generic symbol by a creature of a color
+    /// it accepts.
+    pub(super) fn convoke_can_pay_alone<'a>(
+        &self,
+        count: usize,
+        creatures: impl Iterator<Item = &'a BTreeSet<String>>,
+    ) -> bool {
+        let units = |symbols: &BTreeMap<String, i32>| {
+            symbols
+                .values()
+                .map(|units| (*units).max(0) as usize)
+                .sum::<usize>()
+        };
+        let typed = units(&self.colored) + self.hybrid.len() + self.snow.max(0) as usize;
+        let accepts = |color: &String| {
+            self.colored.get(color).is_some_and(|units| *units > 0)
+                || self.hybrid.iter().any(|options| options.contains(color))
+        };
+        count + units(&self.phyrexian) >= self.symbol_count()
+            && creatures
+                .filter(|colors| colors.iter().any(accepts))
+                .count()
+                >= typed
+    }
+
     pub(super) fn convoke_reductions(&self, colors: &BTreeSet<String>) -> Vec<Self> {
         let mut reductions = Vec::new();
         if self.generic > 0 {

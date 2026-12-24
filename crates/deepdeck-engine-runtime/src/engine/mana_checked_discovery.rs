@@ -320,7 +320,9 @@ impl GameEngine {
         spending_source_zone: Option<&str>,
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
-        if self.requires_ordered_mana_payment(player_index) {
+        if self.requires_ordered_mana_payment(player_index)
+            && !spending_card.is_some_and(mana_spending_policy::cast_prohibits_mana)
+        {
             return self.checked_ordered_payment(
                 player_index,
                 &requirement,

@@ -107,17 +107,23 @@ pub(super) fn cast_from_zone_permits(
 //                      where: FILTER | null, allowance }
 // castXRestriction := { kind: restrictXManaType, mana: SYMBOL, amount: xValue }
 //                     (a stack-or-cast static of the spell itself)
+// castManaProhibition := { kind: prohibitManaPayment, object: self }
+//                     (a stack-or-cast static of the spell itself)
 // activatedRule.xManaRestriction := { mana: SYMBOL, amount: xValue }
 // ```
 //
-// Each one rewrites the mana cost the payment search reads; the search and
-// the payment executors are unchanged. An allowance is applied after the X
+// All but the prohibition rewrite the mana cost the payment search reads; the
+// search and the payment executors are unchanged. The prohibition keeps the
+// cost and leaves the search no mana, so only convoke, delve, improvise and
+// life pay it. An allowance is applied after the X
 // restriction: mana spent as though it were black pays a black X unit.
 
 /// The kind of a static spending allowance.
 pub(super) const SPEND_MANA_AS_THOUGH: &str = "spendManaAsThough";
 /// The kind of a spell's own X payment restriction.
 pub(super) const RESTRICT_X_MANA_TYPE: &str = "restrictXManaType";
+/// The kind of a spell's own `can't spend mana` restriction.
+pub(super) const PROHIBIT_MANA_PAYMENT: &str = "prohibitManaPayment";
 
 fn mana_color_symbol(symbol: Option<&str>) -> bool {
     matches!(symbol, Some("W" | "U" | "B" | "R" | "G"))
@@ -203,8 +209,38 @@ pub(super) fn x_mana_restriction_modifier_supported(modifier: &Value) -> bool {
         && modifier["amount"]["decisionId"].as_str() == Some("xValue")
 }
 
-/// The mana symbol each unit of a spell's X must be paid with.
-fn cast_x_mana_restriction(card: &CardDefinition) -> Option<&str> {
+/// The mana prohibition of a stack-or-cast static of the spell.
+pub(super) fn mana_payment_prohibition_supported(modifier: &Value) -> bool {
+    value_kind(modifier) == Some(PROHIBIT_MANA_PAYMENT)
+        && value_kind(&modifier["object"]) == Some("self")
+}
+
+/// Whether no mana may be spent to cast `card` (CR 601.2g-h).
+pub(super) fn cast_prohibits_mana(card: &CardDefinition) -> bool {
+    own_cast_modifiers(card).any(mana_payment_prohibition_supported)
+}
+
+/// Whether the declared payment of a cast spends mana: floating mana, or a
+/// mana ability activated for it. Life paid for Phyrexian mana is not mana.
+pub(super) fn payment_spends_mana(decisions: &BTreeMap<String, Value>) -> bool {
+    let entries = |key: &str| {
+        decisions
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    entries("manaPoolPayment").next().is_some()
+        || entries("manaPayment").any(|entry| {
+            !matches!(
+                value_kind(entry),
+                Some("manaPaymentMetadata" | "phyrexianManaPayment")
+            )
+        })
+}
+
+/// The modifiers of the statics that function while `card` is cast.
+fn own_cast_modifiers(card: &CardDefinition) -> impl Iterator<Item = &Value> {
     card.printed_rules()
         .iter()
         .filter(|rule| {
@@ -213,6 +249,11 @@ fn cast_x_mana_restriction(card: &CardDefinition) -> Option<&str> {
                     == Some(super::zone_of_function::ZoneOfFunction::StackOrCast)
         })
         .flat_map(|rule| rule["modifiers"].as_array().into_iter().flatten())
+}
+
+/// The mana symbol each unit of a spell's X must be paid with.
+fn cast_x_mana_restriction(card: &CardDefinition) -> Option<&str> {
+    own_cast_modifiers(card)
         .find(|modifier| x_mana_restriction_modifier_supported(modifier))
         .and_then(|modifier| modifier["mana"].as_str())
 }
@@ -320,6 +361,10 @@ impl GameEngine {
         permission: Option<&Value>,
         mut costs: Vec<String>,
     ) -> Vec<String> {
+        // An allowance changes what mana pays, never what convoke pays.
+        if cast_prohibits_mana(card) {
+            return costs;
+        }
         let mut allowances = permission
             .and_then(|permission| permission.get("spendManaAsThough"))
             .filter(|allowance| spend_as_though_supported(allowance))

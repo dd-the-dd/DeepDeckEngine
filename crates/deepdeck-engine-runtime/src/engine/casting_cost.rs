@@ -846,10 +846,7 @@ impl GameEngine {
         if selected.is_empty() {
             return Ok(0);
         }
-        if !card.printed_rules().iter().any(|rule| {
-            value_kind(rule) == Some("keywordAbility")
-                && value_kind(&rule["ability"]) == Some("delve")
-        }) {
+        if !has_delve(card) {
             return Err(EngineError::new(
                 "delve cards were selected for a spell without delve",
             ));

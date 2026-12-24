@@ -190,7 +190,40 @@ pub(in crate::oracle::canonical) fn claims_spell_cast_restriction_family(
     input: &crate::oracle::syntax::AbilityInput<'_>,
 ) -> bool {
     let cursor = OracleTokenCursor::new("spell-cast-restriction", input.tokens);
-    spell_cast_restriction_starts(&cursor) || x_mana_restriction_starts(&cursor)
+    spell_cast_restriction_starts(&cursor)
+        || x_mana_restriction_starts(&cursor)
+        || cast_mana_prohibition_starts(&cursor)
+}
+
+/// `You can't spend mana to cast this spell.`: a static ability of the spell,
+/// functioning while it is cast. Its total cost is unchanged (CR 601.2f); only
+/// payments that are not mana (convoke, delve, improvise, life) may pay it.
+fn parse_spell_mana_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CanonicalRuleDraft> {
+    recognize_cast_mana_prohibition(cursor)?;
+    cursor.enter("cast-restriction.mana-prohibition.terminator");
+    cursor.consume(".")?;
+    cursor.finish()?;
+    Ok(draft(
+        json!({
+            "kind": "staticAbility",
+            "source": self_ref(),
+            "activeWhile": {
+                "kind": "inZone",
+                "object": self_ref(),
+                "zone": { "kind": "stackOrCast" },
+            },
+            "modifiers": [{
+                "kind": "prohibitManaPayment",
+                "object": self_ref(),
+            }],
+        }),
+        &[
+            "Read the mana prohibition with the shared spending vocabulary",
+            "Keep mana out of the payment of the spell's own cost (CR 601.2g-h)",
+        ],
+    ))
 }
 
 /// `Spend only TYPE mana on X.` as an ability of its own (CR 107.3, 601.2g):
@@ -235,6 +268,9 @@ pub(in crate::oracle::canonical) fn parse_spell_cast_restriction(
     let mut cursor = OracleTokenCursor::new("spell-cast-restriction", input.tokens);
     if x_mana_restriction_starts(&cursor) {
         return parse_spell_x_mana_restriction(&mut cursor);
+    }
+    if cast_mana_prohibition_starts(&cursor) {
+        return parse_spell_mana_prohibition(&mut cursor);
     }
     let restrictions = recognize_spell_cast_restriction(&mut cursor)?;
     cursor.enter("cast-restriction.lowering");
