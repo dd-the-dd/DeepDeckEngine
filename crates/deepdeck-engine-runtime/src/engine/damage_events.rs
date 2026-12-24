@@ -173,6 +173,13 @@ impl DamageEventPattern<'_> {
         self.mode() != DamageTriggerMode::PerRecord
     }
 
+    /// Whether the pattern publishes one trigger per simultaneous event for
+    /// a batch of sources (`one or more creatures you control deal ...`,
+    /// CR 603.2c).
+    pub(super) fn source_batched(&self) -> bool {
+        matches!(self.mode(), DamageTriggerMode::PerSourceBatch { .. })
+    }
+
     fn mode(&self) -> DamageTriggerMode {
         match self.amount {
             Some(bound) if bound.recipient_total => DamageTriggerMode::PerRecipientEvent {
@@ -779,6 +786,63 @@ impl GameEngine {
 
     /// Publishes one dealt-damage record to every matching battlefield
     /// observer (`damageDealtBySource` and generic `dealDamage` patterns).
+    /// CR 603.2c, 603.7c: created triggers over a batch of damage sources
+    /// (`this turn, whenever one or more creatures you control deal combat
+    /// damage to one or more players`), one per simultaneous event (and
+    /// recipient when the pattern writes one); a later record of the same
+    /// event grows the published trigger's total.
+    pub(super) fn publish_created_source_batch_damage_triggers(
+        &mut self,
+        record: &DamageEventRecord,
+    ) {
+        if record.amount <= 0 {
+            return;
+        }
+        let triggers = self.take_created_triggers(|engine, observer, rule| {
+            matches!(
+                engine.rule_damage_trigger_mode(
+                    rule,
+                    DamageGroup::SourceObservers,
+                    record,
+                    observer
+                ),
+                Some(DamageTriggerMode::PerSourceBatch { .. })
+            )
+        });
+        for (source, rule) in triggers {
+            let per_recipient = rule_damage_patterns(&rule).iter().any(|pattern| {
+                pattern.group == DamageGroup::SourceObservers
+                    && pattern.mode()
+                        == DamageTriggerMode::PerSourceBatch {
+                            per_recipient: true,
+                        }
+            });
+            if self.merge_source_batch_damage_trigger(&source, &rule, record, per_recipient) {
+                continue;
+            }
+            let mut decisions =
+                BTreeMap::from([("damageAmount".to_string(), Value::from(record.amount))]);
+            if per_recipient {
+                let (binding, recipient) = recipient_binding(&record.recipient);
+                decisions.insert(binding.to_string(), Value::String(recipient.to_string()));
+            }
+            if let Some(batch) = record.batch {
+                decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
+            }
+            self.publish_triggered_ability(
+                &source,
+                rule,
+                decisions,
+                None,
+                super::trigger_multiplicity::CapturedOccurrence::Live,
+                super::trigger_multiplicity::TriggerOrigin::Delayed,
+            );
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
     pub(super) fn publish_damage_source_observers(&mut self, record: &DamageEventRecord) {
         if record.amount <= 0 {
             return;

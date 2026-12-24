@@ -304,3 +304,63 @@ fn one_or_more_creatures_dealing_combat_damage_to_one_or_more_players_trigger_on
     damage(&mut engine, player_target("player-1"), 2, "bear-a");
     assert!(engine.state.stack.is_empty());
 }
+
+#[test]
+fn a_created_source_batch_damage_trigger_triggers_once_per_event_this_turn() {
+    // Forth Eorlingas!'s created trigger (CR 603.7c): it lasts the turn and
+    // triggers once for each simultaneous event, whatever its size.
+    let rules = parsed_rules(
+        "Sorcery",
+        "Whenever one or more creatures you control deal combat damage to one or more players this turn, you gain 1 life.",
+    );
+    let rule = rules[0].clone();
+    let mut engine = test_engine(3);
+    engine.state.players[0].battlefield = vec![
+        permanent("bear-a", "Creature \u{2014} Bear", Vec::new(), "player-0"),
+        permanent("bear-b", "Creature \u{2014} Bear", Vec::new(), "player-0"),
+    ];
+    let stack = StackObject {
+        id: "stack:forth".to_string(),
+        controller: "player-0".to_string(),
+        card: test_instance("forth", test_definition("forth", "Sorcery"), "player-0"),
+        cant_be_countered: false,
+        exile_on_leave_stack: false,
+        ability_kind: None,
+        ability_rule: Some(rule.clone()),
+        decisions: BTreeMap::new(),
+        targets: BTreeMap::new(),
+    };
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &rule["effects"],
+        &stack,
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut EmeritusDecisionProvider,
+    )
+    .expect("the spell resolves");
+    let combat_damage = |engine: &mut GameEngine, target: &str, source: &str| {
+        engine
+            .deal_damage_amount_with_kind_and_origin(
+                player_target(target),
+                2,
+                source,
+                true,
+                QuantityOrigin::Effect,
+                None,
+            )
+            .expect("damage resolves");
+    };
+    let scope = engine.begin_event_batch();
+    combat_damage(&mut engine, "player-1", "bear-a");
+    combat_damage(&mut engine, "player-2", "bear-b");
+    engine.end_event_batch(scope);
+    assert_eq!(engine.state.stack.len(), 1, "one trigger for the event");
+    resolve_stack(&mut engine);
+    assert_eq!(engine.state.players[0].life, 21);
+    // The trigger stays for the turn: a later event triggers it again.
+    let scope = engine.begin_event_batch();
+    combat_damage(&mut engine, "player-1", "bear-a");
+    engine.end_event_batch(scope);
+    assert_eq!(engine.state.stack.len(), 1, "a later event triggers again");
+}

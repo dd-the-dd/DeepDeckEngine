@@ -59,7 +59,8 @@ fn source_damage_variant_published(event: &Value) -> bool {
     ) && super::damage_events::damage_event_pattern(event)
         .and_then(Result::ok)
         .is_some_and(|pattern| {
-            pattern.group == DamageGroup::SourceObservers && !pattern.aggregated()
+            pattern.group == DamageGroup::SourceObservers
+                && (!pattern.aggregated() || pattern.source_batched())
         })
 }
 
@@ -203,6 +204,7 @@ impl GameEngine {
         if record.amount <= 0 {
             return;
         }
+        self.publish_created_source_batch_damage_triggers(record);
         let triggers = self.take_created_triggers(|engine, source, rule| {
             engine.rule_matches_damage_record(rule, DamageGroup::SourceObservers, record, source)
                 == Some(false)
