@@ -9,6 +9,9 @@
 //!                  | SOURCE                      -- this creature, its name
 //!                  | "one" "of" "your" "opponents" -- partitive of `an opponent`
 //!                  | ("a" | "an") PermanentQuery -- a creature, a planeswalker, ...
+//!                  | "one" "or" "more" ("players" | "opponents" | "of" "your" "opponents")
+//!                                                -- a batch of damaged players
+//!                  | "one" "or" "more" PermanentCollection -- a batch of permanents
 //! Recipients      := Recipient ("or" (Recipient | ElidedRecipient))*
 //! ElidedRecipient := "player" | "opponent" | PermanentQuery   -- the shared article
 //! ```
@@ -129,6 +132,10 @@ pub(in crate::oracle::canonical) enum DamageRecipient {
     /// source dealt damage to, observed once per source and event
     /// (CR 603.2c); no single damaged permanent is bound.
     PermanentBatch(ObjectQueryNode),
+    /// `one or more players`, `one or more of your opponents`: the players
+    /// one damage event dealt damage to, observed once per event (CR
+    /// 603.2c); no single damaged player is bound.
+    PlayerBatch(EventActorScope),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,6 +239,25 @@ fn recognize_damage_recipient(
     {
         cursor.enter("event.dealt-damage.recipient-batch");
         cursor.consume_phrase(&["one", "or", "more"])?;
+        // `one or more players|opponents|of your opponents` (CR 102.3): the
+        // player relation of `a player` / `an opponent`, as a batch.
+        let players = if word_at(cursor, 0, "players") {
+            Some((EventActorScope::AnyPlayer, &["players"][..]))
+        } else if word_at(cursor, 0, "opponents") {
+            Some((EventActorScope::Opponent, &["opponents"][..]))
+        } else if word_at(cursor, 0, "of")
+            && word_at(cursor, 1, "your")
+            && word_at(cursor, 2, "opponents")
+        {
+            Some((EventActorScope::Opponent, &["of", "your", "opponents"][..]))
+        } else {
+            None
+        };
+        if let Some((actor, words)) = players {
+            cursor.enter("event.dealt-damage.recipient-player-batch");
+            cursor.consume_phrase(words)?;
+            return Ok(DamageRecipient::PlayerBatch(actor));
+        }
         let query = super::recognize_object_collection(cursor)?;
         cursor.enter("event.dealt-damage.recipient-domain");
         cursor.require(

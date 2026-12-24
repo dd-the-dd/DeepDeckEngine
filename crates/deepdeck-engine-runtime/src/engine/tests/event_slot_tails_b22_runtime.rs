@@ -258,3 +258,49 @@ fn one_or_more_creatures_you_control_trigger_once_per_event_and_recipient() {
     );
     assert!(engine.state.stack.is_empty());
 }
+
+#[test]
+fn one_or_more_creatures_dealing_combat_damage_to_one_or_more_players_trigger_once() {
+    // Contaminant Grafter's and The Destined Thief's trigger shape: one
+    // batch of sources and one batch of damaged players (CR 603.2c).
+    let rules = parsed_rules(
+        "Creature \u{2014} Phyrexian Druid",
+        "Whenever one or more creatures you control deal combat damage to one or more players, you gain 1 life.",
+    );
+    assert_eq!(rules[0]["event"]["aggregation"], "sourceBatch");
+    assert_eq!(rules[0]["event"]["recipientBatch"], true);
+    let setup = |rules: Vec<Value>| {
+        let mut engine = test_engine(3);
+        engine.state.players[0].battlefield = vec![
+            permanent("observer", "Creature \u{2014} Druid", rules, "player-0"),
+            permanent("bear-a", "Creature \u{2014} Bear", Vec::new(), "player-0"),
+            permanent("bear-b", "Creature \u{2014} Bear", Vec::new(), "player-0"),
+        ];
+        engine
+    };
+    let combat_damage = |engine: &mut GameEngine, target: &str, amount: i32, source: &str| {
+        engine
+            .deal_damage_amount_with_kind_and_origin(
+                player_target(target),
+                amount,
+                source,
+                true,
+                QuantityOrigin::Effect,
+                None,
+            )
+            .expect("damage resolves");
+    };
+    // Two sources and two damaged players in one event: one trigger.
+    let mut engine = setup(rules.clone());
+    let scope = engine.begin_event_batch();
+    combat_damage(&mut engine, "player-1", 2, "bear-a");
+    combat_damage(&mut engine, "player-2", 3, "bear-b");
+    engine.end_event_batch(scope);
+    assert_eq!(engine.state.stack.len(), 1);
+    resolve_stack(&mut engine);
+    assert_eq!(engine.state.players[0].life, 21);
+    // Near miss: noncombat damage does not trigger.
+    let mut engine = setup(rules);
+    damage(&mut engine, player_target("player-1"), 2, "bear-a");
+    assert!(engine.state.stack.is_empty());
+}
