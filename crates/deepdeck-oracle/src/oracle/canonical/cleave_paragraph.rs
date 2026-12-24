@@ -25,15 +25,17 @@ pub(crate) struct CleaveReadings {
     cleaved: String,
 }
 
-/// Whether one paragraph of the face is a `Cleave COST` keyword line.
+/// Whether one paragraph of the face opens with the `Cleave {` keyword
+/// introducer. A lexical gate only: the paragraph is tokenized once by its
+/// own ability parser, which validates the keyword (`automata/cleave.rs`);
+/// a bracketed paragraph of a face without that introducer keeps the
+/// ordinary reading, whose brackets fail explicitly.
 pub(crate) fn is_cleave_keyword_line(text: &str) -> bool {
-    let tokens = recognize_oracle_entities(text);
-    tokens
-        .first()
-        .is_some_and(|token| token.raw.eq_ignore_ascii_case("cleave"))
-        && tokens
-            .get(1)
-            .is_some_and(|token| token.token_type == "manaSymbol")
+    let mut words = text.split_whitespace();
+    words
+        .next()
+        .is_some_and(|word| word.eq_ignore_ascii_case("cleave"))
+        && words.next().is_some_and(|cost| cost.starts_with('{'))
 }
 
 fn joined(text: &str, kept: &[(usize, usize)]) -> String {
