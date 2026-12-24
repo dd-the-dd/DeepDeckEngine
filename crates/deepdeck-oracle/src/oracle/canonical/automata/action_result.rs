@@ -182,7 +182,9 @@ impl ActionResultVerb {
             // `bind` records the discarded cards (a whole hand included).
             Self::Discarded => &["discardCards", "discardHand"],
             Self::Revealed => &["revealCards", "revealFromTopUntilCount"],
-            Self::Exiled => &["exileTargetCards"],
+            // `bind` records the cards a card exile moved, and the
+            // permanents a permanent exile actually exiled.
+            Self::Exiled => &["exileTargetCards", "exilePermanent"],
             Self::Sacrificed => &["sacrificePermanents", "sacrificePermanent"],
             // `bind` records the permanents this tap actually tapped.
             Self::Tapped => &["tapPermanent"],
@@ -1203,6 +1205,12 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
         ActionResultVerb::Exiled => match effect {
             LocalEffectNode::TargetCardZoneChange(node) => {
                 node.action == CardZoneChangeAction::Exile
+            }
+            // `exile target creature`, `exile all white creatures`: the
+            // permanents an exile took off the battlefield (CR 406.3).
+            LocalEffectNode::ZoneChange(node) => node.action == ZoneChangeAction::Exile,
+            LocalEffectNode::SelectedPermanents(node) => {
+                node.action == super::SelectedPermanentAction::Exile
             }
             // `exile the top two cards of your library`, `exile all creature
             // cards from target player's graveyard`: a card move to exile.
