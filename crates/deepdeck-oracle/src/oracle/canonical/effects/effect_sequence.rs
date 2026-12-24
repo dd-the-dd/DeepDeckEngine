@@ -97,6 +97,8 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         // `perpetually`: the change is the card's own and follows it across
         // zones (`engine/perpetual_modifications.rs`).
         EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
+        // Only a temporary rule has a created-turn lifetime so far.
+        EffectDurationNode::DuringCreatedTurn => return None,
     })
 }
 
@@ -4415,6 +4417,10 @@ fn lower_local_effect_sequence_with_collections(
     }
     cursor.enter("lower.created-tokens.reader");
     super::bind_created_token_readers(&mut effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
+    cursor.enter("lower.created-turn.reader");
+    super::bind_created_turn_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
     // `If you can't` after an instruction of N > 1 objects (CR 609.3).

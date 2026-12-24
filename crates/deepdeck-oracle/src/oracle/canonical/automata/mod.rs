@@ -58,6 +58,7 @@ mod chosen_creature_type;
 mod chosen_land_type;
 mod chosen_operand;
 mod clause;
+mod cleave;
 mod collection;
 mod color;
 mod color_set;
@@ -364,6 +365,7 @@ pub(super) use chosen_creature_type::*;
 pub(super) use chosen_land_type::*;
 pub(super) use chosen_operand::*;
 pub(super) use clause::*;
+pub(super) use cleave::*;
 pub(super) use collection::*;
 pub(super) use color::*;
 pub(super) use color_set::*;
@@ -1662,6 +1664,13 @@ pub(super) enum EffectDurationNode {
     /// (`duration::recognize_lifetime_adverb`); a consumer without a
     /// card-identity lifetime refuses it.
     Perpetual,
+    /// `during that turn` (CR 500.7, 611.2a): the whole of the extra turn an
+    /// earlier action of the same program created; nothing applies before
+    /// that turn begins, and the effect ends with it. Produced only by
+    /// `duration::recognize_preposed_created_turn`; the program lowering
+    /// binds the antecedent extra turn (`effects/created_turn.rs`), and a
+    /// consumer without a created-turn lifetime refuses it.
+    DuringCreatedTurn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

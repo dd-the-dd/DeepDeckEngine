@@ -20,6 +20,12 @@ fn lower_temporary_rule_duration(
             player: LocalPlayerReference::Controller,
         }) => Ok(json!({"kind": "untilEndOfNextTurn", "player": controller()})),
         TemporaryRuleDuration::RestOfGame => Ok(json!({"kind": "restOfGame"})),
+        // CR 500.7, 611.2a: the extra turn an earlier action of the program
+        // created, bound once the program is lowered (`created_turn.rs`).
+        TemporaryRuleDuration::Effect(EffectDurationNode::DuringCreatedTurn) => Ok(json!({
+            "kind": "duringCreatedTurn",
+            "turn": super::created_turn_reference(),
+        })),
         TemporaryRuleDuration::UntilUsed | TemporaryRuleDuration::Effect(_) => {
             Err(TargetlessLoweringError::UnsupportedPermissionLifetime)
         }

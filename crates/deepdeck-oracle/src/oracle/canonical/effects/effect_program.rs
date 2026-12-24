@@ -2055,6 +2055,9 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
     cursor.enter("lower.program.steps.created-tokens");
     super::bind_created_token_readers(&mut program.effects)
         .map_err(|expected| cursor.fail(expected))?;
+    cursor.enter("lower.program.steps.created-turn");
+    super::bind_created_turn_readers(&mut program.effects)
+        .map_err(|expected| cursor.fail(expected))?;
     Ok(program)
 }
 

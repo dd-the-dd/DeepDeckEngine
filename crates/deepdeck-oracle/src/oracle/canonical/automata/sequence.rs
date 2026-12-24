@@ -1342,6 +1342,23 @@ fn recognize_effect_sequence_attempt_scoped(
                         effect_start = cursor.position();
                         continue;
                     }
+                    // `During that turn, EFFECTS.` (CR 500.7, 611.2a): the
+                    // window of the extra turn an earlier action of this
+                    // program created, supplied to each action of the
+                    // sentence like a preposed `Until end of turn,`. The
+                    // program lowering binds the antecedent turn.
+                    if preposed_duration.is_none()
+                        && preposed_for_each.is_none()
+                        && memory.sentence_delay.is_none()
+                        && memory.effects.len() == memory.sentence_start
+                        && super::preposed_created_turn_starts(cursor)
+                    {
+                        preposed_duration = Some(super::recognize_preposed_created_turn(cursor)?);
+                        opened_preposed_duration = true;
+                        attempt_frame.clear();
+                        effect_start = cursor.position();
+                        continue;
+                    }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
                     // The created rule opened inside this sentence, after the

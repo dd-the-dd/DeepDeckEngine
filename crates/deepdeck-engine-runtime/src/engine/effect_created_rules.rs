@@ -70,6 +70,11 @@ pub(super) fn lifetime_supported(duration: &Value) -> bool {
         Some("untilNextTurn" | "untilEndOfNextTurn") => {
             player_reference_supported(&duration["player"])
         }
+        // `during that turn` (CR 500.7): the extra turn an earlier action of
+        // the same program created (`extra_turn.rs`).
+        Some("duringCreatedTurn") => {
+            super::extra_turn::created_turn_reference_supported(&duration["turn"])
+        }
         _ => false,
     }
 }
@@ -304,6 +309,11 @@ impl GameEngine {
                 .resolve_player(&duration["player"], stack_object, bindings)
                 .and_then(|player_id| self.next_turn_number_for_player(&player_id))
                 .map_or_else(|| json!({}), |turn| json!({ "endsAtUpkeepOfTurn": turn })),
+            // Only during the created turn; a turn the program did not
+            // create leaves a rule that never applies.
+            Some("duringCreatedTurn") => json!({
+                "duringCreatedTurnId": self.resolve_created_turn(&duration["turn"], bindings),
+            }),
             _ => json!({}),
         }
     }
@@ -311,9 +321,12 @@ impl GameEngine {
     /// Whether a created rule still applies this turn.
     pub(super) fn created_rule_active(&self, modifier: &Value) -> bool {
         let turn = u64::from(self.state.turn_number);
-        modifier["expiresAfterTurn"]
-            .as_u64()
-            .is_none_or(|last| turn <= last)
+        modifier
+            .get("duringCreatedTurnId")
+            .is_none_or(|turn_id| self.created_turn_is_current(turn_id))
+            && modifier["expiresAfterTurn"]
+                .as_u64()
+                .is_none_or(|last| turn <= last)
             && modifier["endsBeforeTurn"]
                 .as_u64()
                 .is_none_or(|end| turn < end)
@@ -332,7 +345,11 @@ impl GameEngine {
                 matches!(
                     value_kind(modifier),
                     Some(CREATED_TRIGGER | CREATED_STATIC_MODIFIERS)
-                ) && !self.created_rule_active(modifier)
+                ) && match modifier.get("duringCreatedTurnId") {
+                    // A rule waiting for its created turn is not over yet.
+                    Some(turn_id) => !self.created_turn_remains(turn_id),
+                    None => !self.created_rule_active(modifier),
+                }
             })
             .collect::<Vec<_>>();
         let mut index = 0;

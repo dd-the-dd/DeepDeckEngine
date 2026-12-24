@@ -369,6 +369,11 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
         let is_class = is_class_type_line(document.face_type_line);
         let mut minimum_class_level = 1_i64;
         let sources = split_abilities(&document);
+        // CR 702.148a: a face with Cleave compiles each bracketed paragraph
+        // in both readings (`canonical/cleave_paragraph.rs`).
+        let face_has_cleave = sources
+            .iter()
+            .any(|source| super::canonical::is_cleave_keyword_line(&source.text));
         // Band introducers are typed containers of the boundary pass: a body
         // is compiled by the ordinary parser and always carries its gate.
         let band_slots = super::band_gate::plan_band_slots(document.face_type_line, &sources);
@@ -584,10 +589,18 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                     document.face_type_line,
                     || match announced_class_level {
                         Some(level) => compile_class_level_up_line(&input, level),
-                        None => expand_keyword_template_line(&input, &mut compile_expanded)
-                            .unwrap_or_else(|| {
-                                parse_canonical_rule_native(&input, promoted_ability_kind)
-                            }),
+                        None => {
+                            match super::canonical::cleave_readings(face_has_cleave, &source.text) {
+                                Some(readings) => super::canonical::compile_cleave_paragraph(
+                                    readings,
+                                    &mut compile_expanded,
+                                ),
+                                None => expand_keyword_template_line(&input, &mut compile_expanded)
+                                    .unwrap_or_else(|| {
+                                        parse_canonical_rule_native(&input, promoted_ability_kind)
+                                    }),
+                            }
+                        }
                     },
                 );
             // Move candidate evidence out without cloning its message/trace.
