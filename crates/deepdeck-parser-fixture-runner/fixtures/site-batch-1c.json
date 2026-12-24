@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/site-batch-1c",
+  "cases": [
+    {
+      "id": "omen-real-card-spell-part-is-canonical",
+      "request": {
+        "cardName": "Disruptive Stormbrood // Petty Revenge",
+        "typeLine": "Creature — Dragon // Sorcery — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "24ca444d-f4ab-4375-a670-63f29eb863dd:face-0",
+            "name": "Disruptive Stormbrood",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment.",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "24ca444d-f4ab-4375-a670-63f29eb863dd:face-1",
+            "name": "Petty Revenge",
+            "typeLine": "Sorcery — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Destroy target creature with power 3 or less. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "omen-unseen-spell-combination-is-canonical",
+      "request": {
+        "cardName": "Generic Wyrm // Foreseen Omen",
+        "typeLine": "Creature — Dragon // Instant — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "omen",
+        "faces": [
+          {
+            "id": "generic-wyrm",
+            "name": "Generic Wyrm",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "foreseen-omen",
+            "name": "Foreseen Omen",
+            "typeLine": "Instant — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Target player draws two cards, then scries 1. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "omen-near-miss-unsupported-spell-sentence",
+      "request": {
+        "cardName": "Generic Wyrm // Foreseen Omen",
+        "typeLine": "Creature — Dragon // Instant — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "omen",
+        "faces": [
+          {
+            "id": "generic-wyrm",
+            "name": "Generic Wyrm",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "foreseen-omen",
+            "name": "Foreseen Omen",
+            "typeLine": "Instant — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Target player draws two cards unless they sing. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
