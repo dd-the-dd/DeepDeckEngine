@@ -166,6 +166,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// The trailing actions of the sequence lowered next that observe no
     /// cards (a payment): the continuation reads the observation before them.
     continuation_transparent_tail: usize,
+    /// The outcome body that follows the sequence lowered next returns the
+    /// ability's source from exile (`you may exile NAME. If you do, return
+    /// him to the battlefield transformed`): an exile of the source in that
+    /// sequence binds the card it became (CR 400.7).
+    continuation_returns_source: bool,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -357,6 +362,18 @@ impl CardCollectionMemory {
         }
     }
 
+    /// Marks that the outcome body sharing this scope returns the source
+    /// from exile after the sequence lowered next.
+    pub(in crate::oracle::canonical) fn set_continuation_returns_source(&mut self, returns: bool) {
+        self.continuation_returns_source = returns;
+    }
+
+    /// Whether the outcome body continuing the sequence being lowered
+    /// returns the source from exile.
+    pub(in crate::oracle::canonical) fn continuation_returns_source(&self) -> bool {
+        self.continuation_returns_source
+    }
+
     /// The continuation set by `set_continuation_reads_cards` reads past the
     /// `tail` last actions of the sequence lowered next, which observe no
     /// cards (`exile target creature. You may pay {2}. If you don't, return
@@ -401,6 +418,7 @@ impl CardCollectionMemory {
         }
         self.continuation_reads_cards = false;
         self.continuation_transparent_tail = 0;
+        self.continuation_returns_source = false;
     }
 
     /// The antecedent scope after a block whose `paths` are its alternative
