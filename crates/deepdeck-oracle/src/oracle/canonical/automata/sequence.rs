@@ -4907,9 +4907,9 @@ fn recognize_lemma_frame(
             recognize_imperative_frame(cursor, lemma, inputs, attempt_frame)
         }
         (Subject::Controller, super::ClauseModality::Indicative) => match lemma {
-            VerbLemma::Discard if head.base(VerbLemma::Discard) => Some(
-                super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards),
-            ),
+            VerbLemma::Discard if head.base(VerbLemma::Discard) => {
+                Some(recognize_controller_discard(cursor))
+            }
             VerbLemma::Draw if head.base(VerbLemma::Draw) => {
                 Some(recognize_draw_frame(cursor, inputs, attempt_frame))
             }
@@ -4987,6 +4987,18 @@ fn recognize_token_creation_frame(
 /// One arm per imperative lemma. Each arm owns every operand shape of its
 /// lemma, in the order its readers claim them; `None` hands the head to the
 /// subject frames (the lemma has no imperative frame here).
+/// The controller's discard: of cards an earlier action bound (`discard
+/// those cards`, `discard the rest`), else of a counted or whole-hand
+/// quantity of their hand (CR 701.9a).
+fn recognize_controller_discard(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<LocalEffectNode> {
+    if let Some(action) = super::try_recognize_controller_referenced_discard(cursor) {
+        return action.map(LocalEffectNode::PlayerAction);
+    }
+    super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards)
+}
+
 fn recognize_imperative_frame(
     cursor: &mut OracleTokenCursor<'_>,
     lemma: VerbLemma,
@@ -5002,9 +5014,7 @@ fn recognize_imperative_frame(
         context,
     } = *inputs;
     Some(match lemma {
-        VerbLemma::Discard => {
-            super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards)
-        }
+        VerbLemma::Discard => recognize_controller_discard(cursor),
         VerbLemma::Support => {
             super::recognize_support_action(cursor, context).map(LocalEffectNode::PutCounters)
         }

@@ -671,6 +671,18 @@ fn lower_local_effect_sequence_with_collections(
             effect_index,
             &mut target_bindings,
         );
+        // A choice each member of a population made has one complement per
+        // member: no later instruction reads it as `the rest`.
+        if effect_index > 0
+            && matches!(
+                performers.get(effect_index - 1),
+                Some(Some(
+                    PerformerNode::Population { .. } | PerformerNode::FilteredPopulation(_)
+                ))
+            )
+        {
+            collections.forget_population_choice_complement();
+        }
         declare_query_possessor_targets(
             cursor,
             &mut effects,
@@ -1110,6 +1122,17 @@ fn lower_local_effect_sequence_with_collections(
                     }
                     SingularPlayerAction::ReferencedCards { verb, cards } => {
                         cursor.enter("lower.player-action.referenced-cards");
+                        // `the rest` is the complement of the controller's own
+                        // choice: each member of a performer population
+                        // would read the complement of its own choice, which
+                        // one binding does not record (CR 101.4, 608.2c).
+                        cursor
+                            .require(
+                                *cards != CardCollectionReferenceNode::Remainder
+                                    || matches!(performers.get(effect_index), None | Some(None)),
+                                "the controller's own remainder; a performer population has one complement per member",
+                            )
+                            .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
                         let cards = collections
                             .referenced_cards(cursor, *cards)
                             .map_err(EffectSequenceLoweringFailure::FailedSupport)?;
