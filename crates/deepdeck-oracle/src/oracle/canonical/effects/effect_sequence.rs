@@ -296,7 +296,7 @@ pub(in crate::oracle::canonical) fn try_lower_local_effect_sequence_with_collect
 /// Whether `effect` returns the ability's source from exile (`return her
 /// to the battlefield transformed under her owner's control`), directly or
 /// as the action an outcome observes.
-fn returns_source_from_exile(effect: &LocalEffectNode) -> bool {
+pub(super) fn returns_source_from_exile(effect: &LocalEffectNode) -> bool {
     match effect {
         LocalEffectNode::MoveSource(movement) => {
             movement.source == LocalObjectReference::SourceSelf
@@ -671,6 +671,18 @@ fn lower_local_effect_sequence_with_collections(
             effect_index,
             &mut target_bindings,
         );
+        // A choice each member of a population made has one complement per
+        // member: no later instruction reads it as `the rest`.
+        if effect_index > 0
+            && matches!(
+                performers.get(effect_index - 1),
+                Some(Some(
+                    PerformerNode::Population { .. } | PerformerNode::FilteredPopulation(_)
+                ))
+            )
+        {
+            collections.forget_population_choice_complement();
+        }
         declare_query_possessor_targets(
             cursor,
             &mut effects,
@@ -1110,6 +1122,17 @@ fn lower_local_effect_sequence_with_collections(
                     }
                     SingularPlayerAction::ReferencedCards { verb, cards } => {
                         cursor.enter("lower.player-action.referenced-cards");
+                        // `the rest` is the complement of the controller's own
+                        // choice: each member of a performer population
+                        // would read the complement of its own choice, which
+                        // one binding does not record (CR 101.4, 608.2c).
+                        cursor
+                            .require(
+                                *cards != CardCollectionReferenceNode::Remainder
+                                    || matches!(performers.get(effect_index), None | Some(None)),
+                                "the controller's own remainder; a performer population has one complement per member",
+                            )
+                            .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
                         let cards = collections
                             .referenced_cards(cursor, *cards)
                             .map_err(EffectSequenceLoweringFailure::FailedSupport)?;
@@ -1374,9 +1397,12 @@ fn lower_local_effect_sequence_with_collections(
                 // `exile NAME, then return her to the battlefield
                 // transformed`: a later return of the source from exile
                 // reads the object it became (CR 400.7).
+                // `you may exile Ral. If you do, return him ...`: the
+                // outcome body continuing this sequence returns it.
                 let returned_later = sequence.effects[effect_index + 1..]
                     .iter()
-                    .any(returns_source_from_exile);
+                    .any(returns_source_from_exile)
+                    || collections.continuation_returns_source();
                 let bind = if returned_later {
                     Some(collections.observe_exiled_source())
                 } else {
@@ -1508,12 +1534,23 @@ fn lower_local_effect_sequence_with_collections(
                         None,
                     ),
                 ));
+                // `you may exile NAME. If you do, return him ...`: the
+                // performed sentence after the `you may` sentence returns the
+                // source its exile binds (CR 400.7).
+                let outer_returns_source = collections.continuation_returns_source();
+                collections.set_continuation_returns_source(
+                    outer_returns_source
+                        || sequence.effects[effect_index + 1..]
+                            .iter()
+                            .any(returns_source_from_exile),
+                );
                 let lowered = lower_local_effect_sequence_with_collections(
                     cursor,
                     body,
                     context,
                     collections,
                 );
+                collections.set_continuation_returns_source(outer_returns_source);
                 collections.set_later_step_shuffles_library(outer_later_shuffles);
                 collections.leave_nested_object_scope(enclosing_objects);
                 collections.set_inherited_permanent_targets(outer_permanent_targets);
