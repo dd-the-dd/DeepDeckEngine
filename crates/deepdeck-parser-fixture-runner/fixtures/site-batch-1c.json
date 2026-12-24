@@ -131,6 +131,72 @@
           }
         ]
       }
+    },
+    {
+      "id": "repeat-any-number-of-times-real-card",
+      "request": {
+        "cardName": "Ad Nauseam",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Reveal the top card of your library and put that card into your hand. You lose life equal to its mana value. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "repeat-any-number-of-times-sibling",
+      "request": {
+        "cardName": "Kindle the Carnage",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Discard a card at random. If you do, Kindle the Carnage deals damage equal to that card's mana value to each creature. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "repeat-any-number-of-times-unseen-combination",
+      "request": {
+        "cardName": "Generic Excavation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Mill two cards, then you gain 1 life. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "repeat-any-number-of-turns-near-miss",
+      "request": {
+        "cardName": "Generic Excavation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Mill two cards, then you gain 1 life. You may repeat this process any number of turns.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.repeat-process.bound"
+          }
+        ]
+      }
     }
   ]
 }
