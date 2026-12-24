@@ -28,8 +28,10 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod activity;
 mod exploration;
 
+use activity::SessionActivity;
 pub use exploration::{ForkGameSessionRequest, session_view_with_fingerprint, state_fingerprint};
 use exploration::{ReplayEntry, ReplayPlan};
 
@@ -439,6 +441,8 @@ struct SharedSession {
     /// address of the state it read and the request's id: the spectator
     /// frame of that same decision reads the same borrowed state.
     published_stats: Mutex<Option<PublishedStats>>,
+    /// Who the game is waiting for right now: a player or the Engine.
+    activity: Mutex<SessionActivity>,
 }
 
 type PublishedStats = (usize, String, BTreeMap<String, CalculatedPermanentStats>);
@@ -521,7 +525,12 @@ impl SharedSession {
         }
     }
 
+    fn set_activity(&self, activity: SessionActivity) {
+        *self.activity.lock().expect("session activity lock") = activity;
+    }
+
     fn spectator_frames(&self, after: Option<u64>) -> serde_json::Value {
+        let activity = self.activity.lock().expect("session activity lock").view();
         let stream = self.spectator.lock().expect("spectator stream lock");
         let first = stream
             .frames
@@ -546,7 +555,7 @@ impl SharedSession {
             .last()
             .and_then(|f| f["sequence"].as_u64())
             .unwrap_or(after.unwrap_or(0));
-        serde_json::json!({"frames": frames, "firstSequence": first, "latestSequence": stream.sequence,
+        serde_json::json!({"frames": frames, "activity": activity, "firstSequence": first, "latestSequence": stream.sequence,
             "hasMore": after.is_some() && last < stream.sequence,
             "truncated": after.is_some_and(|cursor| cursor.saturating_add(1) < first)})
     }
@@ -561,6 +570,9 @@ impl SharedSession {
     }
 
     fn publish_decision(&self, state: &GameState, decision: &EngineDecisionRequest) {
+        // The view a person answers from is still the Engine's work: their
+        // time starts once it is published.
+        self.set_activity(SessionActivity::computing());
         let recovery_error = self
             .pending_recovery_error
             .lock()
@@ -579,6 +591,7 @@ impl SharedSession {
         view.target_prompts = GameEngine::offered_target_prompts(state, decision);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
+        self.set_activity(SessionActivity::awaiting(&decision.player_id));
         self.changed.notify_all();
     }
 
@@ -606,6 +619,7 @@ impl SharedSession {
         view.target_prompts = BTreeMap::new();
         view.decision = None;
         view.error = error.or(recovery_error);
+        self.set_activity(SessionActivity::finished());
         self.changed.notify_all();
     }
 
@@ -664,6 +678,13 @@ impl<P> HistoryDecisionProvider<P> {
         }
     }
 
+    /// The game now waits for this player's answer.
+    fn await_answer(&self, request: &EngineDecisionRequest) -> Instant {
+        self.shared
+            .set_activity(SessionActivity::awaiting(&request.player_id));
+        Instant::now()
+    }
+
     fn publish_decision(
         &self,
         state: &GameState,
@@ -672,6 +693,7 @@ impl<P> HistoryDecisionProvider<P> {
         response_time: Duration,
         error: Option<String>,
     ) {
+        self.shared.set_activity(SessionActivity::computing());
         self.shared
             .record_spectator(state, Some(request), selected.clone());
         let Some(history) = &self.history else {
@@ -707,7 +729,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose(state, request);
         let (selected, error) = match &result {
             Ok(index) => (
@@ -729,7 +751,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<i32, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_number(state, request);
         let (selected, error) = match &result {
             Ok(number) => (serde_json::json!({ "number": number }), None),
@@ -744,7 +766,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_card_instance_ids(state, request);
         let (selected, error) = match &result {
             Ok(card_instance_ids) => (
@@ -762,7 +784,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_card_name(state, request);
         let (selected, error) = match &result {
             Ok(card_name) => (serde_json::json!({ "cardName": card_name }), None),
@@ -800,7 +822,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_loop_shortcut_policy(state, request);
         let (selected, error) = match &result {
             Ok(index) => (
@@ -1714,6 +1736,7 @@ impl GameSessionManager {
             pending_recovery_error: Mutex::new(None),
             spectator: Mutex::new(SpectatorFrames::default()),
             published_stats: Mutex::new(None),
+            activity: Mutex::new(SessionActivity::computing()),
             view: Mutex::new(initial_view),
         });
         if let Some(history) = &history {
