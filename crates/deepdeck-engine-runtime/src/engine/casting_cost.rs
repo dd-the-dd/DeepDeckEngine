@@ -411,6 +411,19 @@ impl CastingMode {
     }
 }
 
+/// Whether this declaration would pay the printed mana cost of a card that has
+/// none: such a cost cannot be paid (CR 118.6, 202.1b), so the card is cast
+/// only by an alternative cost or without paying its mana cost. A cost of zero
+/// is printed `{0}`.
+pub(super) fn lacks_a_payable_mana_cost(
+    card: &CardDefinition,
+    decisions: &BTreeMap<String, Value>,
+) -> bool {
+    card.mana_cost.trim().is_empty()
+        && CastingMode::of(decisions).base == CastingBase::Printed
+        && !decisions.contains_key("alternativeManaCost")
+}
+
 fn remove_generic_mana_from_components(costs: &mut [String], amount: i32) {
     let mut remaining = amount.max(0);
     for cost in costs {

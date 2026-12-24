@@ -20,6 +20,31 @@ pub(in crate::engine) fn has_card_type(card: &CardDefinition, card_type: &str) -
     type_line_contains(&card.type_line, card_type)
 }
 
+/// Whether the type line names a card type (CR 205.2a). Every rule about how a
+/// card is played or where it may go reads its types.
+pub(in crate::engine) fn has_a_card_type(card: &CardDefinition) -> bool {
+    [
+        "artifact",
+        "battle",
+        "conspiracy",
+        "creature",
+        "dungeon",
+        "enchantment",
+        "instant",
+        "kindred",
+        "land",
+        "phenomenon",
+        "plane",
+        "planeswalker",
+        "scheme",
+        "sorcery",
+        "tribal",
+        "vanguard",
+    ]
+    .into_iter()
+    .any(|card_type| has_card_type(card, card_type))
+}
+
 pub(in crate::engine) fn split_type_line(type_line: &str) -> Option<(&str, &str)> {
     [" \u{2014} ", " - ", " \u{2013} "]
         .into_iter()

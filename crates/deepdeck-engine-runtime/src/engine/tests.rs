@@ -49,6 +49,8 @@ mod card_zone_operands_runtime;
 
 #[path = "tests/cast_history_current_object_runtime.rs"]
 mod cast_history_current_object_runtime;
+#[path = "tests/castable_card_runtime.rs"]
+mod castable_card_runtime;
 #[path = "tests/graveyard_exile_payment_runtime.rs"]
 mod graveyard_exile_payment_runtime;
 #[path = "tests/mana_prohibited_cast_runtime.rs"]
