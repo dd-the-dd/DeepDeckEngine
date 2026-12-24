@@ -12,6 +12,14 @@ pub(in crate::engine) const LOOP_SHORTCUT_ACCEPTED_DECISION: &str =
 /// Option decision of each defending player: the breakpoints it keeps.
 pub(in crate::engine) const LOOP_SHORTCUT_BREAKPOINTS_DECISION: &str = "loopShortcutBreakpoints";
 
+/// Whether a rule modifier is a damage prevention or redirection shield.
+pub(in crate::engine) fn is_damage_shield(modifier: &Value) -> bool {
+    matches!(
+        value_kind(modifier),
+        Some("damageRedirectionShield" | "damagePreventionShield")
+    )
+}
+
 impl GameEngine {
     /// A value that changes whenever the engine's random generator is used.
     pub(in crate::engine) fn rng_peek(&self) -> u64 {
@@ -30,15 +38,19 @@ impl GameEngine {
 
         let mut resources = BTreeMap::<String, i64>::new();
         let mut add = |key: String, amount: i64| *resources.entry(key).or_default() += amount;
-        add("stack".to_string(), self.state.stack.len() as i64);
+        add(STACK_SIZE.to_string(), self.state.stack.len() as i64);
         add(
             "permissions".to_string(),
             self.state.permissions.len() as i64,
         );
-        add(
-            "ruleModifiers".to_string(),
-            self.state.rule_modifiers.len() as i64,
-        );
+        for modifier in &self.state.rule_modifiers {
+            let key = if is_damage_shield(modifier) {
+                DAMAGE_SHIELDS
+            } else {
+                "ruleModifiers"
+            };
+            add(key.to_string(), 1);
+        }
         for player in &self.state.players {
             let id = &player.id;
             add(format!("{id}|life"), i64::from(player.life));
@@ -99,6 +111,11 @@ impl GameEngine {
         action_number: usize,
     ) -> LegalAction {
         let labels = offer.action_labels();
+        let shown = match offer.kind {
+            CycleKind::Resolving => "Resolve the stack",
+            CycleKind::Piling => "Repeat without resolving",
+            CycleKind::EmptyStack | CycleKind::OnStack => "Shortcut the loop",
+        };
         LegalAction {
             id: format!(
                 "loop-shortcut:propose:{}:{}:{action_number}",
@@ -106,7 +123,7 @@ impl GameEngine {
             ),
             kind: ActionKind::ProposeLoopShortcut,
             player_id: offer.player_id.clone(),
-            label: format!("Shortcut the loop: {}", labels.join(" -> ")),
+            label: format!("{shown}: {}", labels.join(" -> ")),
             card_instance_id: None,
             payment_sources: Vec::new(),
             decisions: BTreeMap::from([
@@ -116,9 +133,14 @@ impl GameEngine {
                     Value::from(offer.body.len()),
                 ),
                 ("loopPeriod".to_string(), Value::from(offer.period)),
+                ("maximumIterations".to_string(), Value::from(offer.maximum)),
                 (
-                    "maximumIterations".to_string(),
-                    Value::from(MAX_LOOP_SHORTCUT_ITERATIONS),
+                    "loopMakesProgress".to_string(),
+                    Value::Bool(offer.makes_progress),
+                ),
+                (
+                    "loopKind".to_string(),
+                    Value::String(offer.kind.name().to_string()),
                 ),
             ]),
             targets: BTreeMap::new(),
@@ -148,7 +170,7 @@ impl GameEngine {
             looper.clone(),
             LOOP_SHORTCUT_ITERATIONS_DECISION.to_string(),
             1,
-            MAX_LOOP_SHORTCUT_ITERATIONS,
+            offer.maximum,
             format!(
                 "Shortcut the loop ({}): how many more times?",
                 labels.join(" -> ")
@@ -195,6 +217,7 @@ impl GameEngine {
             "acceptedIterations": accepted,
             "loopBody": labels,
             "loopPeriod": offer.period,
+            "loopKind": offer.kind.name(),
             "responses": responses,
         });
         if accepted <= 0 {

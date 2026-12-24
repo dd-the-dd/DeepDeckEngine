@@ -211,6 +211,16 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
                 request.id
             ))
         })?;
+        // Acting again before the stack resolves is not an answer inside the
+        // iteration but the next iteration itself: the player makes it each
+        // time (or proposes a shortcut), it is never answered for it.
+        if request.kind == DecisionKind::Priority
+            && self.active.as_ref().is_some_and(|active| {
+                active.player_id == request.player_id && active.action_id == selected.id
+            })
+        {
+            return Ok(option_index);
+        }
         let policy = if matches!(existing_policy, Some(LoopChoicePolicy::AskEachTime)) {
             LoopChoicePolicy::AskEachTime
         } else {
