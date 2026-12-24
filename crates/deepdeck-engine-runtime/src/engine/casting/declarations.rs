@@ -296,19 +296,16 @@ impl GameEngine {
                 for splice_declaration in &splice_declarations {
                     let mut spliced = assignment.clone();
                     if splice_declaration
-                        .decisions
+                        .targets
                         .keys()
-                        .any(|id| spliced.decisions.contains_key(id))
-                        || splice_declaration
-                            .targets
-                            .keys()
-                            .any(|id| spliced.targets.contains_key(id))
+                        .any(|id| spliced.targets.contains_key(id))
+                        || !target_incarnation::merge_disjoint_decisions(
+                            &mut spliced.decisions,
+                            &splice_declaration.decisions,
+                        )
                     {
                         return Err(Failure::GrammarRejected);
                     }
-                    spliced
-                        .decisions
-                        .extend(splice_declaration.decisions.clone());
                     spliced.targets.extend(splice_declaration.targets.clone());
                     spliced
                         .target_order

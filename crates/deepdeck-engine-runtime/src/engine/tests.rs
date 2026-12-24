@@ -123,6 +123,9 @@ mod attach_legality_runtime;
 #[path = "tests/enchant_aura_runtime.rs"]
 mod enchant_aura_runtime;
 
+#[path = "tests/splice_targets_runtime.rs"]
+mod splice_targets_runtime;
+
 #[path = "tests/graveyard_aura_runtime.rs"]
 mod graveyard_aura_runtime;
 
