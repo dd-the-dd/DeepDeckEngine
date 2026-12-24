@@ -15,6 +15,7 @@ fn node(
         subtypes,
         card_types,
         all_basic_land_types: false,
+        all_nonbasic_land_types: false,
         retention,
     }
 }
