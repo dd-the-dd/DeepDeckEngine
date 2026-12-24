@@ -72,6 +72,7 @@ fn world(pool: &[(usize, &str, bool)], choices: Vec<OrderedManaChoice>) -> Order
     OrderedManaState {
         available_mana: pool.iter().map(|(i, s, n)| (*i, (*s).into(), *n)).collect(),
         available_mana_cant_be_countered_indices: Vec::new(),
+        available_mana_spent_keywords: BTreeMap::new(),
         available_life: 20,
         choices,
         progress_key: String::new(),

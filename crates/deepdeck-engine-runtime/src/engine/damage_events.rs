@@ -109,6 +109,10 @@ pub(super) struct DamageEventPattern<'a> {
     /// trigger per simultaneous event (and per recipient when one is
     /// written) for every matching source together, with their total.
     source_batch: bool,
+    /// `... to one or more players` after a source batch (`recipientBatch`):
+    /// one trigger per simultaneous event for every matching recipient
+    /// together, never one per damaged recipient (CR 603.2c).
+    recipient_batch: bool,
     pub group: DamageGroup,
 }
 
@@ -169,13 +173,21 @@ impl DamageEventPattern<'_> {
         self.mode() != DamageTriggerMode::PerRecord
     }
 
+    /// Whether the pattern publishes one trigger per simultaneous event for
+    /// a batch of sources (`one or more creatures you control deal ...`,
+    /// CR 603.2c).
+    pub(super) fn source_batched(&self) -> bool {
+        matches!(self.mode(), DamageTriggerMode::PerSourceBatch { .. })
+    }
+
     fn mode(&self) -> DamageTriggerMode {
         match self.amount {
             Some(bound) if bound.recipient_total => DamageTriggerMode::PerRecipientEvent {
                 minimum: bound.minimum,
             },
             _ if self.source_batch => DamageTriggerMode::PerSourceBatch {
-                per_recipient: self.recipient != DamageRecipientPattern::Any,
+                per_recipient: self.recipient != DamageRecipientPattern::Any
+                    && !self.recipient_batch,
             },
             _ if self.aggregated => DamageTriggerMode::PerSourceEvent,
             _ => DamageTriggerMode::PerRecord,
@@ -336,6 +348,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 aggregated: false,
                 amount: None,
                 source_batch: false,
+                recipient_batch: false,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -352,6 +365,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                         | "aggregation"
                         | "amount"
                         | "amountScope"
+                        | "recipientBatch"
                 )
             });
             if !known {
@@ -394,6 +408,18 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
             {
                 return None;
             }
+            // A recipient batch joins a source batch of player recipients
+            // (`one or more creatures deal combat damage to one or more
+            // players`); it is never a field of another aggregation.
+            let recipient_batch = match event.get("recipientBatch") {
+                None => false,
+                Some(Value::Bool(true))
+                    if source_batch && matches!(recipient, DamageRecipientPattern::Player(_)) =>
+                {
+                    true
+                }
+                Some(_) => return None,
+            };
             // A recipient total needs one written recipient and no source
             // batch: it counts every source's damage to that recipient.
             let amount = damage_amount_bound(event)?;
@@ -409,6 +435,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 combat: damage_kind_flags(event)?,
                 amount,
                 source_batch,
+                recipient_batch,
                 group: DamageGroup::SourceObservers,
             })
         })(),
@@ -422,6 +449,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 aggregated: false,
                 amount: None,
                 source_batch: false,
+                recipient_batch: false,
                 group: DamageGroup::ControlledRecipient,
             })
         })(),
@@ -434,6 +462,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 aggregated: false,
                 amount: None,
                 source_batch: false,
+                recipient_batch: false,
                 group: DamageGroup::RecipientSelf,
             })
         })(),
@@ -451,6 +480,7 @@ pub(super) fn damage_event_pattern(event: &Value) -> Option<Result<DamageEventPa
                 aggregated: false,
                 amount: None,
                 source_batch: false,
+                recipient_batch: false,
                 group: DamageGroup::CombatToPlayer,
             })
         })(),
@@ -756,6 +786,63 @@ impl GameEngine {
 
     /// Publishes one dealt-damage record to every matching battlefield
     /// observer (`damageDealtBySource` and generic `dealDamage` patterns).
+    /// CR 603.2c, 603.7c: created triggers over a batch of damage sources
+    /// (`this turn, whenever one or more creatures you control deal combat
+    /// damage to one or more players`), one per simultaneous event (and
+    /// recipient when the pattern writes one); a later record of the same
+    /// event grows the published trigger's total.
+    pub(super) fn publish_created_source_batch_damage_triggers(
+        &mut self,
+        record: &DamageEventRecord,
+    ) {
+        if record.amount <= 0 {
+            return;
+        }
+        let triggers = self.take_created_triggers(|engine, observer, rule| {
+            matches!(
+                engine.rule_damage_trigger_mode(
+                    rule,
+                    DamageGroup::SourceObservers,
+                    record,
+                    observer
+                ),
+                Some(DamageTriggerMode::PerSourceBatch { .. })
+            )
+        });
+        for (source, rule) in triggers {
+            let per_recipient = rule_damage_patterns(&rule).iter().any(|pattern| {
+                pattern.group == DamageGroup::SourceObservers
+                    && pattern.mode()
+                        == DamageTriggerMode::PerSourceBatch {
+                            per_recipient: true,
+                        }
+            });
+            if self.merge_source_batch_damage_trigger(&source, &rule, record, per_recipient) {
+                continue;
+            }
+            let mut decisions =
+                BTreeMap::from([("damageAmount".to_string(), Value::from(record.amount))]);
+            if per_recipient {
+                let (binding, recipient) = recipient_binding(&record.recipient);
+                decisions.insert(binding.to_string(), Value::String(recipient.to_string()));
+            }
+            if let Some(batch) = record.batch {
+                decisions.insert(DAMAGE_EVENT_BATCH.to_string(), Value::from(batch));
+            }
+            self.publish_triggered_ability(
+                &source,
+                rule,
+                decisions,
+                None,
+                super::trigger_multiplicity::CapturedOccurrence::Live,
+                super::trigger_multiplicity::TriggerOrigin::Delayed,
+            );
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
     pub(super) fn publish_damage_source_observers(&mut self, record: &DamageEventRecord) {
         if record.amount <= 0 {
             return;

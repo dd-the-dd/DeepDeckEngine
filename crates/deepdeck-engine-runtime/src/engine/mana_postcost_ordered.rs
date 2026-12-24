@@ -24,6 +24,8 @@ pub(super) struct OrderedManaChoice {
 pub(super) struct OrderedManaState {
     pub available_mana: Vec<(usize, String, bool)>,
     pub available_mana_cant_be_countered_indices: Vec<usize>,
+    /// The keywords each pool unit grants the spell it pays for.
+    pub available_mana_spent_keywords: BTreeMap<usize, Vec<String>>,
     pub available_life: i32,
     pub choices: Vec<OrderedManaChoice>,
     /// A provider-dependent producer is not executable without that choice,
@@ -1133,6 +1135,22 @@ impl OrderedWorldProjection {
                     .then_some(*index)
             })
             .collect();
+        let available_mana_spent_keywords = available_mana
+            .iter()
+            .filter_map(|(index, _, _)| {
+                let keywords = self.pool[*index]
+                    .spend_restriction
+                    .as_ref()
+                    .map(|restriction| {
+                        super::mana_retention::spent_on_spell_keywords(
+                            restriction,
+                            spending.spending_card,
+                        )
+                    })
+                    .unwrap_or_default();
+                (!keywords.is_empty()).then_some((*index, keywords))
+            })
+            .collect();
         // No producer outside `choices` can become usable: every other mana
         // ability of the player is a fixed-output producer or already tapped.
         let closed_production = self.fixed_world
@@ -1145,6 +1163,7 @@ impl OrderedWorldProjection {
         Ok(OrderedManaState {
             available_mana,
             available_mana_cant_be_countered_indices,
+            available_mana_spent_keywords,
             available_life: self.life,
             choices,
             deferred_branch_error,
