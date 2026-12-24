@@ -499,6 +499,20 @@ fn recognize_entry_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ent
         )?;
         if word_at(cursor, 0, "on") {
             cursor.consume_phrase(&["on", "the", "battlefield"])?;
+            // `any creature on the battlefield with mana value less than or
+            // equal to ...`: the shared postnominal list continues the
+            // copied permanent's predicate after its zone (CR 400.1).
+            cursor.enter("replacement.entry-frame.copy.battlefield.postnominal");
+            let end = query_end_after_location(cursor);
+            let head = object.predicate.clone();
+            object.predicate = cursor.bounded(end, |cursor| {
+                super::continue_unrelated_predicate(
+                    cursor,
+                    super::ObjectQueryContext::ORDINARY,
+                    head,
+                    false,
+                )
+            })?;
         }
         None
     };
