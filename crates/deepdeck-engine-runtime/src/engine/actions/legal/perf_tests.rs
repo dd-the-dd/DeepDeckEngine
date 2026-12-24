@@ -1329,8 +1329,9 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // rule 3 instead of rule 1, the actions are otherwise identical), and the
 // commander_signet board's before Glacial Fortress, Arcane Signet and
 // Exotic Orchard joined that bound.
-// The cloudpost and filters boards' were re-recorded when Planar Nexus's land-type
-// static compiled; with that line removed the old digests are unchanged.
+// The cloudpost, filters and eldrazi_confluence boards' were re-recorded
+// when Planar Nexus's land-type static compiled; with that line removed
+// the old digests are unchanged.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -1342,7 +1343,7 @@ const CLOUDPOST_DIGEST: (usize, &str) = (56, "ee46700914d4b0ac");
 const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
-const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "7dd4e49727028710");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
