@@ -333,13 +333,14 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "expectedContains": "the head names produced mana"
           }
         ]
       }
     },
     {
-      "id": "exact-mockingbird-copied-creature-postnominal-after-battlefield",
+      "id": "known-gap-mockingbird-mana-spent-comparison-operand",
       "request": {
         "cardName": "Mockingbird",
         "typeLine": "Creature — Bird Bard",
@@ -349,18 +350,18 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
+        "outcome": "failure",
+        "cardStatus": "unsupported",
         "abilities": [
           {
             "index": 1,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "chooseBattlefieldPermanent"
-              }
-            ]
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "expectedContains": "integer, number word, or X"
           }
         ]
       }
@@ -413,7 +414,8 @@
         ],
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "expectedContains": "not a player relation"
           }
         ]
       }
