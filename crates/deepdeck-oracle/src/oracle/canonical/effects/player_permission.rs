@@ -91,6 +91,15 @@ fn lower_temporary_rule_modifiers(
                 .map(|modifier| vec![modifier])
                 .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
         }
+        // CR 601.2f, 611.2a: the printed spell-population reduction's
+        // modifier, read while each matching spell's total cost is
+        // determined as long as the rule lasts.
+        TemporaryRuleNode::SpellCostReduction(node) => {
+            let mut cursor = OracleTokenCursor::new("temporary-rule.lowering", &[]);
+            lower_spell_population_reduction_modifier(&mut cursor, node)
+                .map(|modifier| vec![modifier])
+                .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
+        }
         TemporaryRuleNode::Players { subject, predicate } => {
             let players = match subject {
                 StaticPlayerSubjectNode::You => controller(),
