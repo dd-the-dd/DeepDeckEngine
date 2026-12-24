@@ -77,6 +77,15 @@ pub(in crate::oracle::canonical) fn lower_mana_result_riders(
         attributes["cantBeCounteredSpells"] =
             lower_spell_object_predicate(predicate).unwrap_or(Value::Null);
     }
+    // CR 106.6, 611.2a: a spell matching the rider that a unit pays for
+    // gains the keywords until end of turn (`spentOnSpellGains`).
+    if let Some((predicate, keywords)) = &policy.spent_on_spell_gains_keywords {
+        attributes["spentOnSpellGains"] = json!({
+            "spells": lower_spell_object_predicate(predicate).unwrap_or(Value::Null),
+            "keywords": keywords,
+            "duration": "untilEndOfTurn",
+        });
+    }
     if policy.retained_until_end_of_turn {
         attributes["retainedUntilEndOfTurn"] = json!(true);
     }
