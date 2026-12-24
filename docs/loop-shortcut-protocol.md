@@ -10,7 +10,9 @@ numberValue?, cardInstanceIds?}`); the engine stays the source of truth.
 Code: `crates/deepdeck-engine-runtime/src/engine/priority/loop_protocol.rs`
 (recording, detection, replay) and `loop_negotiation.rs` (decisions).
 Tests: `priority/loop_protocol_tests.rs` (Aluren + Whitemane Lion; an Equip {0}
-Equipment moved between two creatures for loops of period 2).
+Equipment moved between two creatures for loops of period 2) and
+`priority/loop_stack_tests.rs` (Nomads en-Kor + Cephalid Illusionist, resolved
+one by one or piled up on the stack).
 
 ## Detection
 
@@ -40,7 +42,27 @@ offered like any other. The player still chooses a number and performing it
 leaves the game as it was, so agents and humans can collapse a stalling loop
 in one decision instead of repeating it action by action (CR 732.2a: the
 looping player names the number; a loop of optional actions never forces a
-draw, CR 104.4b).
+draw, CR 104.4b). Its proposal says `loopMakesProgress: false` and is limited to
+100 iterations.
+
+### With objects on the stack
+
+A player who keeps priority never reaches an empty stack, so its iterations are
+also compared between any two of its priority decisions, whatever the stack.
+Stack sizes then count from the start of each cycle, and a pass repeats only
+when it lets the same kind of object resolve. `loopKind` names the shape:
+
+| `loopKind` | Each cycle | Most iterations |
+|---|---|---|
+| `emptyStack` | starts and ends with an empty stack (the loops above) | 1000 |
+| `onStack` | leaves the stack as high, above objects that wait | 1000 |
+| `piling` | leaves more objects on the stack: the player acts again before the pile resolves | 100, or the repeats left of a named `loopIterations` count |
+| `resolving` | resolves some of the objects on the stack; the player may only pass | the cycles left on the stack |
+
+A `resolving` cycle of passes alone is offered while at least 8 cycles are left.
+In it the looping player also keeps the `newLegalAction` breakpoint for itself:
+it gets priority back when it can do something it could not when it passed.
+A loop that reaches an empty stack is offered only there.
 
 ## Decisions
 
@@ -59,6 +81,8 @@ legal actions. Choosing it is optional; P may keep playing manually.
     "loopBody": ["Cast Whitemane Lion"],
     "loopBodyDecisionCount": 1,
     "loopPeriod": 1,
+    "loopKind": "emptyStack",
+    "loopMakesProgress": true,
     "maximumIterations": 1000
   }
 }
@@ -67,6 +91,9 @@ legal actions. Choosing it is optional; P may keep playing manually.
 `loopBody` lists the player's actions of one whole cycle, `loopPeriod` how many
 iterations that cycle spans (1 for the loops of earlier engine versions; a
 client may ignore it), and `maximumIterations` bounds the number of cycles.
+`loopBody` lists the passes when the player only passes. `loopMakesProgress` is
+false when a cycle changes nothing, or only adds damage prevention or
+redirection shields (Nomads en-Kor aimed at any creature without a trigger).
 
 Answer: `{"actionId": "<that id>", "decisionId": "<priority decision id>"}`.
 
@@ -74,7 +101,7 @@ Answer: `{"actionId": "<that id>", "decisionId": "<priority decision id>"}`.
 
 `kind: "resolutionChoice"`, `choice.kind: "numberSelection"`,
 `choice.decisionId: "loopShortcutIterations"`, `minimum: 1`,
-`maximum: 1000`, counted in cycles of `loopPeriod` iterations. Answer with
+`maximum`: the proposal's `maximumIterations`, counted in cycles of `loopPeriod` iterations. Answer with
 `numberValue` (and the single option's
 `actionId`, `choose-number:loopShortcutIterations`).
 
@@ -126,6 +153,9 @@ current decision goes to its player, when:
   looping player at the end of the iteration if that defender is not asked);
 - a decision differs from the recording, or a decision the recording did not
   make appears (for example a defender who could not act before now can);
+- a cycle achieved nothing (`noFurtherEffect`) although the recorded one did,
+  for example milling a library that is now empty: the looping player gets its
+  priority, and may repeat the loop again if it wants to;
 - the random generator was used;
 - the game ends or the priority window closes.
 
@@ -136,14 +166,14 @@ Each shortcut leaves one `loopShortcutCompleted` event:
   "loopingPlayerId": "player-0",
   "requestedIterations": 6,
   "performedIterations": 6,
-  "stopReason": "completed | breakpoint | divergence | randomness | gameEnded | windowEnded | shortened",
+  "stopReason": "completed | breakpoint | divergence | noFurtherEffect | randomness | gameEnded | windowEnded | shortened",
   "breakpoint": {"playerId": "player-1", "kind": "newLegalAction"},
   "bodyLength": 1,
   "loopPeriod": 1,
   "firstEventSequence": 120,
   "lastEventSequence": 410,
   "negotiation": {"proposedIterations": 6, "acceptedIterations": 6, "loopBody": ["Cast Whitemane Lion"],
-                  "loopPeriod": 1, "responses": [{"playerId": "player-1", "acceptedIterations": 6, "breakpoints": []}]}
+                  "loopPeriod": 1, "loopKind": "emptyStack", "responses": [{"playerId": "player-1", "acceptedIterations": 6, "breakpoints": []}]}
 }
 ```
 
@@ -178,6 +208,24 @@ events). The benchmarks `loop_shortcut_replay_benchmark` and
 with `DEEPDECK_PERF_BENCH=1`) time 1000 replayed iterations and a winning loop
 from the proposal to game over.
 
+## Repeating one action without a shortcut
+
+At an action's second repetition from a position with at least the same
+resources, the older `loopIterations` prompt asks how many more times it may be
+repeated (0 to 100). The player may then have the engine reuse its other
+answers inside an iteration (`loopChoicePolicy`), but repeating the action is
+its own decision each time: only an accepted shortcut plays it without asking.
+Damage shields count as a resource there, not as a new position.
+
+Once the named repeats are used up, the player must choose differently (as in
+CR 732.3), and the engine never picks another action for it:
+
+- with objects on the stack, choosing it again passes priority, so the stack
+  resolves (`decisionLoopAvoided` with the pass as `replacementActionId`);
+- with an empty stack, the player is asked again without that action
+  (`decisionLoopAvoided` with `askedAgain: true`), or passes when nothing else
+  is left.
+
 ## Limits
 
 - Mandatory loops (CR 732.4, 732.5) keep their existing handling (the game is a
@@ -185,5 +233,7 @@ from the proposal to game over.
 - A loop whose iterations create new objects that a later iteration chooses
   (for example sacrificing the token created by the previous iteration) does not
   repeat with the same answers and is not offered.
-- The older single-action repetition count (`loopIterations`) still exists and
-  can be asked at an action's second repetition.
+- A cycle above a stack that is not empty is detected up to 4 priority
+  decisions of the looping player, passes included.
+- A priority window still ends, with the turn, after 512 decisions the players
+  made themselves (`decisionLoopTurnEndRequested`); replayed ones do not count.
