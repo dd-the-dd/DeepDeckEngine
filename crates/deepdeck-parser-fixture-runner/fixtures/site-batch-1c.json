@@ -197,6 +197,75 @@
           }
         ]
       }
+    },
+    {
+      "id": "exiled-permanents-performer-real-card",
+      "request": {
+        "cardName": "Curse of the Swine",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 green Boar creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-collection-sibling",
+      "request": {
+        "cardName": "Martyr's Cry",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{W}",
+        "oracleText": "Exile all white creatures. For each creature exiled this way, its controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-unseen-combination",
+      "request": {
+        "cardName": "Generic Banishment",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile up to two target artifacts. For each artifact exiled this way, its owner gains 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-near-miss-unexiled-noun",
+      "request": {
+        "cardName": "Generic Misread",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile target creature. For each land exiled this way, its controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }
