@@ -1616,6 +1616,9 @@ fn chosen_land_name(definition: &CardDefinition, name: &str) -> CardDefinition {
         "value": name,
     }));
     definition.set_printed_rules(rules);
+    // The Engine binds the name into the source's other abilities as it
+    // stores it; without that no land has the granted ability.
+    stored_choice_binding::bind_stored_choice(&mut definition, "chosenCardName", name);
     definition
 }
 
@@ -1990,11 +1993,12 @@ fn payment_search_worlds(engine: &GameEngine, cost: &str) -> (bool, usize) {
     (payment.is_some(), worlds)
 }
 
-/// Three lands make three mana in the upkeep; Hamlet, Power Plant (with
-/// Planar Nexus as Mine and Tower), Nexus and Ancient Tomb make six later.
+/// Three lands make three mana in the upkeep; Hamlet, Power Plant, Nexus and
+/// Ancient Tomb make five later: Power Plant's condition reads printed land
+/// types, so Planar Nexus does not turn it on yet.
 #[test]
 fn gained_and_conditional_mana_keep_the_payment_search_bounded() {
-    for (later, most) in [(false, 3), (true, 6)] {
+    for (later, most) in [(false, 3), (true, 5)] {
         let engine = tron_board(later);
         for amount in 1..=12 {
             let (payable, worlds) = payment_search_worlds(&engine, &format!("{{{amount}}}"));

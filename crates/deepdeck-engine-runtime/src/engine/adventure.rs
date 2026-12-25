@@ -97,19 +97,26 @@ pub(super) fn alternative_spell_layout(card: &CardDefinition) -> Option<Alternat
     linked_alternative_spell(card).map(|(layout, _)| layout)
 }
 
-/// CR 716.4, 721.4: outside the stack such a card has only its normal
-/// characteristics. A definition built from the whole card's data carries
-/// both halves ("Name // Adventure", "{W} // {1}{W}", "Creature // Sorcery
-/// — Adventure"); when the second half is exactly its linked Adventure's,
-/// the definition keeps the first half, the creature's.
-pub(in crate::engine) fn restore_adventurer_characteristics(card: &mut CardDefinition) {
-    let Some(spell) = linked_adventure(card) else {
+/// CR 716.4, 721.4: outside the stack a card with an Adventure or an Omen has
+/// only its normal characteristics, and a card with a prepare spell is only
+/// its creature: the linked spell exists as the copy a prepared permanent
+/// offers. A definition built from the whole card's data carries both halves
+/// ("Name // Spell", "{W} // {1}{W}", "Creature // Sorcery"); when the second
+/// half is exactly its linked spell's, the definition keeps the first half.
+pub(in crate::engine) fn restore_linked_spell_card_characteristics(card: &mut CardDefinition) {
+    let prepared = || {
+        card.printed_rules()
+            .iter()
+            .find(|rule| value_kind(rule) == Some("prepareSpell"))
+            .map(|rule| &rule["spell"])
+    };
+    let Some(spell) = linked_adventure(card).or_else(prepared) else {
         return;
     };
-    let first_half = |whole: &str, adventure: Option<&str>| {
-        let adventure = adventure?;
+    let first_half = |whole: &str, linked: Option<&str>| {
+        let linked = linked?;
         let (first, second) = whole.split_once(" // ")?;
-        (second.trim() == adventure.trim()).then(|| first.trim().to_string())
+        (second.trim() == linked.trim()).then(|| first.trim().to_string())
     };
     let name = first_half(&card.name, spell["name"].as_str());
     let type_line = first_half(&card.type_line, spell["typeLine"].as_str());

@@ -4419,6 +4419,10 @@ fn lower_local_effect_sequence_with_collections(
     super::bind_created_token_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
     })?;
+    cursor.enter("lower.performer.member-result.reader");
+    super::member_scope::publish_member_results(&mut effects).map_err(|expected| {
+        EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
+    })?;
     cursor.enter("lower.created-turn.reader");
     super::bind_created_turn_readers(&mut effects).map_err(|expected| {
         EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(expected))
