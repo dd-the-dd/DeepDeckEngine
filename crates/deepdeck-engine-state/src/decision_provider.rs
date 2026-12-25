@@ -2,6 +2,52 @@ use crate::{DecisionChoice, EngineDecisionRequest, EngineError, GameState};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+/// A player's answer to a priority decision whose options were not listed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PriorityProposal {
+    /// Passes priority.
+    Pass,
+    /// Asks for the legal actions of one source object.
+    Open(String),
+    /// Chooses an action the current round offers, by id.
+    Choose(String),
+    /// Asks for every legal action, as for a player that does not propose.
+    All,
+    /// An answer that is none of the above; it is refused.
+    Malformed,
+}
+
+/// Why the engine refused a proposal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProposalRefusal {
+    NoLegalAction,
+    ActionNotOffered,
+    Malformed,
+}
+
+impl ProposalRefusal {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NoLegalAction => "noLegalAction",
+            Self::ActionNotOffered => "actionNotOffered",
+            Self::Malformed => "malformedProposal",
+        }
+    }
+}
+
+/// One round of a priority decision the player answers by proposing.
+#[derive(Debug)]
+pub struct PriorityProposalRequest<'a> {
+    /// The decision, with only the options opened so far: the pass option and
+    /// the legal actions of `opened_card_instance_id`.
+    pub decision: &'a EngineDecisionRequest,
+    /// 0 for the first round of the decision.
+    pub round: usize,
+    pub opened_card_instance_id: Option<&'a str>,
+    /// Why the previous round's proposal was refused, if it was.
+    pub refusal: Option<ProposalRefusal>,
+}
+
 pub trait DecisionProvider {
     fn choose(
         &mut self,
@@ -100,6 +146,26 @@ pub trait DecisionProvider {
             })
     }
 
+    /// Whether the player answers priority decisions by proposing
+    /// (`propose_priority_action`) instead of choosing from every legal
+    /// action.
+    fn proposes_priority_actions(&self, _player_id: &str) -> bool {
+        false
+    }
+
+    /// One round of a priority decision without a full list. After `Pass`,
+    /// or `Choose` with an offered action, the engine calls `choose` with the
+    /// same decision id and options for the record: it must return that same
+    /// answer. After `All`, or too many refusals, it calls `choose` with every
+    /// legal action.
+    fn propose_priority_action(
+        &mut self,
+        _state: &GameState,
+        _request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        Ok(PriorityProposal::All)
+    }
+
     fn requests_explicit_priority_pass(&self, _player_id: &str) -> bool {
         false
     }
@@ -174,6 +240,18 @@ impl<T: DecisionProvider + ?Sized> DecisionProvider for &mut T {
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
         (**self).choose_card_name(state, request)
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        (**self).proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        (**self).propose_priority_action(state, request)
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {

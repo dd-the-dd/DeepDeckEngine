@@ -320,7 +320,9 @@ use combat::*;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,
 };
-pub use deepdeck_engine_state::EngineError;
+pub use deepdeck_engine_state::{
+    EngineError, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
+};
 use filters::*;
 pub use game_engine::{GameEngine, deck_card_instance};
 #[cfg(test)]

@@ -8,6 +8,7 @@ mod loop_replay;
 mod loop_shortcut;
 #[cfg(test)]
 mod loop_stack_tests;
+mod proposals;
 mod window;
 
 pub(in crate::engine) use loop_negotiation::is_damage_shield;

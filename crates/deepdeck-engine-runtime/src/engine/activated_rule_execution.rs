@@ -160,7 +160,7 @@ impl GameEngine {
             .collect::<Result<BTreeMap<_, _>, _>>()?;
 
         let mut actions = self
-            .try_legal_priority_actions(player_index)?
+            .legal_priority_actions_of_source(player_index, &source.instance_id)?
             .into_iter()
             .filter(|action| {
                 action.kind == ActionKind::ActivateAbility

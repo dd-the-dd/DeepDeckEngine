@@ -10,7 +10,7 @@ use super::super::super::*;
 use crate::model::{PlayableCardInput, compile_playable_card};
 use crate::oracle::OracleCardParseRequest;
 
-fn compiled(
+pub(super) fn compiled(
     name: &str,
     type_line: &str,
     mana: &str,
@@ -38,7 +38,7 @@ fn compiled(
     .card
 }
 
-fn empty_engine() -> GameEngine {
+pub(super) fn empty_engine() -> GameEngine {
     empty_engine_for(2)
 }
 
@@ -65,10 +65,10 @@ fn empty_engine_for(players: usize) -> GameEngine {
     engine
 }
 
-fn island() -> CardDefinition {
+pub(super) fn island() -> CardDefinition {
     compiled("Island", "Basic Land — Island", "", "({T}: Add {U}.)", None)
 }
-fn mountain() -> CardDefinition {
+pub(super) fn mountain() -> CardDefinition {
     compiled(
         "Mountain",
         "Basic Land — Mountain",
@@ -80,7 +80,7 @@ fn mountain() -> CardDefinition {
 
 /// Sultai Aluren (replay batch-110ba952385149ba, seed 1439127443): Aluren
 /// and Omniscience out, Acererak loop pieces and interaction in hand.
-fn aluren_board() -> GameEngine {
+pub(super) fn aluren_board() -> GameEngine {
     let mut engine = empty_engine();
     let tropical = compiled(
         "Tropical Island",
@@ -225,7 +225,7 @@ fn aluren_board() -> GameEngine {
 
 /// Kozilek's Command with many lands, creatures and graveyard cards: the
 /// modal declaration space is large (the live log showed 108 declarations).
-fn modal_board() -> GameEngine {
+pub(super) fn modal_board() -> GameEngine {
     let mut engine = empty_engine();
     let command = compiled(
         "Kozilek's Command",
@@ -279,7 +279,7 @@ fn modal_board() -> GameEngine {
 /// three Ancient Tombs (which force the ordered payment search), Thespian's
 /// Stage, Dark Depths, Maze of Ith, Wastelands, Mox Diamond and Sphere of
 /// Resistance, facing Thalia's tax.
-fn land_board() -> GameEngine {
+pub(super) fn land_board() -> GameEngine {
     let mut engine = empty_engine();
     let land = |name: &str, text: &str| compiled(name, "Land", "", text, None);
     let legendary_land = |name: &str, text: &str| compiled(name, "Legendary Land", "", text, None);
@@ -453,7 +453,7 @@ fn land_board() -> GameEngine {
 /// {8}{G}{G}, and four Mana Confluences, Ancient Tomb, City of Traitors and
 /// Lotus Petal make at most nine mana. Life-paying producers kept the search
 /// from proving the cost unpayable, so it ran out of budget.
-fn confluence_board() -> GameEngine {
+pub(super) fn confluence_board() -> GameEngine {
     let mut engine = empty_engine();
     let confluence = compiled(
         "Mana Confluence",
@@ -521,7 +521,7 @@ fn confluence_board() -> GameEngine {
 }
 
 /// The Dune Bullies board without The Great Henge.
-fn confluence_lands_board() -> GameEngine {
+pub(super) fn confluence_lands_board() -> GameEngine {
     let mut engine = confluence_board();
     engine.state.players[0].hand.clear();
     engine
@@ -531,7 +531,7 @@ fn confluence_lands_board() -> GameEngine {
 /// 13): Volcanic Salvo costs {8}{R}{R} beside two 1-power creatures, the
 /// board makes six mana, and eleven Zombies give the spell 67 target
 /// declarations that each asked for the same unpayable payment.
-fn salvo_board() -> GameEngine {
+pub(super) fn salvo_board() -> GameEngine {
     let mut engine = empty_engine();
     let leyline = compiled(
         "Leyline of Resonance",
@@ -616,7 +616,7 @@ Volcanic Salvo deals 6 damage to each of up to two target creatures and/or plane
 /// them `{1}, {T}` filters, and the real Kozilek's Command (`{X}{C}{C}`,
 /// "up to X target cards from graveyards") beside eight graveyard cards.
 /// The live engine logged 6.8-10 s per legal-priority call here.
-fn cloudpost_board() -> GameEngine {
+pub(super) fn cloudpost_board() -> GameEngine {
     let mut engine = empty_engine();
     let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
     let glimmerpost = land(
@@ -772,7 +772,7 @@ fn cloudpost_board() -> GameEngine {
 /// The same match later (replay batch-762d2824661b4561-0001, turn 9): three
 /// `{1}, {T}` filters (Planar Nexus, two Giant's Boulders) beside two
 /// colorless sources, with four- and two-mana cards in hand.
-fn filters_board() -> GameEngine {
+pub(super) fn filters_board() -> GameEngine {
     let mut engine = cloudpost_board();
     let ring = compiled(
         "The One Ring",
@@ -816,7 +816,7 @@ fn filters_board() -> GameEngine {
 /// (`{2}{C}{C}`, choose three, modes may repeat) is castable at instant
 /// speed with 774 target declarations. The live engine logged 19-48 s per
 /// legal-priority call, at every step.
-fn eldrazi_confluence_board() -> GameEngine {
+pub(super) fn eldrazi_confluence_board() -> GameEngine {
     let mut engine = empty_engine();
     let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
     let springs = land(
@@ -948,7 +948,7 @@ fn eldrazi_confluence_board() -> GameEngine {
 /// Ugin, Eye of the Storms costs {7} beside two Giant's Boulder filters,
 /// Petrified Hamlet and a tapped Cloudpost. The live engine spent 23.8 s
 /// on its one payment search.
-fn ugin_board() -> GameEngine {
+pub(super) fn ugin_board() -> GameEngine {
     let mut engine = empty_engine();
     let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
     let springs = land(
@@ -1062,7 +1062,7 @@ fn ugin_board() -> GameEngine {
 /// Glacial Fortress make four mana, so Reveillark, Final Parting and
 /// Unburial Rites (five) are unpayable. The live engine spent 233 s in
 /// their payment searches.
-fn commander_signet_board() -> GameEngine {
+pub(super) fn commander_signet_board() -> GameEngine {
     let mut engine = empty_engine_for(4);
     let d_acererak_the_archlich = compiled(
         "Acererak the Archlich",
@@ -1360,7 +1360,7 @@ fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) 
 
 /// Atraxa alone on the Aluren board: an unpayable cost whose W and B can
 /// only come from one Lotus Petal, beside free Aluren/Omniscience routes.
-fn atraxa_board() -> GameEngine {
+pub(super) fn atraxa_board() -> GameEngine {
     let mut engine = aluren_board();
     engine.state.players[0]
         .hand
@@ -1492,7 +1492,7 @@ fn legal_priority_benchmark() {
 /// Eight lands that each tap for one of two colors pay a {3}{W}{W} sorcery:
 /// a choice of output makes every land an ordered producer, and the
 /// search must still find the payment within its budget.
-fn dual_lands_board() -> GameEngine {
+pub(super) fn dual_lands_board() -> GameEngine {
     let mut engine = empty_engine();
     let green_white = compiled("Meadow Grove", "Land", "", "{T}: Add {G} or {W}.", None);
     let green_blue = compiled("Harbor Grove", "Land", "", "{T}: Add {G} or {U}.", None);
@@ -1542,7 +1542,7 @@ fn two_color_lands_pay_a_two_white_cost_within_the_search_budget() {
 /// can never reach the caster's permanents, so their lands still commute and
 /// the ordered search stays within its budget instead of trying every
 /// activation order of seven producers.
-fn foreign_mana_grant_board() -> GameEngine {
+pub(super) fn foreign_mana_grant_board() -> GameEngine {
     let mut engine = empty_engine();
     let island = compiled("Island", "Basic Land — Island", "", "({T}: Add {U}.)", None);
     let swamp = compiled("Swamp", "Basic Land — Swamp", "", "({T}: Add {B}.)", None);
@@ -1798,7 +1798,7 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
 /// whose chosen name grants a mana ability, with a green spell in hand and
 /// {10}{G/P} on a permanent (batch-65 game, turn 10): twelve seconds for each
 /// priority of its player, spent on orders of the same activations.
-fn granted_mana_board() -> GameEngine {
+pub(super) fn granted_mana_board() -> GameEngine {
     let mut engine = empty_engine();
     let producers = payment_search_producers();
     let [tomb, ruins, hamlet, woodlot] = [0, 1, 2, 3].map(|index: usize| &producers[index]);
@@ -1837,7 +1837,7 @@ fn granted_mana_board() -> GameEngine {
 /// outputs count or test the lands their player controls, beside Glimmerpost
 /// and Petrified Hamlet, with costs of four and seven in hand: two minutes
 /// in a recorded game (turn 12).
-fn tower_board() -> GameEngine {
+pub(super) fn tower_board() -> GameEngine {
     let mut engine = empty_engine();
     let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
     let nexus = land(
@@ -1879,7 +1879,7 @@ fn tower_board() -> GameEngine {
 /// third Manifold Key and Ancient Tomb joined, 25 minutes for one list. The
 /// names chosen for Disruptor Flute and Petrified Hamlet are not in the
 /// replay.
-fn tron_board(later: bool) -> GameEngine {
+pub(super) fn tron_board(later: bool) -> GameEngine {
     let mut engine = empty_engine();
     engine.state.step = if later {
         GameStep::PrecombatMain
