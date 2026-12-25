@@ -72,7 +72,7 @@
             "id": "champion-elf",
             "name": "Champion Elf",
             "typeLine": "Creature — Elf",
-            "manaCost": "",
+            "manaCost": "{0}",
             "power": "3",
             "toughness": "3",
             "rules": [

@@ -170,7 +170,7 @@
             "id": "other",
             "name": "Other creature",
             "typeLine": "Creature",
-            "manaCost": "",
+            "manaCost": "{0}",
             "power": "1",
             "toughness": "1",
             "rules": []

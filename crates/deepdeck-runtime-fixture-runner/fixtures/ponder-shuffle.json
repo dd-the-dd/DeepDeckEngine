@@ -57,6 +57,7 @@
             "id": "ponder",
             "name": "Ponder",
             "typeLine": "Sorcery",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

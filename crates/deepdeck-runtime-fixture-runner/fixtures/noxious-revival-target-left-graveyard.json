@@ -12,7 +12,7 @@
       "id": "player-0", "name": "Revival caster", "manaPool": ["G"],
       "hand": [
         { "id": "noxious-revival", "name": "Noxious Revival", "typeLine": "Instant", "manaCost": "{G/P}" },
-        { "id": "grave-rescue", "name": "Grave Rescue", "typeLine": "Instant", "manaCost": "", "rules": [{
+        { "id": "grave-rescue", "name": "Grave Rescue", "typeLine": "Instant", "manaCost": "{0}", "rules": [{
           "kind": "spellAbility", "source": { "kind": "self" },
           "declaration": { "kind": "castingDeclaration", "decisions": [{ "id": "targetGraveyardCard", "kind": "chooseTargets", "minimum": 1, "maximum": 1, "candidates": { "kind": "cards", "zone": { "kind": "anyGraveyard" }, "where": null } }] },
           "effects": [{ "kind": "moveCards", "cards": { "kind": "chosenTargets", "id": "targetGraveyardCard" }, "to": { "kind": "hand", "player": { "kind": "ownerOf", "object": { "kind": "chosenTarget", "id": "targetGraveyardCard" } } } }]

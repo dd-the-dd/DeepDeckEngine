@@ -44,7 +44,12 @@ fn parsed_card(
 
 fn card(instance_id: &str, type_line: &str) -> CardInstance {
     let mut definition = test_definition(instance_id, type_line);
-    definition.mana_cost = String::new();
+    // Lands print no mana cost; a free spell prints {0} (CR 202.1b).
+    definition.mana_cost = if type_line.contains("Land") {
+        String::new()
+    } else {
+        "{0}".to_string()
+    };
     test_instance(instance_id, definition, "player-0")
 }
 

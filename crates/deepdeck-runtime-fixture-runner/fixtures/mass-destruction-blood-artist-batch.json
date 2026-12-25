@@ -70,7 +70,7 @@
           "id": "blood-artist-batch-destroy",
           "name": "Blood Artist Batch Destroy",
           "typeLine": "Sorcery",
-          "manaCost": ""
+          "manaCost": "{0}"
         }]
       }
     ]

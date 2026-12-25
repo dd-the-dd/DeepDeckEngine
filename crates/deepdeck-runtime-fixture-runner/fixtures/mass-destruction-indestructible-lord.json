@@ -24,7 +24,7 @@
           "id": "mass-destruction-spell",
           "name": "Mass Destruction Spell",
           "typeLine": "Sorcery",
-          "manaCost": "",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },

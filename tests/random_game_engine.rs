@@ -57,7 +57,7 @@ fn lethal_spell(index: usize, player_id: &str) -> CardDefinition {
         &format!("{player_id}-lethal-{index}"),
         "Lethal Test Spell",
         "Instant",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -87,7 +87,7 @@ fn draw_then_lethal_spell(index: usize) -> CardDefinition {
         &format!("draw-then-lethal-{index}"),
         "Mutual Loss",
         "Sorcery",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -121,7 +121,7 @@ fn token_spell(index: usize) -> CardDefinition {
         &format!("token-spell-{index}"),
         "Call a Soldier",
         "Sorcery",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -149,7 +149,7 @@ fn token_spell(index: usize) -> CardDefinition {
 }
 
 fn prowess_token_spell() -> CardDefinition {
-    let mut spell = card("prowess-token-spell", "Call a Monk", "Sorcery", "");
+    let mut spell = card("prowess-token-spell", "Call a Monk", "Sorcery", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -171,7 +171,7 @@ fn prowess_token_spell() -> CardDefinition {
 }
 
 fn empty_instant() -> CardDefinition {
-    let mut spell = card("empty-instant", "Empty Instant", "Instant", "");
+    let mut spell = card("empty-instant", "Empty Instant", "Instant", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -181,7 +181,7 @@ fn empty_instant() -> CardDefinition {
 }
 
 fn flashback_grant_spell() -> CardDefinition {
-    let mut spell = card("flashback-grant", "Grant Flashback", "Sorcery", "");
+    let mut spell = card("flashback-grant", "Grant Flashback", "Sorcery", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -232,7 +232,7 @@ fn improvisation_capstone_spell() -> CardDefinition {
         "improvisation-capstone",
         "Improvisation Capstone",
         "Sorcery - Lesson",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -276,7 +276,7 @@ fn paradigm_spell() -> CardDefinition {
         "paradigm-spell",
         "Repeatable Lesson",
         "Sorcery - Lesson",
-        "",
+        "{0}",
     );
     spell.rules = vec![
         json!({
@@ -311,7 +311,7 @@ fn four_mana_life_spell() -> CardDefinition {
 }
 
 fn abrade_modal_spell() -> CardDefinition {
-    let mut spell = card("abrade", "Abrade", "Instant", "");
+    let mut spell = card("abrade", "Abrade", "Instant", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -413,7 +413,7 @@ fn creature_deck(player_id: &str) -> PlayerDeck {
                     &format!("{player_id}-creature-{index}"),
                     "Engine Bear",
                     "Creature - Bear",
-                    "",
+                    "{0}",
                 );
                 creature.power = Some("2".to_string());
                 creature.toughness = Some("2".to_string());
@@ -475,7 +475,7 @@ fn restricted_mana_land() -> CardDefinition {
 }
 
 fn mana_druid() -> CardDefinition {
-    let mut creature = card("mana-druid", "Mana Druid", "Creature - Druid", "");
+    let mut creature = card("mana-druid", "Mana Druid", "Creature - Druid", "{0}");
     creature.power = Some("1".to_string());
     creature.toughness = Some("1".to_string());
     creature.rules = vec![json!({
@@ -526,7 +526,7 @@ fn optional_life_land() -> CardDefinition {
 }
 
 fn exile_and_drain_spell() -> CardDefinition {
-    let mut spell = card("exile-and-drain", "Exile and Drain", "Instant", "");
+    let mut spell = card("exile-and-drain", "Exile and Drain", "Instant", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -579,7 +579,7 @@ fn exile_token_spell(index: usize) -> CardDefinition {
         &format!("exile-token-{index}"),
         "Exile a Token",
         "Sorcery",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -606,7 +606,7 @@ fn exile_token_spell(index: usize) -> CardDefinition {
 }
 
 fn tiered_sweeper() -> CardDefinition {
-    let mut spell = card("tiered-sweeper", "Tiered Sweeper", "Instant", "");
+    let mut spell = card("tiered-sweeper", "Tiered Sweeper", "Instant", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -687,7 +687,7 @@ fn tiered_sweeper() -> CardDefinition {
 }
 
 fn stock_up_spell(index: usize) -> CardDefinition {
-    let mut spell = card(&format!("stock-up-{index}"), "Stock Up", "Sorcery", "");
+    let mut spell = card(&format!("stock-up-{index}"), "Stock Up", "Sorcery", "{0}");
     spell.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -749,7 +749,7 @@ fn activated_exile_artifact(index: usize) -> CardDefinition {
         &format!("activated-exile-{index}"),
         "Activated Exile",
         "Artifact",
-        "",
+        "{0}",
     );
     artifact.rules = vec![json!({
         "kind": "activatedAbility",
@@ -789,7 +789,7 @@ fn triggered_mill_artifact(index: usize) -> CardDefinition {
         &format!("triggered-mill-{index}"),
         "Triggered Mill",
         "Artifact",
-        "",
+        "{0}",
     );
     artifact.rules = vec![json!({
         "kind": "triggeredAbility",
@@ -820,7 +820,7 @@ fn outside_game_creature() -> CardDefinition {
         "outside-game-creature",
         "Outside Game Creature",
         "Creature - Avatar",
-        "",
+        "{0}",
     );
     creature.power = Some("5".to_string());
     creature.toughness = Some("5".to_string());
@@ -925,7 +925,7 @@ fn counter_spell(index: usize) -> CardDefinition {
         &format!("counter-spell-{index}"),
         "Counter Spell",
         "Instant",
-        "",
+        "{0}",
     );
     spell.rules = vec![json!({
         "kind": "spellAbility",
@@ -1914,7 +1914,7 @@ fn token_definitions_are_excluded_from_deck_zones() {
 #[test]
 fn sideboard_definitions_are_kept_in_the_sideboard_collection() {
     let mut player_one = inert_deck("player-one", 7);
-    let mut sideboard_card = card("sideboard-answer", "Sideboard Answer", "Instant", "");
+    let mut sideboard_card = card("sideboard-answer", "Sideboard Answer", "Instant", "{0}");
     sideboard_card.is_sideboard = true;
     player_one.cards.push(sideboard_card);
     let engine = GameEngine::new(setup(player_one, inert_deck("player-two", 7)), 16)
@@ -2529,7 +2529,7 @@ fn canonical_engine_casts_the_legal_modal_branch_only() {
             &format!("artifact-{index}"),
             &format!("Artifact {index}"),
             "Artifact",
-            "",
+            "{0}",
         )
     }));
     let player_one = PlayerDeck {
@@ -2823,7 +2823,7 @@ fn summoning_sick_mana_creature_is_not_a_cast_payment_source() {
 /// Feature: Core combat keywords are executable engine vocabulary.
 #[test]
 fn supported_combat_keyword_is_not_reported_as_a_gap() {
-    let mut creature = card("wind-reader", "Wind Reader", "Creature - Wizard", "");
+    let mut creature = card("wind-reader", "Wind Reader", "Creature - Wizard", "{0}");
     creature.power = Some("1".to_string());
     creature.toughness = Some("1".to_string());
     creature.rules = vec![json!({
@@ -2902,7 +2902,7 @@ fn conditional_entry_replacement_uses_the_players_decision() {
 fn ordered_spell_effects_preserve_bound_controller_values() {
     let player_one = PlayerDeck {
         cards: vec![
-            card("relic", "Relic", "Artifact", ""),
+            card("relic", "Relic", "Artifact", "{0}"),
             card("one-filler-1", "Filler", "Artifact", "{99}"),
             card("one-filler-2", "Filler", "Artifact", "{99}"),
             card("one-filler-3", "Filler", "Artifact", "{99}"),
@@ -2961,7 +2961,7 @@ fn tiered_sweeper_pays_the_selected_cost_and_damages_each_creature() {
                 &format!("one-toughness-{index}"),
                 "One Toughness Creature",
                 "Creature",
-                "",
+                "{0}",
             );
             creature.power = Some("1".to_string());
             creature.toughness = Some("1".to_string());

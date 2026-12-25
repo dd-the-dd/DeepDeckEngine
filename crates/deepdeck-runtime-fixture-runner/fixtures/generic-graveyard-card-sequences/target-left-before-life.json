@@ -217,6 +217,7 @@
             "id": "rescue",
             "name": "Rescue",
             "typeLine": "Instant",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

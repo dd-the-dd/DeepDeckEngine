@@ -63,7 +63,7 @@
             "id": "entering-creature",
             "name": "Entering Creature",
             "typeLine": "Creature - Test",
-            "manaCost": "",
+            "manaCost": "{0}",
             "power": "1",
             "toughness": "1",
             "rules": []
@@ -72,7 +72,7 @@
             "id": "control-spell",
             "name": "Control Spell",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [{
               "kind": "spellAbility",
               "source": { "kind": "self" },

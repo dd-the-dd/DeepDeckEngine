@@ -88,7 +88,7 @@
             "id": "target-spell",
             "name": "Exiled Target Instant",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

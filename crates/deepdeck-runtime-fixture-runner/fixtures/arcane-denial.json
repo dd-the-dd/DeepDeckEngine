@@ -26,7 +26,7 @@
           "id": "target-spell",
           "name": "Target Spell",
           "typeLine": "Instant",
-          "manaCost": "",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },
