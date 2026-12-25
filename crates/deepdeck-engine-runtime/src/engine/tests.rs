@@ -491,6 +491,9 @@ mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
 
+#[path = "tests/land_type_setting_runtime.rs"]
+mod land_type_setting_runtime;
+
 #[path = "tests/static_modifier_frame_runtime.rs"]
 mod static_modifier_frame_runtime;
 
