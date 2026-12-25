@@ -175,7 +175,8 @@ fn a_game_goes_on_when_nonbasic_lands_become_mountains_beside_a_granting_land() 
     // Once both are gone, every land has its abilities again.
     engine.state.players[1].battlefield.truncate(2);
     assert_eq!(mana(&engine, "p0-0"), ["C"]);
-    assert_eq!(mana(&engine, "p0-2"), ["C"]);
+    // The Hamlet grants {C}; Planar Nexus is a Mine and a Power-Plant.
+    assert_eq!(mana(&engine, "p0-2"), ["C", "CCC"]);
     lists_are_computed(&mut engine);
 }
 
