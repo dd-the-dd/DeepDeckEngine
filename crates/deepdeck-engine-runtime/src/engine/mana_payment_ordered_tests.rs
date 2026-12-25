@@ -65,6 +65,7 @@ fn option(source: &str, declared_output: &[&str]) -> OrderedManaChoice {
         commuting_rank: None,
         spendable_symbols: declared_output.len(),
         cost_tier: 0,
+        symmetry: None,
     }
 }
 
@@ -75,9 +76,12 @@ fn world(pool: &[(usize, &str, bool)], choices: Vec<OrderedManaChoice>) -> Order
         available_mana_spent_keywords: BTreeMap::new(),
         available_life: 20,
         choices,
-        progress_key: String::new(),
+        pool_key: String::new(),
         deferred_branch_error: None,
         closed_production: false,
+        dormant_outputs: Vec::new(),
+        every_unit_spendable: true,
+        order_free: false,
     }
 }
 
