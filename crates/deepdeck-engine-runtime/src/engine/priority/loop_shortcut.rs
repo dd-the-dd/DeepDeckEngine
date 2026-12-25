@@ -46,6 +46,12 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
         &mut *self.inner
     }
 
+    /// Whether earlier answers are reused for the iterations of a repeated
+    /// action.
+    pub(in crate::engine) fn reuses_choices(&self) -> bool {
+        self.active.is_some()
+    }
+
     /// Drops the legacy choice reuse: an accepted loop shortcut replays
     /// its own recorded decisions instead.
     pub(in crate::engine) fn end_reused_choices(&mut self) {
@@ -268,6 +274,18 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
         self.inner.choose_card_name(state, request)
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.inner.propose_priority_action(state, request)
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {

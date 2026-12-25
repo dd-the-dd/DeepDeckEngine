@@ -9,6 +9,9 @@ mod spells;
 #[cfg(test)]
 #[path = "perf_tests.rs"]
 mod perf_tests;
+#[cfg(test)]
+#[path = "proposal_tests.rs"]
+mod proposal_tests;
 
 use super::super::*;
 

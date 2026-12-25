@@ -9,8 +9,8 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, CalculatedPermanentStats, DecisionChoice, DecisionKind, DecisionProvider,
     EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition, GameSetup, GameState,
-    LegalAction, PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
-    validate_decision_card_instance_ids,
+    LegalAction, PlayerDeck, PriorityProposal, PriorityProposalRequest, RandomAi,
+    decision_number_bounds, deck_card_instance, validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -667,6 +667,16 @@ struct HistoryDecisionProvider<P> {
     inner: P,
     history: Option<HistoryStream>,
     shared: Arc<SharedSession>,
+    /// The rounds of the priority decision the player answers by proposing.
+    proposals: Option<ProposalRecord>,
+}
+
+/// What the player asked before a priority decision was settled: recorded
+/// with the decision, whose options are then only those it opened.
+struct ProposalRecord {
+    decision_id: String,
+    response_time: Duration,
+    proposals: Vec<serde_json::Value>,
 }
 
 impl<P> HistoryDecisionProvider<P> {
@@ -675,6 +685,7 @@ impl<P> HistoryDecisionProvider<P> {
             inner,
             history,
             shared,
+            proposals: None,
         }
     }
 
@@ -699,6 +710,12 @@ impl<P> HistoryDecisionProvider<P> {
         let Some(history) = &self.history else {
             return;
         };
+        let proposals = self
+            .proposals
+            .as_ref()
+            .filter(|record| record.decision_id == request.id);
+        let response_time =
+            response_time + proposals.map_or(Duration::ZERO, |record| record.response_time);
         let observation = serde_json::to_value(project_ai_state(state.clone(), request))
             .expect("player observation serializes");
         let mut payload = serde_json::Map::new();
@@ -711,6 +728,12 @@ impl<P> HistoryDecisionProvider<P> {
             "responseTimeMs".to_string(),
             serde_json::json!(response_time.as_millis().min(u128::from(u64::MAX)) as u64),
         );
+        if let Some(record) = proposals {
+            payload.insert(
+                "priorityProposals".to_string(),
+                serde_json::json!(record.proposals),
+            );
+        }
         if let Some(error) = error {
             payload.insert("error".to_string(), serde_json::Value::String(error));
         }
@@ -791,6 +814,43 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
             Err(error) => (serde_json::Value::Null, Some(error.to_string())),
         };
         self.publish_decision(state, request, selected, started.elapsed(), error);
+        result
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        let started = self.await_answer(request.decision);
+        let result = self.inner.propose_priority_action(state, request);
+        self.shared.set_activity(SessionActivity::computing());
+        if request.round == 0 {
+            self.proposals = Some(ProposalRecord {
+                decision_id: request.decision.id.clone(),
+                response_time: Duration::ZERO,
+                proposals: Vec::new(),
+            });
+        }
+        if let Some(record) = self.proposals.as_mut() {
+            record.response_time += started.elapsed();
+            record.proposals.push(match &result {
+                Ok(PriorityProposal::Pass) => serde_json::json!({"kind": "pass"}),
+                Ok(PriorityProposal::Open(source)) => {
+                    serde_json::json!({"kind": "open", "cardInstanceId": source})
+                }
+                Ok(PriorityProposal::Choose(action_id)) => {
+                    serde_json::json!({"kind": "choose", "actionId": action_id})
+                }
+                Ok(PriorityProposal::All) => serde_json::json!({"kind": "all"}),
+                Ok(PriorityProposal::Malformed) => serde_json::json!({"kind": "malformed"}),
+                Err(error) => serde_json::json!({"kind": "error", "error": error.to_string()}),
+            });
+        }
         result
     }
 
@@ -887,6 +947,20 @@ struct InteractiveDecisionProvider {
     consumed_choices: usize,
     exploration_from: Option<usize>,
     imposing_chance: bool,
+    proposal_outcome: Option<ProposalOutcome>,
+}
+
+/// How an agent's proposals for a priority decision ended, kept until the
+/// engine records that decision through `choose`.
+struct ProposalOutcome {
+    decision_id: String,
+    /// The option it settled on, or why the agent failed to answer.
+    answer: Result<ProposedAnswer, String>,
+}
+
+enum ProposedAnswer {
+    Pass,
+    Action(String),
 }
 
 impl InteractiveDecisionProvider {
@@ -980,8 +1054,29 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 });
         }
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), request);
-            let failure = match agent.choose(&observation, request) {
+            let proposed = self
+                .proposal_outcome
+                .take()
+                .filter(|outcome| outcome.decision_id == request.id)
+                .map(|outcome| outcome.answer);
+            let chosen = match proposed {
+                Some(Ok(answer)) => request
+                    .options
+                    .iter()
+                    .position(|action| match &answer {
+                        ProposedAnswer::Pass => action.kind == ActionKind::PassPriority,
+                        ProposedAnswer::Action(action_id) => action.id == *action_id,
+                    })
+                    .ok_or_else(|| {
+                        EngineError::new(format!(
+                            "the proposal settled for {} is not one of its options",
+                            request.id
+                        ))
+                    }),
+                Some(Err(failure)) => Err(EngineError::new(failure)),
+                None => agent.choose(&project_ai_state(state.clone(), request), request),
+            };
+            let failure = match chosen {
                 Ok(choice) => {
                     let action_id = request.options.get(choice).map(|action| action.id.as_str());
                     agent.report_resolution(&request.id, action_id, None);
@@ -1225,6 +1320,47 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 request.id
             ))
         })
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.agent_clients
+            .get(player_id)
+            .is_some_and(WebSocketAgent::proposes_priority_actions)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.proposal_outcome = None;
+        let decision = request.decision;
+        let Some(agent) = self.agent_clients.get_mut(&decision.player_id) else {
+            return Ok(PriorityProposal::All);
+        };
+        let observation = (request.round == 0).then(|| project_ai_state(state.clone(), decision));
+        let proposal = agent.propose(observation.as_ref(), state.turn_number, request);
+        let answer = match &proposal {
+            Ok(PriorityProposal::Pass) => Ok(ProposedAnswer::Pass),
+            Ok(PriorityProposal::Choose(action_id)) => {
+                Ok(ProposedAnswer::Action(action_id.clone()))
+            }
+            Ok(_) => return proposal,
+            Err(error) if Self::agent_clock_expired(error) => return proposal,
+            // A failed agent is not asked again: `choose` falls back to a
+            // random legal action, as after any failed decision.
+            Err(error) => Err(error.to_string()),
+        };
+        let failed = answer.is_err();
+        self.proposal_outcome = Some(ProposalOutcome {
+            decision_id: decision.id.clone(),
+            answer,
+        });
+        if failed {
+            Ok(PriorityProposal::All)
+        } else {
+            proposal
+        }
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {
@@ -1884,6 +2020,7 @@ impl GameSessionManager {
                     consumed_choices: 0,
                     exploration_from,
                     imposing_chance: false,
+                    proposal_outcome: None,
                 };
                 let provider = HistoryDecisionProvider::new(provider, history, Arc::clone(&shared));
                 let mut provider = ObservedDecisionProvider::with_recording(provider, analytics.is_some());
