@@ -57,10 +57,7 @@ fn opening_a_source_offers_exactly_its_actions_of_the_full_list() {
         for source in sources {
             let expected = list
                 .iter()
-                .filter(|action| {
-                    action.kind == ActionKind::PassPriority
-                        || action.card_instance_id.as_ref() == Some(&source)
-                })
+                .filter(|action| action.card_instance_id.as_ref() == Some(&source))
                 .cloned()
                 .collect::<Vec<_>>();
             let opened = engine.legal_priority_actions_of_source(0, &source).unwrap();
@@ -211,6 +208,11 @@ fn a_proposed_pass_or_cast_never_lists_the_players_actions() {
     assert_eq!(life.iter().sum::<i32>(), 37, "the Bolt resolved");
     assert!(player.refusals.is_empty());
 
+    // Opening a source commits to nothing.
+    let (player, lists, life) = window(&[Step::Open(BOLT), Step::Pass]);
+    assert_eq!((lists, life), (1, [20, 20]));
+    assert!(player.refusals.is_empty());
+
     // `all` is today's decision: pass, Mountain's mana and the two Bolts.
     let (player, _, life) = window(&[Step::All]);
     assert_eq!(life, [20, 20]);
@@ -352,9 +354,12 @@ fn a_loop_of_proposals_is_still_offered_as_a_shortcut() {
 }
 
 /// Answers a game at random and keeps the answers.
+///
+/// A priority id starts again in each window of a turn; the event count tells
+/// those decisions apart.
 struct Recorder {
     player: RandomAi,
-    priority: BTreeMap<String, LegalAction>,
+    priority: BTreeMap<(usize, String), LegalAction>,
     other: VecDeque<(String, usize)>,
     numbers: VecDeque<(String, i32)>,
 }
@@ -367,8 +372,10 @@ impl DecisionProvider for Recorder {
     ) -> Result<usize, EngineError> {
         let index = self.player.choose(state, request)?;
         if request.kind == DecisionKind::Priority {
-            self.priority
-                .insert(request.id.clone(), request.options[index].clone());
+            self.priority.insert(
+                (state.events.len(), request.id.clone()),
+                request.options[index].clone(),
+            );
         } else {
             self.other.push_back((request.id.clone(), index));
         }
@@ -392,11 +399,14 @@ struct Replayer(Recorder);
 impl DecisionProvider for Replayer {
     fn choose(
         &mut self,
-        _state: &GameState,
+        state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
         if request.kind == DecisionKind::Priority {
-            let recorded = self.0.priority.get(&request.id);
+            let recorded = self
+                .0
+                .priority
+                .get(&(state.events.len(), request.id.clone()));
             return Ok(request
                 .options
                 .iter()
@@ -427,19 +437,25 @@ impl DecisionProvider for Replayer {
 
     fn propose_priority_action(
         &mut self,
-        _state: &GameState,
+        state: &GameState,
         request: &PriorityProposalRequest<'_>,
     ) -> Result<PriorityProposal, EngineError> {
         assert_eq!(request.refusal, None);
-        Ok(match self.0.priority.get(&request.decision.id) {
-            None => PriorityProposal::Pass,
-            Some(action) if action.kind == ActionKind::PassPriority => PriorityProposal::Pass,
-            Some(action) => match (&action.card_instance_id, request.opened_card_instance_id) {
-                (Some(source), None) => PriorityProposal::Open(source.clone()),
-                (Some(_), Some(_)) => PriorityProposal::Choose(action.id.clone()),
-                (None, _) => PriorityProposal::All,
+        Ok(
+            match self
+                .0
+                .priority
+                .get(&(state.events.len(), request.decision.id.clone()))
+            {
+                None => PriorityProposal::Pass,
+                Some(action) if action.kind == ActionKind::PassPriority => PriorityProposal::Pass,
+                Some(action) => match (&action.card_instance_id, request.opened_card_instance_id) {
+                    (Some(source), None) => PriorityProposal::Open(source.clone()),
+                    (Some(_), Some(_)) => PriorityProposal::Choose(action.id.clone()),
+                    (None, _) => PriorityProposal::All,
+                },
             },
-        })
+        )
     }
 }
 

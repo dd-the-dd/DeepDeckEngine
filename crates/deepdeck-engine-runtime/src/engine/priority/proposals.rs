@@ -65,17 +65,11 @@ impl GameEngine {
                     // The same answer for an unknown object, one the player
                     // may not see and one without a legal action, so that a
                     // proposal reveals nothing hidden.
-                    let refusal = options
-                        .iter()
-                        .all(|action| action.kind == ActionKind::PassPriority)
-                        .then_some(ProposalRefusal::NoLegalAction);
-                    if refusal.is_some() {
-                        opened = None;
-                        decision.options = vec![pass.clone()];
-                    } else {
-                        opened = Some(source);
-                        decision.options = options;
-                    }
+                    let refusal = options.is_empty().then_some(ProposalRefusal::NoLegalAction);
+                    opened = refusal.is_none().then_some(source);
+                    // Passing stays possible, last as in the full list.
+                    options.push(pass.clone());
+                    decision.options = options;
                     refusal
                 }
                 PriorityProposal::Malformed => Some(ProposalRefusal::Malformed),
