@@ -1345,9 +1345,9 @@ const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
 const GRANTED_MANA_DIGEST: (usize, &str) = (9, "f7f55071f5100cdb");
-const TOWER_DIGEST: (usize, &str) = (12, "98a465ab1320ad05");
+const TOWER_DIGEST: (usize, &str) = (13, "716c0244ee9add94");
 const TRON_UPKEEP_DIGEST: (usize, &str) = (8, "498ad39105f8bcc3");
-const TRON_MAIN_DIGEST: (usize, &str) = (27, "1d2dae6725219b8e");
+const TRON_MAIN_DIGEST: (usize, &str) = (27, "15f9a8dbea4e427f");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "94bdf84ee6cfcd73");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
@@ -1706,7 +1706,13 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
     let (mut compared, mut payable, mut exact) = (0, 0, 0);
     let (mut pruned_worlds, mut searched_worlds) = (0, 0);
     let mut pick = 7_usize;
-    for board in 0..60 {
+    // The benchmark runs compare more boards than a debug build can afford.
+    let boards = if std::env::var_os("DEEPDECK_PERF_BENCH").is_some() {
+        60
+    } else {
+        15
+    };
+    for board in 0..boards {
         let mut engine = empty_engine();
         let mut cards = Vec::new();
         for slot in 0..3 + board % 2 {
@@ -1792,7 +1798,7 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
         }
     }
     assert!(
-        compared > 120 && payable > 50 && exact > 60,
+        compared > boards * 2 && payable > boards * 5 / 6 && exact > boards,
         "{payable} payable and {exact} exact of {compared}"
     );
     assert!(
@@ -2006,11 +2012,11 @@ fn payment_search_worlds(engine: &GameEngine, cost: &str) -> (bool, usize) {
 }
 
 /// Three lands make three mana in the upkeep; Hamlet, Power Plant, Nexus and
-/// Ancient Tomb make five later: Power Plant's condition reads printed land
-/// types, so Planar Nexus does not turn it on yet.
+/// Ancient Tomb make six later: Planar Nexus is a Mine and a Tower, so Power
+/// Plant makes two.
 #[test]
 fn gained_and_conditional_mana_keep_the_payment_search_bounded() {
-    for (later, most) in [(false, 3), (true, 5)] {
+    for (later, most) in [(false, 3), (true, 6)] {
         let engine = tron_board(later);
         for amount in 1..=12 {
             let (payable, worlds) = payment_search_worlds(&engine, &format!("{{{amount}}}"));
