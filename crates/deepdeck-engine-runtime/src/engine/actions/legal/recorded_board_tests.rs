@@ -542,6 +542,55 @@ const CARDS: &[Printed] = &[
         "Whenever this token attacks, create a Treasure token.",
         Some("2/2"),
     ),
+    (
+        "Planar Nexus",
+        "",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+        None,
+    ),
+    (
+        "Cloudpost",
+        "",
+        "Land — Locus",
+        "This land enters tapped.\n{T}: Add {C} for each Locus on the battlefield.",
+        None,
+    ),
+    (
+        "Giant's Boulder",
+        "{1}",
+        "Artifact",
+        "When this artifact enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\n{1}, {T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+        None,
+    ),
+    (
+        "Bojuka Bog",
+        "",
+        "Land",
+        "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}.",
+        None,
+    ),
+    (
+        "Eye of Ugin",
+        "",
+        "Legendary Land",
+        "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle.",
+        None,
+    ),
+    (
+        "Urborg, Tomb of Yawgmoth",
+        "",
+        "Legendary Land",
+        "Each land is a Swamp in addition to its other land types.",
+        None,
+    ),
+    (
+        "Ugin, Eye of the Storms",
+        "{7}",
+        "Legendary Planeswalker — Ugin",
+        "When you cast this spell, exile up to one target permanent that's one or more colors.\nWhenever you cast a colorless spell, exile up to one target permanent that's one or more colors.\n+2: You gain 3 life and draw a card.\n0: Add {C}{C}{C}.\n−11: Search your library for any number of colorless nonland cards, exile them, then shuffle. Until end of turn, you may cast those cards without paying their mana costs.",
+        None,
+    ),
 ];
 
 struct Board {
@@ -550,6 +599,8 @@ struct Board {
     battlefield: &'static [&'static str],
     hand: &'static [&'static str],
     graveyard: &'static [&'static str],
+    /// The other player's permanents, all tapped.
+    opposing: &'static [&'static str],
     /// Most states one list may project.
     most_states: usize,
 }
@@ -573,6 +624,7 @@ const BOARDS: &[Board] = &[
             "Throes of Chaos",
         ],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -596,6 +648,7 @@ const BOARDS: &[Board] = &[
             "Forest",
         ],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -617,6 +670,7 @@ const BOARDS: &[Board] = &[
             "Talon Gates of Madara",
         ],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -640,6 +694,7 @@ const BOARDS: &[Board] = &[
             "The One Ring",
         ],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -668,6 +723,7 @@ const BOARDS: &[Board] = &[
             "Lotus Petal",
             "Ancient Tomb",
         ],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -691,6 +747,7 @@ const BOARDS: &[Board] = &[
         ],
         hand: &["Urza's Workshop", "The One Ring", "Urza's Workshop"],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -713,6 +770,7 @@ const BOARDS: &[Board] = &[
         ],
         hand: &["Sewer-veillance Cam"],
         graveyard: &["Goblin Welder", "Goblin Welder"],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -732,6 +790,7 @@ const BOARDS: &[Board] = &[
         ],
         hand: &["Mox Opal"],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -756,6 +815,7 @@ const BOARDS: &[Board] = &[
             "Stitcher's Supplier",
             "Phyrexian Tower",
         ],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -771,6 +831,7 @@ const BOARDS: &[Board] = &[
         ],
         hand: &["Carnivorous Cultivator", "Exploration", "Spell Snare"],
         graveyard: &[],
+        opposing: &[],
         most_states: 400,
     },
     Board {
@@ -797,6 +858,112 @@ const BOARDS: &[Board] = &[
         ],
         hand: &[],
         graveyard: &[],
+        opposing: &[],
+        most_states: 400,
+    },
+    Board {
+        name: "urborg",
+        step: GameStep::PrecombatMain,
+        battlefield: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Urza's Tower",
+            "Planar Nexus",
+            "Giant's Boulder",
+            "Petrified Hamlet",
+        ],
+        hand: &[
+            "Ugin, Eye of the Storms",
+            "Primeval Titan",
+            "Planar Nexus",
+            "Petrified Hamlet",
+            "Ulamog, the Ceaseless Hunger",
+            "The One Ring",
+            "Karn, the Great Creator",
+            "Eye of Ugin",
+            "Cloudpost",
+            "Giant's Boulder",
+        ],
+        graveyard: &[],
+        opposing: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Dark Depths",
+            "Urza's Tower",
+            "Urborg, Tomb of Yawgmoth",
+        ],
+        most_states: 400,
+    },
+    Board {
+        name: "urborg_eye",
+        step: GameStep::PrecombatMain,
+        battlefield: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Urza's Tower",
+            "Planar Nexus",
+            "Giant's Boulder",
+            "Petrified Hamlet",
+            "Eye of Ugin",
+        ],
+        hand: &[
+            "Ugin, Eye of the Storms",
+            "Primeval Titan",
+            "Planar Nexus",
+            "Petrified Hamlet",
+            "Ulamog, the Ceaseless Hunger",
+            "The One Ring",
+            "Karn, the Great Creator",
+            "Cloudpost",
+            "Giant's Boulder",
+        ],
+        graveyard: &[],
+        opposing: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Dark Depths",
+            "Urza's Tower",
+            "Urborg, Tomb of Yawgmoth",
+        ],
+        most_states: 400,
+    },
+    Board {
+        name: "urborg_late",
+        step: GameStep::PrecombatMain,
+        battlefield: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Urza's Tower",
+            "Planar Nexus",
+            "Giant's Boulder",
+            "Cloudpost",
+            "Planar Nexus",
+            "Petrified Hamlet",
+            "Eye of Ugin",
+            "Primeval Titan",
+            "Boseiju, Who Endures",
+            "Karakas",
+            "Urza's Tower",
+            "Urza's Tower",
+            "The Tabernacle at Pendrell Vale",
+            "Forest",
+            "Glimmerpost",
+            "Glimmerpost",
+            "Glimmerpost",
+        ],
+        hand: &[
+            "Ulamog, the Ceaseless Hunger",
+            "Karn, the Great Creator",
+            "Emrakul, the Aeons Torn",
+        ],
+        graveyard: &[],
+        opposing: &[
+            "Bojuka Bog",
+            "Cloudpost",
+            "Dark Depths",
+            "Urza's Tower",
+            "Urborg, Tomb of Yawgmoth",
+        ],
         most_states: 400,
     },
 ];
@@ -808,7 +975,10 @@ fn printed(name: &str) -> CardDefinition {
         .unwrap_or_else(|| panic!("{name} is not in the table"));
     let definition = compiled(name, type_line, mana, text, *stats);
     match *name {
-        "Petrified Hamlet" => chosen_land_name(&definition, "Forest"),
+        "Petrified Hamlet" => chosen_land_name(
+            &definition,
+            &std::env::var("DEEPDECK_HAMLET").unwrap_or_else(|_| "Forest".to_string()),
+        ),
         "Pithing Needle" => chosen_land_name(&definition, "Goblin Welder"),
         _ => definition,
     }
@@ -838,11 +1008,18 @@ fn recorded(board: &Board) -> GameEngine {
             })
             .collect::<Vec<_>>()
     };
+    let mut opposing = cards(board.opposing);
+    for card in &mut opposing {
+        card.owner = "player-1".to_string();
+        card.controller = "player-1".to_string();
+        card.tapped = true;
+    }
     let (battlefield, hand, graveyard) = (
         cards(board.battlefield),
         cards(board.hand),
         cards(board.graveyard),
     );
+    engine.state.players[1].battlefield = opposing;
     let player = &mut engine.state.players[0];
     player.battlefield = battlefield;
     player.hand = hand;

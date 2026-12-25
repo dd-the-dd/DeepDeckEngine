@@ -525,7 +525,10 @@ impl GameEngine {
         }
         let replaced_land_subtypes = self.mana_abilities_replaced_by_land_subtype(permanent);
         if replaced_land_subtypes {
-            choices.clear();
+            // The land loses the abilities of its rules text, not those other
+            // effects grant it (CR 305.7).
+            choices
+                .retain(|choice| matches!(choice.origin, Some(ManaProgramOrigin::Granted { .. })));
         }
         if is_land(&permanent.definition) {
             for symbols in self.static_basic_land_mana(permanent) {
