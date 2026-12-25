@@ -1,4 +1,4 @@
-//! Boards of recorded games whose priority lists took from 50 seconds to
+//! Boards of recorded games whose priority lists took from 5 seconds to
 //! seven minutes. Each asserts how many game states the payment searches of
 //! one list project, a count that does not depend on the machine.
 use super::super::super::super::*;
@@ -670,7 +670,7 @@ const BOARDS: &[Board] = &[
         ],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "yavimaya",
@@ -692,7 +692,7 @@ const BOARDS: &[Board] = &[
         ],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "moxes",
@@ -716,7 +716,7 @@ const BOARDS: &[Board] = &[
         ],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "diamonds",
@@ -745,7 +745,7 @@ const BOARDS: &[Board] = &[
             "Ancient Tomb",
         ],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "forge",
@@ -769,7 +769,7 @@ const BOARDS: &[Board] = &[
         hand: &["Urza's Workshop", "The One Ring", "Urza's Workshop"],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "painter",
@@ -792,7 +792,7 @@ const BOARDS: &[Board] = &[
         hand: &["Sewer-veillance Cam"],
         graveyard: &["Goblin Welder", "Goblin Welder"],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "cannoneer",
@@ -812,7 +812,7 @@ const BOARDS: &[Board] = &[
         hand: &["Mox Opal"],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "hogaak",
@@ -837,7 +837,7 @@ const BOARDS: &[Board] = &[
             "Phyrexian Tower",
         ],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "delver",
@@ -853,7 +853,7 @@ const BOARDS: &[Board] = &[
         hand: &["Carnivorous Cultivator", "Exploration", "Spell Snare"],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "treasures",
@@ -880,7 +880,7 @@ const BOARDS: &[Board] = &[
         hand: &[],
         graveyard: &[],
         opposing: &[],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "urborg",
@@ -913,7 +913,7 @@ const BOARDS: &[Board] = &[
             "Urza's Tower",
             "Urborg, Tomb of Yawgmoth",
         ],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "urborg_eye",
@@ -946,7 +946,7 @@ const BOARDS: &[Board] = &[
             "Urza's Tower",
             "Urborg, Tomb of Yawgmoth",
         ],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "urborg_late",
@@ -985,7 +985,7 @@ const BOARDS: &[Board] = &[
             "Urza's Tower",
             "Urborg, Tomb of Yawgmoth",
         ],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "fable_upkeep",
@@ -1017,7 +1017,7 @@ const BOARDS: &[Board] = &[
             "Urza's Mine",
             "Manifold Key",
         ],
-        most_states: 400,
+        most_states: 40,
     },
     Board {
         name: "fable_combat",
@@ -1053,7 +1053,7 @@ const BOARDS: &[Board] = &[
             "Urza's Mine",
             "Manifold Key",
         ],
-        most_states: 400,
+        most_states: 40,
     },
 ];
 
