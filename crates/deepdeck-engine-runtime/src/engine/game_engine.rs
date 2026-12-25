@@ -70,7 +70,7 @@ impl GameEngine {
             .iter_mut()
             .flat_map(|player| &mut player.cards)
         {
-            adventure::restore_adventurer_characteristics(card);
+            adventure::restore_linked_spell_card_characteristics(card);
         }
         if !(2..=4).contains(&setup.players.len()) {
             return Err(EngineError::new(

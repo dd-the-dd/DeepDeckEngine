@@ -251,15 +251,20 @@ fn partitioned_choice(
 }
 
 /// `choose a number between N and M` (CR 608.2d, 107.1): the chooser picks
-/// an integer within the bounds. The reader installs `bind`.
+/// an integer within the bounds, or the game does `at random`. The reader
+/// installs `bind`.
 pub(in crate::oracle::canonical) fn lower_number_choice(node: NumberChoiceNode, id: &str) -> Value {
-    json!({
+    let mut choice = json!({
         "kind": "chooseNumber",
         "id": id,
         "player": controller(),
         "minimum": integer(node.minimum),
         "maximum": integer(node.maximum),
-    })
+    });
+    if node.random {
+        choice["selection"] = json!({"kind": "random"});
+    }
+    choice
 }
 
 /// The `collect` slot of a player loop whose body published a choice

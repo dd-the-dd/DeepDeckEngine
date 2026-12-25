@@ -92,6 +92,8 @@ impl GameEngine {
             .filter(|(_, rule)| {
                 rule["modifiers"].is_array()
                     && self.rule_active_for_source(source, rule)
+                    && (Self::is_resolved_characteristic_marker(rule)
+                        || !self.land_static_abilities_replaced(source))
                     && rule["minimumClassLevel"].as_i64().is_none_or(|minimum| {
                         i64::from(source.counters.get("classLevel").copied().unwrap_or(1))
                             >= minimum

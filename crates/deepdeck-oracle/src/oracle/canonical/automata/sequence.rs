@@ -939,14 +939,22 @@ fn recognize_effect_sequence_attempt_scoped(
                 // `its controller` / `that NOUN's owner`: the singular object
                 // of the previous action (a countered spell, or the permanent
                 // subject scope), with the selector that declared it.
-                let object_antecedent = match memory.effects.last() {
+                // A number chosen in between names no object.
+                let antecedent_effect = memory.effects.iter().enumerate().rfind(|(_, effect)| {
+                    !matches!(
+                        effect,
+                        LocalEffectNode::Choose(choice)
+                            if matches!(choice.domain, super::ChoiceDomainNode::Number(_))
+                    )
+                });
+                let object_antecedent = match antecedent_effect.map(|(_, effect)| effect) {
                     Some(LocalEffectNode::CounterSpell(counter))
                         if counter.target.slots.len() == 1
                             && counter.target.slots[0].cardinality.maximum == 1 =>
                     {
-                        Some(super::ObjectSubjectAntecedent {
+                        antecedent_effect.map(|(counter_index, _)| super::ObjectSubjectAntecedent {
                             reference: super::PermanentEffectReference::Target(TargetBinding {
-                                effect_index: effect_index - 1,
+                                effect_index: counter_index,
                                 slot_index: 0,
                             }),
                             selector: Some(counter.target.slots[0].selector.clone()),

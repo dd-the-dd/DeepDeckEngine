@@ -285,8 +285,12 @@ mod counter_stack_object_runtime;
 mod counter_cost_mana_source_runtime;
 #[path = "tests/delirium_calculated_stats_runtime.rs"]
 mod delirium_calculated_stats_runtime;
+#[path = "tests/free_cast_chain_runtime.rs"]
+mod free_cast_chain_runtime;
 #[path = "tests/offered_cast_cost_runtime.rs"]
 mod offered_cast_cost_runtime;
+#[path = "tests/prepare_spell_card_runtime.rs"]
+mod prepare_spell_card_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
@@ -492,6 +496,9 @@ mod runtime_smoke;
 mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
+
+#[path = "tests/land_type_setting_runtime.rs"]
+mod land_type_setting_runtime;
 
 #[path = "tests/static_modifier_frame_runtime.rs"]
 mod static_modifier_frame_runtime;
