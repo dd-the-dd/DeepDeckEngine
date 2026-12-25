@@ -243,11 +243,14 @@ impl ChoicePartition {
     }
 }
 
-/// `a number between MINIMUM and MAXIMUM` (inclusive bounds, CR 107.1).
+/// `a number between MINIMUM and MAXIMUM [at random]`, `1, 2, or 3 at
+/// random` (inclusive bounds, CR 107.1): the chooser picks the number, or
+/// the game picks it at random (CR 608.2d).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct NumberChoiceNode {
     pub minimum: i64,
     pub maximum: i64,
+    pub random: bool,
 }
 
 /// The names a card-name choice admits: the names of cards satisfying the
@@ -877,10 +880,49 @@ fn recognize_choice_remainder(
     Ok(Some(action))
 }
 
+/// The width of `N, N+1, or N+2 at random` at the cursor: a closed `or`
+/// series of consecutive integers and the random selection that makes it a
+/// choice of one of those numbers, never of modes. Lexical lookahead only.
+fn random_number_series(cursor: &OracleTokenCursor<'_>) -> Option<(NumberChoiceNode, usize)> {
+    let number = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
+            .filter(|raw| raw.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|raw| raw.parse::<i64>().ok())
+    };
+    let minimum = number(0)?;
+    let mut maximum = minimum;
+    let mut width = 1;
+    loop {
+        let comma = usize::from(cursor.peek_ahead(width) == Some(","));
+        let closing = usize::from(word_at(cursor, width + comma, "or"));
+        if comma + closing == 0 {
+            return None;
+        }
+        let next = number(width + comma + closing)?;
+        if next != maximum.checked_add(1)? {
+            return None;
+        }
+        maximum = next;
+        width += comma + closing + 1;
+        if closing == 1 {
+            break;
+        }
+    }
+    (word_at(cursor, width, "at") && word_at(cursor, width + 1, "random")).then_some((
+        NumberChoiceNode {
+            minimum,
+            maximum,
+            random: true,
+        },
+        width + 2,
+    ))
+}
+
 /// `a number between N and M` / `a number from N to M` (CR 107.1, inclusive
-/// bounds). `a number of OBJECTS` is a counted object choice, and an
-/// unbounded or random number has no decision protocol here: each fails at
-/// its own state.
+/// bounds), optionally `at random`. `a number of OBJECTS` is a counted object
+/// choice, and an unbounded number has no decision protocol here: each fails
+/// at its own state.
 fn recognize_number_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumberChoiceNode> {
     cursor.enter(ResolutionDomain::Number.state());
     let article = cursor.peek().unwrap_or("a").to_string();
@@ -907,17 +949,21 @@ fn recognize_number_domain(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<
         "an upper bound not below the lower bound",
     )?;
     cursor.enter("choose.domain.number.boundary");
-    cursor.require(
-        !(word_at(cursor, 0, "at") && word_at(cursor, 1, "random")),
-        "a number chosen by the chooser; a random number is not read",
-    )?;
+    let random = word_at(cursor, 0, "at") && word_at(cursor, 1, "random");
+    if random {
+        cursor.consume_phrase(&["at", "random"])?;
+    }
     cursor.require(
         cursor
             .peek()
             .is_none_or(|raw| matches!(raw, "." | "," | ";")),
         "the end of the number choice",
     )?;
-    Ok(NumberChoiceNode { minimum, maximum })
+    Ok(NumberChoiceNode {
+        minimum,
+        maximum,
+        random,
+    })
 }
 
 /// One literal bound of a number choice; an article is not a bound.
@@ -1180,6 +1226,23 @@ pub(in crate::oracle::canonical) fn recognize_choose_instruction(
             return Ok(ChooseInstructionNode {
                 chooser: ChooserNode::Controller,
                 domain: ChoiceDomainNode::Objects(choice),
+            });
+        }
+        // `1, 2, or 3 at random`: the game picks one of these numbers.
+        if let Some((number, width)) = random_number_series(&trial) {
+            trial.enter("choose.domain.number.random-series");
+            trial.advance_to(trial.position() + width)?;
+            trial.require(
+                trial
+                    .peek()
+                    .is_none_or(|raw| matches!(raw, "." | "," | ";")),
+                "the end of the number choice",
+            )?;
+            *cursor = trial;
+            cursor.enter("choose.complete");
+            return Ok(ChooseInstructionNode {
+                chooser: ChooserNode::Controller,
+                domain: ChoiceDomainNode::Number(number),
             });
         }
         // A count followed by a noun counts permanents (`chooses six lands

@@ -208,6 +208,7 @@ impl GameEngine {
         effect: &Value,
         stack_object: &StackObject,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
+        decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
         let player_ids = if value_kind(&effect["zone"]["player"]) == Some("opponentsOf") {
             self.state
@@ -225,7 +226,15 @@ impl GameEngine {
             vec![player_id]
         };
         let threshold = integer_value(&effect["stopWhen"]["right"]).map(|value| value.max(0));
+        // `a nonland card with a different name than that spell`: what the
+        // filter compares each card with is read once (CR 608.2h).
         let stop_where = effect.get("stopWhere");
+        let prepared_stop = stop_where
+            .filter(|filter| prepared_card_atoms::filter_has_prepared_card_atom(filter))
+            .map(|filter| {
+                self.prepare_runtime_object_filter(filter, stack_object, bindings, decisions)
+            })
+            .transpose()?;
         let mut exiled_ids = Vec::new();
         let mut stopping_card_id = None;
         for player_id in player_ids {
@@ -245,9 +254,20 @@ impl GameEngine {
                 };
                 let card = self.take_zone_card_for_movement(player_index, "library", card_index)?;
                 total_mana_value += mana_value(&card.definition);
-                let stops = stop_where.is_some_and(|where_filter| {
-                    matches_card_filter(&card.definition, where_filter)
-                });
+                let stops = match &prepared_stop {
+                    Some(filter) => self.runtime_object_filter_matches(
+                        runtime_object_filter::ObjectFilterView::Definition(
+                            object_predicate::DefinitionView::new(&card.definition),
+                        ),
+                        filter,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    ),
+                    None => stop_where.is_some_and(|where_filter| {
+                        matches_card_filter(&card.definition, where_filter)
+                    }),
+                };
                 if stops {
                     stopping_card_id = Some(card.instance_id.clone());
                 }
