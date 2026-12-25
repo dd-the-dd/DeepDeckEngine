@@ -28,23 +28,28 @@ fn objects(engine: &GameEngine) -> Vec<String> {
 
 #[test]
 fn opening_a_source_offers_exactly_its_actions_of_the_full_list() {
-    let boards: [(&str, GameEngine); 15] = [
-        ("aluren", aluren_board()),
+    let mut boards = vec![
         ("modal", modal_board()),
         ("land", land_board()),
-        ("confluence", confluence_board()),
-        ("salvo", salvo_board()),
-        ("cloudpost", cloudpost_board()),
-        ("filters", filters_board()),
-        ("ugin", ugin_board()),
         ("commander_signet", commander_signet_board()),
         ("dual_lands", dual_lands_board()),
         ("foreign_grant", foreign_mana_grant_board()),
-        ("granted_mana", granted_mana_board()),
-        ("tower", tower_board()),
         ("tron_upkeep", tron_board(false)),
-        ("tron_main", tron_board(true)),
     ];
+    // Minutes per board in a debug build: compared in the benchmark runs.
+    if std::env::var_os("DEEPDECK_PERF_BENCH").is_some() {
+        boards.extend([
+            ("aluren", aluren_board()),
+            ("confluence", confluence_board()),
+            ("salvo", salvo_board()),
+            ("cloudpost", cloudpost_board()),
+            ("filters", filters_board()),
+            ("ugin", ugin_board()),
+            ("granted_mana", granted_mana_board()),
+            ("tower", tower_board()),
+            ("tron_main", tron_board(true)),
+        ]);
+    }
     for (name, engine) in boards {
         let list = engine.try_legal_priority_actions(0).unwrap();
         let mut sources = objects(&engine);
