@@ -1199,7 +1199,7 @@ impl GameEngine {
         controller_id: &str,
         keyword: &str,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("grantKeywordToSpells")

@@ -53,7 +53,7 @@ impl GameEngine {
     /// 508.1d): every tax that protects the defender and, when it names
     /// attackers, applies to this one.
     pub(super) fn attack_tax_for(&self, defender: &TargetRef, attacker: &CardInstance) -> i32 {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("attackTax")

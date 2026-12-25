@@ -438,7 +438,7 @@ impl GameEngine {
         let has_gravestorm = has_keyword(&spell_definition, "gravestorm");
         let spell_mana_value = mana_value_with_decisions(&spell_definition, &action.decisions);
         let granted_cascade_count = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == action.player_id

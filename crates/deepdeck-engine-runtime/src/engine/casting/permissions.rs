@@ -100,7 +100,7 @@ impl GameEngine {
         player_id: &str,
         card: &CardDefinition,
     ) -> i32 {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("minimumCastingMana")
@@ -128,7 +128,7 @@ impl GameEngine {
         targets: &BTreeMap<String, TargetRef>,
         ability_kind: Option<&str>,
     ) -> i32 {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == player_id && value_kind(modifier) == Some(modifier_kind)
@@ -267,7 +267,7 @@ impl GameEngine {
         let active_player_id = &self.state.players[self.state.active_player].id;
         (active_player_id != player_id
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| value_kind(modifier) == Some("castOnlyDuringOwnTurn")))
             || self.static_sorcery_timing_restriction_applies(player_id)
@@ -281,7 +281,7 @@ impl GameEngine {
                         .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
             })
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     self.static_cast_prohibition_applies(source, modifier, player_id, None)
@@ -293,7 +293,7 @@ impl GameEngine {
                     | GameStep::DeclareBlockers
                     | GameStep::CombatDamage
             ) && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| {
                     value_kind(modifier) == Some("combatNonmanaActionsProhibited")
@@ -370,7 +370,7 @@ impl GameEngine {
                 })
             }))
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("castLimitPerTurn")
@@ -407,7 +407,7 @@ impl GameEngine {
     ) -> bool {
         source_zone != "hand"
             && (self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("prohibitCastFromNonHand")
@@ -418,7 +418,7 @@ impl GameEngine {
                         && modifier["protectedPlayerId"].as_str() != Some(player_id)
                 }))
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("prohibitCastFromZones")
@@ -439,7 +439,7 @@ impl GameEngine {
             value_kind(modifier) == Some("castWithFlash")
                 && modifier["playerId"].as_str() == Some(player_id)
         }) || self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("grantFlashCasting")
@@ -518,7 +518,7 @@ impl GameEngine {
                     && is_creature(card)
             })
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("grantFlashCasting")
@@ -541,7 +541,7 @@ impl GameEngine {
                             }))
                 })
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("castingPermission")
@@ -558,7 +558,7 @@ impl GameEngine {
             // CR 702.8a: a library-top permission whose casts have flash.
             || (source_zone == "library"
                 && self
-                    .battlefield_static_modifiers()
+                    .shared_battlefield_static_modifiers()
                     .iter()
                     .any(|(source, modifier)| {
                         source.controller == player_id
@@ -569,7 +569,7 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn mana_production_factor(&self, player_id: &str) -> usize {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == player_id

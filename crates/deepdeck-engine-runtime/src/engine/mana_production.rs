@@ -13,7 +13,7 @@ pub(super) enum ManaProductionMode {
 
 impl GameEngine {
     pub(super) fn mana_abilities_replaced_by_land_subtype(&self, permanent: &CardInstance) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 (value_kind(modifier) == Some("nonbasicLandsBecomeMountains")
@@ -643,7 +643,7 @@ impl GameEngine {
         }
         if is_land(&permanent.definition)
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| value_kind(modifier) == Some("dampingSphereMana"))
         {

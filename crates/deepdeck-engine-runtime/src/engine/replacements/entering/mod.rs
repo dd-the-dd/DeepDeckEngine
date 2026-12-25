@@ -205,7 +205,7 @@ impl GameEngine {
             }
         }
         let venser_counter_count = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("venserAdditionalEnteringCounters")
@@ -221,7 +221,7 @@ impl GameEngine {
             *card.counters.entry("+1/+1".to_string()).or_default() += venser_counter_count;
         }
         if self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("permanentsEnterTapped")
@@ -239,7 +239,7 @@ impl GameEngine {
         if is_land(&card.definition)
             && !card.definition.type_line.starts_with("Basic ")
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| value_kind(modifier) == Some("nonbasicLandsEnterTapped"))
         {
@@ -566,7 +566,7 @@ impl GameEngine {
             card.flags.insert(ECHO_DUE_FLAG.to_string(), true);
         }
         if self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("controlledPermanentsEnterUntapped")

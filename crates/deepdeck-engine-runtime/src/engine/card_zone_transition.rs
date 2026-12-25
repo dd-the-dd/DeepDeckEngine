@@ -661,7 +661,7 @@ impl GameEngine {
         proposals.extend(self.propose_graveyard_destination_replacements(
             card,
             &graveyard_owner_id,
-            &self.battlefield_static_modifiers(),
+            &self.shared_battlefield_static_modifiers(),
         ));
         let selected = self.select_graveyard_destination_proposal(card, &proposals, provider)?;
         Ok(match selected {

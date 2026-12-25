@@ -185,7 +185,7 @@ impl GameEngine {
         if source.controller == active_player_id
             && first_tap_this_turn
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(grant_source, modifier)| {
                     grant_source.controller == source.controller
@@ -224,35 +224,42 @@ impl GameEngine {
                 .iter()
                 .filter(|permanent| permanent.controller == controller)
                 .collect::<Vec<_>>();
-            let triggers = self
-                .state
-                .players
-                .iter()
-                .flat_map(|player| player.battlefield.iter())
-                .filter(|source| source.controller == controller)
-                .flat_map(|source| {
-                    self.effective_rules(&source)
-                        .iter()
-                        .filter_map(|rule| {
-                            if !triggered_rule_supported(rule)
-                                || value_kind(&rule["event"]) != Some("controlledPermanentsTapped")
-                                || !self.rule_active_for_source(source, rule)
-                            {
-                                return None;
-                            }
-                            let permanent_ids = matching_tapped
-                                .iter()
-                                .filter(|permanent| {
-                                    self.permanent_state_matches(permanent, &rule["event"]["where"])
-                                })
-                                .map(|permanent| Value::String(permanent.instance_id.clone()))
-                                .collect::<Vec<_>>();
-                            (!permanent_ids.is_empty())
-                                .then(|| (source.clone(), rule.clone(), permanent_ids))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>();
+            let triggers = self.sharing_static_modifiers(|engine| {
+                engine
+                    .state
+                    .players
+                    .iter()
+                    .flat_map(|player| player.battlefield.iter())
+                    .filter(|source| source.controller == controller)
+                    .flat_map(|source| {
+                        engine
+                            .effective_rules(&source)
+                            .iter()
+                            .filter_map(|rule| {
+                                if !triggered_rule_supported(rule)
+                                    || value_kind(&rule["event"])
+                                        != Some("controlledPermanentsTapped")
+                                    || !engine.rule_active_for_source(source, rule)
+                                {
+                                    return None;
+                                }
+                                let permanent_ids = matching_tapped
+                                    .iter()
+                                    .filter(|permanent| {
+                                        engine.permanent_state_matches(
+                                            permanent,
+                                            &rule["event"]["where"],
+                                        )
+                                    })
+                                    .map(|permanent| Value::String(permanent.instance_id.clone()))
+                                    .collect::<Vec<_>>();
+                                (!permanent_ids.is_empty())
+                                    .then(|| (source.clone(), rule.clone(), permanent_ids))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>()
+            });
             for (source, rule, permanent_ids) in triggers {
                 self.put_triggered_ability_on_stack_with_decisions(
                     &source,
@@ -757,22 +764,24 @@ impl GameEngine {
         // Permanents with their rules, then the cards in a graveyard or the
         // command zone with the rules that function there (`Whenever a
         // player taps a land for mana` on a plane, CR 113.6).
-        let mut trigger_sources = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter())
-            .map(|source| {
-                let rules = self
-                    .effective_rules(source)
-                    .iter()
-                    .filter(|rule| self.rule_active_for_source(source, rule))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                (source.clone(), rules)
-            })
-            .collect::<Vec<_>>();
+        let mut trigger_sources = self.sharing_static_modifiers(|engine| {
+            engine
+                .state
+                .players
+                .iter()
+                .filter(|player| !player.has_lost)
+                .flat_map(|player| player.battlefield.iter())
+                .map(|source| {
+                    let rules = engine
+                        .effective_rules(source)
+                        .iter()
+                        .filter(|rule| engine.rule_active_for_source(source, rule))
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    (source.clone(), rules)
+                })
+                .collect::<Vec<_>>()
+        });
         trigger_sources.extend(self.card_zone_observer_rules());
         let decisions = BTreeMap::from([
             (

@@ -60,6 +60,8 @@ pub(in crate::engine) fn battlefield_site_scans() -> usize {
 
 impl GameEngine {
     pub(super) fn battlefield_static_modifier_sites(&self) -> Vec<BattlefieldStaticModifierSite> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         #[cfg(test)]
         BATTLEFIELD_SITE_SCANS.with(|count| count.set(count.get() + 1));
         self.state

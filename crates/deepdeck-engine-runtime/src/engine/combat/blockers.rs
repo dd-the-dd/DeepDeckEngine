@@ -68,7 +68,7 @@ impl GameEngine {
             || (attacker.controller != blocker.controller
                 && self.permanent_has_keyword(attacker, "protectionFromOpponents"));
         let lower_power_restricted =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("blockByLowerPowerRestriction")
@@ -76,7 +76,7 @@ impl GameEngine {
                         && self.current_power(blocker) < self.current_power(attacker)
                 });
         let prohibited_by_static =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("blockRestriction")
@@ -93,14 +93,14 @@ impl GameEngine {
                 });
         let prohibited_by_quasit = self.goad_source_for(blocker).is_some()
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("goadedOpponentsCantBlock")
                         && source.controller != blocker.controller
                 });
         let prohibited_by_monocolored =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("cantBeBlockedByMonocolored")
@@ -110,7 +110,7 @@ impl GameEngine {
                 });
         let prohibited_by_kulrath = blocker.counters.values().any(|count| *count > 0)
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     source.controller != blocker.controller

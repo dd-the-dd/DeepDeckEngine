@@ -10,7 +10,7 @@ impl GameEngine {
         object.cant_be_countered
             // `Target spell can't be countered this turn` (CR 701.6).
             || self.stack_object_counter_prohibited(object)
-            || self.battlefield_static_modifiers().iter().any(
+            || self.shared_battlefield_static_modifiers().iter().any(
                 |(source, modifier)| match value_kind(modifier) {
                     Some("allStackObjectsCantBeCountered") => true,
                     Some("cantBeCountered") if stack_object_is_spell(object) => {

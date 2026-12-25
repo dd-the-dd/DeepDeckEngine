@@ -589,6 +589,8 @@ impl GameEngine {
     }
 
     pub(super) fn certify_granted_mana_characteristics(&self) -> Result<(), EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         self.validate_granted_mana_static_context()?;
         let statics = self.battlefield_static_modifiers();
         // A producer whose traits no grant depends on cannot change who has
@@ -761,6 +763,8 @@ impl GameEngine {
         &self,
         holder: &CardInstance,
     ) -> Result<Vec<AdmittedManaProgram>, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let mut programs = native_mana_programs(holder);
         if holder.flags.get("phasedOut").copied().unwrap_or(false) {
             return Ok(programs);

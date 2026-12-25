@@ -483,7 +483,7 @@ impl GameEngine {
             // `you may look at face-down creatures you don't control any
             // time`: a static grant of a permanent the viewer controls.
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("lookAtFaceDownAnyTime")

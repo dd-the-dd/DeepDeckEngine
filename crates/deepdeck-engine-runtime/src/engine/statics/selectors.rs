@@ -249,6 +249,16 @@ impl GameEngine {
         std::rc::Rc::unwrap_or_clone(self.shared_battlefield_static_modifiers())
     }
 
+    /// Runs a read of the whole board inside one static modifier frame, for
+    /// a caller that changes the game before or after it.
+    pub(in crate::engine) fn sharing_static_modifiers<T>(
+        &self,
+        read: impl FnOnce(&Self) -> T,
+    ) -> T {
+        let _frame = StaticModifierFrame::enter(self);
+        read(self)
+    }
+
     /// [`Self::battlefield_static_modifiers`] without copying the list:
     /// inside a static modifier frame every reader shares the frame's one
     /// collection. Readers asked for every permanent of a board (a view's

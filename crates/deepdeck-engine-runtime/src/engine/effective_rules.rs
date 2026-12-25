@@ -388,6 +388,8 @@ impl GameEngine {
     /// another zone keeps its printed rules, whose own zone of function is
     /// checked by the observer that reads them (CR 113.6).
     pub(super) fn effective_rules<'a>(&self, object: &'a CardInstance) -> EffectiveRules<'a> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         // An object that prints no rule and receives no grant has no rules,
         // whether or not it functions: skip the battlefield-wide queries.
         if object.definition.rules.is_empty()
@@ -409,7 +411,7 @@ impl GameEngine {
             && self.any_rule_grant_printed()
         {
             self.with_rule_grant_collection(|engine| {
-                engine.granted_rules_from(object, &engine.battlefield_static_modifiers())
+                engine.granted_rules_from(object, &engine.shared_battlefield_static_modifiers())
             })
         } else {
             Vec::new()
@@ -625,7 +627,10 @@ impl GameEngine {
     }
 
     pub(super) fn granted_activated_abilities(&self, permanent: &CardInstance) -> Vec<Value> {
-        self.granted_activated_abilities_from(permanent, &self.battlefield_static_modifiers())
+        self.granted_activated_abilities_from(
+            permanent,
+            &self.shared_battlefield_static_modifiers(),
+        )
     }
 
     /// Activated abilities granted to `permanent` by the given active static

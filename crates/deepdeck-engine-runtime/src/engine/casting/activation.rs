@@ -39,7 +39,7 @@ impl GameEngine {
                     | GameStep::CombatDamage
             )
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| {
                     value_kind(modifier) == Some("combatNonmanaActionsProhibited")
