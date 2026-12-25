@@ -70,7 +70,7 @@ impl GameEngine {
     ) -> Result<(), EngineError> {
         match value_kind(effect) {
             Some("exileFromTopUntil") => {
-                self.exile_from_top_until(effect, stack_object, bindings)?;
+                self.exile_from_top_until(effect, stack_object, bindings, decisions)?;
             }
             Some("lookAtCards") => {
                 self.look_at_cards(effect, stack_object, bindings, decisions)?;

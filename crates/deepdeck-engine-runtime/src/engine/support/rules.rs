@@ -22,7 +22,9 @@ pub(in crate::engine) fn exile_from_top_until_supported(effect: &Value) -> bool 
                 integer_value(&effect["stopWhen"]["right"]),
                 Some(value) if value >= 0
             )
-            || effect.get("stopWhere").is_some_and(card_filter_supported))
+            || effect
+                .get("stopWhere")
+                .is_some_and(prepared_card_atoms::card_filter_with_prepared_atoms_supported))
         && value_kind(&effect["alsoStopsWhen"]) == Some("sourceZoneEmpty")
 }
 

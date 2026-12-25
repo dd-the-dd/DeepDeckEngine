@@ -164,6 +164,9 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && numeric_expression_supported(&effect["minimum"])
                 && numeric_expression_supported(&effect["maximum"])
                 && effect.get("bind").is_none_or(Value::is_string)
+                && effect.get("selection").is_none_or(|selection| {
+                    value_kind(selection) == Some("random") && random_number_range(effect).is_some()
+                })
         }
         Some("chooseOrder") => {
             effect["id"].is_string()
@@ -172,6 +175,18 @@ fn supports_known_effect(effect: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// The `randomInteger` range of a number chosen at random; `None` for a
+/// number its player chooses.
+fn random_number_range(effect: &Value) -> Option<Value> {
+    effect.get("selection")?;
+    let range = json!({
+        "kind": "randomInteger",
+        "minimum": integer_value(&effect["minimum"])?,
+        "maximum": integer_value(&effect["maximum"])?,
+    });
+    super::super::numeric_quantities::random_integer_supported(&range).then_some(range)
 }
 
 impl GameEngine {
@@ -510,16 +525,21 @@ impl GameEngine {
                     )
                     .unwrap_or(minimum)
                     .max(minimum);
-                let selected = self.choose_number(
-                    provider,
-                    format!("resolution:{}:{decision_id}", stack_object.id),
-                    player_id,
-                    decision_id.to_string(),
-                    minimum,
-                    maximum,
-                    "Choose an amount.".to_string(),
-                    Some(stack_object.card.instance_id.clone()),
-                )?;
+                // `at random` (CR 608.2d): the game picks the number, so no
+                // player is asked.
+                let selected = match random_number_range(effect) {
+                    Some(range) => self.draw_random_integer(&range)?,
+                    None => self.choose_number(
+                        provider,
+                        format!("resolution:{}:{decision_id}", stack_object.id),
+                        player_id,
+                        decision_id.to_string(),
+                        minimum,
+                        maximum,
+                        "Choose an amount.".to_string(),
+                        Some(stack_object.card.instance_id.clone()),
+                    )?,
+                };
                 decisions.insert(decision_id.to_string(), Value::from(selected));
                 // `that many` / `that much` reads the chosen number (CR 608.2d).
                 if let Some(binding) = effect["bind"].as_str() {
