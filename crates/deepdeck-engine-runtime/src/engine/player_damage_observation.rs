@@ -233,7 +233,7 @@ impl GameEngine {
         source: &str,
     ) {
         let grants_draw =
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(attachment, modifier)| {
                     value_kind(modifier) == Some("attachedDamageDraw")

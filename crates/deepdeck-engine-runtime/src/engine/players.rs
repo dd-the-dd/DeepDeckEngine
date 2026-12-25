@@ -471,7 +471,7 @@ impl GameEngine {
         let additional_count = if count == 0 {
             0
         } else {
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .filter(|(source, modifier)| {
                     source.controller == player_id
@@ -495,7 +495,7 @@ impl GameEngine {
                     && event.player_id.as_deref() == Some(player_id)
             });
         let mut per_draw: Vec<(bool, usize)> = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == player_id
@@ -523,7 +523,7 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn card_draw_is_prevented(&self, player_id: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(_, modifier)| value_kind(modifier) == Some("preventPlayersDrawCards"))
             || self.static_draw_limit_reached(player_id)

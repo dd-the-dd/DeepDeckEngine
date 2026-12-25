@@ -502,4 +502,23 @@ fn closed_production_bound_counts_a_filter_net_of_the_mana_it_spends() {
     assert!(cannot_pay("{4}"));
     // It may still turn one unit blue, never two.
     assert!(cannot_pay("{U}{U}"));
+
+    // A land with both outputs makes the color or the extra unit, not both.
+    let outputs = [
+        ("land", &colorless, 0),
+        ("both", &colorless, 0),
+        ("both", &green, 1),
+    ];
+    let cannot_pay = |cost: &str| {
+        closed_production_cannot_pay(
+            &requirement(cost),
+            std::iter::once("C"),
+            outputs
+                .iter()
+                .map(|(source, output, spent)| (*source, output.as_slice(), *spent)),
+        )
+    };
+    assert!(!cannot_pay("{3}"));
+    assert!(!cannot_pay("{1}{G}"));
+    assert!(cannot_pay("{2}{G}"));
 }

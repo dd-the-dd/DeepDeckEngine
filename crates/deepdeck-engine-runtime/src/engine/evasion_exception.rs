@@ -26,7 +26,7 @@ impl GameEngine {
     /// Whether an active static exception lets `attacker` be blocked as
     /// though it didn't have the evasion `keyword`.
     pub(super) fn block_evasion_ignored(&self, attacker: &CardInstance, keyword: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("ignoreBlockEvasion")

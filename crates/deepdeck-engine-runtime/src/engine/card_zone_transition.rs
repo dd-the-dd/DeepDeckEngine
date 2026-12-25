@@ -648,6 +648,8 @@ impl GameEngine {
         >,
         provider: Option<&mut dyn super::DecisionProvider>,
     ) -> Result<PreparedGraveyardDestination, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         use super::replacement_pipeline::{GraveyardReplacementOrigin, ReplacedGraveyardZone};
         use super::*;
         // The finality counter is one of the proposed graveyard-destination
@@ -659,7 +661,7 @@ impl GameEngine {
         proposals.extend(self.propose_graveyard_destination_replacements(
             card,
             &graveyard_owner_id,
-            &self.battlefield_static_modifiers(),
+            &self.shared_battlefield_static_modifiers(),
         ));
         let selected = self.select_graveyard_destination_proposal(card, &proposals, provider)?;
         Ok(match selected {

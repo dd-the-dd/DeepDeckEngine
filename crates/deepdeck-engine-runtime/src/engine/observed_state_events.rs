@@ -171,28 +171,32 @@ impl GameEngine {
     /// Every battlefield observer of `state` for `observed`, in battlefield
     /// order, each bound to the observed permanent.
     fn publish_observed_state(&mut self, state: ObservedState<'_>, observed: &CardInstance) {
-        let triggers = self
-            .state
-            .players
-            .iter()
-            .filter(|player| !player.has_lost)
-            .flat_map(|player| player.battlefield.iter())
-            .flat_map(|source| {
-                self.effective_rules(source)
-                    .iter()
-                    .filter(|rule| {
-                        triggered_rule_supported(rule)
-                            && self.rule_active_for_source(source, rule)
-                            && triggered_event_variants(&rule["event"])
-                                .iter()
-                                .any(|event| {
-                                    self.observed_state_matches(event, state, source, observed)
-                                })
-                    })
-                    .map(|rule| (source.clone(), rule.clone()))
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
+        let triggers = self.sharing_static_modifiers(|engine| {
+            engine
+                .state
+                .players
+                .iter()
+                .filter(|player| !player.has_lost)
+                .flat_map(|player| player.battlefield.iter())
+                .flat_map(|source| {
+                    engine
+                        .effective_rules(source)
+                        .iter()
+                        .filter(|rule| {
+                            triggered_rule_supported(rule)
+                                && engine.rule_active_for_source(source, rule)
+                                && triggered_event_variants(&rule["event"])
+                                    .iter()
+                                    .any(|event| {
+                                        engine
+                                            .observed_state_matches(event, state, source, observed)
+                                    })
+                        })
+                        .map(|rule| (source.clone(), rule.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        });
         let mut decisions = BTreeMap::from([
             (
                 "triggeringPermanentId".to_string(),

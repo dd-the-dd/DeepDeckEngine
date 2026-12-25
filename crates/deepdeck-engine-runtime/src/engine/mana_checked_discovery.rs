@@ -67,6 +67,8 @@ impl GameEngine {
         include_nontrivial_costs: bool,
         context: &ManaProjectionContext<'_>,
     ) -> Result<CheckedManaActivationPlan, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let fail = |state: &str, detail: &str| {
             EngineError::new(format!(
                 "unsupported checked mana discovery: source={} state={state} {detail}",

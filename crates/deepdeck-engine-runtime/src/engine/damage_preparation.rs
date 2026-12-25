@@ -502,7 +502,7 @@ impl GameEngine {
                 .is_some_and(|(source_controller, _, _, _)| source_controller != player_id)
         {
             let prevented = self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .filter(|(modifier_source, modifier)| {
                     modifier_source.controller == *player_id

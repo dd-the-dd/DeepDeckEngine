@@ -452,6 +452,8 @@ impl GameEngine {
         permanent: &CardInstance,
         card_type: &str,
     ) -> bool {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         if card_type.eq_ignore_ascii_case("Creature")
             && keyword_programs::reconfigured_while_attached(permanent)
         {

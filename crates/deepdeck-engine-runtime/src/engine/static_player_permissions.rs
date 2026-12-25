@@ -481,7 +481,7 @@ impl GameEngine {
     /// The fewest creatures one declaration may hold for `role` (`attack` or
     /// `block`), or `usize::MAX` without a limit (CR 508.1c, 509.1c).
     pub(super) fn combat_participant_limit(&self, role: &str) -> usize {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(_, modifier)| {
                 value_kind(modifier) == Some("combatParticipantLimit")
@@ -497,7 +497,7 @@ impl GameEngine {
     /// pay the tap-symbol costs of the selected creatures it controls despite
     /// summoning sickness.
     pub(super) fn activates_as_though_haste(&self, permanent: &CardInstance) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("activateAsThoughHaste")

@@ -311,7 +311,7 @@ impl GameEngine {
         player_id: &str,
         definition: &CardDefinition,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 source.controller == player_id

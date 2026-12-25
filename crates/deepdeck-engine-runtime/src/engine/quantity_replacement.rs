@@ -474,7 +474,7 @@ impl GameEngine {
     }
 
     pub(super) fn quantity_replacements_active(&self) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(_, m)| value_kind(m) == Some("replaceEventQuantity"))
             || self

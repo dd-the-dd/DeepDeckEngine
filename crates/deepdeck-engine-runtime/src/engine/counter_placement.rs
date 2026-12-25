@@ -24,7 +24,7 @@ impl GameEngine {
         self.static_counter_prohibited(permanent, counter)
             || (counter == "-1/-1"
                 && self
-                    .battlefield_static_modifiers()
+                    .shared_battlefield_static_modifiers()
                     .iter()
                     .any(|(source, modifier)| {
                         source.controller == permanent.controller

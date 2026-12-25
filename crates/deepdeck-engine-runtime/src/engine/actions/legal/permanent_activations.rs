@@ -527,7 +527,7 @@ impl GameEngine {
                     );
                     if loyalty_change != 0 && has_card_type(&permanent.definition, "Planeswalker") {
                         let loyalty_tax = self
-                            .battlefield_static_modifiers()
+                            .shared_battlefield_static_modifiers()
                             .iter()
                             .filter(|(source, modifier)| {
                                 source.controller != player.id

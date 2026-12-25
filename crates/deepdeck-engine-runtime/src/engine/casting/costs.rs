@@ -212,7 +212,7 @@ impl GameEngine {
     ) -> bool {
         printed_keyword_abilities(card).any(convoke_ability_supported)
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     source.controller == controller_id
@@ -239,7 +239,7 @@ impl GameEngine {
     ) -> bool {
         printed_keyword_abilities(card).any(improvise_ability_supported)
             || self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     source.controller == controller_id
@@ -273,7 +273,7 @@ impl GameEngine {
             })
             .count();
         let granted = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == controller_id
@@ -497,7 +497,7 @@ impl GameEngine {
         }
         costs.extend(keyword_programs::entwine_mana_costs(card, decisions));
         let damping_spheres = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(_, modifier)| value_kind(modifier) == Some("dampingSphereSpellTax"))
             .count();

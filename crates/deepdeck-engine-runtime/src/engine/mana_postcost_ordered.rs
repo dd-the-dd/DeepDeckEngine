@@ -68,6 +68,17 @@ pub(super) struct OrderedManaState {
     pub order_free: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    static PROJECTED_MANA_WORLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many game states this thread's ordered payment searches projected.
+#[cfg(test)]
+pub(super) fn projected_mana_worlds() -> usize {
+    PROJECTED_MANA_WORLDS.with(std::cell::Cell::get)
+}
+
 /// The worlds after each activation of the current search path, so a
 /// projection applies one activation to its parent's world instead of
 /// replaying the whole prefix on a fresh copy of the game.
@@ -643,7 +654,7 @@ impl GameEngine {
     /// activation spends. Only then may a filter join the closed bound.
     fn activation_costs_are_printed(&self) -> bool {
         !self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(_, modifier)| {
                 matches!(
@@ -919,6 +930,10 @@ impl GameEngine {
         excluded_sources: &BTreeSet<String>,
         stop_at_failure: bool,
     ) -> Result<OrderedWorldProjection, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
+        #[cfg(test)]
+        PROJECTED_MANA_WORLDS.with(|count| count.set(count.get() + 1));
         let shadow = self;
         let player = shadow
             .state
@@ -990,6 +1005,7 @@ impl GameEngine {
         )?;
         let mut entries = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut paid = mana_postcost_preview::PaidActivationShadow::default();
         let classes = if fixed_world.is_some() {
             shadow.interchangeable_permanents(player, &plans)
         } else {
@@ -1009,6 +1025,7 @@ impl GameEngine {
                 &classes,
                 &context,
                 &mut seen,
+                &mut paid,
             );
             match entry {
                 Ok(projected) => entries.extend(projected),
@@ -1082,6 +1099,7 @@ impl GameEngine {
         classes: &BTreeMap<String, usize>,
         context: &mana_projection_context::ManaProjectionContext<'_>,
         seen: &mut BTreeSet<String>,
+        paid: &mut mana_postcost_preview::PaidActivationShadow,
     ) -> Result<Vec<ProjectedManaEntry>, EngineError> {
         let shadow = self;
         let (p, c) = shadow
@@ -1113,9 +1131,11 @@ impl GameEngine {
             .ok_or_else(|| {
                 EngineError::new("ordered mana declaration has no certified producer")
             })?;
-        let postcost = match shadow
-            .postcost_choices_for_declared_action(action, &declaration_choice)?
-        {
+        let postcost = match shadow.postcost_choices_for_declared_action(
+            action,
+            &declaration_choice,
+            paid,
+        )? {
             mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
             mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider { request_id } => {
                 return Ok(vec![ProjectedManaEntry::Deferred {

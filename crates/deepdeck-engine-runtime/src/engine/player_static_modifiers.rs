@@ -216,7 +216,7 @@ impl GameEngine {
     /// Whether an active static modifier of `kind` applies to `player_id`
     /// through its `player` population.
     pub(super) fn player_static_modifier_present(&self, player_id: &str, kind: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some(kind)
@@ -235,7 +235,7 @@ impl GameEngine {
             return maximum;
         }
         let adjustment = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 value_kind(modifier) == Some("modifyMaximumHandSize")
@@ -309,7 +309,7 @@ impl GameEngine {
             && self.state.stack.is_empty();
         !sorcery_timing
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("castOnlyAtSorceryTiming")
@@ -323,7 +323,7 @@ impl GameEngine {
         player_id: &str,
         card: &CardDefinition,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 modifier.get("where").is_some()
@@ -344,7 +344,7 @@ impl GameEngine {
                     && event.player_id.as_deref() == Some(player_id)
             })
             .count();
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("drawLimitPerTurn")

@@ -133,7 +133,7 @@ impl GameEngine {
                         .is_some_and(|turn| turn < u64::from(self.state.turn_number)))
         });
         let optional_untap_ids = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == active_player_id

@@ -160,18 +160,19 @@ impl GameEngine {
         source_card: Option<&CardInstance>,
         combat: bool,
     ) -> Option<(Option<String>, Option<String>)> {
-        let prevented = self
-            .battlefield_static_modifiers()
-            .iter()
-            .any(|(owner, modifier)| {
-                value_kind(modifier) == Some("preventScopedDamage")
-                    && damage_kind_matches(modifier, combat)
-                    && self.scoped_prevention_recipient_matches(owner, modifier, target)
-                    && modifier.get("sources").is_none_or(|sources| {
-                        source_card
-                            .is_some_and(|card| Self::static_selector_matches(owner, sources, card))
-                    })
-            });
+        let prevented =
+            self.shared_battlefield_static_modifiers()
+                .iter()
+                .any(|(owner, modifier)| {
+                    value_kind(modifier) == Some("preventScopedDamage")
+                        && damage_kind_matches(modifier, combat)
+                        && self.scoped_prevention_recipient_matches(owner, modifier, target)
+                        && modifier.get("sources").is_none_or(|sources| {
+                            source_card.is_some_and(|card| {
+                                Self::static_selector_matches(owner, sources, card)
+                            })
+                        })
+                });
         if !prevented {
             return None;
         }
@@ -191,7 +192,7 @@ impl GameEngine {
     /// the damage recipient and whose new recipient is a permanent on the
     /// battlefield other than that recipient.
     pub(super) fn scoped_static_redirection(&self, target: &TargetRef) -> Option<String> {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .filter(|(_, modifier)| value_kind(modifier) == Some("redirectScopedDamage"))
             .find_map(|(owner, modifier)| {
@@ -263,7 +264,7 @@ impl GameEngine {
         source_card: Option<&CardInstance>,
         combat: Option<bool>,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(owner, modifier)| {
                 value_kind(modifier) == Some(UNPREVENTABLE_DAMAGE)
@@ -292,7 +293,7 @@ impl GameEngine {
             .checked_sub(amount)
             .ok_or_else(|| EngineError::new("damage life overflow"))?;
         let floor = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(owner, modifier)| {
                 value_kind(modifier) == Some(DAMAGE_LIFE_TOTAL_FLOOR)

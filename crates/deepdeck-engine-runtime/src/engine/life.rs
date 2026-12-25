@@ -462,7 +462,7 @@ impl GameEngine {
     /// `playerActionRestriction` forbids it for its one player while it lasts
     /// (CR 611.2a).
     pub(super) fn player_action_prohibited(&self, player_id: &str, action: &str) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 value_kind(modifier) == Some("prohibitPlayerAction")
@@ -518,7 +518,7 @@ impl GameEngine {
         let multiplier = if prevented {
             1
         } else {
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .filter(|(source, modifier)| {
                     source.controller == player_id

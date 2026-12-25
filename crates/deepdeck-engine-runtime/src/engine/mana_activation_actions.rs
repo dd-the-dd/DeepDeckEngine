@@ -89,6 +89,7 @@ impl GameEngine {
     ) -> Result<Vec<LegalAction>, EngineError> {
         let mut actions = Vec::new();
         let mut refined_declarations = BTreeSet::new();
+        let mut paid = mana_postcost_preview::PaidActivationShadow::default();
         for action in declared {
             let id = action
                 .card_instance_id
@@ -123,25 +124,26 @@ impl GameEngine {
                             == action.decisions.get("manaSpendRestriction")
                 })
                 .ok_or_else(|| EngineError::new("declared mana output has no producer"))?;
-            let postcost = match self.postcost_choices_for_declared_action(&action, &choice)? {
-                mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
-                mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider {
-                    request_id,
-                } => {
-                    let mut unresolved = action;
-                    unresolved
-                        .decisions
-                        .insert("manaDeclaredOutput".to_string(), json!(symbols));
-                    unresolved.decisions.insert("manaProductionPreview".to_string(), json!({
+            let postcost =
+                match self.postcost_choices_for_declared_action(&action, &choice, &mut paid)? {
+                    mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
+                    mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider {
+                        request_id,
+                    } => {
+                        let mut unresolved = action;
+                        unresolved
+                            .decisions
+                            .insert("manaDeclaredOutput".to_string(), json!(symbols));
+                        unresolved.decisions.insert("manaProductionPreview".to_string(), json!({
                         "kind":"deferredNeedsProvider", "certified":false, "requestId":request_id,
                     }));
-                    // manaProduced is retained as the historical declaration
-                    // selection hint only. The typed marker denies any claim
-                    // that its quantity/type is an executable post-cost fact.
-                    actions.push(unresolved);
-                    continue;
-                }
-            };
+                        // manaProduced is retained as the historical declaration
+                        // selection hint only. The typed marker denies any claim
+                        // that its quantity/type is an executable post-cost fact.
+                        actions.push(unresolved);
+                        continue;
+                    }
+                };
             for (index, result) in postcost.into_iter().enumerate() {
                 let mut refined = action.clone();
                 refined.id = format!("{}:postcost:{index}", action.id);
