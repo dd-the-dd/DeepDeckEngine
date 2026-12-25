@@ -771,7 +771,7 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
     // counted exile (`exiles a card from their hand`) has no reader yet.
     let is_referenced_exile =
         crate::oracle::canonical::automata::lemma_at(cursor, VerbLemma::Exile, agreement)
-            && referenced_card_operand_follows(cursor);
+            && referenced_card_operand_follows(cursor, false);
     let is_proliferate = verb == "proliferate" || (!plural && verb == "proliferates");
     let is_counters = lemma == Some(VerbLemma::Get) && player_counters_follow(cursor);
     // `get(s) an emblem|a boon with "..."`: every player subject.
@@ -943,17 +943,17 @@ pub(in crate::oracle::canonical) fn try_recognize_player_action_with_object_ante
             crate::oracle::canonical::automata::verb_entry(VerbLemma::Exile)
                 .surface(agreement.form()),
         )?;
-        let cards = recognize_referenced_card_operand(cursor)?;
+        let cards = recognize_referenced_card_operand(cursor, false)?;
         SingularPlayerAction::ReferencedCards {
             verb: ReferencedCardVerb::Exile,
             cards,
         }
-    } else if lemma == Some(VerbLemma::Discard) && referenced_card_operand_follows(cursor) {
+    } else if lemma == Some(VerbLemma::Discard) && referenced_card_operand_follows(cursor, false) {
         cursor.enter("player-action.referenced-cards.discard");
         cursor.consume(
             super::verb_entry(super::VerbLemma::Discard).surface(other_form.agreement.form()),
         )?;
-        let cards = recognize_referenced_card_operand(cursor)?;
+        let cards = recognize_referenced_card_operand(cursor, false)?;
         SingularPlayerAction::ReferencedCards {
             verb: ReferencedCardVerb::Discard,
             cards,
@@ -1205,16 +1205,57 @@ fn recognize_coordinated_player_action(
 
 /// True when the verb at the cursor is followed by a bound card reference
 /// (`that card`, `it`, `them`, `those cards`) rather than a counted operand.
-fn referenced_card_operand_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+/// `discard those cards`, `discard the rest`, `you discard them`: the
+/// controller discards cards an earlier action of the same program bound
+/// (CR 701.9a). The same referenced-card action every player subject reads;
+/// `None` (nothing consumed) when no bound card reference follows the verb,
+/// leaving counted and whole-hand discards to the discard quantity child.
+pub(in crate::oracle::canonical) fn try_recognize_controller_referenced_discard(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> Option<MachineResult<PlayerActionNode>> {
+    let subject = usize::from(
+        cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("you")),
+    );
+    let verb = cursor.peek_ahead(subject)?;
+    if !is_verb_form(verb, VerbLemma::Discard, VerbForm::Base) {
+        return None;
+    }
+    let mut operand = cursor.clone();
+    operand.advance_to(operand.position() + subject).ok()?;
+    if !referenced_card_operand_follows(&operand, true) {
+        return None;
+    }
+    Some((|| {
+        cursor.enter("player-action.referenced-cards.discard");
+        cursor.advance_to(cursor.position() + subject + 1)?;
+        let cards = recognize_referenced_card_operand(cursor, true)?;
+        Ok(PlayerActionNode {
+            player: PlayerEffectSubject::Controller,
+            action: SingularPlayerAction::ReferencedCards {
+                verb: ReferencedCardVerb::Discard,
+                cards,
+            },
+        })
+    })())
+}
+
+fn referenced_card_operand_follows(cursor: &OracleTokenCursor<'_>, remainder: bool) -> bool {
     let mut trial = cursor.clone();
     if trial.advance_to(trial.position() + 1).is_err() {
         return false;
     }
-    recognize_referenced_card_operand(&mut trial).is_ok()
+    recognize_referenced_card_operand(&mut trial, remainder).is_ok()
 }
 
+/// `remainder`: `the rest` is read too. Only the controller's own discard
+/// reads it: the complement belongs to the controller's preceding choice in
+/// the same program step, while a performer population (`each player
+/// chooses ... and discards the rest`) would need one complement per member.
 fn recognize_referenced_card_operand(
     cursor: &mut OracleTokenCursor<'_>,
+    remainder: bool,
 ) -> MachineResult<CardCollectionReferenceNode> {
     cursor.enter("player-action.referenced-cards.operand");
     match try_recognize_card_collection_reference(cursor) {
@@ -1222,7 +1263,7 @@ fn recognize_referenced_card_operand(
             if matches!(
                 fragment.node,
                 CardCollectionReferenceNode::Selected | CardCollectionReferenceNode::Antecedent
-            ) =>
+            ) || (remainder && fragment.node == CardCollectionReferenceNode::Remainder) =>
         {
             Ok(fragment.node)
         }

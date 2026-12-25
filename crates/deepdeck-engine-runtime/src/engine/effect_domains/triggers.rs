@@ -131,6 +131,14 @@ fn supports_known_effect(effect: &Value) -> bool {
                         && effect.get("nextTurn").is_none()
                         && effect.get("thisTurnOnly").is_none()
                 })
+                // `that turn's STEP` (CR 500.7): the step of the extra turn
+                // an earlier action of the program created, no other turn's.
+                && effect.get("duringTurn").is_none_or(|turn| {
+                    super::super::extra_turn::created_turn_reference_supported(turn)
+                        && effect.get("nextTurn").is_none()
+                        && effect.get("thisTurnOnly").is_none()
+                        && effect.get("gameTurnOrdinal").is_none()
+                })
                 // References captured when the trigger is created (CR 603.7c).
                 && effect.get("captureReferences").is_none_or(
                     super::super::captured_binding::captured_references_supported,
@@ -680,6 +688,12 @@ impl GameEngine {
                 }
                 if let Some(ordinal) = effect["gameTurnOrdinal"].as_u64() {
                     modifier["gameTurnOrdinal"] = json!(ordinal);
+                }
+                // Only a step of the created turn wakes it; a turn the
+                // program did not create leaves a trigger that never does.
+                if let Some(turn) = effect.get("duringTurn") {
+                    modifier["duringCreatedTurnId"] =
+                        json!(self.resolve_created_turn(turn, bindings));
                 }
                 if let Some(condition) = intervening {
                     modifier["condition"] = condition;

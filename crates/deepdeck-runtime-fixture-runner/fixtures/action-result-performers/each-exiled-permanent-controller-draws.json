@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "action-result-performers/each-exiled-permanent-controller-draws",
+  "seed": 7211,
+  "rule": {
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    },
+    "effects": [
+      {
+        "bind": "actionResult:0",
+        "kind": "exilePermanent",
+        "permanent": {
+          "kind": "eachPermanent",
+          "where": {
+            "kind": "and",
+            "operands": [
+              {
+                "kind": "colorContains",
+                "value": "White"
+              },
+              {
+                "kind": "cardTypeContains",
+                "value": "Creature"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "bind": "performedObject1",
+        "kind": "forEachObject",
+        "objects": {
+          "binding": "actionResult:0",
+          "kind": "boundObjects"
+        },
+        "effects": [
+          {
+            "count": {
+              "kind": "integer",
+              "value": 1
+            },
+            "kind": "drawCards",
+            "performer": {
+              "kind": "controllerOf",
+              "object": {
+                "id": "performedObject1",
+                "kind": "boundValue"
+              }
+            },
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "initialState": {
+    "activePlayerId": "player-0",
+    "players": [
+      {
+        "id": "player-0",
+        "name": "Caster",
+        "manaPool": [
+          "W",
+          "W"
+        ],
+        "hand": [
+          {
+            "id": "martyrs-cry",
+            "name": "Martyr's Cry",
+            "typeLine": "Sorcery",
+            "manaCost": "{W}{W}"
+          }
+        ],
+        "library": [
+          {
+            "id": "p0-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p0-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p0-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p0-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Land"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "caster-white-knight",
+            "name": "White Knight",
+            "typeLine": "Creature — Human Knight",
+            "manaCost": "{W}{W}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      },
+      {
+        "id": "player-1",
+        "name": "Opponent",
+        "library": [
+          {
+            "id": "p1-library-0",
+            "name": "Library Card 0",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p1-library-1",
+            "name": "Library Card 1",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p1-library-2",
+            "name": "Library Card 2",
+            "typeLine": "Land"
+          },
+          {
+            "id": "p1-library-3",
+            "name": "Library Card 3",
+            "typeLine": "Land"
+          }
+        ],
+        "battlefield": [
+          {
+            "id": "opponent-white-knight-a",
+            "name": "White Knight",
+            "typeLine": "Creature — Human Knight",
+            "manaCost": "{W}{W}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "opponent-white-knight-b",
+            "name": "White Knight",
+            "typeLine": "Creature — Human Knight",
+            "manaCost": "{W}{W}",
+            "power": "2",
+            "toughness": "2"
+          },
+          {
+            "id": "opponent-green-bear",
+            "name": "Green Bear",
+            "typeLine": "Creature — Bear",
+            "manaCost": "{1}{G}",
+            "power": "2",
+            "toughness": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "player-0",
+      "sourceDefinitionId": "martyrs-cry"
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "exile",
+      "definitionId": "opponent-white-knight-a",
+      "equals": true
+    },
+    {
+      "kind": "zoneContains",
+      "playerId": "player-1",
+      "zone": "battlefield",
+      "definitionId": "opponent-green-bear",
+      "equals": true
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "player-1",
+      "zone": "hand",
+      "equals": 2
+    },
+    {
+      "kind": "stackDepth",
+      "equals": 0
+    }
+  ]
+}

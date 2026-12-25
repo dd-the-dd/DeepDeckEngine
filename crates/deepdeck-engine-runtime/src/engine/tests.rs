@@ -21154,6 +21154,9 @@ mod player_performers_runtime;
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
+#[path = "tests/created_turn_runtime.rs"]
+mod created_turn_runtime;
+
 #[path = "tests/player_designations_runtime.rs"]
 mod player_designations_runtime;
 

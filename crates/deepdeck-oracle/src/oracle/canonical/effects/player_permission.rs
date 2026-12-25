@@ -20,6 +20,12 @@ fn lower_temporary_rule_duration(
             player: LocalPlayerReference::Controller,
         }) => Ok(json!({"kind": "untilEndOfNextTurn", "player": controller()})),
         TemporaryRuleDuration::RestOfGame => Ok(json!({"kind": "restOfGame"})),
+        // CR 500.7, 611.2a: the extra turn an earlier action of the program
+        // created, bound once the program is lowered (`created_turn.rs`).
+        TemporaryRuleDuration::Effect(EffectDurationNode::DuringCreatedTurn) => Ok(json!({
+            "kind": "duringCreatedTurn",
+            "turn": super::created_turn_reference(),
+        })),
         TemporaryRuleDuration::UntilUsed | TemporaryRuleDuration::Effect(_) => {
             Err(TargetlessLoweringError::UnsupportedPermissionLifetime)
         }
@@ -88,6 +94,15 @@ fn lower_temporary_rule_modifiers(
         TemporaryRuleNode::SpellCounterProhibition(subject) => {
             let cursor = OracleTokenCursor::new("temporary-rule.lowering", &[]);
             lower_spell_set_counter_prohibition(&cursor, subject)
+                .map(|modifier| vec![modifier])
+                .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
+        }
+        // CR 601.2f, 611.2a: the printed spell-population reduction's
+        // modifier, read while each matching spell's total cost is
+        // determined as long as the rule lasts.
+        TemporaryRuleNode::SpellCostReduction(node) => {
+            let mut cursor = OracleTokenCursor::new("temporary-rule.lowering", &[]);
+            lower_spell_population_reduction_modifier(&mut cursor, node)
                 .map(|modifier| vec![modifier])
                 .map_err(|_| TargetlessLoweringError::UnsupportedEffect)
         }

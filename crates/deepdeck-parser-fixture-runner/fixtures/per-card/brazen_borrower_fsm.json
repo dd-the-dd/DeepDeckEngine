@@ -281,7 +281,7 @@
       }
     },
     {
-      "id": "omen-part-still-refuses-with-its-own-layout-reason",
+      "id": "omen-part-is-linked-to-its-layout-runtime",
       "request": {
         "cardName": "Omen Drake // Fair Wind",
         "typeLine": "Creature — Drake // Sorcery — Omen",
@@ -312,8 +312,8 @@
         ]
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
+        "outcome": "success",
+        "cardStatus": "canonical",
         "abilityCount": 2,
         "abilities": [
           {
@@ -329,25 +329,10 @@
           },
           {
             "index": 1,
-            "status": "unsupported",
+            "status": "canonical",
             "recognizer": "native",
             "abilityType": "spellAbility",
             "noUnknownTokens": true
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "card_layout_runtime_missing",
-            "automaton": "card-face-factory",
-            "state": "card-structure.omen-runtime",
-            "expected": "a runtime for the Omen layout's resolution rule"
-          },
-          {
-            "code": "card_layout_runtime_missing",
-            "automaton": "card-face-factory",
-            "state": "card-structure.omen-runtime",
-            "expected": "a runtime for the Omen layout's resolution rule"
           }
         ],
         "resultAssertions": [
@@ -359,10 +344,6 @@
               "lineStart": 0,
               "lineEnd": 0
             }
-          },
-          {
-            "pointer": "/abilities/1/rule",
-            "absent": true
           },
           {
             "pointer": "/abilities/1/source",

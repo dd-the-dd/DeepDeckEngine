@@ -1529,6 +1529,19 @@ fn parse_existing_native_rule(
         };
     }
 
+    if claims_promoted_mana_cleave_family(input) {
+        return match parse_promoted_mana_cleave(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
+
     if claims_promoted_mana_overload_family(input) {
         return match parse_promoted_mana_overload(input) {
             Ok(draft) => CanonicalParseOutcome::Parsed {

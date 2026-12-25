@@ -3,6 +3,11 @@
 //! characteristic modifiers. Each added characteristic is its own primitive;
 //! the affected-object selector is supplied unchanged by the static parent.
 use super::super::*;
+use crate::oracle::characteristic_vocabulary::land_subtype_ir_names;
+
+/// The basic land types (CR 205.3i, 305.6), excluded from `every nonbasic
+/// land type`.
+const BASIC_LAND_TYPE_NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// Returns one modifier per characteristic change, or the unsupported part.
 /// `objects_are_lands` is the parent's proof that every affected object is a
@@ -45,6 +50,28 @@ pub(in crate::oracle::canonical) fn lower_continuous_type_change(
             "kind": "addAllBasicLandTypes",
             "objects": objects.clone(),
         }));
+    }
+    if node.all_nonbasic_land_types {
+        // CR 205.3i: every registered land type but the five basic ones,
+        // one additive layer-4 subtype each. Without `in addition to`, only
+        // the source's own statement (`This land is every nonbasic land
+        // type.`) is accepted: a characteristic-defining ability (CR 604.3)
+        // states the object's own land types, so nothing is replaced.
+        if !additive && *objects != self_ref() {
+            return Err(
+                "`in addition to their other types` after `every nonbasic land type` of other objects",
+            );
+        }
+        for land_type in land_subtype_ir_names()
+            .iter()
+            .filter(|land_type| !BASIC_LAND_TYPE_NAMES.contains(land_type))
+        {
+            modifiers.push(json!({
+                "kind": "addSubtype",
+                "objects": objects.clone(),
+                "subtype": land_type,
+            }));
+        }
     }
     if node
         .card_types
@@ -175,6 +202,7 @@ pub(in crate::oracle::canonical) fn lower_continuous_characteristic_complement(
         subtypes: node.subtypes.clone(),
         card_types: node.card_types.clone(),
         all_basic_land_types: false,
+        all_nonbasic_land_types: false,
         retention: if node.retention.retains_prior_types() {
             TypeChangeRetention::InAdditionToOtherTypes
         } else {

@@ -20,7 +20,7 @@ pub(super) fn rule_supported(rule: &Value) -> bool {
     match value_kind(rule) {
         Some("spellAbility") => spell_rule_supported(rule),
         Some("prepareSpell") => prepare_spell_rule_supported(rule),
-        Some("adventureSpell") => adventure::adventure_spell_rule_supported(rule),
+        Some("adventureSpell" | "omenSpell") => adventure::alternative_spell_rule_supported(rule),
         Some("manaAbility") => mana_rule_supported(rule),
         Some("replacementEffect") => replacement_rule_supported(rule),
         Some("activatedAbility") => activated_rule_supported(rule),

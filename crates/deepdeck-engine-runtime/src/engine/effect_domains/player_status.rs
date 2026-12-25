@@ -14,7 +14,12 @@ pub(in crate::engine) const RESTRICTED_PLAYER_ACTIONS: &[&str] = &["gainLife", "
 
 fn supports_known_effect(effect: &Value) -> bool {
     match value_kind(effect) {
-        Some("grantExtraTurn") => player_reference_supported(&effect["player"]),
+        // `bindTurn`: the binding under which the created turn's identity
+        // is recorded for a later `that turn` reader (CR 500.7).
+        Some("grantExtraTurn") => {
+            player_reference_supported(&effect["player"])
+                && effect.get("bindTurn").is_none_or(Value::is_string)
+        }
         Some("grantNoMaximumHandSize") => player_reference_supported(&effect["player"]),
         Some("loseGame" | "winGame") => player_reference_supported(&effect["player"]),
         // CR 723.1: no operand; the turn domain owns the action.
@@ -224,11 +229,19 @@ impl GameEngine {
                 if let Some(player_id) =
                     self.resolve_player(&effect["player"], stack_object, bindings)
                 {
-                    self.state.rule_modifiers.push(json!({
+                    let mut modifier = json!({
                         "kind": "extraTurnForPlayer",
                         "playerId": player_id,
                         "afterTurn": self.state.turn_number,
-                    }));
+                    });
+                    // The created turn's identity, which a later `that
+                    // turn` reader of the same program resolves (CR 500.7).
+                    if let Some(binding) = effect.get("bindTurn").and_then(Value::as_str) {
+                        let turn_id = self.next_created_turn_id();
+                        modifier["createdTurnId"] = json!(turn_id);
+                        bindings.insert(binding.to_string(), RuntimeBinding::Integer(turn_id));
+                    }
+                    self.state.rule_modifiers.push(modifier);
                 }
             }
             Some("ventureDungeon") => {

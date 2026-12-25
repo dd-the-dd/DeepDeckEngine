@@ -97,12 +97,26 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "cast"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilNextTurn"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "reduceCastingCost"
+              }
+            ]
           }
         ]
       }
@@ -143,8 +157,8 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "object-set.complete",
-            "found": "cost"
+            "state": "duration.point-or-possessor",
+            "found": "a"
           }
         ]
       }
