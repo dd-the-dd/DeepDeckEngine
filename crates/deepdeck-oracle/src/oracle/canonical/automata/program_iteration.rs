@@ -10,7 +10,7 @@
 //! SetAnaphor      := "them" | "those" NOUN-PHRASE
 //! RepeatProcess   := "repeat" "this" "process" [Bound]
 //!                  | "repeat" "the" "following" "process" Amount "times"
-//! Bound           := "once" | Amount "more" "times"
+//! Bound           := "once" | "twice" | Amount "more" "times" | "any" "number" "of" "times"
 //! ```
 //!
 //! The introducers are structural: the sequence owns the sentence whose
@@ -473,7 +473,7 @@ fn bounded_amount(
 
 /// Reads one repetition instruction. Every bound or qualifier this reader
 /// does not type (`for each opponent`, `for an enchantment`, `except ...`,
-/// `until ...`, `any number of times`) fails here explicitly.
+/// `until ...`) fails here explicitly.
 pub(in crate::oracle::canonical) fn recognize_repeat_process(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<RepeatProcessNode> {
@@ -512,6 +512,12 @@ pub(in crate::oracle::canonical) fn recognize_repeat_process(
         cursor.consume_phrase(&["more", "times"])?;
         Some(amount)
     } else {
+        // `any number of times` states the unbounded repetition explicitly:
+        // the process is performed again each time its repetition step is
+        // reached (an enclosing `you may` asks before each one).
+        if word_at(cursor, 0, "any") {
+            cursor.consume_phrase(&["any", "number", "of", "times"])?;
+        }
         None
     };
     cursor.enter("effect.repeat-process.complete");

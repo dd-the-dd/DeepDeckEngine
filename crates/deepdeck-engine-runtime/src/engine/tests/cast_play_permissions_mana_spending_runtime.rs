@@ -571,6 +571,100 @@ fn a_spent_mana_rider_protects_only_the_matching_spell_it_pays_for() {
     }
 }
 
+/// `If any of that mana is spent on a creature spell, it gains haste until
+/// end of turn` (Arena of Glory, Generator Servant; CR 106.6, 611.2a): the
+/// mana pays for anything; only a matching spell it pays for records the
+/// keywords in its payment, from the land and from the pool alike.
+#[test]
+fn a_spent_mana_rider_grants_keywords_only_to_the_matching_spell() {
+    let rules = parsed_rules(
+        "Haste Font",
+        "Land",
+        "",
+        "{T}: Add {R}. If that mana is spent on a creature spell, it gains haste until end of turn.",
+    );
+    let mana_rule = rules
+        .iter()
+        .find(|rule| rule["kind"] == "manaAbility")
+        .expect("a mana ability")
+        .clone();
+    assert!(rule_is_executable(&mana_rule), "{mana_rule:#}");
+    let restriction = mana_rule["effects"][0]["spendRestriction"].clone();
+    assert!(restriction.get("kind").is_none(), "{restriction:#}");
+    assert_eq!(
+        restriction["spentOnSpellGains"]["keywords"],
+        json!(["haste"]),
+        "{restriction:#}"
+    );
+    assert!(mana_spend_restriction_supported(&restriction));
+    let instant = definition("instant", "Instant", vec![]);
+    let creature = definition("creature", "Creature — Bear", vec![]);
+
+    let land = definition("font", "Land", vec![mana_rule]);
+    let mut e = engine();
+    put_onto_battlefield(&mut e, 0, &land);
+    let plan = |e: &GameEngine, spell: &CardDefinition| {
+        let mut resolve = |source: &CardInstance, spending: Option<&CardDefinition>| {
+            Ok::<_, Infallible>(e.mana_choices_for_permanent(source, spending, false, false))
+        };
+        e.try_plan_mana_payment(
+            0,
+            &["{1}".to_string()],
+            &BTreeSet::new(),
+            Some(spell),
+            None,
+            Some("hand"),
+            &mut resolve,
+        )
+        .expect("infallible")
+        .expect("the land pays {1}")
+    };
+    for (spell, keywords) in [(&creature, vec!["haste"]), (&instant, vec![])] {
+        let payment = plan(&e, spell);
+        assert_eq!(
+            payment.spent_spell_keywords, keywords,
+            "{}",
+            spell.type_line
+        );
+        assert!(!payment.cant_be_countered);
+        let decision = mana_payment_decision(&payment);
+        let metadata = decision
+            .as_array()
+            .and_then(|entries| {
+                entries
+                    .iter()
+                    .find(|entry| entry["kind"] == "manaPaymentMetadata")
+            })
+            .cloned()
+            .unwrap_or(Value::Null);
+        if keywords.is_empty() {
+            assert!(metadata.get("spentSpellKeywords").is_none(), "{decision:#}");
+        } else {
+            assert_eq!(
+                metadata["spentSpellKeywords"],
+                json!(keywords),
+                "{decision:#}"
+            );
+        }
+    }
+
+    // The same unit floating in the pool keeps its rider.
+    let mut e = engine();
+    e.state.players[0].mana_pool = vec![FloatingMana {
+        symbol: "R".to_string(),
+        spend_restriction: Some(restriction),
+    }];
+    for (spell, keywords) in [(&creature, vec!["haste"]), (&instant, vec![])] {
+        let payment = plan(&e, spell);
+        assert_eq!(
+            payment.spent_spell_keywords, keywords,
+            "{}",
+            spell.type_line
+        );
+        assert_eq!(payment.pool_indices, vec![0]);
+    }
+}
+
 struct FirstOption;
 
 impl DecisionProvider for FirstOption {

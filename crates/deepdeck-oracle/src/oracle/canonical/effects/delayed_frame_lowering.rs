@@ -1014,6 +1014,12 @@ fn lower_delayed_trigger(
                     install["turnOf"] = controller();
                     install["gameTurnOrdinal"] = json!(1);
                 }
+                // `that turn's STEP` (CR 500.7): only that step of the extra
+                // turn an earlier action created, bound once the program is
+                // lowered (`created_turn.rs`).
+                DelayedStepTurnNode::CreatedTurn => {
+                    install["duringTurn"] = super::created_turn_reference();
+                }
             }
             install
         }

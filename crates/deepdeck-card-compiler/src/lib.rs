@@ -296,8 +296,9 @@ pub fn compile_related_token_definition(token: &Value) -> Result<Option<CardDefi
 }
 
 /// The spell part linked to the selected primary part, with the rule kind that
-/// carries it: a prepare spell (`prepareSpell`) or an Adventure
-/// (`adventureSpell`, CR 716). Other layouts link no spell part.
+/// carries it: a prepare spell (`prepareSpell`), an Adventure
+/// (`adventureSpell`, CR 716) or an Omen (`omenSpell`, CR 721). Other
+/// layouts link no spell part.
 fn linked_spell_face_id<'a>(
     parser_result: &'a OracleCardParseResult,
     selected_face_id: Option<&str>,
@@ -306,6 +307,7 @@ fn linked_spell_face_id<'a>(
     let (spell_role, rule_kind) = match structure.kind {
         CardStructureKind::Preparation => (CardPartRole::PreparedSpell, "prepareSpell"),
         CardStructureKind::Adventure => (CardPartRole::AdventureSpell, "adventureSpell"),
+        CardStructureKind::Omen => (CardPartRole::OmenSpell, "omenSpell"),
         _ => return None,
     };
     let primary = structure
@@ -626,14 +628,17 @@ pub fn compile_playable_card(input: PlayableCardInput) -> Result<PlayableCardCom
     // Fail before selecting a partial face or accepting an empty rule vector.
     let structure = plan_card_structure(&input.oracle)
         .map_err(|failure| format!("{}: {}", failure.code, failure.message))?;
-    // A linked spell part (an Adventure, CR 716.2; a prepare spell) is cast
+    // A linked spell part (an Adventure, CR 716.2; an Omen, CR 721.1; a
+    // prepare spell) is cast
     // through its card, never played as a card of its own.
     if let Some(face_id) = input.face_id.as_deref()
         && structure.parts.iter().any(|part| {
             part.face_id.as_deref() == Some(face_id)
                 && matches!(
                     part.role,
-                    CardPartRole::AdventureSpell | CardPartRole::PreparedSpell
+                    CardPartRole::AdventureSpell
+                        | CardPartRole::OmenSpell
+                        | CardPartRole::PreparedSpell
                 )
         })
     {

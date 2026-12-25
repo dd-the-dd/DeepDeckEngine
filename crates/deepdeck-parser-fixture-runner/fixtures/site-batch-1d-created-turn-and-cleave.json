@@ -1,0 +1,467 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/site-batch-1d-created-turn-and-cleave",
+  "cases": [
+    {
+      "id": "exact-alchemists-gambit-cleave-and-created-turn",
+      "request": {
+        "cardName": "Alchemist's Gambit",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Cleave {4}{U}{U}{R} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTake an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/kind",
+                "equals": "alternativeCost"
+              },
+              {
+                "pointer": "/ability/mode",
+                "equals": "cleave"
+              },
+              {
+                "pointer": "/ability/costs/0/manaCost",
+                "equals": "{4}{U}{U}{R}"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "conditionalEffect"
+              },
+              {
+                "pointer": "/effects/0/condition",
+                "equals": {
+                  "kind": "wasCastWithAlternativeCost",
+                  "mode": "cleave"
+                }
+              },
+              {
+                "pointer": "/effects/0/else/0/kind",
+                "equals": "grantExtraTurn"
+              },
+              {
+                "pointer": "/effects/0/else/0/bindTurn",
+                "equals": "createdTurn"
+              },
+              {
+                "pointer": "/effects/0/else/1/duration",
+                "equals": {
+                  "kind": "duringCreatedTurn",
+                  "turn": {
+                    "kind": "createdTurn",
+                    "binding": "createdTurn"
+                  }
+                }
+              },
+              {
+                "pointer": "/effects/0/else/1/modifiers/0/ability",
+                "equals": "damageCannotBePrevented"
+              },
+              {
+                "pointer": "/effects/0/else/2/kind",
+                "equals": "installDelayedStepTrigger"
+              },
+              {
+                "pointer": "/effects/0/else/2/step",
+                "equals": "endStep"
+              },
+              {
+                "pointer": "/effects/0/else/2/duringTurn",
+                "equals": {
+                  "kind": "createdTurn",
+                  "binding": "createdTurn"
+                }
+              },
+              {
+                "pointer": "/effects/0/else/2/effects/0/kind",
+                "equals": "loseGame"
+              },
+              {
+                "pointer": "/effects/0/then/0/bindTurn",
+                "equals": "createdTurn"
+              },
+              {
+                "pointer": "/effects/0/then/1/duration/kind",
+                "equals": "duringCreatedTurn"
+              },
+              {
+                "pointer": "/effects/0/then/2",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-final-fortune-delayed-step-of-created-turn",
+      "request": {
+        "cardName": "Final Fortune",
+        "typeLine": "Instant",
+        "manaCost": "{R}{R}",
+        "oracleText": "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/bindTurn",
+                "equals": "createdTurn"
+              },
+              {
+                "pointer": "/effects/1/duringTurn",
+                "equals": {
+                  "kind": "createdTurn",
+                  "binding": "createdTurn"
+                }
+              },
+              {
+                "pointer": "/effects/1/effects/0/kind",
+                "equals": "loseGame"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-opponent-extra-turn-with-upkeep-of-that-turn",
+      "request": {
+        "cardName": "Test Gift of Time",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Target opponent takes an extra turn after this one. At the beginning of that turn's upkeep, you gain 5 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "grantExtraTurn"
+              },
+              {
+                "pointer": "/effects/0/bindTurn",
+                "equals": "createdTurn"
+              },
+              {
+                "pointer": "/effects/1/step",
+                "equals": "upkeep"
+              },
+              {
+                "pointer": "/effects/1/duringTurn",
+                "equals": {
+                  "kind": "createdTurn",
+                  "binding": "createdTurn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-during-that-turn-without-cleave",
+      "request": {
+        "cardName": "Test Unchecked Turn",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Take an extra turn after this one. During that turn, damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-during-that-turn-without-extra-turn",
+      "request": {
+        "cardName": "Test Unchecked Turn",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Draw a card. During that turn, damage can't be prevented.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.created-turn.reader"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-turn-after-two-extra-turns",
+      "request": {
+        "cardName": "Test Unchecked Turn",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Take two extra turns after this one. At the beginning of that turn's end step, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.created-turn.reader"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-that-turns-step-without-extra-turn",
+      "request": {
+        "cardName": "Test Unchecked Turn",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{R}",
+        "oracleText": "Draw a card. At the beginning of that turn's end step, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.created-turn.reader"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-fierce-retribution-cleave-target-reading",
+      "request": {
+        "cardName": "Fierce Retribution",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking] creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/0/id",
+                "equals": "targetPermanent"
+              },
+              {
+                "pointer": "/declaration/decisions/0/condition",
+                "equals": {
+                  "kind": "not",
+                  "operand": {
+                    "kind": "wasCastWithAlternativeCost",
+                    "mode": "cleave"
+                  }
+                }
+              },
+              {
+                "pointer": "/declaration/decisions/1/id",
+                "equals": "targetPermanent:cleave"
+              },
+              {
+                "pointer": "/declaration/decisions/1/condition",
+                "equals": {
+                  "kind": "wasCastWithAlternativeCost",
+                  "mode": "cleave"
+                }
+              },
+              {
+                "pointer": "/effects/0/then/0/permanent/id",
+                "equals": "targetPermanent:cleave"
+              },
+              {
+                "pointer": "/effects/0/else/0/permanent/id",
+                "equals": "targetPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-path-of-peril-cleave-collection",
+      "request": {
+        "cardName": "Path of Peril",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Cleave {4}{W}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy all creatures [with mana value 2 or less].",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-alchemists-retrieval-cleave-controller",
+      "request": {
+        "cardName": "Alchemist's Retrieval",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Cleave {1}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target nonland permanent [you control] to its owner's hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-winged-portent-cleave-count",
+      "request": {
+        "cardName": "Winged Portent",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Cleave {4}{G}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw a card for each creature you control [with flying].",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-dig-up-cleave-two-brackets",
+      "request": {
+        "cardName": "Dig Up",
+        "typeLine": "Sorcery",
+        "manaCost": "{G}",
+        "oracleText": "Cleave {1}{B}{B}{G} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nSearch your library for a [basic land] card, [reveal it,] put it into your hand, then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-lunar-rejection-cleave-subtype",
+      "request": {
+        "cardName": "Lunar Rejection",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Cleave {3}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nReturn target [Wolf or Werewolf] creature to its owner's hand.\nDraw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-parasitic-grasp-cleave-subtype",
+      "request": {
+        "cardName": "Parasitic Grasp",
+        "typeLine": "Instant",
+        "manaCost": "{1}{B}",
+        "oracleText": "Cleave {1}{B}{B} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nParasitic Grasp deals 3 damage to target [Human] creature. You gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-cleave-unpaired-bracket",
+      "request": {
+        "cardName": "Test Cleave",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Cleave {5}{W} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDestroy target [attacking creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "cleave.paragraph.brackets"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-brackets-without-cleave",
+      "request": {
+        "cardName": "Test Brackets",
+        "typeLine": "Instant",
+        "manaCost": "{1}{W}",
+        "oracleText": "Destroy target [attacking] creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-inspired-idea-hand-size-reduction",
+      "request": {
+        "cardName": "Inspired Idea",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Cleave {3}{U}{U} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nDraw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.start"
+          }
+        ]
+      }
+    }
+  ]
+}

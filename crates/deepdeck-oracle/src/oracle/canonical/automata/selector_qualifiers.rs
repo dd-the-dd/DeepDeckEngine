@@ -311,7 +311,13 @@ fn recognize_qualifier_after(
                 .ok_or_else(|| cursor.fail("a supported mana symbol class (`{X}`)"))?;
             cursor.advance_to(cursor.position() + 1)?;
             cursor.enter("selector.mana-cost-symbol.location");
-            cursor.consume_phrase(&["in", "its", "mana", "cost"])?;
+            // `spells with {X} in their mana costs`: the plural possessive
+            // of a plural head names each object's own cost (CR 202.1).
+            if word_at(cursor, 1, "their") {
+                cursor.consume_phrase(&["in", "their", "mana", "costs"])?;
+            } else {
+                cursor.consume_phrase(&["in", "its", "mana", "cost"])?;
+            }
             ObjectQualifier::ManaCostSymbol(class)
         }
         WithQualifierForm::KeywordAbility => {

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/keep-chosen-discard-rest",
+  "cases": [
+    {
+      "id": "exact-breakthrough-keep-x-cards-discard-the-rest",
+      "request": {
+        "cardName": "Breakthrough",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}",
+        "oracleText": "Draw four cards, then choose X cards in your hand and discard the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "drawCards"
+              },
+              {
+                "pointer": "/effects/1/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/2/kind",
+                "equals": "discardCards"
+              },
+              {
+                "pointer": "/effects/2/cards/kind",
+                "equals": "setDifference"
+              },
+              {
+                "pointer": "/effects/2/cards/right",
+                "equals": {
+                  "kind": "decisionResult",
+                  "decisionId": "chosenZoneCards"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-separate-sentence-discard-the-rest",
+      "request": {
+        "cardName": "Test Sift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose two cards in your hand. Discard the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-keep-one-card-exile-the-rest",
+      "request": {
+        "cardName": "Test Sift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose a card in your hand, then exile the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-controller-discards-chosen-cards",
+      "request": {
+        "cardName": "Test Sift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose two cards in your hand. Discard those cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-each-player-remainder-needs-one-complement-per-member",
+      "request": {
+        "cardName": "Test Purge",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Each player chooses a card in their hand and discards the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.player-action.referenced-cards"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-filtered-choice-has-no-zone-complement",
+      "request": {
+        "cardName": "Test Sift",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose two creature cards in your hand and discard the rest.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.player-action.referenced-cards"
+          }
+        ]
+      }
+    }
+  ]
+}

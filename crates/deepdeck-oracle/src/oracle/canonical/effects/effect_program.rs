@@ -344,6 +344,17 @@ fn lower_unlimited_program_step<E>(
                     &body.inner_sequence().effects,
                 ),
         );
+        // `you may exile NAME. If you do, return him to the battlefield
+        // transformed`: the producer's exile of the source binds the card
+        // the body returns (CR 400.7).
+        scope.set_continuation_returns_source(
+            *outcome == PerformanceOutcome::Performed
+                && body
+                    .inner_sequence()
+                    .effects
+                    .iter()
+                    .any(super::effect_sequence::returns_source_from_exile),
+        );
         let producer = action.inner_sequence();
         // The producer's closing payment (`you may pay {3}{B}`) observes no
         // cards: the body reads what the action before it observed.
@@ -357,8 +368,10 @@ fn lower_unlimited_program_step<E>(
                     .count(),
             );
         }
-        let mut action = lower_with(cursor, producer, scope)?;
+        let action = lower_with(cursor, producer, scope);
         scope.set_continuation_reads_cards(false);
+        scope.set_continuation_returns_source(false);
+        let mut action = action?;
         // Every outcome sentence names the producer's player targets (`If
         // you don't, that player ...`, CR 608.2c), whatever card scope it
         // reads.
@@ -2041,6 +2054,9 @@ pub(in crate::oracle::canonical) fn concatenate_program_steps(
         .map_err(|expected| cursor.fail(expected))?;
     cursor.enter("lower.program.steps.created-tokens");
     super::bind_created_token_readers(&mut program.effects)
+        .map_err(|expected| cursor.fail(expected))?;
+    cursor.enter("lower.program.steps.created-turn");
+    super::bind_created_turn_readers(&mut program.effects)
         .map_err(|expected| cursor.fail(expected))?;
     Ok(program)
 }
