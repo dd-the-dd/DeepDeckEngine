@@ -47,6 +47,8 @@ fn reply(action_id: Option<&str>, cards: Option<&[&str]>) -> AgentReply {
         action_id: action_id.map(ToOwned::to_owned),
         number_value: None,
         card_instance_ids: cards.map(|cards| cards.iter().map(|c| c.to_string()).collect()),
+        proposal: None,
+        card_instance_id: None,
     }
 }
 
