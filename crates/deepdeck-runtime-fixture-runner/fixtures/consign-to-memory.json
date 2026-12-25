@@ -78,7 +78,7 @@
             "id": "colorless-spell",
             "name": "Colorless Test Spell",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

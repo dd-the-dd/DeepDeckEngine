@@ -16,7 +16,7 @@
             "id": "removal",
             "name": "Removal fixture helper",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

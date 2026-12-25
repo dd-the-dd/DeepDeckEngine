@@ -109,7 +109,7 @@
             "id": "target-spell",
             "name": "Target Test Spell",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",
