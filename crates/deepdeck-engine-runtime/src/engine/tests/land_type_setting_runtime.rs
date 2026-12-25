@@ -217,3 +217,59 @@ fn a_land_that_became_a_mountain_stops_adding_types() {
     assert_eq!(mana(&engine, "p0-1"), ["U"]);
     lists_are_computed(&mut engine);
 }
+
+/// Conditions and counts read the land types a land has now, not the ones
+/// it prints (CR 305.6-305.7).
+#[test]
+fn conditions_and_counts_read_effective_land_types() {
+    let plant = compiled(
+        "Urza's Power Plant",
+        "Land — Urza's Power-Plant",
+        "",
+        "{T}: Add {C}. If you control an Urza's Mine and an Urza's Tower, add {C}{C} instead.",
+    );
+    let nexus = compiled(
+        "Planar Nexus",
+        "Land",
+        "",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.",
+    );
+    let cloudpost = compiled(
+        "Cloudpost",
+        "Land — Locus",
+        "",
+        "This land enters tapped.\n{T}: Add {C} for each Locus on the battlefield.",
+    );
+    let coffers = compiled(
+        "Cabal Coffers",
+        "Land",
+        "",
+        "{2}, {T}: Add {B} for each Swamp you control.",
+    );
+    let urborg = compiled(
+        "Urborg, Tomb of Yawgmoth",
+        "Legendary Land",
+        "",
+        "Each land is a Swamp in addition to its other land types.",
+    );
+    let mut engine = board(vec![plant.clone(), cloudpost.clone(), tower()], vec![]);
+    assert_eq!(mana(&engine, "p0-0"), ["C"]);
+    assert_eq!(mana(&engine, "p0-1"), ["C"]);
+    // The Nexus is a Mine, a Power-Plant, a Tower and a Locus.
+    let nexus = test_instance("nexus", nexus, "player-0");
+    engine.state.players[0].battlefield.push(nexus);
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    assert_eq!(mana(&engine, "p0-0"), ["CC"]);
+    assert_eq!(mana(&engine, "p0-1"), ["CC"]);
+    assert_eq!(mana(&engine, "p0-2"), ["CCC"]);
+    lists_are_computed(&mut engine);
+
+    let mut engine = board(vec![coffers, urborg, tower()], vec![tower()]);
+    assert_eq!(mana(&engine, "p0-0"), ["B", "BBB"]);
+    engine.state.players[1]
+        .battlefield
+        .push(test_instance("magus", magus(), "player-1"));
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    assert_eq!(mana(&engine, "p0-0"), ["R"]);
+    lists_are_computed(&mut engine);
+}
