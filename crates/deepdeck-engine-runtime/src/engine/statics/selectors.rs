@@ -374,28 +374,28 @@ thread_local! {
 /// candidates: the computation borrows its engine immutably for the guard's
 /// whole life, so the state at that address cannot change, and engines
 /// cloned meanwhile (projected payment worlds) have other addresses and read
-/// nothing from it. Every keyword, selector, cost and condition query of
+/// nothing from it. A read-only computation of such a world enters its own
+/// frame, and the enclosing one returns when it ends. Every keyword, selector, cost and condition query of
 /// the computation reads this list, and a board with conditional statics
 /// rebuilt it thousands of times per call. The grant-layer read is shared the
 /// same way, in its own slot: every permanent's effective rules read it once
 /// a grant is on the battlefield, so a board of N permanents rebuilt it N
 /// times per target or activation check.
 pub(in crate::engine) struct StaticModifierFrame {
-    installed: bool,
+    /// The frame this one replaced; `None` when the engine's own frame was
+    /// already installed and is shared.
+    enclosing: Option<Option<StaticModifierFrameSlot>>,
 }
 
 impl StaticModifierFrame {
     pub(in crate::engine) fn enter(engine: &GameEngine) -> Self {
         let address = std::ptr::from_ref(engine) as usize;
-        let installed = STATIC_MODIFIER_FRAME.with(|frame| {
+        let enclosing = STATIC_MODIFIER_FRAME.with(|frame| {
             let mut frame = frame.borrow_mut();
-            let free = frame.is_none();
-            if free {
-                *frame = Some((address, [None, None], None));
-            }
-            free
+            let shared = matches!(frame.as_ref(), Some((owner, _, _)) if *owner == address);
+            (!shared).then(|| frame.replace((address, [None, None], None)))
         });
-        Self { installed }
+        Self { enclosing }
     }
 
     fn get(
@@ -460,8 +460,8 @@ impl StaticModifierFrame {
 
 impl Drop for StaticModifierFrame {
     fn drop(&mut self) {
-        if self.installed {
-            STATIC_MODIFIER_FRAME.with(|frame| *frame.borrow_mut() = None);
+        if let Some(enclosing) = self.enclosing.take() {
+            STATIC_MODIFIER_FRAME.with(|frame| *frame.borrow_mut() = enclosing);
         }
     }
 }

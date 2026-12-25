@@ -385,3 +385,24 @@ fn the_state_trigger_scan_does_not_collect_per_permanent() {
     let (small, large) = (collections(10), collections(40));
     assert_eq!(small, large, "{small:?} for 10 tokens, {large:?} for 40");
 }
+
+/// A read-only computation of a projected world enters its own frame; the
+/// enclosing engine's collection is still shared when that frame ends.
+#[test]
+fn a_projected_worlds_frame_gives_the_enclosing_one_back() {
+    let engine = engine_with_an_anthem();
+    let _frame = statics::StaticModifierFrame::enter(&engine);
+    let unframed = engine.battlefield_static_modifiers();
+    let mut projected = engine.clone();
+    projected.state.players[0].battlefield.remove(0);
+    let inner = collected_while(|| {
+        let _frame = statics::StaticModifierFrame::enter(&projected);
+        // Entering it again shares it, and leaves it installed.
+        drop(statics::StaticModifierFrame::enter(&projected));
+        assert!(projected.battlefield_static_modifiers().is_empty());
+        assert!(projected.battlefield_static_modifiers().is_empty());
+    });
+    assert_eq!(inner, 1);
+    let outer = collected_while(|| assert_eq!(engine.battlefield_static_modifiers(), unframed));
+    assert_eq!(outer, 0, "the enclosing collection is still shared");
+}

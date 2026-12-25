@@ -930,6 +930,8 @@ impl GameEngine {
         excluded_sources: &BTreeSet<String>,
         stop_at_failure: bool,
     ) -> Result<OrderedWorldProjection, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         #[cfg(test)]
         PROJECTED_MANA_WORLDS.with(|count| count.set(count.get() + 1));
         let shadow = self;

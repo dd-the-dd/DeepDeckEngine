@@ -203,6 +203,8 @@ impl GameEngine {
         &self,
         permanent: &CardInstance,
     ) -> EffectiveCharacteristics {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let atom = |kind: &str, value: &str| {
             self.permanent_matches_effective_filter(
                 permanent,

@@ -648,6 +648,8 @@ impl GameEngine {
         >,
         provider: Option<&mut dyn super::DecisionProvider>,
     ) -> Result<PreparedGraveyardDestination, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         use super::replacement_pipeline::{GraveyardReplacementOrigin, ReplacedGraveyardZone};
         use super::*;
         // The finality counter is one of the proposed graveyard-destination
