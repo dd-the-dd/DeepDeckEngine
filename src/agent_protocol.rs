@@ -1260,6 +1260,7 @@ mod tests {
         let mut agent_manifest = manifest();
         agent_manifest.agent_id = agent_id.to_string();
         agent_manifest.capabilities.priority_proposals = true;
+        agent_manifest.compatibility.game_modes = vec!["free".to_string()];
         let connection = Arc::new(AgentConnection {
             manifest: agent_manifest,
             observation_stream: ObservationStream::FullObservationStream,
