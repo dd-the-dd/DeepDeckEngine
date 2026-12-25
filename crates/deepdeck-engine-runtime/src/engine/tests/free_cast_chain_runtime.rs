@@ -44,8 +44,8 @@ fn compiled(id: &str, name: &str, type_line: &str, mana: &str, text: &str) -> Ca
     definition
 }
 
-/// Casts whenever a cast is offered, preferring the cards of `order`, and
-/// records the cards each request offers to cast.
+/// Casts whenever a cast is offered, preferring the cards of `order`, accepts
+/// every `may`, and records the cards each request offers to cast.
 struct CastFrom {
     order: Vec<&'static str>,
     offers: Vec<(String, Vec<String>)>,
@@ -74,7 +74,12 @@ impl DecisionProvider for CastFrom {
         let mut offered = request.options.iter().filter_map(cast).collect::<Vec<_>>();
         offered.dedup();
         if offered.is_empty() {
-            return Ok(0);
+            let declines = |values: &Value| values == &json!(["Decline"]);
+            let accept = request
+                .options
+                .iter()
+                .position(|action| !action.decisions.values().any(declines));
+            return Ok(accept.unwrap_or(0));
         }
         self.offers.push((request.player_id.clone(), offered));
         Ok(self
