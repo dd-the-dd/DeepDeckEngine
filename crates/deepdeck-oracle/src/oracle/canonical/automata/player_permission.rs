@@ -8,6 +8,8 @@
 //!                | "damage" PROHIBITION "be" "prevented" TemporaryDuration
 //!                | LegendRuleWaiver TemporaryDuration           (CR 704.5j)
 //!                | PERMANENTS "enter" "tapped" TemporaryDuration (CR 614.1c)
+//!                | SPELLS "cost" COST "less" "to" "cast" TemporaryDuration
+//!                                                              (CR 601.2f)
 //! LegendRuleWaiver := "the" [QUOTE] "legend" "rule" [QUOTE] "doesn't" "apply"
 //!                     ["to" PERMANENTS]
 //!                | "the" "next" SPELLS "you" "cast" "this" "turn" NextSpellRule
@@ -89,6 +91,10 @@ pub(in crate::oracle::canonical) enum TemporaryRuleNode {
     /// lowers, applied to every matching spell (already on the stack or
     /// cast later) while the rule lasts.
     SpellCounterProhibition(super::CounterProhibitionSubjectNode),
+    /// `SPELLS you cast cost {N} less to cast LIFETIME` (CR 601.2f, 611.2a):
+    /// the spell-population reduction a printed static ability reads,
+    /// applied to every matching spell cast while the rule lasts.
+    SpellCostReduction(CastingCostReductionNode),
 }
 
 /// `the "legend rule" doesn't apply [to PERMANENTS]`: `None` waives it for
@@ -326,12 +332,12 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_player_permission(
     if let Some(attempt) = try_recognize_temporary_counter_prohibition(cursor, supplied) {
         return attempt;
     }
-    // A temporary rules-changing static body (`Artifact spells you cast
-    // this turn cost {1} less to cast`, CR 611.2a, 611.2c) is not read
-    // here: it needs the static modifier families to read the body on this
-    // cursor with the lifetime as a typed duration, and the subject's cast
-    // relation to own its `this turn`. Until then the player-rule failure
-    // stays the explicit diagnostic.
+    if let Some(attempt) = try_recognize_temporary_spell_cost_reduction(cursor, supplied) {
+        return attempt;
+    }
+    // A lifetime inside the spell subject (`Artifact spells you cast this
+    // turn cost {1} less to cast`) is not read by the spell query: the
+    // player-rule failure stays the explicit diagnostic.
     try_recognize_temporary_player_rule(cursor, supplied)
 }
 
@@ -374,6 +380,34 @@ fn try_recognize_temporary_counter_prohibition(
         cursor,
         checkpoint,
         TemporaryRuleNode::SpellCounterProhibition(subject),
+        supplied,
+    ))
+}
+
+/// `SPELLS cost {N} less to cast LIFETIME` (CR 601.2f, 611.2a): the shared
+/// spell-population reduction read as a clause, then its lifetime. The
+/// spell itself (`This spell costs ...`) is not a temporary rule's subject;
+/// a complete reduction without a lifetime rolls back (a static ability).
+fn try_recognize_temporary_spell_cost_reduction(
+    cursor: &mut OracleTokenCursor<'_>,
+    supplied: Option<&EffectDurationNode>,
+) -> Option<TemporaryPlayerPermissionParseAttempt> {
+    let checkpoint = cursor.checkpoint();
+    let mut probe = cursor.clone();
+    let node = match super::try_recognize_casting_cost_reduction_clause(&mut probe) {
+        CastingReductionReadAttempt::Parsed(node) => node,
+        CastingReductionReadAttempt::NotClaimed
+        | CastingReductionReadAttempt::FailedCommitted(_) => return None,
+    };
+    if matches!(node.subject, CastingReductionSubject::CurrentSpell) {
+        return None;
+    }
+    *cursor = probe;
+    cursor.enter("temporary-rule.spell-cost-reduction");
+    Some(close_temporary_rule(
+        cursor,
+        checkpoint,
+        TemporaryRuleNode::SpellCostReduction(node),
         supplied,
     ))
 }

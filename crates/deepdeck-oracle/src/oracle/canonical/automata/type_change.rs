@@ -77,13 +77,19 @@ pub(in crate::oracle::canonical) struct TypeChangeCharacteristicsNode {
     pub card_types: Vec<ObjectCardType>,
     /// `every basic land type` (CR 305.6 lists the five basic land types).
     pub all_basic_land_types: bool,
+    /// `every nonbasic land type` (CR 205.3i: every land type that is not
+    /// one of the five basic land types).
+    pub all_nonbasic_land_types: bool,
     pub retention: TypeChangeRetention,
 }
 
 impl TypeChangeCharacteristicsNode {
     /// A nominal change names at least one type noun, not only an adjective.
     pub(in crate::oracle::canonical) fn is_nominal(&self) -> bool {
-        !self.subtypes.is_empty() || !self.card_types.is_empty() || self.all_basic_land_types
+        !self.subtypes.is_empty()
+            || !self.card_types.is_empty()
+            || self.all_basic_land_types
+            || self.all_nonbasic_land_types
     }
 }
 
@@ -106,9 +112,9 @@ pub(in crate::oracle::canonical) fn type_change_characteristics_start(
     };
     let lowered = first.to_ascii_lowercase();
     match lowered.as_str() {
-        "every" => cursor
-            .peek_ahead(1)
-            .is_some_and(|raw| raw.eq_ignore_ascii_case("basic")),
+        "every" => cursor.peek_ahead(1).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("basic") || raw.eq_ignore_ascii_case("nonbasic")
+        }),
         "a" | "an" => number == TypeChangeNumber::Singular,
         _ => {
             lookup_supertype(first, AcceptedForms::SingularOnly).is_some()
@@ -167,6 +173,7 @@ pub(in crate::oracle::canonical) fn recognize_type_change_characteristics(
         subtypes: Vec::new(),
         card_types: Vec::new(),
         all_basic_land_types: false,
+        all_nonbasic_land_types: false,
         retention: TypeChangeRetention::ReplacesSameClass,
     };
     loop {
@@ -201,8 +208,20 @@ pub(in crate::oracle::canonical) fn recognize_type_change_characteristics(
             }
             TypeChangeState::EveryBasicLandType => {
                 cursor.enter("type-change.every-basic-land-type");
-                cursor.consume_phrase(&["every", "basic", "land", "type"])?;
-                node.all_basic_land_types = true;
+                cursor.consume("every")?;
+                // `every basic land type` (CR 305.6) or `every nonbasic
+                // land type` (CR 205.3i): the whole family, never a list.
+                if cursor
+                    .peek()
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case("nonbasic"))
+                {
+                    cursor.consume("nonbasic")?;
+                    node.all_nonbasic_land_types = true;
+                } else {
+                    cursor.consume("basic")?;
+                    node.all_basic_land_types = true;
+                }
+                cursor.consume_phrase(&["land", "type"])?;
                 TypeChangeState::Retention
             }
             TypeChangeState::Supertype => {
@@ -321,6 +340,7 @@ pub(in crate::oracle::canonical) fn recognize_type_change_nouns(
         subtypes: Vec::new(),
         card_types: Vec::new(),
         all_basic_land_types: false,
+        all_nonbasic_land_types: false,
         retention: TypeChangeRetention::ReplacesSameClass,
     };
     cursor.enter("type-change.nouns");
@@ -386,7 +406,9 @@ fn retained_class_matches(node: &TypeChangeCharacteristicsNode, class: RetainedT
         RetainedTypeClass::LandTypes => {
             node.supertypes.is_empty()
                 && node.card_types.is_empty()
-                && (node.all_basic_land_types || !node.subtypes.is_empty())
+                && (node.all_basic_land_types
+                    || node.all_nonbasic_land_types
+                    || !node.subtypes.is_empty())
                 && node
                     .subtypes
                     .iter()
@@ -396,6 +418,7 @@ fn retained_class_matches(node: &TypeChangeCharacteristicsNode, class: RetainedT
             node.supertypes.is_empty()
                 && node.card_types.is_empty()
                 && !node.all_basic_land_types
+                && !node.all_nonbasic_land_types
                 && !node.subtypes.is_empty()
                 && node
                     .subtypes

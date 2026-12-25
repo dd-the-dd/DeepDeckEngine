@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/site-batch-1a-clause-envelopes",
+  "cases": [
+    {
+      "id": "exact-ral-monsoon-mage-outcome-returns-exiled-source-and-temporary-spell-reduction",
+      "request": {
+        "cardName": "Ral, Monsoon Mage // Ral, Leyline Prodigy",
+        "typeLine": "Legendary Creature — Human Wizard // Legendary Planeswalker — Ral",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "transform",
+        "faces": [
+          {
+            "id": "0a7344ed-f94d-4983-a654-3896cf2e2396:face-0",
+            "name": "Ral, Monsoon Mage",
+            "typeLine": "Legendary Creature — Human Wizard",
+            "manaCost": "{1}{R}",
+            "oracleText": "Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.",
+            "power": "1",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "0a7344ed-f94d-4983-a654-3896cf2e2396:face-1",
+            "name": "Ral, Leyline Prodigy",
+            "typeLine": "Legendary Planeswalker — Ral",
+            "manaCost": "",
+            "oracleText": "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.\n−2: Ral deals 2 damage divided as you choose among one or two targets. Draw a card if you control a blue permanent other than Ral.\n−8: Exile the top eight cards of your library. You may cast instant and sorcery spells from among them this turn without paying their mana costs.",
+            "power": null,
+            "toughness": null,
+            "loyalty": "2"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-optional-source-exile-returned-by-if-you-do-body",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever you cast an instant spell, you may exile Test Warden. If you do, return her to the battlefield under her owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-optional-source-exile-inside-coin-face-outcome",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever you cast an instant spell, flip a coin. If it comes up heads, you may exile Test Warden. If you do, return her to the battlefield tapped under her owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-if-you-do-return-without-source-exile",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Legendary Creature — Human Soldier",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever you cast an instant spell, you may tap Test Warden. If you do, return her to the battlefield under her owner's control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "lower.move-source.return-from-exile"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-until-end-of-turn-creature-spell-reduction",
+      "request": {
+        "cardName": "Test Surge",
+        "typeLine": "Instant",
+        "manaCost": "{1}{G}",
+        "oracleText": "Until end of turn, creature spells you cast cost {2} less to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-gaddock-teeg-plural-mana-cost-symbol",
+      "request": {
+        "cardName": "Gaddock Teeg",
+        "typeLine": "Legendary Creature — Kithkin Advisor",
+        "manaCost": "{G}{W}",
+        "oracleText": "Noncreature spells with mana value 4 or greater can't be cast.\nNoncreature spells with {X} in their mana costs can't be cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-plural-mana-cost-symbol-in-creature-spells",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Creature spells with {X} in their mana costs cost {1} more to cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-plural-possessive-with-singular-mana-cost",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Creature — Human Soldier",
+        "manaCost": "{1}{W}",
+        "oracleText": "Noncreature spells with {X} in their mana cost can't be cast.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "selector.mana-cost-symbol.location",
+            "found": "cost"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-molten-collapse-reminder-after-mode-count-upgrade",
+      "request": {
+        "cardName": "Molten Collapse",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}{R}",
+        "oracleText": "Choose one. If you descended this turn, you may choose both instead. (You descended if a permanent card was put into your graveyard from anywhere.)\n• Destroy target creature or planeswalker.\n• Destroy target noncreature, nonland permanent with mana value 1 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-reminder-after-plain-modal-header",
+      "request": {
+        "cardName": "Test Collapse",
+        "typeLine": "Sorcery",
+        "manaCost": "{B}{R}",
+        "oracleText": "Choose one. (You descended if a permanent card was put into your graveyard from anywhere.)\n• Destroy target creature.\n• Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "modal.header.repeat-permission",
+            "found": "("
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sulfuric-vortex-gains-no-life",
+      "request": {
+        "cardName": "Sulfuric Vortex",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "At the beginning of each player's upkeep, this enchantment deals 2 damage to that player.\nIf a player would gain life, that player gains no life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-controller-gains-no-life",
+      "request": {
+        "cardName": "Test Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "If you would gain life, you gain no life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-no-life-for-another-player",
+      "request": {
+        "cardName": "Test Ward",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{B}",
+        "oracleText": "If a player would gain life, you gain no life instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "replacement.life-gain.subject",
+            "found": "you"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-diamond-city-shield-counter-reminder",
+      "request": {
+        "cardName": "Diamond City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters with a shield counter on it. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\n{T}: Add {C}.\n{T}: Move a shield counter from this land onto target creature. Activate only if two or more creatures entered the battlefield under your control this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-reminder-after-counter-without-intrinsic-rule",
+      "request": {
+        "cardName": "Test City",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters with a charge counter on it. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "replacement.entry-frame.counter-reminder",
+            "found": "("
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-spectrum-sentinel-color-quantity-protection-reminder",
+      "request": {
+        "cardName": "Spectrum Sentinel",
+        "typeLine": "Artifact Creature — Soldier",
+        "manaCost": "{1}",
+        "oracleText": "Protection from multicolored (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything multicolored.)\nWhenever a nonbasic land an opponent controls enters, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-colorless-protection-reminder",
+      "request": {
+        "cardName": "Test Sentinel",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{W}",
+        "oracleText": "Protection from colorless (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything colorless.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-protection-reminder-names-another-color-quantity",
+      "request": {
+        "cardName": "Test Sentinel",
+        "typeLine": "Creature — Soldier",
+        "manaCost": "{W}",
+        "oracleText": "Protection from multicolored (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything monocolored.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "keyword.protection.reminder.quality",
+            "found": "monocolored"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mishras-research-desk-noncreature-unearth-reminder",
+      "request": {
+        "cardName": "Mishra's Research Desk",
+        "typeLine": "Artifact",
+        "manaCost": "{1}",
+        "oracleText": "{1}, {T}, Sacrifice this artifact: Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-tolaria-west-zero-mana-value-transmute-reminder",
+      "request": {
+        "cardName": "Tolaria West",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\n{T}: Add {U}.\nTransmute {1}{U}{U} ({1}{U}{U}, Discard this card: Search your library for a card with mana value 0, reveal it, put it into your hand, then shuffle. Transmute only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

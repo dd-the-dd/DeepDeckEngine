@@ -9,9 +9,7 @@ use super::canonical::{
     CanonicalParseOutcome, compile_class_level_up_line, compose_card_rules_for_request,
     expand_keyword_template_line, parse_canonical_rule_native,
 };
-use super::card_structure::{
-    CardPartRole, CardStructureKind, CardStructurePlan, plan_card_structure,
-};
+use super::card_structure::{CardStructureKind, CardStructurePlan, plan_card_structure};
 use super::contextual_binding::validate_native_contextual_bindings;
 use super::model::{
     AbilitySource, OracleCardParseRequest, OracleCardParseResult, ParsedOracleAbility,
@@ -104,52 +102,6 @@ fn apply_room_door_index(
     };
 
     rule["roomDoorIndex"] = Value::from(door_index as u64);
-}
-
-/// An Omen spell part is cast through its layout's own rules: on resolution
-/// it is shuffled into its owner's library instead of going anywhere else. The
-/// playable-card adapter does not link that part to a runtime yet, so a
-/// recognized Omen part is not executable coverage and fails explicitly.
-/// An Adventure part (CR 716) is linked by the adapter (`adventureSpell`) and
-/// cast as the card's Adventure, and a prepared spell part (`prepareSpell`) is
-/// cast as a copy, so both stay canonical.
-fn reject_parts_without_layout_runtime(
-    structure: &CardStructurePlan,
-    abilities: &mut [ParsedOracleAbility],
-) {
-    for ability in abilities
-        .iter_mut()
-        .filter(|ability| ability.status == "canonical")
-    {
-        let Some(face_id) = ability.source.face_id.as_deref() else {
-            continue;
-        };
-        let role = structure
-            .parts
-            .iter()
-            .find(|part| part.face_id.as_deref() == Some(face_id))
-            .map(|part| part.role);
-        if role != Some(CardPartRole::OmenSpell) {
-            continue;
-        }
-        ability.status = "unsupported".to_string();
-        ability.rule = None;
-        ability.diagnostics.push(ParserDiagnostic {
-            code: "card_layout_runtime_missing".to_string(),
-            message: "This Omen spell part is shuffled into its owner's library on resolution, a layout rule the engine does not implement yet."
-                .to_string(),
-            severity: "unsupported".to_string(),
-            automaton: Some("card-face-factory".to_string()),
-            state: Some("card-structure.omen-runtime".to_string()),
-            token_index: None,
-            span_start: None,
-            span_end: None,
-            expected: Some("a runtime for the Omen layout's resolution rule".to_string()),
-            found: None,
-            trace: Vec::new(),
-            owner: None,
-        });
-    }
 }
 
 fn native_failure_kind(
@@ -417,6 +369,11 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
         let is_class = is_class_type_line(document.face_type_line);
         let mut minimum_class_level = 1_i64;
         let sources = split_abilities(&document);
+        // CR 702.148a: a face with Cleave compiles each bracketed paragraph
+        // in both readings (`canonical/cleave_paragraph.rs`).
+        let face_has_cleave = sources
+            .iter()
+            .any(|source| super::canonical::is_cleave_keyword_line(&source.text));
         // Band introducers are typed containers of the boundary pass: a body
         // is compiled by the ordinary parser and always carries its gate.
         let band_slots = super::band_gate::plan_band_slots(document.face_type_line, &sources);
@@ -632,10 +589,18 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                     document.face_type_line,
                     || match announced_class_level {
                         Some(level) => compile_class_level_up_line(&input, level),
-                        None => expand_keyword_template_line(&input, &mut compile_expanded)
-                            .unwrap_or_else(|| {
-                                parse_canonical_rule_native(&input, promoted_ability_kind)
-                            }),
+                        None => {
+                            match super::canonical::cleave_readings(face_has_cleave, &source.text) {
+                                Some(readings) => super::canonical::compile_cleave_paragraph(
+                                    readings,
+                                    &mut compile_expanded,
+                                ),
+                                None => expand_keyword_template_line(&input, &mut compile_expanded)
+                                    .unwrap_or_else(|| {
+                                        parse_canonical_rule_native(&input, promoted_ability_kind)
+                                    }),
+                            }
+                        }
                     },
                 );
             // Move candidate evidence out without cloning its message/trace.
@@ -908,7 +873,6 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
     compose_card_rules_for_request(&request, &mut abilities);
     // Binding validity is checked after composition in the owning face context.
     validate_native_contextual_bindings(&request, &mut abilities);
-    reject_parts_without_layout_runtime(&card_structure, &mut abilities);
     let status = if abilities
         .iter()
         .all(|ability| ability.status == "canonical")

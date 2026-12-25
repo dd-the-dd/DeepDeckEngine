@@ -105,6 +105,42 @@ fn recognize_life_gain_replacement(
         arguments: vec![ClauseArguments::Life(ClauseAmountPolicy::EventQuantity)],
         lemmas: GAIN,
     };
+    // `that player gains no life instead` (CR 119.10): `no` is the zero
+    // quantity of the replacing gain; the subject restates the event's player.
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    // The subject restates the event's player as the head check below does.
+    let (verb, lemma) = match player {
+        LifeGainPlayer::You => (1, "gain"),
+        LifeGainPlayer::Opponent | LifeGainPlayer::AnyPlayer => (2, "gains"),
+    };
+    let subject_restated = match player {
+        LifeGainPlayer::You => word(cursor, 0, "you"),
+        LifeGainPlayer::Opponent | LifeGainPlayer::AnyPlayer => {
+            word(cursor, 0, "that") && word(cursor, 1, "player")
+        }
+    };
+    if subject_restated
+        && word(cursor, verb, lemma)
+        && word(cursor, verb + 1, "no")
+        && word(cursor, verb + 2, "life")
+        && word(cursor, verb + 3, "instead")
+    {
+        cursor.enter("replacement.life-gain.no-life");
+        cursor.advance_to(cursor.position() + verb + 3)?;
+        cursor.enter("replacement.life-gain.instead");
+        cursor.consume("instead")?;
+        cursor.consume(".")?;
+        cursor.enter("replacement.life-gain.complete");
+        cursor.finish()?;
+        return Ok(LifeGainReplacementNode {
+            player,
+            amount: NumericExpression::from(0_i64),
+        });
+    }
     // The clause head (subject and verb, amount slot not read) is checked
     // against the event's player before the modified quantity.
     let head = recognize_clause(

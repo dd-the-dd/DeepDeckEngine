@@ -28,6 +28,10 @@ pub(in crate::oracle::canonical) enum DelayedStepTurnNode {
     /// `your first STEP [of the game]` / `your first main phase of the
     /// game`: that step of the controller's first turn of the game.
     ControllerFirstTurnOfGame,
+    /// `that turn's STEP` (CR 500.7): that step of the extra turn an earlier
+    /// action of the same program created; the program lowering binds the
+    /// antecedent turn (`effects/created_turn.rs`).
+    CreatedTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +149,20 @@ pub(in crate::oracle::canonical) fn recognize_delayed_step_timing(
             cursor.consume("your")?;
             DelayedStepTurnNode::ControllerTurn
         }
-        _ => return Err(cursor.fail("`the next` or `your next`")),
+        // `that turn's STEP`: a step of the turn an earlier action created.
+        Some("that") if possessive_turn_at(cursor, 1) => {
+            cursor.enter("delayed-step.timing.created-turn");
+            cursor.consume("that")?;
+            let possessive = cursor.peek().expect("checked possessive turn").to_string();
+            cursor.consume(&possessive)?;
+            cursor.enter("delayed-step.timing.created-turn.step");
+            let step = recognize_turn_step(cursor)?;
+            return Ok(DelayedStepTimingNode {
+                step,
+                turn: DelayedStepTurnNode::CreatedTurn,
+            });
+        }
+        _ => return Err(cursor.fail("`the next`, `your next` or `that turn's`")),
     };
     // `the first upkeep`, `your first upkeep`, `your first main phase of
     // the game` (CR 500.1): the step of the first turn of the game, or of

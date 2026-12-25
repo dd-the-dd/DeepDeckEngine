@@ -215,6 +215,38 @@ pub(in crate::oracle::canonical) fn recognize_preposed_this_turn(
     Ok(EffectDurationNode::UntilEndOfCurrentTurn)
 }
 
+/// Whether the preposed window `During that turn,` stands at the cursor
+/// (CR 500.7, 611.2a). Lexical only: which turn `that turn` names is
+/// resolved by the program lowering, never guessed here.
+pub(in crate::oracle::canonical) fn preposed_created_turn_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    ["during", "that", "turn"]
+        .iter()
+        .enumerate()
+        .all(|(offset, word)| {
+            cursor
+                .peek_ahead(offset)
+                .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+        })
+        && cursor.peek_ahead(3) == Some(",")
+}
+
+/// Reads the preposed `During that turn,` window and its comma: the whole
+/// extra turn an earlier action of the same program created. The program
+/// lowering binds that antecedent and fails explicitly without one.
+pub(in crate::oracle::canonical) fn recognize_preposed_created_turn(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<EffectDurationNode> {
+    cursor.enter("duration.preposed-created-turn");
+    cursor.require(
+        preposed_created_turn_starts(cursor),
+        "the preposed window `During that turn,`",
+    )?;
+    cursor.consume_phrase(&["during", "that", "turn", ","])?;
+    Ok(EffectDurationNode::DuringCreatedTurn)
+}
+
 /// The token width of `for the rest|remainder of the game` at the cursor
 /// (CR 611.2a), without consuming. Lexical only.
 pub(in crate::oracle::canonical) fn rest_of_game_width(

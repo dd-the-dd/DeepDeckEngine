@@ -698,6 +698,10 @@ impl GameEngine {
                     && modifier["gameTurnOrdinal"].as_u64().is_none_or(|ordinal| {
                         self.game_turn_ordinal_matches(ordinal, modifier["turnPlayerId"].as_str())
                     })
+                    // `that turn's STEP`: a step of the created turn only.
+                    && modifier
+                        .get("duringCreatedTurnId")
+                        .is_none_or(|turn_id| self.created_turn_is_current(turn_id))
             })
             .cloned()
             .collect::<Vec<_>>();

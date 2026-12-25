@@ -1342,6 +1342,23 @@ fn recognize_effect_sequence_attempt_scoped(
                         effect_start = cursor.position();
                         continue;
                     }
+                    // `During that turn, EFFECTS.` (CR 500.7, 611.2a): the
+                    // window of the extra turn an earlier action of this
+                    // program created, supplied to each action of the
+                    // sentence like a preposed `Until end of turn,`. The
+                    // program lowering binds the antecedent turn.
+                    if preposed_duration.is_none()
+                        && preposed_for_each.is_none()
+                        && memory.sentence_delay.is_none()
+                        && memory.effects.len() == memory.sentence_start
+                        && super::preposed_created_turn_starts(cursor)
+                    {
+                        preposed_duration = Some(super::recognize_preposed_created_turn(cursor)?);
+                        opened_preposed_duration = true;
+                        attempt_frame.clear();
+                        effect_start = cursor.position();
+                        continue;
+                    }
                     let mut action_context = base_action_context.clone();
                     action_context.preposed_duration = preposed_duration.clone();
                     // The created rule opened inside this sentence, after the
@@ -4907,9 +4924,9 @@ fn recognize_lemma_frame(
             recognize_imperative_frame(cursor, lemma, inputs, attempt_frame)
         }
         (Subject::Controller, super::ClauseModality::Indicative) => match lemma {
-            VerbLemma::Discard if head.base(VerbLemma::Discard) => Some(
-                super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards),
-            ),
+            VerbLemma::Discard if head.base(VerbLemma::Discard) => {
+                Some(recognize_controller_discard(cursor))
+            }
             VerbLemma::Draw if head.base(VerbLemma::Draw) => {
                 Some(recognize_draw_frame(cursor, inputs, attempt_frame))
             }
@@ -4987,6 +5004,18 @@ fn recognize_token_creation_frame(
 /// One arm per imperative lemma. Each arm owns every operand shape of its
 /// lemma, in the order its readers claim them; `None` hands the head to the
 /// subject frames (the lemma has no imperative frame here).
+/// The controller's discard: of cards an earlier action bound (`discard
+/// those cards`, `discard the rest`), else of a counted or whole-hand
+/// quantity of their hand (CR 701.9a).
+fn recognize_controller_discard(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<LocalEffectNode> {
+    if let Some(action) = super::try_recognize_controller_referenced_discard(cursor) {
+        return action.map(LocalEffectNode::PlayerAction);
+    }
+    super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards)
+}
+
 fn recognize_imperative_frame(
     cursor: &mut OracleTokenCursor<'_>,
     lemma: VerbLemma,
@@ -5002,9 +5031,7 @@ fn recognize_imperative_frame(
         context,
     } = *inputs;
     Some(match lemma {
-        VerbLemma::Discard => {
-            super::recognize_ordinary_player_discard(cursor).map(LocalEffectNode::DiscardCards)
-        }
+        VerbLemma::Discard => recognize_controller_discard(cursor),
         VerbLemma::Support => {
             super::recognize_support_action(cursor, context).map(LocalEffectNode::PutCounters)
         }

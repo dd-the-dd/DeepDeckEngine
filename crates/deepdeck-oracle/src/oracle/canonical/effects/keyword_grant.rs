@@ -59,6 +59,8 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         // `perpetually`: the grant is the card's own, in every zone
         // (`engine/perpetual_modifications.rs`).
         EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
+        // No keyword grant has a created-turn lifetime so far.
+        EffectDurationNode::DuringCreatedTurn => return None,
     })
 }
 

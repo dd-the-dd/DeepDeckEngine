@@ -1330,6 +1330,9 @@ fn digest(actions: &[LegalAction]) -> (usize, String) {
 // commander_signet board's before Glacial Fortress, Arcane Signet and
 // Exotic Orchard joined that bound. The granted_mana and tower boards' were
 // recorded before granted abilities, counted outputs and filters joined it.
+// The cloudpost, filters and eldrazi_confluence boards' were re-recorded
+// when Planar Nexus's land-type static compiled; with that line removed
+// the old digests are unchanged.
 const ALUREN_DIGEST: (usize, &str) = (24, "344a00b0edd38a41");
 const MODAL_DIGEST: (usize, &str) = (397, "3b797aa07920727b");
 const ATRAXA_DIGEST: (usize, &str) = (16, "b0ba856053892b4f");
@@ -1337,13 +1340,15 @@ const CONFLUENCE_DIGEST: (usize, &str) = (28, "c739d992188cd270");
 const CONFLUENCE_LANDS_DIGEST: (usize, &str) = CONFLUENCE_DIGEST;
 const LAND_DIGEST: (usize, &str) = (163, "6eabd50fc38ab20b");
 const SALVO_DIGEST: (usize, &str) = (10, "9ea09052f81e4152");
-const CLOUDPOST_DIGEST: (usize, &str) = (56, "20821b661470c7e5");
-const FILTERS_DIGEST: (usize, &str) = (19, "2dc6467c8130b3a1");
+const CLOUDPOST_DIGEST: (usize, &str) = (56, "ee46700914d4b0ac");
+const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
 const GRANTED_MANA_DIGEST: (usize, &str) = (8, "b1553c05917089e9");
 const TOWER_DIGEST: (usize, &str) = (12, "04b399abe8bce6bc");
-const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "775c220f1108b86e");
+const TRON_UPKEEP_DIGEST: (usize, &str) = (0, "");
+const TRON_MAIN_DIGEST: (usize, &str) = (0, "");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "7dd4e49727028710");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -1391,6 +1396,10 @@ fn performance_boards_keep_their_exact_legal_priority_actions() {
     assert_digest(&granted, GRANTED_MANA_DIGEST, "granted_mana");
     let tower = tower_board().try_legal_priority_actions(0).unwrap();
     assert_digest(&tower, TOWER_DIGEST, "tower");
+    let tron = tron_board(false).try_legal_priority_actions(0).unwrap();
+    assert_digest(&tron, TRON_UPKEEP_DIGEST, "tron_upkeep");
+    let tron = tron_board(true).try_legal_priority_actions(0).unwrap();
+    assert_digest(&tron, TRON_MAIN_DIGEST, "tron_main");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -1452,6 +1461,8 @@ fn legal_priority_benchmark() {
         ("land", land_board(), LAND_DIGEST),
         ("granted_mana", granted_mana_board(), GRANTED_MANA_DIGEST),
         ("tower", tower_board(), TOWER_DIGEST),
+        ("tron_upkeep", tron_board(false), TRON_UPKEEP_DIGEST),
+        ("tron_main", tron_board(true), TRON_MAIN_DIGEST),
         ("aluren", aluren_board(), ALUREN_DIGEST),
         ("modal", modal_board(), MODAL_DIGEST),
         ("atraxa", atraxa_board(), ATRAXA_DIGEST),
@@ -1853,25 +1864,152 @@ fn tower_board() -> GameEngine {
     engine
 }
 
+/// An Urza deck's upkeep (batch-acb72993d29c47d4-0001, game 2, turn 12):
+/// Petrified Hamlet's grant, Urza's Power Plant's conditional output and the
+/// mana ability Urza's Saga gained, eight minutes for one list. With `later`,
+/// its main phase of turn 15: the Saga left, and Planar Nexus, a Construct, a
+/// third Manifold Key and Ancient Tomb joined, 25 minutes for one list. The
+/// names chosen for Disruptor Flute and Petrified Hamlet are not in the
+/// replay.
+fn tron_board(later: bool) -> GameEngine {
+    let mut engine = empty_engine();
+    engine.state.step = if later {
+        GameStep::PrecombatMain
+    } else {
+        GameStep::Upkeep
+    };
+    let land = |name: &str, type_line: &str, text: &str| compiled(name, type_line, "", text, None);
+    let artifact =
+        |name: &str, mana: &str, text: &str| compiled(name, "Artifact", mana, text, None);
+    let producers = payment_search_producers();
+    let tomb = &producers[0];
+    let hamlet = chosen_land_name(&producers[2], "Urza's Power Plant");
+    let flute = chosen_land_name(
+        &artifact(
+            "Disruptor Flute",
+            "{2}",
+            "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+        ),
+        "Broadside Bombardiers",
+    );
+    let key = artifact(
+        "Manifold Key",
+        "{1}",
+        "{1}, {T}: Untap another target artifact.\n{3}, {T}: Target creature can't be blocked this turn.",
+    );
+    let plant = land(
+        "Urza's Power Plant",
+        "Land — Urza's Power-Plant",
+        "{T}: Add {C}. If you control an Urza's Mine and an Urza's Tower, add {C}{C} instead.",
+    );
+    let nexus = land(
+        "Planar Nexus",
+        "Land",
+        "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    );
+    // Chapter I resolved: the Saga holds the ability it gained.
+    let mut saga = land(
+        "Urza's Saga",
+        "Enchantment Land — Urza's Saga",
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"",
+    );
+    let mut rules = saga.printed_rules().to_vec();
+    let gained = rules
+        .iter()
+        .flat_map(|rule| rule["effects"].as_array().into_iter().flatten())
+        .find(|effect| value_kind(effect) == Some("grantAbility"))
+        .map(|effect| effect["ability"].clone())
+        .expect("chapter I grants an ability");
+    assert_eq!(value_kind(&gained), Some("manaAbility"));
+    rules.push(gained);
+    saga.set_printed_rules(rules);
+    let construct = compiled(
+        "Construct Token",
+        "Artifact Creature — Construct",
+        "",
+        "This token gets +1/+1 for each artifact you control.",
+        Some("0/0"),
+    );
+    let ring = compiled(
+        "The One Ring",
+        "Legendary Artifact",
+        "{4}",
+        "Indestructible\nWhen The One Ring enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.\n{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.",
+        None,
+    );
+    let monolith = artifact(
+        "Basalt Monolith",
+        "{3}",
+        "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{3}: Untap this artifact.",
+    );
+    let seven = artifact("Seven-Mana Engine", "{7}", "{T}: Draw a card.");
+    let mut serial = 7_000;
+    let mut put = |definition: &CardDefinition| {
+        serial += 1;
+        let mut card = card_instance("player-0", definition, serial);
+        card.summoning_sick = false;
+        card
+    };
+    let battlefield: &[&CardDefinition] = if later {
+        &[
+            &flute, &hamlet, &key, &key, &plant, &nexus, &construct, &key, tomb,
+        ]
+    } else {
+        &[&flute, &hamlet, &key, &key, &plant, &saga]
+    };
+    engine.state.players[0].battlefield = battlefield.iter().map(|card| put(card)).collect();
+    if !later {
+        engine.state.players[0].battlefield[5]
+            .counters
+            .insert("lore".to_string(), 1);
+    }
+    engine.state.players[0].hand = [&ring, &monolith, &seven]
+        .into_iter()
+        .map(&mut put)
+        .collect();
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+/// Whether the player's permanents pay `cost`, and how many worlds the
+/// ordered search projected to know it.
+fn payment_search_worlds(engine: &GameEngine, cost: &str) -> (bool, usize) {
+    let mut worlds = 0;
+    let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
+    let excluded = BTreeSet::new();
+    let payment = GameEngine::try_plan_ordered_mana_requirement(
+        &parse_mana_requirement(cost).unwrap(),
+        &mut |prefix| {
+            worlds += 1;
+            engine.project_ordered_mana_prefix(
+                0, prefix, &excluded, None, None, None, &mut cache, None,
+            )
+        },
+    )
+    .unwrap();
+    (payment.is_some(), worlds)
+}
+
+/// Three lands make three mana in the upkeep; Hamlet, Power Plant (with
+/// Planar Nexus as Mine and Tower), Nexus and Ancient Tomb make six later.
+#[test]
+fn gained_and_conditional_mana_keep_the_payment_search_bounded() {
+    for (later, most) in [(false, 3), (true, 6)] {
+        let engine = tron_board(later);
+        for amount in 1..=12 {
+            let (payable, worlds) = payment_search_worlds(&engine, &format!("{{{amount}}}"));
+            assert_eq!(payable, amount <= most, "{amount} mana, later: {later}");
+            // An unpayable cost is refused at the root of each cost tier.
+            let bound = if payable { 20 } else { 3 };
+            assert!(worlds <= bound, "{amount} mana, later: {later}: {worlds}");
+        }
+    }
+}
+
 #[test]
 fn a_granted_mana_ability_keeps_the_payment_search_bounded() {
     let mut engine = granted_mana_board();
-    let cost = |engine: &GameEngine, cost: &str| {
-        let mut worlds = 0;
-        let mut cache = mana_postcost_ordered::OrderedWorldCache::default();
-        let excluded = BTreeSet::new();
-        let payment = GameEngine::try_plan_ordered_mana_requirement(
-            &parse_mana_requirement(cost).unwrap(),
-            &mut |prefix| {
-                worlds += 1;
-                engine.project_ordered_mana_prefix(
-                    0, prefix, &excluded, None, None, None, &mut cache, None,
-                )
-            },
-        )
-        .unwrap();
-        (payment.is_some(), worlds)
-    };
+    let cost = payment_search_worlds;
     let (payable, worlds) = cost(&engine, "{1}{R}{G}");
     assert!(payable && worlds < 20, "{payable} {worlds}");
     // Nine mana at most from five lands; {G/P} may be paid with life.

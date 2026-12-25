@@ -1112,7 +1112,9 @@ fn recognize_reference_copula(
     let types = super::recognize_copula_type_change(cursor, number, contracted)?;
     cursor.enter("permanent-action.copula.characteristics");
     cursor.require(
-        types.supertypes.is_empty() && !types.all_basic_land_types,
+        types.supertypes.is_empty()
+            && !types.all_basic_land_types
+            && !types.all_nonbasic_land_types,
         "card types and subtypes in a resolved copula type change",
     )?;
     let mut node = BecomeTypesNode::empty(subject);
