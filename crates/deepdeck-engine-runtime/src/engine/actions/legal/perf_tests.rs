@@ -1348,10 +1348,10 @@ const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
 const GRANTED_MANA_DIGEST: (usize, &str) = (9, "f7f55071f5100cdb");
-const TOWER_DIGEST: (usize, &str) = (12, "98a465ab1320ad05");
+const TOWER_DIGEST: (usize, &str) = (13, "716c0244ee9add94");
 const TRON_UPKEEP_DIGEST: (usize, &str) = (8, "498ad39105f8bcc3");
-const TRON_MAIN_DIGEST: (usize, &str) = (27, "1d2dae6725219b8e");
-const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "7dd4e49727028710");
+const TRON_MAIN_DIGEST: (usize, &str) = (27, "15f9a8dbea4e427f");
+const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "94bdf84ee6cfcd73");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
     assert_eq!(
@@ -1373,36 +1373,43 @@ fn atraxa_board() -> GameEngine {
 
 #[test]
 fn performance_boards_keep_their_exact_legal_priority_actions() {
-    let atraxa = atraxa_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&atraxa, ATRAXA_DIGEST, "atraxa");
-    let modal = modal_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&modal, MODAL_DIGEST, "modal");
-    let land = land_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&land, LAND_DIGEST, "land");
-    let salvo = salvo_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&salvo, SALVO_DIGEST, "salvo");
-    let cloudpost = cloudpost_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&cloudpost, CLOUDPOST_DIGEST, "cloudpost");
-    let filters = filters_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&filters, FILTERS_DIGEST, "filters");
-    let eldrazi = eldrazi_confluence_board()
-        .try_legal_priority_actions(0)
-        .unwrap();
-    assert_digest(&eldrazi, ELDRAZI_CONFLUENCE_DIGEST, "eldrazi_confluence");
-    let ugin = ugin_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&ugin, UGIN_DIGEST, "ugin");
-    let commander = commander_signet_board()
-        .try_legal_priority_actions(0)
-        .unwrap();
-    assert_digest(&commander, COMMANDER_SIGNET_DIGEST, "commander_signet");
-    let granted = granted_mana_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&granted, GRANTED_MANA_DIGEST, "granted_mana");
-    let tower = tower_board().try_legal_priority_actions(0).unwrap();
-    assert_digest(&tower, TOWER_DIGEST, "tower");
-    let tron = tron_board(false).try_legal_priority_actions(0).unwrap();
-    assert_digest(&tron, TRON_UPKEEP_DIGEST, "tron_upkeep");
-    let tron = tron_board(true).try_legal_priority_actions(0).unwrap();
-    assert_digest(&tron, TRON_MAIN_DIGEST, "tron_main");
+    let boards: [(&str, GameEngine, (usize, &str)); 13] = [
+        ("atraxa", atraxa_board(), ATRAXA_DIGEST),
+        ("modal", modal_board(), MODAL_DIGEST),
+        ("land", land_board(), LAND_DIGEST),
+        ("salvo", salvo_board(), SALVO_DIGEST),
+        ("cloudpost", cloudpost_board(), CLOUDPOST_DIGEST),
+        ("filters", filters_board(), FILTERS_DIGEST),
+        (
+            "eldrazi_confluence",
+            eldrazi_confluence_board(),
+            ELDRAZI_CONFLUENCE_DIGEST,
+        ),
+        ("ugin", ugin_board(), UGIN_DIGEST),
+        (
+            "commander_signet",
+            commander_signet_board(),
+            COMMANDER_SIGNET_DIGEST,
+        ),
+        ("granted_mana", granted_mana_board(), GRANTED_MANA_DIGEST),
+        ("tower", tower_board(), TOWER_DIGEST),
+        ("tron_upkeep", tron_board(false), TRON_UPKEEP_DIGEST),
+        ("tron_main", tron_board(true), TRON_MAIN_DIGEST),
+    ];
+    // Every board is compared before failing, so one run names them all.
+    let changed = boards
+        .iter()
+        .map(|(name, engine, expected)| {
+            let actions = engine.try_legal_priority_actions(0).unwrap();
+            (
+                *name,
+                digest(&actions),
+                (expected.0, expected.1.to_string()),
+            )
+        })
+        .filter(|(_, found, expected)| found != expected)
+        .collect::<Vec<_>>();
+    assert!(changed.is_empty(), "{changed:#?}");
 }
 
 /// An unpayable cost among life-paying producers is proved unpayable
@@ -1702,7 +1709,13 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
     let (mut compared, mut payable, mut exact) = (0, 0, 0);
     let (mut pruned_worlds, mut searched_worlds) = (0, 0);
     let mut pick = 7_usize;
-    for board in 0..60 {
+    // The benchmark runs compare more boards than a debug build can afford.
+    let boards = if std::env::var_os("DEEPDECK_PERF_BENCH").is_some() {
+        60
+    } else {
+        15
+    };
+    for board in 0..boards {
         let mut engine = empty_engine();
         let mut cards = Vec::new();
         for slot in 0..3 + board % 2 {
@@ -1788,7 +1801,7 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
         }
     }
     assert!(
-        compared > 120 && payable > 50 && exact > 60,
+        compared > boards * 2 && payable > boards * 5 / 6 && exact > boards,
         "{payable} payable and {exact} exact of {compared}"
     );
     assert!(
@@ -2002,11 +2015,11 @@ fn payment_search_worlds(engine: &GameEngine, cost: &str) -> (bool, usize) {
 }
 
 /// Three lands make three mana in the upkeep; Hamlet, Power Plant, Nexus and
-/// Ancient Tomb make five later: Power Plant's condition reads printed land
-/// types, so Planar Nexus does not turn it on yet.
+/// Ancient Tomb make six later: Planar Nexus is a Mine and a Tower, so Power
+/// Plant makes two.
 #[test]
 fn gained_and_conditional_mana_keep_the_payment_search_bounded() {
-    for (later, most) in [(false, 3), (true, 5)] {
+    for (later, most) in [(false, 3), (true, 6)] {
         let engine = tron_board(later);
         for amount in 1..=12 {
             let (payable, worlds) = payment_search_worlds(&engine, &format!("{{{amount}}}"));
