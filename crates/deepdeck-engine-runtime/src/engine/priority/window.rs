@@ -35,6 +35,9 @@ impl GameEngine {
         // Actions the current decision was refused (their repeats are used
         // up): the player is asked again without them.
         let mut refused_actions = BTreeSet::<String>::new();
+        // The kinds of stack object each proposing player already answered
+        // above without a list of its actions.
+        let mut proposed_above = BTreeSet::<(usize, String)>::new();
         loop {
             let action_number = next_action_number;
             next_action_number += 1;
@@ -116,9 +119,38 @@ impl GameEngine {
                 }
                 action
             } else {
-                let mut options = self.try_legal_priority_actions(priority_player)?;
-                options.retain(|action| !refused_actions.contains(&action.id));
                 let player_id = self.state.players[priority_player].id.clone();
+                let decision_id = format!(
+                    "priority:{}:{}:{action_number}",
+                    self.state.turn_number, priority_player
+                );
+                // A player that proposes is asked before anything is listed.
+                // Once the window may be looping it is asked from the list
+                // like any other: loops are detected, offered and replayed by
+                // comparing the options of their iterations.
+                let asked_to_propose = provider.proposes_priority_actions(&player_id)
+                    && !replay_stopped_here
+                    && !provider.answers_from_a_loop()
+                    && action_occurrences.values().all(|count| *count < 2)
+                    && (self.state.stack.is_empty()
+                        || proposed_above
+                            .insert((priority_player, stack_top_identity(&self.state))));
+                let proposed = if asked_to_propose {
+                    self.proposed_priority_options(
+                        provider,
+                        priority_player,
+                        &decision_id,
+                        &refused_actions,
+                    )?
+                } else {
+                    None
+                };
+                let actions_unlisted = proposed.is_some();
+                let mut options = match proposed {
+                    Some(options) => options,
+                    None => self.try_legal_priority_actions(priority_player)?,
+                };
+                options.retain(|action| !refused_actions.contains(&action.id));
                 let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
                 let has_non_mana_action = options.iter().any(|action| {
                     action.kind != ActionKind::PassPriority
@@ -135,7 +167,8 @@ impl GameEngine {
                         .and_then(Value::as_bool)
                         .unwrap_or(false)
                 });
-                let should_prompt = has_non_mana_action
+                let should_prompt = asked_to_propose
+                    || has_non_mana_action
                     || (requires_explicit_pass && (has_mana_action || nonpass_action_taken));
                 let action = if !should_prompt {
                     options
@@ -181,10 +214,7 @@ impl GameEngine {
                         }
                     }
                     let request = EngineDecisionRequest {
-                        id: format!(
-                            "priority:{}:{}:{action_number}",
-                            self.state.turn_number, priority_player
-                        ),
+                        id: decision_id,
                         kind: DecisionKind::Priority,
                         player_id: player_id.clone(),
                         source_card: None,
@@ -322,12 +352,20 @@ impl GameEngine {
                             // passes, so they resolve and it gets priority
                             // back; otherwise it is asked again without the
                             // action, or passes when nothing else is left.
-                            let has_alternative = request.options.iter().any(|candidate| {
+                            let is_alternative = |candidate: &LegalAction| {
                                 candidate.kind != ActionKind::PassPriority
                                     && candidate.kind != ActionKind::ProposeLoopShortcut
                                     && candidate.id != selected.id
-                            });
-                            if self.state.stack.is_empty() && has_alternative {
+                                    && !refused_actions.contains(&candidate.id)
+                            };
+                            let has_alternative = self.state.stack.is_empty()
+                                && (request.options.iter().any(is_alternative)
+                                    || (actions_unlisted
+                                        && self
+                                            .try_legal_priority_actions(priority_player)?
+                                            .iter()
+                                            .any(is_alternative)));
+                            if has_alternative {
                                 self.record_event(
                                     "decisionLoopAvoided",
                                     Some(player_id.clone()),

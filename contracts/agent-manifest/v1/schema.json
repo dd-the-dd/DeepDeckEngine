@@ -276,6 +276,10 @@
         "statefulMemory": {
           "type": "boolean",
           "default": false
+        },
+        "priorityProposals": {
+          "type": "boolean",
+          "default": false
         }
       }
     }

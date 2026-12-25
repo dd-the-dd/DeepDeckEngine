@@ -343,7 +343,7 @@ fn stack_size(state: &GameState) -> i64 {
 
 /// What the top object of the stack is, whichever copy of it: its
 /// controller, its source and the ability.
-fn stack_top_identity(state: &GameState) -> String {
+pub(in crate::engine) fn stack_top_identity(state: &GameState) -> String {
     state.stack.last().map_or_else(String::new, |object| {
         format!(
             "{}|{}|{}|{}",
@@ -643,6 +643,12 @@ impl<'a> LoopProtocol<'a> {
     /// the shortcut negotiation itself and the legacy repetition count.
     pub(in crate::engine) fn players_provider(&mut self) -> &mut dyn DecisionProvider {
         self.inner.players_provider()
+    }
+
+    /// Whether a priority decision may be answered from a loop: a replayed
+    /// shortcut, or the reused answers of a repeated action.
+    pub(in crate::engine) fn answers_from_a_loop(&self) -> bool {
+        self.replay.is_some() || self.inner.reuses_choices()
     }
 
     pub(in crate::engine) fn replay_active(&self) -> bool {
@@ -1228,6 +1234,18 @@ impl DecisionProvider for LoopProtocol<'_> {
             None,
         );
         Ok(name)
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.inner.propose_priority_action(state, request)
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {
