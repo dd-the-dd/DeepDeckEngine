@@ -42,7 +42,7 @@
             "id": "damage-sweeper",
             "name": "Damage Sweeper",
             "typeLine": "Sorcery",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

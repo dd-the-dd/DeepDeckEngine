@@ -13,6 +13,7 @@
           "id": "graveyard-exiler",
           "name": "Graveyard Exiler",
           "typeLine": "Sorcery",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },
@@ -57,8 +58,8 @@
           }]
         }],
         "graveyard": [
-          { "id": "leaving-instant", "name": "Leaving Instant", "typeLine": "Instant" },
-          { "id": "leaving-sorcery", "name": "Leaving Sorcery", "typeLine": "Sorcery" },
+          { "id": "leaving-instant", "name": "Leaving Instant", "typeLine": "Instant", "manaCost": "{0}" },
+          { "id": "leaving-sorcery", "name": "Leaving Sorcery", "typeLine": "Sorcery", "manaCost": "{0}" },
           { "id": "remaining-creature", "name": "Remaining Creature", "typeLine": "Creature" }
         ]
       },

@@ -54,7 +54,7 @@
             "id": "shield-preservation-destroy",
             "name": "Shield Preservation Destroy",
             "typeLine": "Sorcery",
-            "manaCost": ""
+            "manaCost": "{0}"
           }
         ]
       },

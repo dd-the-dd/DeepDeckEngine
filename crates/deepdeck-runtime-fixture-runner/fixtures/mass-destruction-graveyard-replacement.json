@@ -25,7 +25,7 @@
           "id": "opponent-nonland-destruction",
           "name": "Opponent Nonland Destruction",
           "typeLine": "Sorcery",
-          "manaCost": "",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },

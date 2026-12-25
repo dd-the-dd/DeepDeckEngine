@@ -183,7 +183,7 @@ fn multi_action_mana_land() -> CardDefinition {
 }
 
 fn modal_target_spell() -> CardDefinition {
-    let mut definition = card("modal-target", "Modal Target", "Sorcery", "");
+    let mut definition = card("modal-target", "Modal Target", "Sorcery", "{0}");
     definition.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },

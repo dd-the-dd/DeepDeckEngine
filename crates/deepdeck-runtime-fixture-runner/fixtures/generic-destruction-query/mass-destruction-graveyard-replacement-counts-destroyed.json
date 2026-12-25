@@ -55,7 +55,7 @@
             "id": "rip-batch-destroy",
             "name": "RIP Batch Destroy",
             "typeLine": "Sorcery",
-            "manaCost": ""
+            "manaCost": "{0}"
           }
         ]
       },

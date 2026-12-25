@@ -586,6 +586,10 @@ impl GameEngine {
                         targeting_reduction,
                     )?;
                 }
+                if casting_cost::lacks_a_payable_mana_cost(&card.definition, &declaration.decisions)
+                {
+                    continue;
+                }
                 mana_costs = mana_spending_policy::restrict_cast_x_payment(
                     &card.definition,
                     &declaration.decisions,

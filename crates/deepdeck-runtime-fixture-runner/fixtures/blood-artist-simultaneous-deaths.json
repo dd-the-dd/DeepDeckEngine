@@ -15,7 +15,7 @@
         }] },
         { "id": "batch-victim", "name": "Batch Victim", "typeLine": "Creature - Test", "power": "1", "toughness": "1", "counters": { "-1/-1": 1 }, "rules": [] }
       ],
-      "hand": [{ "id": "checkpoint-spell", "name": "Checkpoint Spell", "typeLine": "Instant", "manaCost": "", "rules": [{ "kind": "spellAbility", "source": { "kind": "self" }, "effects": [{ "kind": "gainLife", "player": { "kind": "controllerOf", "object": { "kind": "self" } }, "amount": { "kind": "integer", "value": 1 } }] }] }]
+      "hand": [{ "id": "checkpoint-spell", "name": "Checkpoint Spell", "typeLine": "Instant", "manaCost": "{0}", "rules": [{ "kind": "spellAbility", "source": { "kind": "self" }, "effects": [{ "kind": "gainLife", "player": { "kind": "controllerOf", "object": { "kind": "self" } }, "amount": { "kind": "integer", "value": 1 } }] }] }]
     },
     { "id": "player-1", "name": "Target player" }
   ] },

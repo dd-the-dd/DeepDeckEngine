@@ -76,7 +76,7 @@
             "id": "toll",
             "name": "Toll",
             "typeLine": "Sorcery",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",
