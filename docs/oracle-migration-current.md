@@ -66,7 +66,10 @@ A proof of the unconditional path alone does not qualify:
 
 The Adventure part is linked to its card as an `adventureSpell` rule
 (`crates/deepdeck-card-compiler/src/lib.rs`) and cast through `crates/deepdeck-engine-runtime/src/engine/adventure.rs`. An Omen part
-still refuses, with its own state (`card-structure.omen-runtime`).
+(CR 721) is linked the same way as an `omenSpell` rule and cast through the
+same module; its spell abilities carry `destinationAfterResolution: "library"`,
+so a resolving Omen is shuffled into its owner's library (CR 721.3d), while a
+countered one goes to the graveyard.
 
 - Admission (CR 716.3a, 601.3e): the Adventure is offered from the hand, or
   from another zone only under a route that admits a card with the

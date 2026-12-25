@@ -3560,38 +3560,9 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "abilityCount": 3,
-        "abilities": [
-          {
-            "index": 0,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "keywordAbility"
-          },
-          {
-            "index": 1,
-            "status": "unsupported",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          },
-          {
-            "index": 2,
-            "status": "canonical",
-            "recognizer": "native",
-            "abilityType": "staticAbility"
-          }
-        ],
-        "diagnostics": [
-          {
-            "abilityIndex": 1,
-            "code": "oracle_machine_failure",
-            "automaton": "source-entry-counters",
-            "state": "replacement.entry-frame.counter-reminder",
-            "found": "("
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3
       }
     },
     {

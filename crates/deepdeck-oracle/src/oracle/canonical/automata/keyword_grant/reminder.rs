@@ -1606,10 +1606,19 @@ fn recognize_protection_reminder(
         if index > 0 {
             cursor.consume("or")?;
         }
-        let ProtectionQuality::Color(color) = quality else {
-            return Err(cursor.fail("a color protection quality described by the reminder"));
+        // A color, or the color quantity of a characteristic quality
+        // (`anything multicolored`, CR 105.2): the reminder repeats the
+        // printed adjective.
+        let word = match quality {
+            ProtectionQuality::Color(color) => color.oracle_name(),
+            ProtectionQuality::Predicate(super::super::ObjectPredicate::ColorQuantity(
+                quantity,
+            )) => quantity.oracle_name(),
+            _ => {
+                return Err(cursor.fail("a color protection quality described by the reminder"));
+            }
         };
-        cursor.consume(color.oracle_name())?;
+        cursor.consume(word)?;
     }
     cursor.enter("keyword.protection.reminder.terminator");
     cursor.consume(".")?;

@@ -124,6 +124,10 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// naming the found cards (CR 608.2c).
     searched_pool_complement: bool,
     complement_exclusions: Vec<Value>,
+    /// The choice whose zone complement `the rest` names (`choose two
+    /// cards in your hand and discard the rest`), until another
+    /// observation replaces that complement.
+    chosen_zone_complement: Option<Value>,
     singular_focus: Option<(Value, Option<i64>)>,
     plural_focus: Option<(Value, Option<i64>)>,
     allocated_ids: std::collections::BTreeSet<String>,
@@ -166,6 +170,11 @@ pub(in crate::oracle::canonical) struct CardCollectionMemory {
     /// The trailing actions of the sequence lowered next that observe no
     /// cards (a payment): the continuation reads the observation before them.
     continuation_transparent_tail: usize,
+    /// The outcome body that follows the sequence lowered next returns the
+    /// ability's source from exile (`you may exile NAME. If you do, return
+    /// him to the battlefield transformed`): an exile of the source in that
+    /// sequence binds the card it became (CR 400.7).
+    continuation_returns_source: bool,
     /// The player targets the enclosing scope declared, keyed by the
     /// inherited binding a sequence of this scope names them with
     /// (`player_antecedent::inherited_player_binding`): an `If you do` body
@@ -357,6 +366,18 @@ impl CardCollectionMemory {
         }
     }
 
+    /// Marks that the outcome body sharing this scope returns the source
+    /// from exile after the sequence lowered next.
+    pub(in crate::oracle::canonical) fn set_continuation_returns_source(&mut self, returns: bool) {
+        self.continuation_returns_source = returns;
+    }
+
+    /// Whether the outcome body continuing the sequence being lowered
+    /// returns the source from exile.
+    pub(in crate::oracle::canonical) fn continuation_returns_source(&self) -> bool {
+        self.continuation_returns_source
+    }
+
     /// The continuation set by `set_continuation_reads_cards` reads past the
     /// `tail` last actions of the sequence lowered next, which observe no
     /// cards (`exile target creature. You may pay {2}. If you don't, return
@@ -401,6 +422,7 @@ impl CardCollectionMemory {
         }
         self.continuation_reads_cards = false;
         self.continuation_transparent_tail = 0;
+        self.continuation_returns_source = false;
     }
 
     /// The antecedent scope after a block whose `paths` are its alternative
@@ -1384,6 +1406,20 @@ impl CardCollectionMemory {
         Err(cursor.fail(
             "a reader of the permanents one battlefield entry put onto the battlefield, not a later entry's",
         ))
+    }
+
+    /// Forgets the zone complement of a choice a performer population made
+    /// (`each player chooses up to seven cards in their hand, then shuffles
+    /// the rest`): each member's complement is its own, and the one choice
+    /// binding records none of them (CR 101.4, 608.2c). A complement another
+    /// observation recorded since is kept.
+    pub(in crate::oracle::canonical) fn forget_population_choice_complement(&mut self) {
+        if let Some(chosen) = self.chosen_zone_complement.take()
+            && self.complement_exclusions == [chosen]
+        {
+            self.complement_basis = None;
+            self.complement_exclusions.clear();
+        }
     }
 
     pub(in crate::oracle::canonical) fn clear_antecedent(&mut self) {
@@ -3724,7 +3760,33 @@ impl CardCollectionMemory {
                     "a resolution choice among the zone's cards",
                 )?;
                 let single_zone = zone.additional_zones.is_empty().then_some(zone.zone);
-                self.observe_chosen_cards(chosen, maximum, single_zone);
+                // `choose two cards in your hand and discard the rest`: the
+                // rest is every other card of the zone the choice read, at
+                // the time it is read (CR 608.2c). Only an unfiltered single
+                // zone has that complement.
+                let unfiltered = zone.predicate.as_ref().is_none_or(|predicate| {
+                    *predicate == ObjectPredicate::ObjectKind(ObjectKind::Card)
+                });
+                let complement = if single_zone.is_some() && unfiltered {
+                    let whole = CardZoneCollectionNode {
+                        quantity: None,
+                        ..zone.clone()
+                    };
+                    Some(self.zone_collection_objects(
+                        cursor,
+                        &whole,
+                        declarations,
+                        target_decisions,
+                    )?)
+                } else {
+                    None
+                };
+                self.observe_chosen_cards(chosen.clone(), maximum, single_zone);
+                if let Some(basis) = complement {
+                    self.complement_basis = Some((basis, None));
+                    self.complement_exclusions = vec![chosen.clone()];
+                    self.chosen_zone_complement = Some(chosen);
+                }
             }
             CardActionNode::ChooseHidden(choice) => {
                 cursor.enter("lower.card-action.choose-hidden");

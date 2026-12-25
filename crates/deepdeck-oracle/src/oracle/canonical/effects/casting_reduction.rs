@@ -163,118 +163,125 @@ pub(in crate::oracle::canonical) fn lower_casting_cost_reduction(
             "modifiers":[modifier],
         })));
     }
-    let (amount, colored) = lower_reduction_delta(cursor, &node)?;
+    cursor.enter("static.spell-cost-reduction.source-zone");
+    cursor.require(
+        static_ability_source_face(input.face_type_line),
+        "a permanent or command-zone face for a static ability",
+    )?;
+    let modifier = lower_spell_population_reduction_modifier(cursor, &node)?;
+    let rule = json!({"kind":"staticAbility","source":self_ref(),"activeWhile":active_while_battlefield(),
+        "modifiers":[modifier]});
+    Ok(reduction_draft(rule))
+}
+
+/// The modifier of a reduction over a spell population (`SPELLS you cast
+/// cost {1} less to cast`, CR 601.2f), shared by the printed static ability
+/// and a temporary rule a resolving instruction creates (CR 611.2a).
+pub(in crate::oracle::canonical) fn lower_spell_population_reduction_modifier(
+    cursor: &mut OracleTokenCursor<'_>,
+    node: &CastingCostReductionNode,
+) -> MachineResult<Value> {
+    let (amount, colored) = lower_reduction_delta(cursor, node)?;
     // A spell population, possibly narrowed to one spell of the caster's
     // turn history (`the second spell you cast each turn`).
-    let (population, ordinal, spell_target) = match node.subject {
-        CastingReductionSubject::CurrentSpell => (None, None, None),
-        CastingReductionSubject::SpellSet(spells) => (Some(spells), None, None),
+    let (spells, ordinal, spell_target) = match &node.subject {
+        CastingReductionSubject::CurrentSpell => {
+            return Err(cursor.fail("a spell population (the own subject is lowered apart)"));
+        }
+        CastingReductionSubject::SpellSet(spells) => (spells, None, None),
         CastingReductionSubject::OrdinalSpell(subject) => (
-            Some(subject.spells),
+            &subject.spells,
             Some((subject.ordinal, subject.own_turns_only)),
             None,
         ),
-        CastingReductionSubject::TargetingSpells { spells, target } => {
-            (Some(spells), None, Some(target))
+        CastingReductionSubject::TargetingSpells { spells, target } => (spells, None, Some(target)),
+    };
+    cursor.enter("static.spell-cost-reduction.target-condition");
+    cursor.require(
+        node.target_query.is_none(),
+        "no target condition for a spell-set subject",
+    )?;
+    let player = match spells.caster {
+        None => json!({ "kind": "eachPlayer" }),
+        Some(SpellCasterScope::AbilityController) => controller(),
+        Some(SpellCasterScope::OpponentOfAbilityController) => {
+            json!({ "kind": "opponentsOf", "player": controller() })
+        }
+        Some(SpellCasterScope::NotAbilityController | SpellCasterScope::EventPlayer) => {
+            return Err(cursor.fail("a proved caster relation for the reduction subject"));
         }
     };
-    let rule = match population {
-        None => return Err(cursor.fail("a spell population (the own subject is lowered above)")),
-        Some(spells) => {
-            cursor.enter("static.spell-cost-reduction.source-zone");
-            cursor.require(
-                node.target_query.is_none(),
-                "no target condition for a spell-set subject",
-            )?;
-            cursor.require(
-                static_ability_source_face(input.face_type_line),
-                "a permanent or command-zone face for a static ability",
-            )?;
-            let player = match spells.caster {
-                None => json!({ "kind": "eachPlayer" }),
-                Some(SpellCasterScope::AbilityController) => controller(),
-                Some(SpellCasterScope::OpponentOfAbilityController) => {
-                    json!({ "kind": "opponentsOf", "player": controller() })
-                }
-                Some(SpellCasterScope::NotAbilityController | SpellCasterScope::EventPlayer) => {
-                    return Err(cursor.fail("a proved caster relation for the reduction subject"));
-                }
-            };
-            // CR 601.2a: the zone a spell is cast from is a record of the
-            // cast, read by the reduction itself (`sourceZone`), never as a
-            // characteristic filter.
-            cursor.enter("static.spell-cost-reduction.cast-origin");
-            let (filter, origin) = cursor.require_value(
-                split_cast_origin(&spells.predicate),
-                "one cast origin in the reduction's spell conjunction",
-            )?;
-            // CR 108.3: the owner of the cast card (`spells you cast but
-            // don't own`) is a record of the cast too, relative to the
-            // reduction's controller (`spellOwner`).
-            cursor.enter("static.spell-cost-reduction.spell-owner");
-            let (filter, owner) = cursor.require_value(
-                split_spell_owner(&filter),
-                "one ownership relation in the reduction's spell conjunction",
-            )?;
-            let mut modifier = json!({"kind":"reduceCastingCost","player":player,
-                "where":lower_spell_object_predicate(&filter).unwrap_or(Value::Null),"amount":amount});
-            if let Some(colored) = &colored {
-                modifier["coloredMana"] = colored.clone();
-            }
-            if let Some(negated) = owner {
-                modifier["spellOwner"] = json!(if negated {
-                    "notAbilityController"
-                } else {
-                    "abilityController"
-                });
-            }
-            if let Some((origin, negated)) = origin {
-                cursor.require(
-                    origin.zone != CastOriginZone::Library,
-                    "a cast zone the reduction records (hand, graveyard, exile)",
-                )?;
-                modifier[if negated {
-                    "sourceZoneNot"
-                } else {
-                    "sourceZone"
-                }] = json!(origin.zone.ir_name());
-                // `your graveyard` (CR 400.3): the card is the caster's own.
-                if origin.caster_owned && origin.zone != CastOriginZone::Hand {
-                    cursor.require(!negated, "a negated cast origin of the caster's own hand")?;
-                    modifier["sourceZoneOwner"] = json!("caster");
-                }
-            }
-            // `as long as COND`: evaluated for the static's controller when
-            // the cost is determined (CR 601.2f).
-            if let Some(condition) = &node.condition {
-                cursor.enter("casting-reduction.condition-lowering");
-                modifier["condition"] = lower_sentence_condition(
-                    cursor,
-                    condition,
-                    &ConditionObjectBindings {
-                        permanent_targets: &[],
-                        card_targets: &[],
-                        card_focus: None,
-                        previous_action_result: None,
-                    },
-                )?;
-            }
-            if let Some((ordinal, own_turns_only)) = ordinal {
-                lower_spell_ordinal(cursor, &mut modifier, ordinal, own_turns_only)?;
-            }
-            if let Some(target) = &spell_target {
-                cursor.enter("static.spell-cost-reduction.spell-target");
-                cursor.require(
-                    colored.is_none() && integer_value_of(&node.amount).is_some(),
-                    "a fixed generic reduction for spells that target an object",
-                )?;
-                modifier["spellTarget"] = lower_spell_target(cursor, target)?;
-            }
-            json!({"kind":"staticAbility","source":self_ref(),"activeWhile":active_while_battlefield(),
-                "modifiers":[modifier]})
+    // CR 601.2a: the zone a spell is cast from is a record of the
+    // cast, read by the reduction itself (`sourceZone`), never as a
+    // characteristic filter.
+    cursor.enter("static.spell-cost-reduction.cast-origin");
+    let (filter, origin) = cursor.require_value(
+        split_cast_origin(&spells.predicate),
+        "one cast origin in the reduction's spell conjunction",
+    )?;
+    // CR 108.3: the owner of the cast card (`spells you cast but
+    // don't own`) is a record of the cast too, relative to the
+    // reduction's controller (`spellOwner`).
+    cursor.enter("static.spell-cost-reduction.spell-owner");
+    let (filter, owner) = cursor.require_value(
+        split_spell_owner(&filter),
+        "one ownership relation in the reduction's spell conjunction",
+    )?;
+    let mut modifier = json!({"kind":"reduceCastingCost","player":player,
+        "where":lower_spell_object_predicate(&filter).unwrap_or(Value::Null),"amount":amount});
+    if let Some(colored) = &colored {
+        modifier["coloredMana"] = colored.clone();
+    }
+    if let Some(negated) = owner {
+        modifier["spellOwner"] = json!(if negated {
+            "notAbilityController"
+        } else {
+            "abilityController"
+        });
+    }
+    if let Some((origin, negated)) = origin {
+        cursor.require(
+            origin.zone != CastOriginZone::Library,
+            "a cast zone the reduction records (hand, graveyard, exile)",
+        )?;
+        modifier[if negated {
+            "sourceZoneNot"
+        } else {
+            "sourceZone"
+        }] = json!(origin.zone.ir_name());
+        // `your graveyard` (CR 400.3): the card is the caster's own.
+        if origin.caster_owned && origin.zone != CastOriginZone::Hand {
+            cursor.require(!negated, "a negated cast origin of the caster's own hand")?;
+            modifier["sourceZoneOwner"] = json!("caster");
         }
-    };
-    Ok(reduction_draft(rule))
+    }
+    // `as long as COND`: evaluated for the static's controller when
+    // the cost is determined (CR 601.2f).
+    if let Some(condition) = &node.condition {
+        cursor.enter("casting-reduction.condition-lowering");
+        modifier["condition"] = lower_sentence_condition(
+            cursor,
+            condition,
+            &ConditionObjectBindings {
+                permanent_targets: &[],
+                card_targets: &[],
+                card_focus: None,
+                previous_action_result: None,
+            },
+        )?;
+    }
+    if let Some((ordinal, own_turns_only)) = ordinal {
+        lower_spell_ordinal(cursor, &mut modifier, ordinal, own_turns_only)?;
+    }
+    if let Some(target) = spell_target {
+        cursor.enter("static.spell-cost-reduction.spell-target");
+        cursor.require(
+            colored.is_none() && integer_value_of(&node.amount).is_some(),
+            "a fixed generic reduction for spells that target an object",
+        )?;
+        modifier["spellTarget"] = lower_spell_target(cursor, target)?;
+    }
+    Ok(modifier)
 }
 
 /// The reading of a spell-population cost frame by a static ability.

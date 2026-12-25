@@ -303,7 +303,39 @@ impl GameEngine {
                     super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
                 })
         });
+        // CR 106.6, 611.2a: the keywords each unit spent on the spell
+        // grants it until end of turn.
+        let mut spent_spell_keywords = Vec::<String>::new();
+        let mut grant = |restriction: &Value| {
+            for keyword in
+                super::mana_retention::spent_on_spell_keywords(restriction, spending_card)
+            {
+                if !spent_spell_keywords.contains(&keyword) {
+                    spent_spell_keywords.push(keyword);
+                }
+            }
+        };
+        for activation in &selected {
+            if let Some(restriction) = sources
+                .iter()
+                .find(|(source_id, _)| *source_id == activation.source_id)
+                .and_then(|(_, choices)| {
+                    choices.iter().find(|choice| {
+                        choice.origin == activation.origin && choice.symbols == activation.symbols
+                    })
+                })
+                .and_then(|choice| choice.spend_restriction.as_ref())
+            {
+                grant(restriction);
+            }
+        }
+        for pool_index in &pool_indices {
+            if let Some(restriction) = player.mana_pool[*pool_index].spend_restriction.as_ref() {
+                grant(restriction);
+            }
+        }
         Ok(found.then_some(ManaPayment {
+            spent_spell_keywords,
             activations: selected,
             phyrexian_life_paid,
             pool_symbols: pool_indices
@@ -676,7 +708,21 @@ impl GameEngine {
                         .available_mana_cant_be_countered_indices
                         .contains(index)
                 });
+                let mut spent_spell_keywords = Vec::<String>::new();
+                for index in &selected_pool {
+                    for keyword in state
+                        .available_mana_spent_keywords
+                        .get(index)
+                        .into_iter()
+                        .flatten()
+                    {
+                        if !spent_spell_keywords.contains(keyword) {
+                            spent_spell_keywords.push(keyword.clone());
+                        }
+                    }
+                }
                 return Ok(Some(ManaPayment {
+                    spent_spell_keywords,
                     activations: prefix.clone(),
                     phyrexian_life_paid,
                     pool_indices: selected_pool,
@@ -1120,6 +1166,9 @@ pub(in crate::engine) struct ManaPayment {
     pub(in crate::engine) pool_indices: Vec<usize>,
     pub(in crate::engine) pool_symbols: Vec<String>,
     pub(in crate::engine) cant_be_countered: bool,
+    /// The keywords the spent units grant the spell until end of turn
+    /// (`spentOnSpellGains`, CR 106.6).
+    pub(in crate::engine) spent_spell_keywords: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -1166,12 +1215,19 @@ pub(in crate::engine) fn mana_payment_decision(payment: &ManaPayment) -> Value {
             "sourceId": null,
         }));
     }
-    if payment.cant_be_countered || !payment.pool_symbols.is_empty() || payment.ordered {
+    if payment.cant_be_countered
+        || !payment.pool_symbols.is_empty()
+        || payment.ordered
+        || !payment.spent_spell_keywords.is_empty()
+    {
         let mut metadata = json!({
             "kind": "manaPaymentMetadata",
             "cantBeCountered": payment.cant_be_countered,
             "manaPoolSymbols": payment.pool_symbols,
         });
+        if !payment.spent_spell_keywords.is_empty() {
+            metadata["spentSpellKeywords"] = json!(payment.spent_spell_keywords);
+        }
         if payment.ordered {
             metadata["orderedManaPayment"] = Value::Bool(true);
         }

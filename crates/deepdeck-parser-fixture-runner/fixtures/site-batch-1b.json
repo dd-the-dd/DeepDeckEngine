@@ -1,0 +1,424 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "site-batch-1b/shared-concepts",
+  "cases": [
+    {
+      "id": "exact-planar-nexus-every-nonbasic-land-type",
+      "request": {
+        "cardName": "Planar Nexus",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"addSubtype\",\"objects\":{\"kind\":\"self\"},\"subtype\":\"Cave\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"subtype\":\"Urza's\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"subtype\":\"Forest\""
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical"
+          },
+          {
+            "index": 2,
+            "status": "canonical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-lands-you-control-every-nonbasic-land-type-in-addition",
+      "request": {
+        "cardName": "Probe Nexus Anthem",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Lands you control are every nonbasic land type in addition to their other types.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"subtype\":\"Desert\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"subtype\":\"Island\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-other-lands-every-nonbasic-land-type-without-retention",
+      "request": {
+        "cardName": "Probe Nexus Replacement",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "Lands you control are every nonbasic land type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "every nonbasic land type"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-contaminant-grafter-source-and-player-batch",
+      "request": {
+        "cardName": "Contaminant Grafter",
+        "typeLine": "Creature — Phyrexian Druid",
+        "manaCost": "{4}{G}",
+        "oracleText": "Trample, toxic 1\nWhenever one or more creatures you control deal combat damage to one or more players, proliferate.\nCorrupted — At the beginning of your end step, if an opponent has three or more poison counters, draw a card, then you may put a land card from your hand onto the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/aggregation",
+                "equals": "sourceBatch"
+              },
+              {
+                "pointer": "/event/recipientBatch",
+                "equals": true
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-the-destined-thief-player-batch",
+      "request": {
+        "cardName": "The Destined Thief",
+        "typeLine": "Legendary Creature — Human Rogue",
+        "manaCost": "{2}{U}",
+        "oracleText": "The Destined Thief can't be blocked.\n{U}, {T}: Another target creature you control can't be blocked this turn.\nWhenever one or more creatures you control deal combat damage to one or more players, draw a card, then discard a card. If you have a full party, instead draw three cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/recipientBatch",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-source-deals-combat-damage-to-one-or-more-of-your-opponents",
+      "request": {
+        "cardName": "Probe Raider",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever this creature deals combat damage to one or more of your opponents, each opponent loses 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/aggregation",
+                "equals": "oneOrMore"
+              },
+              {
+                "pointer": "/event/recipient/kind",
+                "equals": "player"
+              },
+              {
+                "pointer": "/event/recipientBatch",
+                "absent": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-player-batch-with-an-amount-bound",
+      "request": {
+        "cardName": "Probe Bound Raider",
+        "typeLine": "Creature — Human Rogue",
+        "manaCost": "{1}{B}",
+        "oracleText": "Whenever this creature deals 3 or more combat damage to one or more players, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "a damage amount bound on one recipient"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arena-of-glory-spent-mana-gains-haste",
+      "request": {
+        "cardName": "Arena of Glory",
+        "typeLine": "Land",
+        "manaCost": "",
+        "oracleText": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"spentOnSpellGains\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keywords\":[\"haste\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-generator-servant-that-mana-gains-haste",
+      "request": {
+        "cardName": "Generator Servant",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{R}",
+        "oracleText": "{T}, Sacrifice this creature: Add {C}{C}. If that mana is spent on a creature spell, it gains haste until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"duration\":\"untilEndOfTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-spent-on-artifact-spell-gains-hexproof",
+      "request": {
+        "cardName": "Probe Warded Font",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}: Add {U}. If that mana is spent on an artifact spell, it gains hexproof until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"keywords\":[\"hexproof\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spent-mana-gains-keyword-without-duration",
+      "request": {
+        "cardName": "Probe Bandit Font",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{T}, Pay 3 life: Add {C}. If that mana is spent on a creature spell, it gains haste.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "the head names produced mana"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-mockingbird-mana-spent-comparison-operand",
+      "request": {
+        "cardName": "Mockingbird",
+        "typeLine": "Creature — Bird Bard",
+        "manaCost": "{X}{U}",
+        "oracleText": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "expectedContains": "integer, number word, or X"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-copy-of-artifact-on-the-battlefield-with-mana-value-3-or-less",
+      "request": {
+        "cardName": "Probe Mimic",
+        "typeLine": "Artifact Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "You may have this creature enter as a copy of an artifact on the battlefield with mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseBattlefieldPermanent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-copy-on-the-battlefield-then-controller-relation",
+      "request": {
+        "cardName": "Probe Mimic Owner",
+        "typeLine": "Creature — Shapeshifter",
+        "manaCost": "{3}",
+        "oracleText": "You may have this creature enter as a copy of a creature on the battlefield you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "unsupported"
+          }
+        ],
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "expectedContains": "not a player relation"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -8,11 +8,25 @@
 //! the player who would have taken the turn after that original turn
 //! (CR 500.7, 102.1). That player is recorded as a `turnOrderResume` modifier
 //! that follows the chain of extra turns.
+//!
+//! An extra turn a later `that turn` reads carries a `createdTurnId`. While
+//! that turn is being taken, a `createdTurnInProgress` marker names it with
+//! its turn number; the rules bound to the created turn (a lifetime `during
+//! that turn`, a step `of that turn`) apply only while the marker does.
 
 use super::*;
 
 const EXTRA_TURN: &str = "extraTurnForPlayer";
 const TURN_ORDER_RESUME: &str = "turnOrderResume";
+const CREATED_TURN_IN_PROGRESS: &str = "createdTurnInProgress";
+const CREATED_TURN_ID: &str = "createdTurnId";
+const DURING_CREATED_TURN_ID: &str = "duringCreatedTurnId";
+
+/// Whether `reference` is the symbolic created-turn reference a program
+/// binds (`{"kind": "createdTurn", "binding": NAME}`).
+pub(super) fn created_turn_reference_supported(reference: &Value) -> bool {
+    value_kind(reference) == Some("createdTurn") && reference["binding"].is_string()
+}
 
 impl GameEngine {
     /// Chooses the active player of the next turn once the current turn has
@@ -49,6 +63,10 @@ impl GameEngine {
 
     fn select_next_turn_player(&mut self) {
         let turn_number = u64::from(self.state.turn_number);
+        // The created turn that just ended (or was skipped) is over.
+        self.state
+            .rule_modifiers
+            .retain(|modifier| value_kind(modifier) != Some(CREATED_TURN_IN_PROGRESS));
         // Removed first: the extra-turn search below keeps modifier indices.
         let resume = self.take_turn_order_resume(turn_number);
         let extra_turn = self.state.rule_modifiers.iter().enumerate().rev().find_map(
@@ -64,12 +82,25 @@ impl GameEngine {
                     .players
                     .iter()
                     .position(|player| player.id == player_id && !player.has_lost)?;
-                Some((modifier_index, player_index, player_id.to_string()))
+                Some((
+                    modifier_index,
+                    player_index,
+                    player_id.to_string(),
+                    modifier[CREATED_TURN_ID].as_i64(),
+                ))
             },
         );
         match extra_turn {
-            Some((modifier_index, player_index, player_id)) => {
+            Some((modifier_index, player_index, player_id, created_turn_id)) => {
                 self.state.rule_modifiers.remove(modifier_index);
+                // The caller numbers the turn that begins now.
+                if let Some(turn_id) = created_turn_id {
+                    self.state.rule_modifiers.push(json!({
+                        "kind": CREATED_TURN_IN_PROGRESS,
+                        "createdTurnId": turn_id,
+                        "turnNumber": turn_number + 1,
+                    }));
+                }
                 // The older extra turns of the same turn follow this one.
                 for modifier in &mut self.state.rule_modifiers {
                     if value_kind(modifier) == Some(EXTRA_TURN)
@@ -98,6 +129,70 @@ impl GameEngine {
                 };
             }
         }
+    }
+
+    /// A fresh identity for a created turn: above every identity a pending
+    /// extra turn, a turn in progress or a rule bound to one still names.
+    pub(super) fn next_created_turn_id(&self) -> i32 {
+        self.state
+            .rule_modifiers
+            .iter()
+            .flat_map(|modifier| {
+                [
+                    modifier[CREATED_TURN_ID].as_i64(),
+                    modifier[DURING_CREATED_TURN_ID].as_i64(),
+                ]
+            })
+            .flatten()
+            .max()
+            .and_then(|id| i32::try_from(id + 1).ok())
+            .unwrap_or(1)
+    }
+
+    /// The identity a created-turn reference names in this resolution:
+    /// the turn the program's extra-turn action recorded under its
+    /// binding. `None` when that action created no turn.
+    pub(super) fn resolve_created_turn(
+        &self,
+        reference: &Value,
+        bindings: &BTreeMap<String, RuntimeBinding>,
+    ) -> Option<i64> {
+        if !created_turn_reference_supported(reference) {
+            return None;
+        }
+        match bindings.get(reference["binding"].as_str()?) {
+            Some(RuntimeBinding::Integer(turn_id)) => Some(i64::from(*turn_id)),
+            _ => None,
+        }
+    }
+
+    /// Whether a rule bound to the created turn `turn_id` applies now: that
+    /// turn is the current turn (CR 500.7).
+    pub(super) fn created_turn_is_current(&self, turn_id: &Value) -> bool {
+        let Some(turn_id) = turn_id.as_i64() else {
+            return false;
+        };
+        let turn_number = u64::from(self.state.turn_number);
+        self.state.rule_modifiers.iter().any(|modifier| {
+            value_kind(modifier) == Some(CREATED_TURN_IN_PROGRESS)
+                && modifier[CREATED_TURN_ID].as_i64() == Some(turn_id)
+                && modifier["turnNumber"].as_u64() == Some(turn_number)
+        })
+    }
+
+    /// Whether the created turn `turn_id` is still to come or in progress;
+    /// a rule bound to a turn that ended, was skipped or will never be
+    /// taken is over.
+    pub(super) fn created_turn_remains(&self, turn_id: &Value) -> bool {
+        let Some(turn_id) = turn_id.as_i64() else {
+            return false;
+        };
+        self.state.rule_modifiers.iter().any(|modifier| {
+            matches!(
+                value_kind(modifier),
+                Some(EXTRA_TURN | CREATED_TURN_IN_PROGRESS)
+            ) && modifier[CREATED_TURN_ID].as_i64() == Some(turn_id)
+        })
     }
 
     /// Removes the resume marker recorded for the turn just completed and

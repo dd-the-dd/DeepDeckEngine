@@ -46,9 +46,13 @@ pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
                                 | "producedBySnowSource"
                                 | "cantBeCountered"
                                 | CANT_BE_COUNTERED_SPELLS
+                                | SPENT_ON_SPELL_GAINS
                         )
                     })
             }))
+        && restriction
+            .get(SPENT_ON_SPELL_GAINS)
+            .is_none_or(spent_on_spell_gains_supported)
         && restriction
             .get(CANT_BE_COUNTERED_SPELLS)
             .is_none_or(|spells| {
@@ -61,6 +65,46 @@ pub(super) fn unit_attributes_supported(restriction: &Value) -> bool {
 /// mana is spent on SPELLS, that spell can't be countered`, CR 106.6):
 /// absent, every spell the unit pays for.
 pub(super) const CANT_BE_COUNTERED_SPELLS: &str = "cantBeCounteredSpells";
+
+/// The keywords a unit grants the spell it pays for (`If [any of] that mana
+/// is spent on SPELLS, it gains KEYWORDS until end of turn`, CR 106.6,
+/// 611.2a): `{spells, keywords, duration: untilEndOfTurn}`.
+pub(super) const SPENT_ON_SPELL_GAINS: &str = "spentOnSpellGains";
+
+fn spent_on_spell_gains_supported(gains: &Value) -> bool {
+    gains.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "spells" | "keywords" | "duration"))
+    }) && !gains["spells"].is_null()
+        && card_filter_supported(&gains["spells"])
+        && gains["duration"].as_str() == Some("untilEndOfTurn")
+        && gains["keywords"]
+            .as_array()
+            .is_some_and(|keywords| !keywords.is_empty() && keywords.iter().all(Value::is_string))
+}
+
+/// The keywords a unit with these attributes grants `spending_card` until
+/// end of turn when it pays for that spell (none when the spell does not
+/// match the rider's spells).
+pub(super) fn spent_on_spell_keywords(
+    restriction: &Value,
+    spending_card: Option<&CardDefinition>,
+) -> Vec<String> {
+    let Some(gains) = restriction.get(SPENT_ON_SPELL_GAINS) else {
+        return Vec::new();
+    };
+    if !spending_card.is_some_and(|card| matches_card_filter(card, &gains["spells"])) {
+        return Vec::new();
+    }
+    gains["keywords"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(ToOwned::to_owned)
+        .collect()
+}
 
 /// Whether a unit with these attributes, spent on `spending_card`, makes
 /// that spell uncounterable (CR 701.6).

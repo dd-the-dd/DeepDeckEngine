@@ -314,6 +314,13 @@ pub(in crate::oracle::canonical) fn recognize_modal_header_with_sentence(
         if cursor.peek() == Some(MODE_BULLET) {
             false
         } else if header_sentence(cursor)? {
+            // `If you descended this turn, you may choose both instead. (You
+            // descended if ...)`: a reminder after the header's own sentence
+            // restates a rule and has no rules meaning (CR 207.2).
+            if cursor.peek() == Some("(") {
+                cursor.enter("modal.header.sentence-reminder");
+                super::skip_balanced_parenthetical(cursor)?;
+            }
             false
         } else {
             cursor.enter("modal.header.repeat-permission");

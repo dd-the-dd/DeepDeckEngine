@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "shared/site-batch-1c",
+  "cases": [
+    {
+      "id": "omen-real-card-spell-part-is-canonical",
+      "request": {
+        "cardName": "Disruptive Stormbrood // Petty Revenge",
+        "typeLine": "Creature — Dragon // Sorcery — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "adventure",
+        "faces": [
+          {
+            "id": "24ca444d-f4ab-4375-a670-63f29eb863dd:face-0",
+            "name": "Disruptive Stormbrood",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment.",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "24ca444d-f4ab-4375-a670-63f29eb863dd:face-1",
+            "name": "Petty Revenge",
+            "typeLine": "Sorcery — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Destroy target creature with power 3 or less. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "omen-unseen-spell-combination-is-canonical",
+      "request": {
+        "cardName": "Generic Wyrm // Foreseen Omen",
+        "typeLine": "Creature — Dragon // Instant — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "omen",
+        "faces": [
+          {
+            "id": "generic-wyrm",
+            "name": "Generic Wyrm",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "foreseen-omen",
+            "name": "Foreseen Omen",
+            "typeLine": "Instant — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Target player draws two cards, then scries 1. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "abilityType": "spellAbility"
+          }
+        ]
+      }
+    },
+    {
+      "id": "omen-near-miss-unsupported-spell-sentence",
+      "request": {
+        "cardName": "Generic Wyrm // Foreseen Omen",
+        "typeLine": "Creature — Dragon // Instant — Omen",
+        "manaCost": "{4}{G} // {1}{B}",
+        "oracleText": null,
+        "layout": "omen",
+        "faces": [
+          {
+            "id": "generic-wyrm",
+            "name": "Generic Wyrm",
+            "typeLine": "Creature — Dragon",
+            "manaCost": "{4}{G}",
+            "oracleText": "Flying",
+            "power": "3",
+            "toughness": "3",
+            "loyalty": null
+          },
+          {
+            "id": "foreseen-omen",
+            "name": "Foreseen Omen",
+            "typeLine": "Instant — Omen",
+            "manaCost": "{1}{B}",
+            "oracleText": "Target player draws two cards unless they sing. (Then shuffle this card into its owner's library.)",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "repeat-any-number-of-times-real-card",
+      "request": {
+        "cardName": "Ad Nauseam",
+        "typeLine": "Instant",
+        "manaCost": "{3}{B}{B}",
+        "oracleText": "Reveal the top card of your library and put that card into your hand. You lose life equal to its mana value. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "repeat-any-number-of-times-sibling",
+      "request": {
+        "cardName": "Kindle the Carnage",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Discard a card at random. If you do, Kindle the Carnage deals damage equal to that card's mana value to each creature. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "repeat-any-number-of-times-unseen-combination",
+      "request": {
+        "cardName": "Generic Excavation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Mill two cards, then you gain 1 life. You may repeat this process any number of times.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "repeat-any-number-of-turns-near-miss",
+      "request": {
+        "cardName": "Generic Excavation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Mill two cards, then you gain 1 life. You may repeat this process any number of turns.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "effect.repeat-process.bound"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-real-card",
+      "request": {
+        "cardName": "Curse of the Swine",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}{U}",
+        "oracleText": "Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 green Boar creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-collection-sibling",
+      "request": {
+        "cardName": "Martyr's Cry",
+        "typeLine": "Sorcery",
+        "manaCost": "{W}{W}",
+        "oracleText": "Exile all white creatures. For each creature exiled this way, its controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-unseen-combination",
+      "request": {
+        "cardName": "Generic Banishment",
+        "typeLine": "Instant",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile up to two target artifacts. For each artifact exiled this way, its owner gains 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1
+      }
+    },
+    {
+      "id": "exiled-permanents-performer-near-miss-unexiled-noun",
+      "request": {
+        "cardName": "Generic Misread",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{W}",
+        "oracleText": "Exile target creature. For each land exiled this way, its controller draws a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}
