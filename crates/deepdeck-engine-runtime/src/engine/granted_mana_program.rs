@@ -488,6 +488,70 @@ impl GameEngine {
         }
     }
 
+    /// Whether the granted mana abilities that can reach the player's
+    /// permanents are as fixed as printed ones for one payment: each is an
+    /// unconditional grant of a fixed once-per-source producer to objects
+    /// selected by name, type and control only, which no mana ability gives a
+    /// permanent (`permanent_types_are_fixed`). A grantor that is sacrificed
+    /// only takes producers away. A grant whose condition is false now could
+    /// still begin, so it is read from the printed rules.
+    pub(super) fn granted_mana_programs_are_fixed(&self, player_index: usize) -> bool {
+        fn stable_filter(filter: &Value) -> bool {
+            match value_kind(filter) {
+                Some("hasCounter") => false,
+                Some("and" | "or") => filter["operands"]
+                    .as_array()
+                    .is_some_and(|operands| operands.iter().all(stable_filter)),
+                // A type or name a permanent stops having would start the grant.
+                Some("not") => value_kind(&filter["operand"]) == Some("isToken"),
+                _ => membership_filter_supported(filter),
+            }
+        }
+        if !self.has_granted_mana_programs_reaching(player_index) {
+            return true;
+        }
+        let grants_mana = |modifier: &Value| {
+            value_kind(modifier) == Some("grantActivatedAbility")
+                && value_kind(&modifier["ability"]) == Some("manaAbility")
+        };
+        let unconditional = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| &player.battlefield)
+            .flat_map(|permanent| permanent.definition.printed_rules())
+            .filter(|rule| {
+                rule["modifiers"]
+                    .as_array()
+                    .is_some_and(|modifiers| modifiers.iter().any(grants_mana))
+            })
+            .all(|rule| {
+                rule.get("condition").is_none()
+                    && rule
+                        .get("activeWhile")
+                        .is_none_or(|active| value_kind(active) == Some("inZone"))
+            });
+        unconditional
+            && self.permanent_types_are_fixed()
+            && self
+                .checked_granted_mana_static_modifier_sites()
+                .is_ok_and(|sites| {
+                    sites
+                        .iter()
+                        .filter(|site| grants_mana(&site.modifier))
+                        .all(|site| {
+                            let selector = &site.modifier["objects"];
+                            site.modifier.get("condition").is_none()
+                                && (attached_to_self_selector(selector)
+                                    || (selector_shape_supported(selector)
+                                        && stable_filter(&selector["where"])))
+                                && super::mana_postcost_ordered::granted_program_is_fixed(
+                                    &site.modifier["ability"],
+                                )
+                        })
+                })
+    }
+
     /// The characteristics the active mana grants select their holders by,
     /// and those the producers writing them select their own objects by.
     /// `None` when a selector reads something this vocabulary cannot name.

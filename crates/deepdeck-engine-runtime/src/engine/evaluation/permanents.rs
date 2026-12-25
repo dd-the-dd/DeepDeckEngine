@@ -909,8 +909,75 @@ impl GameEngine {
                 };
                 object_predicate::compare_integers(left, filter["operator"].as_str(), right)
             }
+            // `an Urza's Mine`, `each Locus`, `each Swamp you control` (CR
+            // 305.6-305.7): the land types the permanent has now.
+            Some("subtypeContains")
+                if is_land(&card.definition)
+                    && filter["value"].as_str().is_some_and(|subtype| {
+                        subtypes::registered_subtype_class(subtype) == Some("land")
+                    }) =>
+            {
+                filter["value"]
+                    .as_str()
+                    .is_some_and(|subtype| self.land_has_subtype(card, subtype, filter))
+            }
             _ => matches_permanent_filter(card, filter),
         }
+    }
+
+    /// Whether a land has a land type once the unconditional static
+    /// abilities that set or add land types applied (CR 613.1d). Read from
+    /// the printed rules of the battlefield, so a condition that counts
+    /// lands never waits for its own answer; a conditional type change is
+    /// not seen here.
+    fn land_has_subtype(&self, land: &CardInstance, subtype: &str, printed: &Value) -> bool {
+        let writes_land_type = |modifier: &Value| {
+            matches!(
+                value_kind(modifier),
+                Some("setLandSubtype" | "addSubtype" | "addAllBasicLandTypes")
+            ) && modifier.get("condition").is_none()
+        };
+        let mut set = None;
+        let mut added = false;
+        for source in self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| &player.battlefield)
+            .filter(|source| !source.flags.get("phasedOut").copied().unwrap_or(false))
+        {
+            for rule in source.definition.printed_rules() {
+                let Some(modifiers) = rule["modifiers"].as_array() else {
+                    continue;
+                };
+                if rule.get("condition").is_some()
+                    || !modifiers.iter().any(writes_land_type)
+                    || !battlefield_static_rule_supported(rule)
+                    || !self.rule_active_for_source(source, rule)
+                    || self.land_static_abilities_replaced(source)
+                {
+                    continue;
+                }
+                for modifier in modifiers.iter().filter(|modifier| {
+                    writes_land_type(modifier)
+                        && Self::static_selector_matches(source, &modifier["objects"], land)
+                }) {
+                    let named = modifier["subtype"]
+                        .as_str()
+                        .is_some_and(|value| value.eq_ignore_ascii_case(subtype));
+                    match value_kind(modifier) {
+                        Some("setLandSubtype") => set = Some(named),
+                        Some("addSubtype") => added |= named,
+                        _ => {
+                            added |= ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                                .iter()
+                                .any(|basic| basic.eq_ignore_ascii_case(subtype));
+                        }
+                    }
+                }
+            }
+        }
+        added || set.unwrap_or_else(|| matches_permanent_filter(land, printed))
     }
 
     /// Whether this incarnation of `permanent` has the this-turn fact `kind`.
