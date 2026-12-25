@@ -1665,8 +1665,10 @@ fn payment_search_producers() -> Vec<CardDefinition> {
 
 /// The bounds, the canonical order and the worlds not searched twice only
 /// skip activations that lead to no payment: over many boards, each cost is
-/// payable exactly when the search without any of them finds a payment, and
-/// both find the same first one.
+/// payable exactly when the search without any of them finds a payment. Both
+/// find the same first one, except beside a filter: its cost takes the first
+/// units of the pool, so the canonical order may reach the payment with the
+/// filter activated at another moment.
 #[test]
 fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
     let producers = payment_search_producers();
@@ -1680,7 +1682,8 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
         "{G/P}{2}{R}",
     ];
     let excluded = BTreeSet::new();
-    let (mut compared, mut payable, mut pruned_worlds, mut searched_worlds) = (0, 0, 0, 0);
+    let (mut compared, mut payable, mut exact) = (0, 0, 0);
+    let (mut pruned_worlds, mut searched_worlds) = (0, 0);
     let mut pick = 7_usize;
     for board in 0..60 {
         let mut engine = empty_engine();
@@ -1748,10 +1751,24 @@ fn the_pruned_payment_search_finds_what_the_exhaustive_search_finds() {
             let expected = activations(expected);
             compared += 1;
             payable += usize::from(expected.is_some());
-            assert_eq!(activations(found), expected, "{cost} from {:?}", names());
+            let found = activations(found);
+            assert_eq!(
+                found.is_some(),
+                expected.is_some(),
+                "{cost} from {:?}",
+                names()
+            );
+            let filter = |name: &&str| matches!(*name, "Gruul Signet" | "Giant's Boulder");
+            if !names().iter().any(filter) {
+                assert_eq!(found, expected, "{cost} from {:?}", names());
+                exact += 1;
+            }
         }
     }
-    assert!(compared > 300 && payable > 50, "{payable} of {compared}");
+    assert!(
+        compared > 300 && payable > 50 && exact > 100,
+        "{payable} payable and {exact} exact of {compared}"
+    );
     assert!(
         pruned_worlds * 4 < searched_worlds,
         "{pruned_worlds} of {searched_worlds}"
