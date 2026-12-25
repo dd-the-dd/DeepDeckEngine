@@ -979,6 +979,26 @@ pub(in crate::oracle::canonical) fn same_characteristic_at(
     word_at(cursor, offset + 2 + width, "as").then_some((characteristic, 3 + width))
 }
 
+/// `a different name than` / `a different mana value than` at `offset`: the
+/// negation of `same_characteristic_at` (CR 201.2b: two objects have different
+/// names when no name is common to both).
+pub(in crate::oracle::canonical) fn different_characteristic_at(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<(SharedCharacteristic, usize)> {
+    if !(word_at(cursor, offset, "a") && word_at(cursor, offset + 1, "different")) {
+        return None;
+    }
+    let (characteristic, width) = if word_at(cursor, offset + 2, "name") {
+        (SharedCharacteristic::Name, 1)
+    } else if word_at(cursor, offset + 2, "mana") && word_at(cursor, offset + 3, "value") {
+        (SharedCharacteristic::ManaValue, 2)
+    } else {
+        return None;
+    };
+    word_at(cursor, offset + 2 + width, "than").then_some((characteristic, 3 + width))
+}
+
 /// `the same name` / `the same mana value` at `offset` with no `as ANCHOR`
 /// after it (`search that player's library for a card with the same name`):
 /// the elided comparison whose anchor is the clause's implicit comparison
@@ -1055,6 +1075,28 @@ pub(in crate::oracle::canonical) fn recognize_same_characteristic_relation(
         "`the same name as` or `the same mana value as`",
     )?;
     consume_words(cursor, width)?;
+    recognize_shared_characteristic_with_anchor(cursor, characteristic)
+}
+
+/// `a different name than ANCHOR` (the caller read `with`): the negation of
+/// `recognize_same_characteristic_relation` with the same anchor.
+pub(in crate::oracle::canonical) fn recognize_different_characteristic_relation(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("selector.relation.different-characteristic");
+    let (characteristic, width) = cursor.require_value(
+        different_characteristic_at(cursor, 0),
+        "`a different name than` or `a different mana value than`",
+    )?;
+    consume_words(cursor, width)?;
+    recognize_shared_characteristic_with_anchor(cursor, characteristic)
+        .map(|shared| ObjectPredicate::Not(Box::new(shared)))
+}
+
+fn recognize_shared_characteristic_with_anchor(
+    cursor: &mut OracleTokenCursor<'_>,
+    characteristic: SharedCharacteristic,
+) -> MachineResult<ObjectPredicate> {
     // A demonstrative anchor is a characteristic read the antecedent
     // registry resolves (last known information, the cast event's spell).
     let anchor = match super::recognize_characteristic_relation_anchor(cursor)? {

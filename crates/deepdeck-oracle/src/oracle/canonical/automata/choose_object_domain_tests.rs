@@ -132,6 +132,7 @@ fn a_bounded_number_is_a_resolution_choice() {
         ChoiceDomainNode::Number(NumberChoiceNode {
             minimum: 0,
             maximum: 10,
+            random: false,
         })
     );
     assert_eq!(
@@ -139,12 +140,34 @@ fn a_bounded_number_is_a_resolution_choice() {
         ChoiceDomainNode::Number(NumberChoiceNode {
             minimum: 1,
             maximum: 5,
+            random: false,
         })
     );
 }
 
+/// `at random` (Tibalt's Trickery): the game picks the number, stated as a
+/// range or as a series of consecutive integers.
+#[test]
+fn a_random_number_is_one_number_choice_the_game_makes() {
+    for (text, minimum, maximum) in [
+        ("Choose 1, 2, or 3 at random.", 1, 3),
+        ("Choose 1 or 2 at random.", 1, 2),
+        ("Choose a number between 0 and 6 at random.", 0, 6),
+    ] {
+        assert_eq!(
+            domain(text),
+            ChoiceDomainNode::Number(NumberChoiceNode {
+                minimum,
+                maximum,
+                random: true,
+            }),
+            "{text}"
+        );
+    }
+}
+
 /// Near-misses: a count closing the clause is still a mode count; cards in
-/// another zone, a random selection of a range, one object per coordinated head, an
+/// another zone, a random selection of a range of objects, one object per coordinated head, an
 /// unbounded or object-counted number and a reversed range fail at their
 /// own states.
 #[test]
@@ -170,10 +193,10 @@ fn unsupported_object_and_number_forms_fail_at_their_own_states() {
             "choose.domain.number.objects",
         ),
         ("Choose a number between 5 and 2.", "choose.domain.number"),
-        (
-            "Choose a number between 1 and 5 at random.",
-            "choose.domain.number.boundary",
-        ),
+        // Only a series of consecutive numbers is one range, and only
+        // `at random` tells it from a choice of modes.
+        ("Choose 1 or 3 at random.", "choose.domain.mode"),
+        ("Choose 1, 2, or 3.", "choose.domain.mode"),
     ] {
         let state_reached = failure_state(text);
         assert!(state_reached.starts_with(state), "{text}: {state_reached}");

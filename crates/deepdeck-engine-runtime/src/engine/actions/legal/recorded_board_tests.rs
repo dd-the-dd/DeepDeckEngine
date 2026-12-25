@@ -514,6 +514,34 @@ const CARDS: &[Printed] = &[
         "{T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}.",
         None,
     ),
+    (
+        "Volcanic Fissure",
+        "",
+        "Land",
+        "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}.",
+        None,
+    ),
+    (
+        "Reflection of Kiki-Jiki",
+        "",
+        "Enchantment Creature — Goblin Shaman",
+        "{1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+        Some("2/2"),
+    ),
+    (
+        "Fury",
+        "{3}{R}{R}",
+        "Creature — Elemental Incarnation",
+        "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand.",
+        Some("3/3"),
+    ),
+    (
+        "Goblin Shaman Token",
+        "",
+        "Creature — Goblin Shaman",
+        "Whenever this token attacks, create a Treasure token.",
+        Some("2/2"),
+    ),
 ];
 
 struct Board {
@@ -745,6 +773,32 @@ const BOARDS: &[Board] = &[
         graveyard: &[],
         most_states: 400,
     },
+    Board {
+        name: "treasures",
+        step: GameStep::DeclareBlockers,
+        battlefield: &[
+            "Volcanic Fissure",
+            "Chrome Mox",
+            "Chalice of the Void",
+            "Chalice of the Void",
+            "Mountain",
+            "Goblin Shaman Token",
+            "Volcanic Fissure",
+            "Reflection of Kiki-Jiki",
+            "Shatterskull, the Hammer Pass",
+            "Fury",
+            "Treasure",
+            "Ancient Tomb",
+            "Treasure",
+            "Treasure",
+            "Goblin Shaman Token",
+            "Treasure",
+            "Treasure",
+        ],
+        hand: &[],
+        graveyard: &[],
+        most_states: 400,
+    },
 ];
 
 fn printed(name: &str) -> CardDefinition {
@@ -813,7 +867,11 @@ fn recorded(board: &Board) -> GameEngine {
 #[test]
 fn recorded_slow_boards_project_few_states() {
     let mut over = Vec::new();
-    for board in BOARDS {
+    let only = std::env::var("DEEPDECK_PERF_BOARD").ok();
+    for board in BOARDS
+        .iter()
+        .filter(|board| only.as_deref().is_none_or(|name| name == board.name))
+    {
         let engine = recorded(board);
         let before = mana_postcost_ordered::projected_mana_worlds();
         let started = Instant::now();
