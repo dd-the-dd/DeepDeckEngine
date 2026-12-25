@@ -425,7 +425,7 @@ impl GameEngine {
             }
         };
         let mut definition = inline;
-        adventure::restore_adventurer_characteristics(&mut definition);
+        adventure::restore_linked_spell_card_characteristics(&mut definition);
         definition.is_token |= entry.is_token;
         self.copy_sequence += 1;
         let mut card = CardInstance {

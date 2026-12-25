@@ -742,6 +742,8 @@ pub(super) enum ComparativeForm {
     Possessive,
     /// `with the same name|mana value as ANCHOR`.
     SameCharacteristic,
+    /// `with a different name|mana value than ANCHOR`.
+    DifferentCharacteristic,
     /// `with the same name|mana value`: the anchor is elided and is the
     /// implicit comparison object (`implicit_comparison_anchor`).
     ElidedSameCharacteristic,
@@ -860,6 +862,9 @@ pub(super) fn comparative_with_form(cursor: &OracleTokenCursor<'_>) -> Option<Co
     if super::super::same_characteristic_at(cursor, 1).is_some() {
         return Some(ComparativeForm::SameCharacteristic);
     }
+    if super::super::different_characteristic_at(cursor, 1).is_some() {
+        return Some(ComparativeForm::DifferentCharacteristic);
+    }
     if super::super::elided_same_characteristic_at(cursor, 1).is_some() {
         return Some(ComparativeForm::ElidedSameCharacteristic);
     }
@@ -920,6 +925,9 @@ pub(super) fn recognize_comparative_with(
     let (property, operator, right) = match form {
         ComparativeForm::SameCharacteristic => {
             return super::super::recognize_same_characteristic_relation(cursor);
+        }
+        ComparativeForm::DifferentCharacteristic => {
+            return super::super::recognize_different_characteristic_relation(cursor);
         }
         ComparativeForm::ElidedSameCharacteristic => {
             // The elided anchor is the one object the comparison can name
