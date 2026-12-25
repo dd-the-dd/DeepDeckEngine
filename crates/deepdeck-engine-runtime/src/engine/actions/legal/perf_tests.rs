@@ -1344,10 +1344,10 @@ const CLOUDPOST_DIGEST: (usize, &str) = (56, "ee46700914d4b0ac");
 const FILTERS_DIGEST: (usize, &str) = (19, "683372374c4eb974");
 const COMMANDER_SIGNET_DIGEST: (usize, &str) = (15, "a8b0cba9e48aa0ae");
 const UGIN_DIGEST: (usize, &str) = (17, "9d47c79f779152d9");
-const GRANTED_MANA_DIGEST: (usize, &str) = (8, "b1553c05917089e9");
-const TOWER_DIGEST: (usize, &str) = (12, "04b399abe8bce6bc");
-const TRON_UPKEEP_DIGEST: (usize, &str) = (0, "");
-const TRON_MAIN_DIGEST: (usize, &str) = (0, "");
+const GRANTED_MANA_DIGEST: (usize, &str) = (9, "f7f55071f5100cdb");
+const TOWER_DIGEST: (usize, &str) = (12, "98a465ab1320ad05");
+const TRON_UPKEEP_DIGEST: (usize, &str) = (8, "498ad39105f8bcc3");
+const TRON_MAIN_DIGEST: (usize, &str) = (27, "1d2dae6725219b8e");
 const ELDRAZI_CONFLUENCE_DIGEST: (usize, &str) = (450, "7dd4e49727028710");
 
 fn assert_digest(actions: &[LegalAction], expected: (usize, &str), board: &str) {
