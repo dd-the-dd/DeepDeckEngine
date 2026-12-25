@@ -6,6 +6,9 @@
 //! change a result; the benchmark, which runs only with
 //! `DEEPDECK_PERF_BENCH=1`, times repeated calls.
 
+#[path = "recorded_board_tests.rs"]
+mod recorded_board_tests;
+
 use super::super::super::*;
 use crate::model::{PlayableCardInput, compile_playable_card};
 use crate::oracle::OracleCardParseRequest;

@@ -68,6 +68,17 @@ pub(super) struct OrderedManaState {
     pub order_free: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    static PROJECTED_MANA_WORLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many game states this thread's ordered payment searches projected.
+#[cfg(test)]
+pub(super) fn projected_mana_worlds() -> usize {
+    PROJECTED_MANA_WORLDS.with(std::cell::Cell::get)
+}
+
 /// The worlds after each activation of the current search path, so a
 /// projection applies one activation to its parent's world instead of
 /// replaying the whole prefix on a fresh copy of the game.
@@ -919,6 +930,8 @@ impl GameEngine {
         excluded_sources: &BTreeSet<String>,
         stop_at_failure: bool,
     ) -> Result<OrderedWorldProjection, EngineError> {
+        #[cfg(test)]
+        PROJECTED_MANA_WORLDS.with(|count| count.set(count.get() + 1));
         let shadow = self;
         let player = shadow
             .state
