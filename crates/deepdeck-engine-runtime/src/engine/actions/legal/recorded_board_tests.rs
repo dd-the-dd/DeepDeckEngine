@@ -2,7 +2,7 @@
 //! seven minutes. Each asserts how many game states the payment searches of
 //! one list project, a count that does not depend on the machine.
 use super::super::super::super::*;
-use super::{card_instance, chosen_land_name, compiled, empty_engine};
+use super::{card_instance, chosen_land_name, compiled, digest, empty_engine};
 
 /// Name, mana cost, type line, Oracle text, power and toughness.
 type Printed = (
@@ -1145,10 +1145,10 @@ fn recorded_slow_boards_project_few_states() {
         let actions = engine.try_legal_priority_actions(0);
         let states = mana_postcost_ordered::projected_mana_worlds() - before;
         let line = format!(
-            "[recorded-board] {} states={states} ms={} options={:?}",
+            "[recorded-board] {} states={states} ms={} actions={:?}",
             board.name,
             started.elapsed().as_millis(),
-            actions.as_ref().map(Vec::len)
+            actions.as_ref().map(|actions| digest(actions))
         );
         println!("{line}");
         if actions.is_err() || states > board.most_states {
