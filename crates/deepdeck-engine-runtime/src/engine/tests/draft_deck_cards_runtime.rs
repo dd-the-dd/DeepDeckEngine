@@ -51,6 +51,13 @@ fn compiled(name: &str, type_line: &str, text: &str) -> CardDefinition {
         .abilities
         .into_iter()
         .filter_map(|ability| ability.rule)
+        .flat_map(|rule| {
+            if value_kind(&rule) == Some("keywordExpansion") {
+                rule["rules"].as_array().cloned().unwrap_or_default()
+            } else {
+                vec![rule]
+            }
+        })
         .inspect(|rule| assert!(rule_is_executable(rule), "{rule:#}"))
         .collect();
     definition
@@ -474,6 +481,78 @@ fn a_token_doubler_doubles_the_cats_of_an_enters_ability() {
     }
     let caracal = permanent(&engine, "caracal");
     assert_eq!(size(&engine, caracal), (2, 2));
+}
+
+/// Ocelot Pride copies each token that entered this turn, whatever it is and
+/// however many Cats its first instruction created: with a token doubler it
+/// creates two Cats, then two copies of each token of the turn.
+#[test]
+fn each_token_that_entered_this_turn_is_copied_as_itself() {
+    let lands = |count: usize| {
+        (0..count).map(|index| {
+            card(
+                &format!("land-{index}"),
+                "Land",
+                "{T}: Add {C}.",
+                "player-0",
+            )
+        })
+    };
+    let ocelot = || {
+        card(
+            "ocelot",
+            "Creature \u{2014} Cat",
+            "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.",
+            "player-0",
+        )
+    };
+    let doubler = || {
+        card(
+            "procession",
+            "Enchantment",
+            "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+            "player-0",
+        )
+    };
+    // (doubled, lands, Dogs, Cats): one Dog enters first, two when doubled.
+    for (doubled, land_count, dogs, cats) in [
+        (false, 9, 2, 2),
+        (true, 9, 6, 6),
+        (false, 2, 1, 1),
+        (true, 2, 2, 2),
+    ] {
+        let mut old = compiled("Old Token", "Creature \u{2014} Beast", "");
+        old.is_token = true;
+        let mut battlefield = vec![ocelot(), test_instance("old", old, "player-0")];
+        battlefield.extend(lands(land_count));
+        if doubled {
+            battlefield.push(doubler());
+        }
+        let mut engine = game(battlefield);
+        let mut provider = Prefer(vec![]);
+        let arrival = creature(
+            "arrival",
+            "When this creature enters, you gain 1 life and create a 2/2 green Dog creature token.",
+            "player-0",
+        );
+        resolve_spell(&mut engine, arrival, &mut provider);
+        engine.state.step = GameStep::EndStep;
+        engine.enqueue_step_triggers("endStep");
+        settle(&mut engine, &mut provider);
+        let tokens = |subtype: &str| {
+            engine.state.players[0]
+                .battlefield
+                .iter()
+                .filter(|card| card.definition.is_token)
+                .filter(|card| card.definition.type_line.contains(subtype))
+                .count()
+        };
+        assert_eq!(
+            (tokens("Dog"), tokens("Cat"), tokens("Beast")),
+            (dogs, cats, 1),
+            "doubled {doubled}, {land_count} lands"
+        );
+    }
 }
 
 /// Kaya's Ghostform returns the enchanted creature whether it died or was
