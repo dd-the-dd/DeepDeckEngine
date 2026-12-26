@@ -1,46 +1,188 @@
-//! `The same is true for K1, ..., and Kn.` (CR 608.2c): the sentence restates
-//! the conditional keyword grant of the sentence just closed once per listed
-//! keyword (`this creature gains flying until end of turn if you control a
-//! creature with flying. The same is true for first strike, ...`).
+//! `The same is true for K1, ..., and Kn.` and `Do the same for K1, ..., and
+//! Kn.` (CR 608.2c): the sentence restates the conditional keyword sentence
+//! just closed once per listed keyword (`this creature gains flying until end
+//! of turn if you control a creature with flying. The same is true for first
+//! strike, ...`; `If that creature has haste, put a haste counter on this
+//! creature. Do the same for flying, ...`).
 //!
 //! ```text
-//! Restatement := "the" "same" "is" "true" "for" KeywordList
+//! Restatement := Introducer KeywordList
+//! Introducer  := "the" "same" "is" "true" "for" | "do" "the" "same" "for"
 //! ```
 //!
-//! The restated sentence must be one keyword grant of exactly one
-//! parameterless keyword K0, gated as a whole by one postposed condition
-//! that names K0 exactly once. Each restatement is that grant and that
-//! condition with K0 replaced by Ki, gated on its own: the shared keyword
-//! list reads the keywords, and the shared conditional, grant and lowering
-//! own everything else. A closed sentence of any other shape, a condition
-//! that does not name K0 exactly once, or a condition part this child cannot
-//! rewrite fails explicitly; nothing is restated approximately.
+//! The restated sentence must be one grant of exactly one parameterless
+//! keyword K0, or one placement of K0 counters (CR 122.1b), gated as a whole
+//! by one condition that names K0. Each restatement is that action and that
+//! condition with every K0 replaced by Ki, gated on its own: the shared
+//! keyword list reads the keywords, and the shared conditional, action and
+//! lowering own everything else. The entry replacements restate the counters
+//! of their entering state the same way (`entry_frame.rs`). A closed sentence
+//! of any other shape, a condition that does not name K0, or a condition part
+//! this child cannot rewrite fails explicitly; nothing is restated
+//! approximately.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    BooleanConditionNode, ConditionAtom, ConditionNumber, GrantedKeyword, LocalEffectNode,
-    NumericExpression, ObjectPredicate, PermanentOperandNode, PlayerStateMeasure,
-    ReferencedObjectConditionNode, SentenceConditionNode, SentenceConditionalNode,
-    recognize_effect_owned_keyword_list,
+    BooleanConditionNode, ConditionAtom, ConditionNumber, CounterChangeDirection, CounterKindsNode,
+    GrantedKeyword, LocalEffectNode, NumericExpression, ObjectPredicate, PermanentOperandNode,
+    PlayerStateMeasure, ReferencedObjectConditionNode, SentenceConditionNode,
+    SentenceConditionalNode, recognize_effect_owned_keyword_list,
 };
+use crate::oracle::counter_name::CounterName;
 
-/// One restated sentence: the gated grant and its rewritten condition.
+/// The introducers of a restatement.
+const INTRODUCERS: [&[&str]; 2] = [
+    &["the", "same", "is", "true", "for"],
+    &["do", "the", "same", "for"],
+];
+
+/// The keywords a counter can grant and the counter's name (CR 122.1b), for
+/// the keyword counters the engine reads as keywords; any other keyword
+/// fails the restatement.
+const KEYWORD_COUNTERS: [(GrantedKeyword, &str); 12] = [
+    (GrantedKeyword::Flying, "flying"),
+    (GrantedKeyword::FirstStrike, "first strike"),
+    (GrantedKeyword::DoubleStrike, "double strike"),
+    (GrantedKeyword::Deathtouch, "deathtouch"),
+    (GrantedKeyword::Haste, "haste"),
+    (GrantedKeyword::Hexproof, "hexproof"),
+    (GrantedKeyword::Indestructible, "indestructible"),
+    (GrantedKeyword::Lifelink, "lifelink"),
+    (GrantedKeyword::Menace, "menace"),
+    (GrantedKeyword::Reach, "reach"),
+    (GrantedKeyword::Trample, "trample"),
+    (GrantedKeyword::Vigilance, "vigilance"),
+];
+
+/// The keyword a keyword counter grants (CR 122.1b).
+pub(in crate::oracle::canonical) fn keyword_of_counter(
+    counter: &CounterName,
+) -> Option<GrantedKeyword> {
+    KEYWORD_COUNTERS
+        .iter()
+        .find(|(_, name)| *counter == *name)
+        .map(|(keyword, _)| *keyword)
+}
+
+/// The counter that grants `keyword` (CR 122.1b).
+pub(in crate::oracle::canonical) fn counter_of_keyword(
+    keyword: GrantedKeyword,
+) -> Option<CounterName> {
+    KEYWORD_COUNTERS
+        .iter()
+        .find(|(granted, _)| *granted == keyword)
+        .and_then(|(_, name)| CounterName::from_parts([*name]))
+}
+
+/// One restated sentence: the gated action and its rewritten condition.
 pub(in crate::oracle::canonical) struct RestatedKeywordSentence {
     pub effect: LocalEffectNode,
     pub condition: SentenceConditionNode,
 }
 
-/// Lexical claim only: `the same is true for`.
-pub(in crate::oracle::canonical) fn keyword_restatement_starts(
-    cursor: &OracleTokenCursor<'_>,
-) -> bool {
-    ["the", "same", "is", "true", "for"]
-        .iter()
-        .enumerate()
-        .all(|(offset, word)| {
+/// The introducer at the cursor, if any.
+fn introducer_at(cursor: &OracleTokenCursor<'_>) -> Option<&'static [&'static str]> {
+    INTRODUCERS.into_iter().find(|introducer| {
+        introducer.iter().enumerate().all(|(offset, word)| {
             cursor
                 .peek_ahead(offset)
                 .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
         })
+    })
+}
+
+/// Lexical claim only: `the same is true for`, `do the same for`.
+pub(in crate::oracle::canonical) fn keyword_restatement_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    introducer_at(cursor).is_some()
+}
+
+/// Reads `INTRODUCER K1, ..., and Kn` up to its period: distinct keywords
+/// other than `restated`, the keyword of the restated sentence.
+pub(in crate::oracle::canonical) fn recognize_restated_keywords(
+    cursor: &mut OracleTokenCursor<'_>,
+    restated: GrantedKeyword,
+) -> MachineResult<Vec<GrantedKeyword>> {
+    cursor.enter("sequence.keyword-restatement.introducer");
+    let introducer = introducer_at(cursor);
+    let introducer = cursor.require_value(introducer, "`the same is true for`")?;
+    cursor.consume_phrase(introducer)?;
+    cursor.enter("sequence.keyword-restatement.keywords");
+    let keywords = recognize_effect_owned_keyword_list(cursor)?;
+    cursor.require(
+        keywords
+            .iter()
+            .enumerate()
+            .all(|(index, keyword)| *keyword != restated && !keywords[..index].contains(keyword)),
+        "distinct keywords other than the restated one",
+    )?;
+    cursor.enter("sequence.keyword-restatement.end");
+    cursor.require(
+        matches!(cursor.peek(), None | Some(".")),
+        "the end of the restatement",
+    )?;
+    Ok(keywords)
+}
+
+/// `condition` with every `from` replaced by `to`. `None` when it names
+/// `from` nowhere or has a part this rewrite cannot reach.
+pub(in crate::oracle::canonical) fn restate_condition(
+    condition: &SentenceConditionNode,
+    from: GrantedKeyword,
+    to: GrantedKeyword,
+) -> Option<SentenceConditionNode> {
+    let mut occurrences = 0;
+    substitute_condition(condition, from, to, &mut occurrences).filter(|_| occurrences > 0)
+}
+
+/// The one keyword a restatable action names.
+fn restated_keyword(
+    cursor: &OracleTokenCursor<'_>,
+    effect: &LocalEffectNode,
+) -> MachineResult<GrantedKeyword> {
+    match effect {
+        LocalEffectNode::TemporaryKeywordGrant(grant) => {
+            let [restated] = grant.keywords.as_slice() else {
+                return Err(cursor.fail("a restated grant of exactly one keyword"));
+            };
+            cursor.require(
+                grant.abilities.is_empty()
+                    && !matches!(grant.objects, PermanentOperandNode::Targets(_)),
+                "a restated grant without quoted abilities or declared targets",
+            )?;
+            Ok(*restated)
+        }
+        LocalEffectNode::PutCounters(placement) => {
+            cursor.require(
+                placement.direction == CounterChangeDirection::Put
+                    && placement.kinds == CounterKindsNode::Single
+                    && !matches!(placement.permanent, PermanentOperandNode::Targets(_)),
+                "a restated placement of one kind of counter without declared targets",
+            )?;
+            cursor.require_value(
+                keyword_of_counter(&placement.counter),
+                "a restated keyword counter",
+            )
+        }
+        _ => Err(cursor.fail("one keyword grant in the restated sentence")),
+    }
+}
+
+/// `effect` with its keyword replaced by `keyword`.
+fn restate_effect(effect: &LocalEffectNode, keyword: GrantedKeyword) -> Option<LocalEffectNode> {
+    match effect {
+        LocalEffectNode::TemporaryKeywordGrant(grant) => {
+            let mut grant = grant.clone();
+            grant.keywords = vec![keyword];
+            Some(LocalEffectNode::TemporaryKeywordGrant(grant))
+        }
+        LocalEffectNode::PutCounters(placement) => {
+            let mut placement = placement.clone();
+            placement.counter = counter_of_keyword(keyword)?;
+            Some(LocalEffectNode::PutCounters(placement))
+        }
+        _ => None,
+    }
 }
 
 /// Reads the restatement after the sentence that starts at `sentence_start`
@@ -53,18 +195,10 @@ pub(in crate::oracle::canonical) fn recognize_keyword_restatement(
     sentence_start: usize,
 ) -> MachineResult<Vec<RestatedKeywordSentence>> {
     cursor.enter("sequence.keyword-restatement.antecedent");
-    let [LocalEffectNode::TemporaryKeywordGrant(grant)] =
-        effects.get(sentence_start..).unwrap_or(&[])
-    else {
+    let [effect] = effects.get(sentence_start..).unwrap_or(&[]) else {
         return Err(cursor.fail("one keyword grant in the restated sentence"));
     };
-    let [restated] = grant.keywords.as_slice() else {
-        return Err(cursor.fail("a restated grant of exactly one keyword"));
-    };
-    cursor.require(
-        grant.abilities.is_empty() && !matches!(grant.objects, PermanentOperandNode::Targets(_)),
-        "a restated grant without quoted abilities or declared targets",
-    )?;
+    let restated = restated_keyword(cursor, effect)?;
     let gate = conditionals
         .last()
         .filter(|gate| {
@@ -72,41 +206,19 @@ pub(in crate::oracle::canonical) fn recognize_keyword_restatement(
                 && gate.then_end == sentence_start + 1
                 && gate.else_end.is_none()
         })
-        .ok_or_else(|| cursor.fail("a restated grant gated by one postposed condition"))?;
-    let mut occurrences = 0;
-    let rewritable = substitute_condition(&gate.condition, *restated, *restated, &mut occurrences);
+        .ok_or_else(|| cursor.fail("a restated action gated by one condition"))?;
     cursor.require(
-        rewritable.is_some() && occurrences == 1,
-        "a restated condition that names the granted keyword exactly once",
+        restate_condition(&gate.condition, restated, restated).is_some(),
+        "a restated condition that names the granted keyword",
     )?;
-    cursor.enter("sequence.keyword-restatement.introducer");
-    cursor.consume_phrase(&["the", "same", "is", "true", "for"])?;
-    cursor.enter("sequence.keyword-restatement.keywords");
-    let keywords = recognize_effect_owned_keyword_list(cursor)?;
-    cursor.require(
-        keywords
-            .iter()
-            .enumerate()
-            .all(|(index, keyword)| *keyword != *restated && !keywords[..index].contains(keyword)),
-        "distinct keywords other than the restated one",
-    )?;
-    cursor.enter("sequence.keyword-restatement.end");
-    cursor.require(
-        matches!(cursor.peek(), None | Some(".")),
-        "the end of the restatement",
-    )?;
-    keywords
+    recognize_restated_keywords(cursor, restated)?
         .into_iter()
         .map(|keyword| {
-            let mut occurrences = 0;
-            let condition =
-                substitute_condition(&gate.condition, *restated, keyword, &mut occurrences)
-                    .ok_or_else(|| cursor.fail("a rewritable restated condition"))?;
-            let mut restated_grant = grant.clone();
-            restated_grant.keywords = vec![keyword];
             Ok(RestatedKeywordSentence {
-                effect: LocalEffectNode::TemporaryKeywordGrant(restated_grant),
-                condition,
+                effect: restate_effect(effect, keyword)
+                    .ok_or_else(|| cursor.fail("a keyword a counter can grant (CR 122.1b)"))?,
+                condition: restate_condition(&gate.condition, restated, keyword)
+                    .ok_or_else(|| cursor.fail("a rewritable restated condition"))?,
             })
         })
         .collect()
@@ -193,7 +305,14 @@ fn substitute_number(
             count.predicate = substitute_predicate(&count.predicate, from, to, occurrences)?;
             ConditionNumber::Expression(NumericExpression::PermanentCount(count))
         }
-        ConditionNumber::Expression(_) | ConditionNumber::ActionResultObjects(_) => return None,
+        // `a card discarded this way has flying`: the restated result.
+        ConditionNumber::ActionResultObjects(reference) => {
+            let mut reference = reference.clone();
+            reference.predicate =
+                substitute_predicate(&reference.predicate, from, to, occurrences)?;
+            ConditionNumber::ActionResultObjects(reference)
+        }
+        ConditionNumber::Expression(_) => return None,
     })
 }
 

@@ -21317,6 +21317,8 @@ mod batch_set_superlative_b29_runtime;
 mod coordinated_player_object_quality_grants_b29_runtime;
 #[path = "tests/destination_choice_b29_runtime.rs"]
 mod destination_choice_b29_runtime;
+#[path = "tests/draft_deck_cards_runtime.rs"]
+mod draft_deck_cards_runtime;
 #[path = "tests/fixed_set_cost_b29_runtime.rs"]
 mod fixed_set_cost_b29_runtime;
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]

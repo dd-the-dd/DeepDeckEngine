@@ -1416,7 +1416,11 @@ fn recognize_source_condition_atom(
     context: &ConditionContext<'_>,
 ) -> MachineResult<ConditionAtom> {
     cursor.enter("condition.source.subject");
+    let subject = cursor.position();
     let spell = recognize_source_reference(cursor, context.name_links, context.name_failure)?;
+    if let Some((width, negated)) = elliptical_auxiliary_at(cursor, 0) {
+        return recognize_conjunct_ellipsis_atom(cursor, context, subject, spell, width, negated);
+    }
     cursor.enter("condition.source.predicate");
     if word_is(cursor, 0, "was") && word_is(cursor, 1, "kicked") {
         cursor.consume("was")?;
@@ -2233,17 +2237,91 @@ fn elliptical_object_predicate_at(cursor: &OracleTokenCursor<'_>) -> Option<(usi
     if !word_is(cursor, 0, "it") {
         return None;
     }
+    elliptical_auxiliary_at(cursor, 1)
+}
+
+/// The auxiliary at `offset` that closes the condition with an elided
+/// predicate: its width and whether it negates.
+fn elliptical_auxiliary_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(usize, bool)> {
     let auxiliary = cursor
-        .peek_ahead(1)?
+        .peek_ahead(offset)?
         .replace('\u{2019}', "'")
         .to_ascii_lowercase();
     let (width, negated) = match auxiliary.as_str() {
-        "does" | "did" | "is" | "was" if word_is(cursor, 2, "not") => (2, true),
+        "does" | "did" | "is" | "was" if word_is(cursor, offset + 1, "not") => (2, true),
         "does" | "did" | "is" | "was" => (1, false),
         "doesn't" | "didn't" | "isn't" | "wasn't" => (1, true),
         _ => return None,
     };
-    (cursor.peek_ahead(1 + width) == Some(",")).then_some((width, negated))
+    (cursor.peek_ahead(offset + width) == Some(",")).then_some((width, negated))
+}
+
+/// `that creature has haste and SOURCE doesn't` (VP ellipsis inside one
+/// condition): the auxiliary restates, for the ability's own source, the
+/// object predicate of the conjunct before `and|or`. That conjunct is the
+/// whole condition so far, read again from its own tokens with the one atom
+/// grammar; it must be one predicate of another object. Anything else leaves
+/// the ellipsis without a proven antecedent, a committed diagnostic.
+fn recognize_conjunct_ellipsis_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    subject: usize,
+    source: LocalObjectReference,
+    width: usize,
+    negated: bool,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.source.ellipsis");
+    cursor.require(
+        source == LocalObjectReference::SourceSelf,
+        "the ability's own source as the subject of the elided predicate",
+    )?;
+    for _ in 0..width {
+        consume_current(cursor)?;
+    }
+    cursor.enter("condition.source.ellipsis-antecedent");
+    match preceding_conjunct_atom(cursor, subject, context) {
+        Some(ConditionAtom::ObjectSatisfies(node))
+            if node.object != ConditionObjectReference::SOURCE =>
+        {
+            Ok(ConditionAtom::ObjectSatisfies(ReferencedObjectConditionNode {
+                object: ConditionObjectReference::SOURCE,
+                predicate: if negated {
+                    ObjectPredicate::Not(Box::new(node.predicate))
+                } else {
+                    node.predicate
+                },
+            }))
+        }
+        _ => Err(cursor.fail(
+            "a preceding conjunct that is one predicate of another object, which the elided predicate restates",
+        )),
+    }
+}
+
+/// The atom between the `if` of this condition and the `and|or` before
+/// `subject`, when it is exactly one atom.
+fn preceding_conjunct_atom(
+    cursor: &OracleTokenCursor<'_>,
+    subject: usize,
+    context: &ConditionContext<'_>,
+) -> Option<ConditionAtom> {
+    let tokens = cursor.token_slice(0, usize::MAX);
+    let connective = subject.checked_sub(1)?;
+    if !["and", "or"]
+        .iter()
+        .any(|word| tokens[connective].raw.eq_ignore_ascii_case(word))
+    {
+        return None;
+    }
+    let start = tokens[..connective]
+        .iter()
+        .rposition(|token| token.raw == ".")
+        .map_or(0, |index| index + 1);
+    let introducer = start
+        + tokens[start..connective]
+            .iter()
+            .rposition(|token| token.raw.eq_ignore_ascii_case("if"))?;
+    reread_condition_atom(cursor, introducer + 1, connective, context)
 }
 
 /// `If it doesn't, ...`, `If it does, ...` (VP ellipsis): the auxiliary
@@ -2323,8 +2401,19 @@ fn previous_sentence_condition_atom(
         .iter()
         .position(|token| token.raw == ",")
         .map_or(period, |offset| introducer + 1 + offset);
-    let mut trial = OracleTokenCursor::new("condition-ellipsis", tokens);
-    trial.advance_to(introducer + 1).ok()?;
+    reread_condition_atom(cursor, introducer + 1, end, context)
+}
+
+/// The tokens `first..end` read again as exactly one condition atom, with
+/// the binding environment and name links of `cursor`.
+fn reread_condition_atom(
+    cursor: &OracleTokenCursor<'_>,
+    first: usize,
+    end: usize,
+    context: &ConditionContext<'_>,
+) -> Option<ConditionAtom> {
+    let mut trial = OracleTokenCursor::new("condition-ellipsis", cursor.token_slice(0, usize::MAX));
+    trial.advance_to(first).ok()?;
     trial.replace_binding_environment(
         cursor
             .binding_environment()

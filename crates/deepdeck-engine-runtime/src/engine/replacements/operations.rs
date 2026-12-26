@@ -15,7 +15,7 @@ impl GameEngine {
         let decisions = &mut recorded;
         for operation in operations.as_array().into_iter().flatten() {
             match value_kind(operation) {
-                Some("sacrificeEntryChoices" | "revealEntryChoices") => {
+                Some("discardEntryChoices" | "revealEntryChoices" | "sacrificeEntryChoices") => {
                     let count = self.apply_entry_counted_action(card, operation, decisions)?;
                     let result = operation["result"].as_str().unwrap_or_default();
                     decisions.insert(result.to_string(), json!(count));

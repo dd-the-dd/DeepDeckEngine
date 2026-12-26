@@ -45,7 +45,8 @@ pub(in crate::oracle::canonical) fn lower_scoped_object_query_amount(
 }
 
 /// The departures of this turn a query counts, as the engine's event-history
-/// count of `permanentDied` records (CR 700.4). The filter reads each
+/// count of `permanentDied` (CR 700.4) or `permanentLeftBattlefield` (CR
+/// 603.6c) records. The filter reads each
 /// record's last known characteristics (CR 603.10a); `under PLAYER's
 /// control` reads the record's player (its controller as it died) and `into
 /// PLAYER's graveyard` the departing card's owner (CR 404.2). A history with
@@ -70,7 +71,10 @@ fn lower_departure_count(
     };
     let mut count = json!({
         "kind": "countEventsThisTurn",
-        "event": "permanentDied",
+        "event": match history.kind {
+            DepartureKind::Died => "permanentDied",
+            DepartureKind::LeftBattlefield => "permanentLeftBattlefield",
+        },
     });
     let filter = lower_permanent_object_predicate(&query.objects.objects.predicate);
     if !filter.is_null() {

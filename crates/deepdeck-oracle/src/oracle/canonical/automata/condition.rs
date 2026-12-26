@@ -464,6 +464,9 @@ pub(in crate::oracle::canonical) enum HistoryEvent {
     /// A card left a graveyard (CR 400.7): one record per card, whose
     /// player is the graveyard's owner and whose object is the card.
     CardLeftGraveyard,
+    /// CR 406.1: a card (never a token, CR 111.7) was put into exile, one
+    /// record per card, whose player is the card's owner.
+    CardPutIntoExile,
     /// CR 701.6: a spell was countered. The record keeps the spell's caster
     /// (the pattern's player) and the controller of the spell or ability
     /// that countered it.
@@ -1762,7 +1765,10 @@ pub(in crate::oracle::canonical) fn quantified_state_atom_starts(
 /// one existential/quantified atom of the condition language,
 /// `Compare(count(QUERY and STATE), op, N)`. QUERY is the shared object
 /// query of battlefield permanents (every player's unless it names a
-/// controller); STATE is the shared relative verb phrase or possessed
+/// controller), the shared card selector of the controller's zone (`a
+/// creature card in your graveyard has flying`, CR 400.1), or the objects
+/// an earlier action affected (`a card discarded this way has flying`, CR
+/// 608.2c); STATE is the shared relative verb phrase or possessed
 /// characteristic, so a combination of a known query and a known state
 /// needs no new production. A bound anchor inside STATE (`it`, `that
 /// creature`) resolves through the condition's binding scope
@@ -1788,6 +1794,12 @@ pub(in crate::oracle::canonical) fn recognize_quantified_state_atom(
     } else {
         super::recognize_count_threshold(cursor, true)?
     };
+    if let Some((domain, tail_width)) = quantified_state_domain_at(cursor, state_verb) {
+        cursor.require(!another, "counted cards or results without `another`")?;
+        return recognize_quantified_state_of_domain(
+            cursor, context, verb, threshold, state_verb, &domain, tail_width,
+        );
+    }
     cursor.enter("condition.quantified-state.objects");
     let mut query = cursor.bounded(state_verb, |cursor| {
         super::recognize_query_excluding_source(cursor, recognize_object_query)
@@ -1814,15 +1826,7 @@ pub(in crate::oracle::canonical) fn recognize_quantified_state_atom(
         !attached_permanent_anchor_follows(cursor),
         "a relation anchor the shared query reads as one object; `enchanted|equipped creature` after a relation names the attached permanent, not a query",
     )?;
-    cursor.enter("condition.quantified-state.state");
-    let state = super::with_condition_reference_scope(cursor, context, |cursor| match verb {
-        QuantifiedStateVerb::Relative => super::recognize_relative_predicate(cursor),
-        QuantifiedStateVerb::Possession => {
-            let raw = cursor.peek().unwrap_or_default().to_owned();
-            cursor.consume(&raw)?;
-            super::recognize_possessed_characteristic(cursor)
-        }
-    })?;
+    let state = recognize_quantified_state(cursor, context, verb)?;
     cursor.enter("condition.quantified-state.domain");
     cursor.require(
         state.supports_domain(ObjectKind::Permanent),
@@ -1842,6 +1846,141 @@ pub(in crate::oracle::canonical) fn recognize_quantified_state_atom(
         operator,
         right: ConditionNumber::Integer(value),
     }))
+}
+
+/// A quantified object phrase whose objects are not battlefield permanents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QuantifiedStateDomain {
+    /// `CARDS in your graveyard|hand`.
+    ControllerZone(super::PlayerCardZone),
+    /// `OBJECTS VERBed this way`: what an earlier action affected.
+    ActionResult(super::ActionResultVerb),
+}
+
+/// The location or restated participle closing the object phrase right
+/// before the state verb at `state_verb`, with its width. Lexical only.
+fn quantified_state_domain_at(
+    cursor: &OracleTokenCursor<'_>,
+    state_verb: usize,
+) -> Option<(QuantifiedStateDomain, usize)> {
+    let length = state_verb.checked_sub(cursor.position())?;
+    let word = |at: usize, expected: &str| {
+        cursor
+            .peek_ahead(at)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if let Some(at) = length.checked_sub(3)
+        && word(at, "in")
+        && word(at + 1, "your")
+    {
+        let zone = if word(at + 2, "graveyard") {
+            super::PlayerCardZone::Graveyard
+        } else if word(at + 2, "hand") {
+            super::PlayerCardZone::Hand
+        } else {
+            return None;
+        };
+        return Some((QuantifiedStateDomain::ControllerZone(zone), 3));
+    }
+    let way = length.checked_sub(2)?;
+    if !(word(way, "this") && word(way + 1, "way")) {
+        return None;
+    }
+    (1..way).find_map(|at| {
+        super::action_result_participle_at(cursor, at)
+            .filter(|(_, width)| at + width == way)
+            .map(|(verb, width)| (QuantifiedStateDomain::ActionResult(verb), width + 2))
+    })
+}
+
+/// The object phrase, its location or participle, and the state of a
+/// quantified atom over the controller's cards in a zone or over the result
+/// of an earlier action. The state joins the counted predicate, exactly as
+/// the `with` qualifier of `a creature card with flying is in your
+/// graveyard` does.
+fn recognize_quantified_state_of_domain(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    verb: QuantifiedStateVerb,
+    threshold: CountThreshold,
+    state_verb: usize,
+    domain: &QuantifiedStateDomain,
+    tail_width: usize,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.quantified-state.domain-objects");
+    let plural = cursor
+        .token_slice(state_verb, state_verb + 1)
+        .first()
+        .is_some_and(|token| ["are", "have"].contains(&token.raw.to_ascii_lowercase().as_str()));
+    let end = state_verb - tail_width;
+    let predicate = cursor.bounded(end, |cursor| match domain {
+        QuantifiedStateDomain::ControllerZone(_) => {
+            super::recognize_search_card_selector(cursor, plural)
+        }
+        QuantifiedStateDomain::ActionResult(_) => {
+            let query = super::recognize_object_collection(cursor)?;
+            cursor.require(
+                !query.exclude_source
+                    && query.controller.is_none()
+                    && query.predicate.has_nominal_head()
+                    && !query.predicate.contains_set_constraint(),
+                "a nominal object phrase without a controller relation or set constraint",
+            )?;
+            Ok(query.predicate)
+        }
+    })?;
+    cursor.advance_to(state_verb)?;
+    let state = recognize_quantified_state(cursor, context, verb)?;
+    cursor.enter("condition.quantified-state.domain-state");
+    let object_kind = if predicate.supports_domain(ObjectKind::Card) {
+        ObjectKind::Card
+    } else {
+        ObjectKind::Permanent
+    };
+    cursor.require(
+        state.supports_domain(object_kind),
+        "a state the counted cards or objects can be in",
+    )?;
+    let predicate = ObjectPredicate::Intersection(vec![predicate, state]);
+    Ok(ConditionAtom::Compare(match domain {
+        QuantifiedStateDomain::ControllerZone(zone) => ConditionComparison::measured(
+            ConditionPlayerSubject::Controller,
+            PlayerStateMeasure::CardsInZone {
+                zone: *zone,
+                predicate,
+            },
+            threshold,
+        ),
+        QuantifiedStateDomain::ActionResult(verb) => {
+            let (operator, value) = threshold_comparison(threshold);
+            ConditionComparison {
+                subject: ConditionPlayerSubject::Controller,
+                left: ConditionNumber::ActionResultObjects(super::ActionResultReferenceNode::new(
+                    predicate, *verb,
+                )),
+                operator,
+                right: ConditionNumber::Integer(value),
+            }
+        }
+    }))
+}
+
+/// The state after a quantified object phrase: a relative verb phrase or a
+/// possessed characteristic of the shared object query.
+fn recognize_quantified_state(
+    cursor: &mut OracleTokenCursor<'_>,
+    context: &ConditionContext<'_>,
+    verb: QuantifiedStateVerb,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("condition.quantified-state.state");
+    super::with_condition_reference_scope(cursor, context, |cursor| match verb {
+        QuantifiedStateVerb::Relative => super::recognize_relative_predicate(cursor),
+        QuantifiedStateVerb::Possession => {
+            let raw = cursor.peek().unwrap_or_default().to_owned();
+            cursor.consume(&raw)?;
+            super::recognize_possessed_characteristic(cursor)
+        }
+    })
 }
 
 /// Reads `if ATOM,` for a family parent that composes exactly one family.
