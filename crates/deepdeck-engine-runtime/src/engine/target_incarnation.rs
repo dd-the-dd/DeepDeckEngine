@@ -25,6 +25,38 @@ pub(super) struct CapturedCardTargetBinding {
     zone: super::card_zone_transition::ObjectZone,
 }
 
+/// Add the decisions of another declaration to `into`. Both may have captured
+/// targets: those maps are joined target by target. Any other shared decision,
+/// or a target captured by both, is a conflict: false, and `into` is unchanged.
+pub(super) fn merge_disjoint_decisions(
+    into: &mut BTreeMap<String, Value>,
+    added: &BTreeMap<String, Value>,
+) -> bool {
+    let mut merged = into.clone();
+    for (id, value) in added {
+        let Some(existing) = merged.get_mut(id) else {
+            merged.insert(id.clone(), value.clone());
+            continue;
+        };
+        if id != CAPTURED_TARGETS && id != CAPTURED_CARD_TARGETS {
+            return false;
+        }
+        let (Some(existing), Some(value)) = (existing.as_object_mut(), value.as_object()) else {
+            return false;
+        };
+        for (target_id, capture) in value {
+            if existing
+                .insert(target_id.clone(), capture.clone())
+                .is_some()
+            {
+                return false;
+            }
+        }
+    }
+    *into = merged;
+    true
+}
+
 impl GameEngine {
     /// Locate one physical carrier without choosing the first duplicate or
     /// assigning an identity. BF/outside-game placement means it is no longer
