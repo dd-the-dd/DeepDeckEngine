@@ -193,6 +193,8 @@ pub(in crate::oracle::canonical) enum EntryCountedVerb {
     /// `reveal any number of CARDS from your hand` (CR 701.16a; Amplify,
     /// CR 702.38a). The revealed cards stay in the hand.
     Reveal,
+    /// `discard any number of CARDS` (CR 701.9a), from the hand.
+    Discard,
 }
 
 impl EntryCountedVerb {
@@ -201,6 +203,7 @@ impl EntryCountedVerb {
         match self {
             Self::Sacrifice => super::ActionResultVerb::Sacrificed,
             Self::Reveal => super::ActionResultVerb::Revealed,
+            Self::Discard => super::ActionResultVerb::Discarded,
         }
     }
 
@@ -208,6 +211,7 @@ impl EntryCountedVerb {
         match self {
             Self::Sacrifice => VerbLemma::Sacrifice,
             Self::Reveal => VerbLemma::Reveal,
+            Self::Discard => VerbLemma::Discard,
         }
     }
 }
@@ -243,12 +247,16 @@ fn entry_word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) 
 
 fn counted_verb_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<EntryCountedVerb> {
     let raw = cursor.peek_ahead(offset)?;
-    [EntryCountedVerb::Sacrifice, EntryCountedVerb::Reveal]
-        .into_iter()
-        .find(|verb| is_verb_form(raw, verb.lemma(), VerbForm::Base))
+    [
+        EntryCountedVerb::Sacrifice,
+        EntryCountedVerb::Reveal,
+        EntryCountedVerb::Discard,
+    ]
+    .into_iter()
+    .find(|verb| is_verb_form(raw, verb.lemma(), VerbForm::Base))
 }
 
-/// Lexical lookahead: `[you may] sacrifice|reveal any number of` after the
+/// Lexical lookahead: `[you may] sacrifice|reveal|discard any number of` after the
 /// separator of an `As SOURCE enters,` frame.
 pub(in crate::oracle::canonical) fn entry_counted_action_starts(
     cursor: &OracleTokenCursor<'_>,
@@ -288,7 +296,10 @@ pub(in crate::oracle::canonical) fn recognize_entry_counted_action(
     }
     cursor.enter("replacement.entry-action.verb");
     let verb = counted_verb_at(cursor, 0);
-    let verb = cursor.require_value(verb, "`sacrifice` or `reveal` made as the source enters")?;
+    let verb = cursor.require_value(
+        verb,
+        "`sacrifice`, `reveal` or `discard` made as the source enters",
+    )?;
     let raw = cursor.peek().unwrap_or_default().to_owned();
     cursor.consume(&raw)?;
     let end = sentence_end(cursor);
@@ -300,6 +311,7 @@ pub(in crate::oracle::canonical) fn recognize_entry_counted_action(
         |cursor| match verb {
             EntryCountedVerb::Sacrifice => cursor.bounded(end, recognize_sacrificed_permanents),
             EntryCountedVerb::Reveal => cursor.bounded(end, recognize_revealed_hand_cards),
+            EntryCountedVerb::Discard => cursor.bounded(end, recognize_discarded_cards),
         },
     )?;
     cursor.enter("replacement.entry-action.terminator");
@@ -365,6 +377,14 @@ fn recognize_revealed_hand_cards(
     Ok(node
         .predicate
         .unwrap_or(ObjectPredicate::ObjectKind(super::ObjectKind::Card)))
+}
+
+/// `any number of CARDS` the controller discards (CR 701.9a): a discard is
+/// always from the hand, so the shared card selector states no zone.
+fn recognize_discarded_cards(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<ObjectPredicate> {
+    cursor.enter("replacement.entry-action.discarded");
+    cursor.consume_phrase(&["any", "number", "of"])?;
+    super::recognize_search_card_selector(cursor, true)
 }
 
 /// Reads the entering-state sentence that restates the counted action: its

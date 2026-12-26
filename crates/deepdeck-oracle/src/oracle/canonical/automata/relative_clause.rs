@@ -28,7 +28,8 @@
 //! PeriodPlayer := "your" | ("its" | "their") "controller's"
 //! Targeted := Player | ("a" | "an") PermanentQuery
 //!
-//! Departure := ["that" | "which"] "died" ["under" Possessor "control"] "this" "turn"
+//! Departure := ["that" | "which"] ("died" | "left" "the" "battlefield")
+//!              ["under" Possessor "control"] "this" "turn"
 //!            | [("that" | "which") ("was" | "were")] "put" "into" Graveyard
 //!              "from" "the" "battlefield" "this" "turn"
 //! Possessor := "your" | "an" "opponent's"
@@ -88,9 +89,9 @@
 //! invented for it and the clause fails here.
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
-    DamagedPlayer, DepartureHistory, DeparturePlayer, LocalObjectReference, ObjectControllerScope,
-    ObjectKind, ObjectPredicate, ObjectQueryContext, ObjectQueryNode, ObjectRelation, ObjectStatus,
-    PermanentEffectReference, TargetedObjects, TargetedPermanents,
+    DamagedPlayer, DepartureHistory, DepartureKind, DeparturePlayer, LocalObjectReference,
+    ObjectControllerScope, ObjectKind, ObjectPredicate, ObjectQueryContext, ObjectQueryNode,
+    ObjectRelation, ObjectStatus, PermanentEffectReference, TargetedObjects, TargetedPermanents,
 };
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -2017,7 +2018,8 @@ fn graveyard_holder_at(
     word_at(cursor, offset + width, "graveyard").then_some((Some(player), width + 1))
 }
 
-/// `that died [under PLAYER's control] this turn` and `[that was|were] put
+/// `that died|left the battlefield [under PLAYER's control] this turn` (CR
+/// 700.4, 603.6c) and `[that was|were] put
 /// into GRAVEYARD from the battlefield this turn` (CR 700.4: to die is to be
 /// put into a graveyard from the battlefield). The objects are departures of
 /// this turn; the query reports them as its own source set.
@@ -2026,13 +2028,23 @@ pub(in crate::oracle::canonical) fn departure_clause_at(
 ) -> Option<DepartureClause> {
     let relative = word_at(cursor, 0, "that") || word_at(cursor, 0, "which");
     let mut at = usize::from(relative);
-    if word_at(cursor, at, "died") {
+    let departed = if word_at(cursor, at, "died") {
+        Some((DepartureKind::Died, 1))
+    } else if word_at(cursor, at, "left")
+        && word_at(cursor, at + 1, "the")
+        && word_at(cursor, at + 2, "battlefield")
+    {
+        Some((DepartureKind::LeftBattlefield, 3))
+    } else {
+        None
+    };
+    if let Some((kind, verb_width)) = departed {
         // A bare `died` after a noun is a finite verb of the parent clause.
         if !relative {
             return None;
         }
         let verb_offset = at;
-        at += 1;
+        at += verb_width;
         let mut controller = None;
         if word_at(cursor, at, "under") {
             let (player, width) = possessive_player_at(cursor, at + 1)?;
@@ -2049,6 +2061,7 @@ pub(in crate::oracle::canonical) fn departure_clause_at(
             width: at + 2,
             verb_offset,
             history: DepartureHistory {
+                kind,
                 controller,
                 graveyard_owner: None,
             },
@@ -2075,6 +2088,7 @@ pub(in crate::oracle::canonical) fn departure_clause_at(
         width: at + 5,
         verb_offset,
         history: DepartureHistory {
+            kind: DepartureKind::Died,
             controller: None,
             graveyard_owner,
         },
