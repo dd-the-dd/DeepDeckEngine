@@ -285,6 +285,11 @@ pub struct GamePositionCard {
     /// `declareBlockers` with `beginStep` false.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocking: Option<String>,
+    /// Exiled on an adventure (CR 715.3d): an adventurer card whose
+    /// Adventure resolved. For as long as it stays exiled, its owner may cast
+    /// it as its creature, with normal timing and costs. Exile only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_adventure: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
