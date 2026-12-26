@@ -192,7 +192,8 @@ pub(in crate::oracle::canonical) fn iteration_member_binding(member: usize) -> S
 
 /// Whether the sentence at the cursor names the member of an iteration
 /// over objects of `predicate` with a demonstrative nominal (`that
-/// creature`, `that creature's toughness`, `that permanent`). Lexical
+/// creature`, `that creature's toughness`, `that permanent`) or as the
+/// object a token copies (`a copy of it`). Lexical
 /// lookahead over the one sentence (outside quoted abilities); it proves no
 /// binding: the body's reference resolver binds the member.
 fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredicate) -> bool {
@@ -217,6 +218,15 @@ fn sentence_names_member(cursor: &OracleTokenCursor<'_>, predicate: &ObjectPredi
                 {
                     return true;
                 }
+            }
+            // `For each token you control that entered this turn, create a
+            // token that's a copy of it.`: the copied object is the member.
+            _ if !quoted
+                && (raw.eq_ignore_ascii_case("copy") || raw.eq_ignore_ascii_case("copies"))
+                && word_at(cursor, offset + 1, "of")
+                && word_at(cursor, offset + 2, "it") =>
+            {
+                return true;
             }
             _ => {}
         }
