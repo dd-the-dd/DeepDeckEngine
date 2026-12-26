@@ -19,7 +19,8 @@ mod state_queries;
 pub use card_source::CardDefinitionSource;
 pub use command_zone_variants::{CommandZoneVariants, PlanarDieRolls, VariantDeck};
 pub use decision_provider::{
-    DecisionProvider, decision_number_bounds, validate_decision_card_instance_ids,
+    DecisionProvider, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
+    decision_number_bounds, validate_decision_card_instance_ids,
 };
 pub use error::EngineError;
 pub use state::*;

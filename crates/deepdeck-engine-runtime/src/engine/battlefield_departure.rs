@@ -129,6 +129,8 @@ impl GameEngine {
     pub(super) fn capture_battlefield_departure_trigger_sources(
         &self,
     ) -> Vec<DepartureTriggerSource> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let modifiers = self.battlefield_static_modifiers();
         self.state
             .players

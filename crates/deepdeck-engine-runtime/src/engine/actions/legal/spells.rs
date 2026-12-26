@@ -586,6 +586,10 @@ impl GameEngine {
                         targeting_reduction,
                     )?;
                 }
+                if casting_cost::lacks_a_payable_mana_cost(&card.definition, &declaration.decisions)
+                {
+                    continue;
+                }
                 mana_costs = mana_spending_policy::restrict_cast_x_payment(
                     &card.definition,
                     &declaration.decisions,
@@ -846,11 +850,11 @@ impl GameEngine {
                 if *fused {
                     decisions.insert("fused".to_string(), Value::Bool(true));
                 }
-                if adventure::has_adventure(&card.definition)
-                    || adventure::casting_as_adventure(card)
+                if let Some(layout) = adventure::casting_alternative_spell(card)
+                    .or_else(|| adventure::alternative_spell_layout(&card.definition))
                 {
                     decisions.insert(
-                        adventure::CAST_AS_ADVENTURE.to_string(),
+                        layout.cast_decision().to_string(),
                         Value::Bool(adventure::casting_as_adventure(card)),
                     );
                 }
@@ -899,8 +903,8 @@ impl GameEngine {
                         card.instance_id,
                         if *fused {
                             "fused".to_string()
-                        } else if adventure::casting_as_adventure(card) {
-                            "adventure".to_string()
+                        } else if let Some(layout) = adventure::casting_alternative_spell(card) {
+                            layout.action_suffix().to_string()
                         } else {
                             split_face_index.unwrap_or(0).to_string()
                         },

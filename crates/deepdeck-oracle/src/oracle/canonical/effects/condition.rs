@@ -742,6 +742,7 @@ fn history_event_kind(event: HistoryEvent) -> Value {
         HistoryEvent::CombatPhaseStarted => "combatPhaseStarted",
         HistoryEvent::CrimeCommitted => "crimeCommitted",
         HistoryEvent::CardLeftGraveyard => "cardLeftGraveyard",
+        HistoryEvent::CardPutIntoExile => "cardEnteredExile",
         HistoryEvent::SpellCountered => "spellCountered",
     };
     json!(kind)
@@ -871,7 +872,8 @@ pub(in crate::oracle::canonical) fn lower_event_history_count(
             | HistoryEvent::CardDrawn
             | HistoryEvent::LandPlayed
             | HistoryEvent::CardsPutIntoGraveyard
-            | HistoryEvent::CardLeftGraveyard => lower_card_object_predicate(predicate),
+            | HistoryEvent::CardLeftGraveyard
+            | HistoryEvent::CardPutIntoExile => lower_card_object_predicate(predicate),
             _ => lower_permanent_object_predicate(predicate),
         });
     match scope {

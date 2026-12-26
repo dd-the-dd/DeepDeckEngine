@@ -280,7 +280,7 @@ impl GameEngine {
     ) -> Result<i32, EngineError> {
         let snapshot = self.capture_trigger_multiplicity_from_modifiers(
             source,
-            &self.battlefield_static_modifiers(),
+            &self.shared_battlefield_static_modifiers(),
         );
         self.additional_trigger_count_from_snapshot(
             source,

@@ -95,6 +95,9 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
             operation["decisionId"].is_string()
                 && operation["destination"].as_str() == Some("graveyard")
         }
+        Some("discardEntryChoices" | "revealEntryChoices" | "sacrificeEntryChoices") => {
+            entering_keywords::entry_counted_action_supported(operation)
+        }
         Some("grantEnteringAbilities") => {
             entering_keywords::grant_entering_abilities_supported(operation)
         }
@@ -106,9 +109,6 @@ pub(in crate::engine) fn replacement_operation_supported(operation: &Value) -> b
                 && (numeric_expression_supported(&operation["count"])
                     || value_kind(&operation["count"]) == Some("decisionResult")
                         && operation["count"]["decisionId"].is_string())
-        }
-        Some("sacrificeEntryChoices" | "revealEntryChoices") => {
-            entering_keywords::entry_counted_action_supported(operation)
         }
         Some("putEnteringCountersForChosenType") => {
             operation["counter"].is_string() && operation["decisionId"].is_string()

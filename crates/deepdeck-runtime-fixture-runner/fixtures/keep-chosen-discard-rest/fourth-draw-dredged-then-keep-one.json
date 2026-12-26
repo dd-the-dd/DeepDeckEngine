@@ -1,0 +1,388 @@
+{
+  "schemaVersion": "deepdeck-runtime-fixture/v1",
+  "id": "keep-chosen-discard-rest/fourth-draw-dredged-then-keep-one",
+  "seed": 8103,
+  "rule": {
+    "effects": [
+      {
+        "count": {
+          "kind": "integer",
+          "value": 4
+        },
+        "kind": "drawCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "count": {
+          "kind": "minimum",
+          "operands": [
+            {
+              "decisionId": "xValue",
+              "kind": "decisionResult"
+            },
+            {
+              "kind": "countObjects",
+              "objects": {
+                "kind": "cardsInZone",
+                "where": null,
+                "zone": {
+                  "kind": "hand",
+                  "player": {
+                    "kind": "controllerOf",
+                    "object": {
+                      "kind": "self"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "from": {
+          "kind": "cardsInZone",
+          "where": null,
+          "zone": {
+            "kind": "hand",
+            "player": {
+              "kind": "controllerOf",
+              "object": {
+                "kind": "self"
+              }
+            }
+          }
+        },
+        "id": "chosenZoneCards",
+        "kind": "chooseCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      },
+      {
+        "cards": {
+          "kind": "setDifference",
+          "left": {
+            "kind": "cardsInZone",
+            "where": null,
+            "zone": {
+              "kind": "hand",
+              "player": {
+                "kind": "controllerOf",
+                "object": {
+                  "kind": "self"
+                }
+              }
+            }
+          },
+          "right": {
+            "decisionId": "chosenZoneCards",
+            "kind": "decisionResult"
+          }
+        },
+        "kind": "discardCards",
+        "player": {
+          "kind": "controllerOf",
+          "object": {
+            "kind": "self"
+          }
+        }
+      }
+    ],
+    "kind": "spellAbility",
+    "source": {
+      "kind": "self"
+    }
+  },
+  "initialState": {
+    "activePlayerId": "p0",
+    "players": [
+      {
+        "id": "p0",
+        "name": "P0",
+        "hand": [
+          {
+            "id": "breakthrough",
+            "name": "Breakthrough",
+            "typeLine": "Sorcery",
+            "manaCost": "{X}{U}",
+            "rules": [
+              {
+                "effects": [
+                  {
+                    "count": {
+                      "kind": "integer",
+                      "value": 4
+                    },
+                    "kind": "drawCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "count": {
+                      "kind": "minimum",
+                      "operands": [
+                        {
+                          "decisionId": "xValue",
+                          "kind": "decisionResult"
+                        },
+                        {
+                          "kind": "countObjects",
+                          "objects": {
+                            "kind": "cardsInZone",
+                            "where": null,
+                            "zone": {
+                              "kind": "hand",
+                              "player": {
+                                "kind": "controllerOf",
+                                "object": {
+                                  "kind": "self"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "from": {
+                      "kind": "cardsInZone",
+                      "where": null,
+                      "zone": {
+                        "kind": "hand",
+                        "player": {
+                          "kind": "controllerOf",
+                          "object": {
+                            "kind": "self"
+                          }
+                        }
+                      }
+                    },
+                    "id": "chosenZoneCards",
+                    "kind": "chooseCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  },
+                  {
+                    "cards": {
+                      "kind": "setDifference",
+                      "left": {
+                        "kind": "cardsInZone",
+                        "where": null,
+                        "zone": {
+                          "kind": "hand",
+                          "player": {
+                            "kind": "controllerOf",
+                            "object": {
+                              "kind": "self"
+                            }
+                          }
+                        }
+                      },
+                      "right": {
+                        "decisionId": "chosenZoneCards",
+                        "kind": "decisionResult"
+                      }
+                    },
+                    "kind": "discardCards",
+                    "player": {
+                      "kind": "controllerOf",
+                      "object": {
+                        "kind": "self"
+                      }
+                    }
+                  }
+                ],
+                "kind": "spellAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ],
+        "library": [
+          {
+            "id": "lib-0",
+            "name": "lib-0",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-1",
+            "name": "lib-1",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-2",
+            "name": "lib-2",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-3",
+            "name": "lib-3",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-4",
+            "name": "lib-4",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-5",
+            "name": "lib-5",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-6",
+            "name": "lib-6",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-7",
+            "name": "lib-7",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-8",
+            "name": "lib-8",
+            "typeLine": "Sorcery",
+            "rules": []
+          },
+          {
+            "id": "lib-9",
+            "name": "lib-9",
+            "typeLine": "Sorcery",
+            "rules": []
+          }
+        ],
+        "orderedLibrary": true,
+        "manaPool": [
+          "U",
+          "C"
+        ],
+        "graveyard": [
+          {
+            "id": "golgari-grave-troll",
+            "name": "Golgari Grave-Troll",
+            "typeLine": "Creature — Troll Skeleton",
+            "manaCost": "{4}{G}",
+            "power": "0",
+            "toughness": "0",
+            "rules": [
+              {
+                "ability": {
+                  "count": {
+                    "kind": "integer",
+                    "value": 6
+                  },
+                  "kind": "dredge"
+                },
+                "kind": "keywordAbility",
+                "source": {
+                  "kind": "self"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "p1",
+        "name": "P1",
+        "library": [
+          {
+            "id": "p1-card",
+            "name": "p1-card",
+            "typeLine": "Sorcery",
+            "rules": []
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "castSpell",
+      "controllerId": "p0",
+      "sourceDefinitionId": "breakthrough",
+      "declarationDecisions": {
+        "xValue": 1
+      }
+    },
+    {
+      "kind": "resolveTopStack"
+    }
+  ],
+  "decisions": [
+    {
+      "kind": "chooseOption",
+      "index": 0
+    },
+    {
+      "kind": "chooseOption",
+      "index": 0
+    },
+    {
+      "kind": "chooseOption",
+      "index": 0
+    },
+    {
+      "kind": "chooseOption",
+      "index": 1
+    },
+    {
+      "kind": "selectCards",
+      "count": 1,
+      "take": "forward"
+    }
+  ],
+  "assertions": [
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDrawn",
+      "equals": 3
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "library",
+      "equals": 1
+    },
+    {
+      "kind": "zoneCount",
+      "playerId": "p0",
+      "zone": "hand",
+      "equals": 1
+    },
+    {
+      "kind": "eventCount",
+      "eventKind": "cardDiscarded",
+      "equals": 3
+    },
+    {
+      "kind": "decisionCount",
+      "equals": 5
+    }
+  ]
+}

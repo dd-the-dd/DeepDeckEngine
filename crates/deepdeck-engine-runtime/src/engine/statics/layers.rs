@@ -345,6 +345,8 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn layered_power(&self, permanent: &CardInstance) -> i32 {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let reaver_bonus = self
             .shared_battlefield_static_modifiers()
             .iter()
@@ -389,6 +391,8 @@ impl GameEngine {
     }
 
     pub(in crate::engine) fn layered_toughness(&self, permanent: &CardInstance) -> i32 {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let reaver_bonus = self
             .shared_battlefield_static_modifiers()
             .iter()

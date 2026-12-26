@@ -377,6 +377,9 @@ pub(in crate::engine) struct PrintedBoardFacts {
     /// Whether a permanent prints a `loseKeywords` rule.
     keyword_loss: bool,
     ability_loss: Vec<(CardInstance, Value)>,
+    /// The unconditional `setLandSubtype` modifiers of the permanents that
+    /// are not phased out, with their sources.
+    land_subtype_sets: Vec<(CardInstance, Value)>,
 }
 
 impl GameEngine {
@@ -385,6 +388,8 @@ impl GameEngine {
     /// another zone keeps its printed rules, whose own zone of function is
     /// checked by the observer that reads them (CR 113.6).
     pub(super) fn effective_rules<'a>(&self, object: &'a CardInstance) -> EffectiveRules<'a> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         // An object that prints no rule and receives no grant has no rules,
         // whether or not it functions: skip the battlefield-wide queries.
         if object.definition.rules.is_empty()
@@ -406,7 +411,7 @@ impl GameEngine {
             && self.any_rule_grant_printed()
         {
             self.with_rule_grant_collection(|engine| {
-                engine.granted_rules_from(object, &engine.battlefield_static_modifiers())
+                engine.granted_rules_from(object, &engine.shared_battlefield_static_modifiers())
             })
         } else {
             Vec::new()
@@ -567,6 +572,21 @@ impl GameEngine {
                         }
                     }
                 }
+                if !source.flags.get("phasedOut").copied().unwrap_or(false)
+                    && rule.get("condition").is_none()
+                    && battlefield_static_rule_supported(rule)
+                    && Self::rule_metadata_active_for_source(source, rule)
+                {
+                    for modifier in rule["modifiers"].as_array().into_iter().flatten() {
+                        if value_kind(modifier) == Some("setLandSubtype")
+                            && modifier.get("condition").is_none()
+                        {
+                            facts
+                                .land_subtype_sets
+                                .push((source.clone(), modifier.clone()));
+                        }
+                    }
+                }
             }
         }
         facts
@@ -607,7 +627,10 @@ impl GameEngine {
     }
 
     pub(super) fn granted_activated_abilities(&self, permanent: &CardInstance) -> Vec<Value> {
-        self.granted_activated_abilities_from(permanent, &self.battlefield_static_modifiers())
+        self.granted_activated_abilities_from(
+            permanent,
+            &self.shared_battlefield_static_modifiers(),
+        )
     }
 
     /// Activated abilities granted to `permanent` by the given active static
@@ -739,6 +762,25 @@ impl GameEngine {
             .any(|(source, modifier)| {
                 Self::static_selector_matches(source, &modifier["objects"], permanent)
             })
+    }
+
+    /// Whether a land lost the static abilities of its rules text because an
+    /// effect set its subtype to a basic land type (CR 305.7). That happens
+    /// in layer 4, so none of those abilities applies afterwards, a grant in
+    /// layer 6 included, and one that would apply in layer 4 depends on the
+    /// change (CR 613.8a). A subtype set by a conditional static ability is
+    /// not read here: evaluating its condition would read static modifiers.
+    pub(super) fn land_static_abilities_replaced(&self, land: &CardInstance) -> bool {
+        is_land(&land.definition)
+            && (subtypes::land_rules_text_replaced(&land.definition)
+                || self
+                    .printed_board_facts()
+                    .land_subtype_sets
+                    .iter()
+                    .any(|(source, modifier)| {
+                        Self::static_selector_matches(source, &modifier["objects"], land)
+                            && !self.permanent_loses_all_abilities(source)
+                    }))
     }
 
     pub(super) fn rule_active_for_source(&self, source: &CardInstance, rule: &Value) -> bool {

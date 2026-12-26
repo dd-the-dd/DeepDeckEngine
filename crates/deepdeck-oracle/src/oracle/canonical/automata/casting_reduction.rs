@@ -69,12 +69,38 @@ pub(in crate::oracle::canonical) enum CastingReductionReadAttempt {
     FailedCommitted(MachineFailure),
 }
 
+/// Where a reduction body ends: a whole static ability (its terminator,
+/// reminder and end of text), or a clause of an enclosing sentence (`Until
+/// your next turn, SPELLS you cast cost {1} less to cast.`, CR 611.2a) whose
+/// lifetime and terminator the enclosing frame reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReductionEnvelope {
+    Ability,
+    Clause,
+}
+
 pub(in crate::oracle::canonical) fn try_recognize_casting_cost_reduction(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> CastingReductionReadAttempt {
+    try_read_reduction(cursor, ReductionEnvelope::Ability)
+}
+
+/// A spell-population reduction read as one clause of a resolving
+/// instruction: the same reader, ending before the sentence's lifetime or
+/// terminator, which the enclosing temporary-rule frame owns.
+pub(in crate::oracle::canonical) fn try_recognize_casting_cost_reduction_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> CastingReductionReadAttempt {
+    try_read_reduction(cursor, ReductionEnvelope::Clause)
+}
+
+fn try_read_reduction(
+    cursor: &mut OracleTokenCursor<'_>,
+    envelope: ReductionEnvelope,
+) -> CastingReductionReadAttempt {
     let mut trial = cursor.clone();
     let mut owned = false;
-    let result = read_reduction(&mut trial, &mut owned);
+    let result = read_reduction(&mut trial, &mut owned, envelope);
     match result {
         Ok(node) => {
             *cursor = trial;
@@ -88,6 +114,7 @@ pub(in crate::oracle::canonical) fn try_recognize_casting_cost_reduction(
 fn read_reduction(
     cursor: &mut OracleTokenCursor<'_>,
     owned: &mut bool,
+    envelope: ReductionEnvelope,
 ) -> MachineResult<CastingCostReductionNode> {
     cursor.enter("casting-reduction.subject");
     let (subject, quantified_each) = if cursor
@@ -176,7 +203,7 @@ fn read_reduction(
                 "`, where X is` defining the {X} reduction",
             )?;
             let amount = recognize_where_x_definition(cursor)?;
-            return finish_reduction(cursor, subject, amount, None, None, None);
+            return finish_reduction(cursor, envelope, subject, amount, None, None, None);
         }
         // `{W}{B} less`, `{2}{U} less`, `{G} less for each ...`: a delta
         // with colored symbols (CR 118.7b-c).
@@ -258,6 +285,7 @@ fn read_reduction(
                 CostAdjustmentCondition::Sentence(condition) => {
                     return finish_reduction(
                         cursor,
+                        envelope,
                         subject,
                         amount,
                         Some(condition),
@@ -282,7 +310,15 @@ fn read_reduction(
             (None, Some(target))
         }
     };
-    finish_reduction(cursor, subject, amount, condition, target_query, colored)
+    finish_reduction(
+        cursor,
+        envelope,
+        subject,
+        amount,
+        condition,
+        target_query,
+        colored,
+    )
 }
 
 /// The condition gating a cost adjustment (CR 601.2f, 602.2b), read after
@@ -420,12 +456,24 @@ impl ReductionDelta {
 
 fn finish_reduction(
     cursor: &mut OracleTokenCursor<'_>,
+    envelope: ReductionEnvelope,
     subject: CastingReductionSubject,
     amount: NumericExpression,
     condition: Option<SentenceConditionNode>,
     target_query: Option<ReductionTargetCondition>,
     mut colored: Option<ColoredReductionNode>,
 ) -> MachineResult<CastingCostReductionNode> {
+    if envelope == ReductionEnvelope::Clause {
+        // The enclosing frame reads the lifetime and the terminator; a
+        // colored-only policy sentence belongs to a whole ability.
+        return Ok(CastingCostReductionNode {
+            subject,
+            amount,
+            condition,
+            target_query,
+            colored,
+        });
+    }
     cursor.enter("casting-reduction.terminator");
     cursor.consume(".")?;
     if let Some(colored) = colored.as_mut() {
@@ -612,7 +660,7 @@ pub(in crate::oracle::canonical) fn recognize_casting_cost_reduction(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CastingCostReductionNode> {
     let mut owned = false;
-    read_reduction(cursor, &mut owned)
+    read_reduction(cursor, &mut owned, ReductionEnvelope::Ability)
 }
 
 /// Legacy name, now a typed subject adapter over the single reduction reader.

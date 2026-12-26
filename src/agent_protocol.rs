@@ -1,6 +1,7 @@
 use crate::engine::{
     CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest, EngineError,
-    GameState, decision_number_bounds, validate_decision_card_instance_ids,
+    GameState, PriorityProposal, PriorityProposalRequest, decision_number_bounds,
+    validate_decision_card_instance_ids,
 };
 use crate::history_queue::HistoryStream;
 use crate::observation_delta::merge_patch;
@@ -153,6 +154,10 @@ pub struct AgentCapabilities {
     pub decision_exploration: bool,
     #[serde(default)]
     pub stateful_memory: bool,
+    /// The agent answers priority decisions by proposing (`propose`) instead
+    /// of receiving every legal action.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub priority_proposals: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -237,6 +242,29 @@ struct AgentReply {
     number_value: Option<i32>,
     #[serde(default)]
     card_instance_ids: Option<Vec<String>>,
+    /// `pass`, `open` (with `cardInstanceId`) or `all`, answering a decision
+    /// whose options are deferred.
+    #[serde(default)]
+    proposal: Option<String>,
+    #[serde(default)]
+    card_instance_id: Option<String>,
+}
+
+impl AgentReply {
+    fn into_priority_proposal(self) -> PriorityProposal {
+        match (
+            self.proposal.as_deref(),
+            self.card_instance_id,
+            self.action_id,
+        ) {
+            _ if self.message_type != "decisionSubmitted" => PriorityProposal::Malformed,
+            (Some("pass"), _, _) => PriorityProposal::Pass,
+            (Some("all"), _, _) => PriorityProposal::All,
+            (Some("open"), Some(source), _) => PriorityProposal::Open(source),
+            (None, _, Some(action_id)) => PriorityProposal::Choose(action_id),
+            _ => PriorityProposal::Malformed,
+        }
+    }
 }
 
 struct AgentConnection {
@@ -385,6 +413,9 @@ pub struct WebSocketAgent {
     starting_analysis_sent: bool,
     sequence: u64,
     decision_clock: Option<DecisionClock>,
+    /// The time the agent used on the rounds of one priority decision, by its
+    /// id: they share that decision's deadline.
+    proposal_time: Option<(String, Duration)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -463,6 +494,7 @@ impl DecisionClock {
         player_id: &str,
         turn_number: u32,
         category_timeout: Duration,
+        already_used: Duration,
     ) -> Result<DecisionClockBudget, EngineError> {
         if self.last_increment_turn != Some(turn_number) {
             if self.last_increment_turn.is_some() {
@@ -477,19 +509,22 @@ impl DecisionClock {
         }
 
         let category_ms = category_timeout.as_millis().min(u128::from(u64::MAX)) as u64;
+        let used_ms = already_used.as_millis().min(u128::from(u64::MAX)) as u64;
+        let delay_ms = self.config.delay_ms.saturating_sub(used_ms);
         let hard_cap_ms = self
             .config
             .max_decision_ms
             .unwrap_or(category_ms)
-            .min(category_ms);
+            .min(category_ms)
+            .saturating_sub(used_ms);
         let allowed_ms = hard_cap_ms
-            .min(self.remaining_time_ms.saturating_add(self.config.delay_ms))
+            .min(self.remaining_time_ms.saturating_add(delay_ms))
             .max(1);
         Ok(DecisionClockBudget {
             allowed_ms,
             remaining_ms: self.remaining_time_ms,
             increment_ms: self.config.increment_ms,
-            delay_ms: self.config.delay_ms,
+            delay_ms,
             reserve_ms: self.config.reserve_ms,
             soft_budget_ms: self
                 .remaining_time_ms
@@ -498,9 +533,17 @@ impl DecisionClock {
         })
     }
 
-    fn charge(&mut self, player_id: &str, elapsed: Duration) -> Result<(), EngineError> {
+    /// Charges `elapsed`, which follows `already_used` on the same decision:
+    /// the delay is granted once per decision.
+    fn charge(
+        &mut self,
+        player_id: &str,
+        elapsed: Duration,
+        already_used: Duration,
+    ) -> Result<(), EngineError> {
         let elapsed_ms = elapsed.as_millis().min(u128::from(u64::MAX)) as u64;
-        let charged_ms = elapsed_ms.saturating_sub(self.config.delay_ms);
+        let used_ms = already_used.as_millis().min(u128::from(u64::MAX)) as u64;
+        let charged_ms = elapsed_ms.saturating_sub(self.config.delay_ms.saturating_sub(used_ms));
         self.remaining_time_ms = self.remaining_time_ms.saturating_sub(charged_ms);
         if self.remaining_time_ms == 0 {
             return Err(agent_clock_expired(player_id));
@@ -535,7 +578,13 @@ impl WebSocketAgent {
             starting_analysis_sent: false,
             sequence: 0,
             decision_clock,
+            proposal_time: None,
         })
+    }
+
+    pub fn proposes_priority_actions(&self) -> bool {
+        self.connection()
+            .is_ok_and(|connection| connection.manifest.capabilities.priority_proposals)
     }
 
     fn connection(&self) -> Result<Arc<AgentConnection>, EngineError> {
@@ -636,15 +685,86 @@ impl WebSocketAgent {
         }
         let (connection, observation) = self.prepare(state)?;
         let update = self.observation_update(&connection, &observation);
+        let decision = serde_json::to_value(&agent_request)
+            .map_err(|error| EngineError::new(format!("could not serialize decision: {error}")))?;
+        let already_used = self.proposal_time_of(&request.id);
+        self.exchange(
+            &connection,
+            state.turn_number,
+            &request.id,
+            decision,
+            update,
+            already_used,
+        )
+        .0
+    }
+
+    fn proposal_time_of(&self, decision_id: &str) -> Duration {
+        self.proposal_time
+            .as_ref()
+            .filter(|(id, _)| id == decision_id)
+            .map_or(Duration::ZERO, |(_, used)| *used)
+    }
+
+    /// Asks one round of a priority decision whose options are deferred. The
+    /// first round carries `observation`; the game does not change between
+    /// rounds, so the next ones refer to it.
+    pub fn propose(
+        &mut self,
+        observation: Option<&GameState>,
+        turn_number: u32,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        let (connection, update) = match observation {
+            Some(state) => {
+                self.proposal_time = None;
+                let (connection, observation) = self.prepare(state)?;
+                let update = self.observation_update(&connection, &observation);
+                (connection, update)
+            }
+            None => (
+                self.connection()?,
+                json!({"kind": "observationUnchanged", "sequence": self.sequence}),
+            ),
+        };
+        let decision = &request.decision.id;
+        let already_used = self.proposal_time_of(decision);
+        let (reply, elapsed) = self.exchange(
+            &connection,
+            turn_number,
+            &proposal_request_id(decision, request.round),
+            deferred_decision(request)?,
+            update,
+            already_used,
+        );
+        self.proposal_time = Some((decision.clone(), already_used + elapsed));
+        reply.map(AgentReply::into_priority_proposal)
+    }
+
+    /// Sends one `decisionRequested` and waits for its reply, within what
+    /// `already_used` leaves of the decision's time.
+    fn exchange(
+        &mut self,
+        connection: &AgentConnection,
+        turn_number: u32,
+        request_id: &str,
+        decision: Value,
+        update: Value,
+        already_used: Duration,
+    ) -> (Result<AgentReply, EngineError>, Duration) {
         let category_timeout = connection.timeout_category.decision_timeout();
-        let clock_budget = self
+        let clock_budget = match self
             .decision_clock
             .as_mut()
-            .map(|clock| clock.budget(&self.player_id, state.turn_number, category_timeout))
-            .transpose()?;
+            .map(|clock| clock.budget(&self.player_id, turn_number, category_timeout, already_used))
+            .transpose()
+        {
+            Ok(budget) => budget,
+            Err(error) => return (Err(error), Duration::ZERO),
+        };
         let timeout = clock_budget
             .map(|budget| Duration::from_millis(budget.allowed_ms))
-            .unwrap_or(category_timeout);
+            .unwrap_or(category_timeout.saturating_sub(already_used));
         let request_time_ms = now_millis();
         let clock_payload = clock_budget.map(|budget| budget.payload(request_time_ms));
         let started = Instant::now();
@@ -653,22 +773,49 @@ impl WebSocketAgent {
                 "type": "decisionRequested",
                 "schemaVersion": AGENT_PROTOCOL_VERSION,
                 "observationSchemaVersion": OBSERVATION_SCHEMA_VERSION,
-                "requestId": request.id,
+                "requestId": request_id,
                 "contextId": self.context_id,
-                "playerId": request.player_id,
+                "playerId": self.player_id,
                 "deadlineUnixMs": request_time_ms + timeout.as_millis(),
                 "clock": clock_payload,
                 "observationUpdate": update,
-                "decision": agent_request,
+                "decision": decision,
             }),
-            &request.id,
+            request_id,
             timeout,
         );
-        if let Some(clock) = self.decision_clock.as_mut() {
-            clock.charge(&self.player_id, started.elapsed())?;
+        let elapsed = started.elapsed();
+        if let Some(clock) = self.decision_clock.as_mut()
+            && let Err(error) = clock.charge(&self.player_id, elapsed, already_used)
+        {
+            return (Err(error), elapsed);
         }
-        result
+        (result, elapsed)
     }
+}
+
+/// Each round is its own request, so that a late reply to one round never
+/// answers the next.
+fn proposal_request_id(decision_id: &str, round: usize) -> String {
+    if round == 0 {
+        decision_id.to_string()
+    } else {
+        format!("{decision_id}#{round}")
+    }
+}
+
+/// The `decision` of a priority request whose options are deferred.
+fn deferred_decision(request: &PriorityProposalRequest<'_>) -> Result<Value, EngineError> {
+    let mut decision = serde_json::to_value(request.decision.agent_facing())
+        .map_err(|error| EngineError::new(format!("could not serialize decision: {error}")))?;
+    decision["optionsDeferred"] = Value::Bool(true);
+    if let Some(source) = request.opened_card_instance_id {
+        decision["openedCardInstanceId"] = json!(source);
+    }
+    if let Some(refusal) = request.refusal {
+        decision["refusal"] = json!(refusal.name());
+    }
+    Ok(decision)
 }
 
 impl DecisionProvider for WebSocketAgent {
@@ -1107,6 +1254,154 @@ mod tests {
     }
 
     #[test]
+    fn a_session_plays_an_agent_that_proposes_its_priority_actions() {
+        let agent_id = "org.example.proposals";
+        let (outgoing, incoming) = mpsc::channel::<Value>();
+        let mut agent_manifest = manifest();
+        agent_manifest.agent_id = agent_id.to_string();
+        agent_manifest.capabilities.priority_proposals = true;
+        agent_manifest.compatibility.game_modes = vec!["free".to_string()];
+        let connection = Arc::new(AgentConnection {
+            manifest: agent_manifest,
+            observation_stream: ObservationStream::FullObservationStream,
+            timeout_category: TimeoutCategory::Standard,
+            game_sharing: GameSharing::Private,
+            outgoing,
+            pending: Mutex::new(HashMap::new()),
+        });
+        registry()
+            .lock()
+            .expect("registry lock")
+            .insert(agent_id.to_string(), Arc::clone(&connection));
+        let agent_connection = Arc::clone(&connection);
+        // Opens the first card of its hand, plays what it offers, and passes
+        // when the Engine refuses it.
+        let agent = std::thread::spawn(move || {
+            let mut messages = Vec::new();
+            while let Ok(message) = incoming.recv_timeout(Duration::from_secs(5)) {
+                let decision = &message["decision"];
+                let mut reply = json!({
+                    "type": "decisionSubmitted",
+                    "requestId": message["requestId"],
+                });
+                let hand_card = message["observationUpdate"]["observation"]["players"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|player| player["id"] == message["playerId"])
+                    .and_then(|player| player["hand"][0]["instanceId"].as_str());
+                match (message["type"].as_str(), hand_card) {
+                    (Some("decisionRequested"), card) if decision["optionsDeferred"] == true => {
+                        if decision.get("openedCardInstanceId").is_some() {
+                            reply["actionId"] = decision["options"]
+                                .as_array()
+                                .and_then(|options| {
+                                    options
+                                        .iter()
+                                        .find(|action| action["kind"] != "passPriority")
+                                })
+                                .expect("an opened source has an action")["id"]
+                                .clone();
+                        } else if let Some(card) = card {
+                            reply["proposal"] = json!("open");
+                            reply["cardInstanceId"] = json!(card);
+                        } else {
+                            reply["proposal"] = json!("pass");
+                        }
+                    }
+                    (Some("decisionRequested"), _) => {
+                        reply["actionId"] = decision["options"][0]["id"].clone();
+                    }
+                    (Some("startingSituationRequested"), _) => {}
+                    _ => {
+                        messages.push(message);
+                        continue;
+                    }
+                }
+                messages.push(message);
+                agent_connection.deliver(serde_json::from_value(reply).expect("agent reply"));
+            }
+            messages
+        });
+
+        let cards = |owner: &str| {
+            (0..14)
+                .map(|index| {
+                    json!({
+                        "id": format!("{owner}-land-{index}"),
+                        "name": "Wastes",
+                        "typeLine": "Basic Land",
+                        "manaCost": "",
+                        "rules": [],
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let player =
+            |id: &str| json!({"id": id, "name": id, "startingLife": 20, "cards": cards(id)});
+        let manager = crate::session::GameSessionManager::new();
+        let view = manager
+            .create(
+                serde_json::from_value(json!({
+                    "setup": {
+                        "players": [player("a"), player("b")],
+                        "openingHandSize": 3,
+                        "startingPlayer": 0,
+                    },
+                    "seed": 1,
+                    "recordAnalytics": false,
+                    "maxTurns": 2,
+                    "aiControllerByPlayerId": {"a": format!("agent:{agent_id}")},
+                }))
+                .expect("session request"),
+            )
+            .expect("the session starts");
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let end = loop {
+            let view = manager.view(&view.session_id).expect("session view");
+            if view.error.is_some() || view.state.status != crate::engine::GameStatus::InProgress {
+                break view;
+            }
+            assert!(Instant::now() < deadline, "the session ends");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(end.error, None);
+        assert_eq!(end.state.players[0].battlefield.len(), 1, "one land played");
+        let messages = agent.join().expect("agent thread");
+        unregister_connection(agent_id, &connection);
+
+        let priority = messages
+            .iter()
+            .filter(|message| message["decision"]["kind"] == "priority")
+            .collect::<Vec<_>>();
+        assert!(
+            priority
+                .iter()
+                .all(|m| m["decision"]["optionsDeferred"] == true)
+        );
+        let refused = priority
+            .iter()
+            .find(|message| message["decision"].get("refusal").is_some())
+            .expect("a land is refused outside the main phase");
+        assert_eq!(refused["decision"]["refusal"], "noLegalAction");
+        assert_eq!(refused["observationUpdate"]["kind"], "observationUnchanged");
+        let opened = priority
+            .iter()
+            .find(|message| message["decision"].get("openedCardInstanceId").is_some())
+            .expect("a land is opened in the main phase");
+        let decision_id = opened["decision"]["id"].as_str().expect("decision id");
+        assert_eq!(opened["requestId"], format!("{decision_id}#1"));
+        assert!(messages.iter().any(|message| {
+            message["type"] == "decisionResolved"
+                && message["requestId"] == decision_id
+                && message["fallbackReason"].is_null()
+        }));
+        assert!(messages.iter().all(|message| {
+            message["type"] != "decisionResolved" || message["fallbackReason"].is_null()
+        }));
+    }
+
+    #[test]
     fn manifest_requires_non_empty_compatibility_and_authors() {
         assert!(manifest().validate().is_ok());
         let mut invalid = manifest();
@@ -1160,11 +1455,16 @@ mod tests {
         })
         .expect("valid decision clock");
         let offline = clock
-            .budget("player-a", 1, TimeoutCategory::Offline.decision_timeout())
+            .budget(
+                "player-a",
+                1,
+                TimeoutCategory::Offline.decision_timeout(),
+                Duration::ZERO,
+            )
             .expect("offline budget");
         assert_eq!(offline.allowed_ms, 300_000);
         let research = clock
-            .budget("player-a", 1, category.decision_timeout())
+            .budget("player-a", 1, category.decision_timeout(), Duration::ZERO)
             .expect("research budget");
         assert_eq!(research.allowed_ms, 1_200_000);
     }
@@ -1217,7 +1517,7 @@ mod tests {
         .expect("valid decision clock");
 
         let first = clock
-            .budget("player-a", 1, Duration::from_millis(700))
+            .budget("player-a", 1, Duration::from_millis(700), Duration::ZERO)
             .expect("first decision receives a budget");
         assert_eq!(first.allowed_ms, 500);
         assert_eq!(first.remaining_ms, 1_000);
@@ -1236,26 +1536,26 @@ mod tests {
         );
 
         clock
-            .charge("player-a", Duration::from_millis(450))
+            .charge("player-a", Duration::from_millis(450), Duration::ZERO)
             .expect("delay leaves 400 charged milliseconds");
         assert_eq!(clock.remaining_time_ms, 600);
         assert_eq!(
             clock
-                .budget("player-a", 1, Duration::from_millis(700))
+                .budget("player-a", 1, Duration::from_millis(700), Duration::ZERO)
                 .expect("same turn does not increment")
                 .remaining_ms,
             600
         );
         assert_eq!(
             clock
-                .budget("player-a", 2, Duration::from_millis(700))
+                .budget("player-a", 2, Duration::from_millis(700), Duration::ZERO)
                 .expect("new turn increments once")
                 .remaining_ms,
             700
         );
         assert_eq!(
             clock
-                .budget("player-a", 2, Duration::from_millis(700))
+                .budget("player-a", 2, Duration::from_millis(700), Duration::ZERO)
                 .expect("repeated decisions on the turn do not increment")
                 .remaining_ms,
             700
@@ -1274,13 +1574,13 @@ mod tests {
         .expect("valid decision clock");
 
         let error = clock
-            .charge("player-a", Duration::from_millis(110))
+            .charge("player-a", Duration::from_millis(110), Duration::ZERO)
             .expect_err("all available time is charged after the delay");
         assert_eq!(error.to_string(), "agent clock expired for player player-a");
         assert_eq!(clock.remaining_time_ms, 0);
         assert_eq!(
             clock
-                .budget("player-a", 1, Duration::from_secs(5))
+                .budget("player-a", 1, Duration::from_secs(5), Duration::ZERO)
                 .expect_err("expired clocks cannot request another decision")
                 .to_string(),
             "agent clock expired for player player-a"

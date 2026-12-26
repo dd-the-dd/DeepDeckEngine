@@ -39,6 +39,7 @@
           "id": "controller-spell",
           "name": "Controller Spell",
           "typeLine": "Instant",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },
@@ -53,6 +54,7 @@
           "id": "opponent-spell",
           "name": "Opponent Spell",
           "typeLine": "Instant",
+          "manaCost": "{0}",
           "rules": [{
             "kind": "spellAbility",
             "source": { "kind": "self" },

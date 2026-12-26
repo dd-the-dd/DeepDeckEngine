@@ -63,7 +63,8 @@ fn lower_duration(duration: &EffectDurationNode) -> Value {
         | EffectDurationNode::WhileSourceOnBattlefield
         | EffectDurationNode::WhileAffectedObjectHasCounter(_)
         | EffectDurationNode::Indefinite
-        | EffectDurationNode::Perpetual => {
+        | EffectDurationNode::Perpetual
+        | EffectDurationNode::DuringCreatedTurn => {
             unreachable!("the bound keyword grant reads only the continuous-effect durations")
         }
     }

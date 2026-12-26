@@ -392,6 +392,32 @@ impl GameEngine {
                             && payment["cantBeCountered"].as_bool() == Some(true)
                     })
                 });
+        // CR 106.6, 611.2a: mana spent on this spell whose rider grants it
+        // keywords (`If that mana is spent on a creature spell, it gains
+        // haste until end of turn`): the spell gains them until end of turn,
+        // and the permanent it becomes keeps them (the same object id).
+        let spent_spell_keywords = action
+            .decisions
+            .get("manaPayment")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|payment| value_kind(payment) == Some("manaPaymentMetadata"))
+            .flat_map(|payment| {
+                payment["spentSpellKeywords"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect::<Vec<_>>();
+        for keyword in spent_spell_keywords {
+            self.state.rule_modifiers.push(json!({
+                "kind": "temporaryKeywordUntilTurn",
+                "cardInstanceId": card.instance_id,
+                "keyword": keyword,
+                "expiresBeforeTurn": self.state.turn_number + 1,
+            }));
+        }
         self.stack_sequence += 1;
         let stack_id = format!("stack:{}", self.stack_sequence);
         let card_id = card.instance_id.clone();
@@ -412,7 +438,7 @@ impl GameEngine {
         let has_gravestorm = has_keyword(&spell_definition, "gravestorm");
         let spell_mana_value = mana_value_with_decisions(&spell_definition, &action.decisions);
         let granted_cascade_count = self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .filter(|(source, modifier)| {
                 source.controller == action.player_id

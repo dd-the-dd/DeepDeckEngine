@@ -129,7 +129,7 @@ impl GameEngine {
         );
 
         let attacks_alone = |card: &CardInstance| {
-            self.battlefield_static_modifiers()
+            self.shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(source, modifier)| {
                     value_kind(modifier) == Some("attackAlone")
@@ -151,10 +151,8 @@ impl GameEngine {
                 && (!card.summoning_sick || self.permanent_has_keyword(card, "haste"))
                 && (!self.permanent_has_keyword(card, "defender")
                     || self.permanent_has_keyword(card, "canAttackAsThoughNoDefender")
-                    || self
-                        .battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
+                    || self.shared_battlefield_static_modifiers().iter().any(
+                        |(source, modifier)| {
                             value_kind(modifier) == Some("allowAttackWithDefender")
                                 && Self::static_selector_matches(source, &modifier["objects"], card)
                                 && modifier.get("condition").is_none_or(|condition| {
@@ -165,18 +163,18 @@ impl GameEngine {
                                         Some(source),
                                     )
                                 })
-                        }))
+                        },
+                    ))
                 && !self.permanent_has_keyword(card, "cantAttack")
                 && !(card.counters.values().any(|count| *count > 0)
-                    && self
-                        .battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
+                    && self.shared_battlefield_static_modifiers().iter().any(
+                        |(source, modifier)| {
                             source.controller != card.controller
                                 && value_kind(modifier) == Some("eccStaticAbility")
                                 && modifier["ability"].as_str()
                                     == Some("kulrathCounteredCreaturesCantAttackOrBlock")
-                        }))
+                        },
+                    ))
                 && !selected.contains(&card.instance_id)
                 && selected.len() < self.combat_participant_limit("attack")
                 && !selected_has_attack_alone
@@ -196,7 +194,7 @@ impl GameEngine {
                                 return false;
                             }
                             let maximum = self
-                                .battlefield_static_modifiers()
+                                .shared_battlefield_static_modifiers()
                                 .iter()
                                 .filter(|(source, modifier)| {
                                     source.controller == defended.controller
@@ -246,10 +244,8 @@ impl GameEngine {
                     || (self.permanent_has_self_static_modifier(card, "cantAttackOwner")
                         && defending_player_id == card.owner)
                     || self.defending_player_forbids_attack(card, &defending_player_id)?
-                    || self
-                        .battlefield_static_modifiers()
-                        .iter()
-                        .any(|(source, modifier)| {
+                    || self.shared_battlefield_static_modifiers().iter().any(
+                        |(source, modifier)| {
                             value_kind(modifier) == Some("cantAttackSourceController")
                                 && self.attack_defender_protected_by(source, modifier, defender)
                                 && self.combat_restriction_selector_matches(
@@ -257,7 +253,8 @@ impl GameEngine {
                                     &modifier["objects"],
                                     card,
                                 )
-                        })
+                        },
+                    )
                     || self.goad_source_for(card).is_some_and(|goading_player| {
                         defending_player_id == goading_player
                             && defenders.iter().any(|(alternative, _)| {

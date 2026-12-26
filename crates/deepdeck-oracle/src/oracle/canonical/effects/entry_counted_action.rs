@@ -1,11 +1,13 @@
 //! Lowering of a counted entry body (CR 614.12): `As SOURCE enters, [you
-//! may] sacrifice|reveal any number of OBJECTS. SOURCE enters with N KIND
-//! counters on it for each NOUN VERBed this way.` (Devour, CR 702.82a;
-//! Amplify, CR 702.38a).
+//! may] sacrifice|reveal|discard any number of OBJECTS. SOURCE enters with N
+//! KIND counters on it for each NOUN VERBed this way.` (Devour, CR 702.82a;
+//! Amplify, CR 702.38a), or `... if a NOUN VERBed this way has K.`
 //!
 //! The action is one decision (`chooseEntryObjects`) and one replacement
 //! operation that performs it and records how many objects it affected
-//! (`sacrificeEntryChoices` / `revealEntryChoices`). The entering state's
+//! (`sacrificeEntryChoices` / `revealEntryChoices` / `discardEntryChoices`).
+//! A condition on the affected cards counts the matching cards of the same
+//! decision, one `conditional` operation each. The entering state's
 //! `for each NOUN VERBed this way` is the shared action-result count; it
 //! lowers to the recorded result, after the restated verb and noun are
 //! proven to name this action.
@@ -40,6 +42,11 @@ pub(in crate::oracle::canonical) fn lower_entry_counted_action(
             lower_card_object_predicate(&action.objects),
             "revealEntryChoices",
         ),
+        EntryCountedVerb::Discard => (
+            "hand",
+            lower_card_object_predicate(&action.objects),
+            "discardEntryChoices",
+        ),
     };
     cursor.require(
         !filter.is_null(),
@@ -61,12 +68,96 @@ pub(in crate::oracle::canonical) fn lower_entry_counted_action(
         "decisionId": ENTRY_OBJECTS_DECISION,
         "result": ENTRY_OBJECTS_RESULT,
     })];
+    match &node.state {
+        EntryCountedOutcome::Scaled(state) => {
+            lower_scaled_entry_state(cursor, action, state, &mut operations)?;
+        }
+        EntryCountedOutcome::Gated(gated) => {
+            for state in gated {
+                operations.push(lower_gated_entry_counters(cursor, action, state)?);
+            }
+        }
+    }
+    Ok((decision, operations))
+}
+
+/// `with COUNTERS if a NOUN VERBed this way has K`: the counters, placed
+/// when the condition holds over the cards of the entry decision.
+fn lower_gated_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+    action: &EntryCountedActionNode,
+    state: &EntryGatedCountersNode,
+) -> MachineResult<Value> {
+    cursor.enter("replacement.entry-action.gated-counters");
+    // The runtime reads the chosen cards in the zone the action left them;
+    // a sacrificed permanent would need its last known information.
+    cursor.require(
+        action.verb != EntryCountedVerb::Sacrifice,
+        "a condition on the cards the entry action affected, not on sacrificed permanents",
+    )?;
+    let BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+        left: ConditionNumber::ActionResultObjects(reference),
+        operator,
+        right: ConditionNumber::Integer(value),
+        ..
+    })) = &state.condition
+    else {
+        return Err(cursor.fail("one condition on the cards the entry action affected this way"));
+    };
+    cursor.require(
+        reference.verb == action.verb.result_verb()
+            && reference.adjuncts.is_empty()
+            && reference.sharing.is_none()
+            && domain_filter_is_representable(&reference.predicate),
+        "`NOUN VERBed this way` restating the entry action's verb",
+    )?;
+    let filter = lower_card_object_predicate(&reference.predicate);
+    cursor.require(
+        !filter.is_null(),
+        "a restated-card predicate that constrains the cards",
+    )?;
+    let mut counters = Vec::new();
+    for counter in &state.counters {
+        let count = cursor.require_value(
+            lower_numeric_expression(&counter.count),
+            "a representable counter quantity",
+        )?;
+        counters.push(json!({
+            "kind": "putEnteringCounters",
+            "counter": counter.counter.as_str(),
+            "count": count,
+        }));
+    }
+    Ok(json!({
+        "kind": "conditional",
+        "condition": compare(
+            operator.ir_operator(),
+            json!({
+                "kind": "countDecisionCardsMatching",
+                "decisionId": ENTRY_OBJECTS_DECISION,
+                "where": filter,
+            }),
+            integer(*value),
+        ),
+        "then": counters,
+        "else": [],
+    }))
+}
+
+/// `with COUNTERS for each NOUN VERBed this way`, and the rest of the
+/// entering state.
+fn lower_scaled_entry_state(
+    cursor: &mut OracleTokenCursor<'_>,
+    action: &EntryCountedActionNode,
+    state: &EnteringStateNode,
+    operations: &mut Vec<Value>,
+) -> MachineResult<()> {
     cursor.enter("replacement.entry-action.counters");
     cursor.require(
-        !node.state.counters.is_empty(),
+        !state.counters.is_empty(),
         "counters scaled by the objects the entry action affected",
     )?;
-    for counter in &node.state.counters {
+    for counter in &state.counters {
         let count = lower_counted_entry_quantity(cursor, action, &counter.count)?;
         operations.push(json!({
             "kind": "putEnteringCounters",
@@ -77,12 +168,12 @@ pub(in crate::oracle::canonical) fn lower_entry_counted_action(
     // The rest of the entering state composes as in every entry frame.
     operations.extend(lower_entering_state_operations(
         cursor,
-        node.state.tapped,
+        state.tapped,
         &[],
-        &node.state.keywords,
-        &node.state.abilities,
+        &state.keywords,
+        &state.abilities,
     )?);
-    Ok((decision, operations))
+    Ok(())
 }
 
 /// `for each NOUN VERBed this way` (the count itself) or `N ... for each`
@@ -127,7 +218,9 @@ fn restated_entry_action(
     };
     let domain_noun = match action.verb {
         EntryCountedVerb::Sacrifice => ObjectPredicate::ObjectKind(ObjectKind::Permanent),
-        EntryCountedVerb::Reveal => ObjectPredicate::ObjectKind(ObjectKind::Card),
+        EntryCountedVerb::Reveal | EntryCountedVerb::Discard => {
+            ObjectPredicate::ObjectKind(ObjectKind::Card)
+        }
     };
     cursor.require(
         reference.verb == action.verb.result_verb()

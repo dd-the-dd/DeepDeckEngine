@@ -32,6 +32,12 @@ impl GameEngine {
         let mut next_action_number = 0_usize;
         let mut manual_actions = 0_usize;
         let mut replay_options = ReplayOptionCache::default();
+        // Actions the current decision was refused (their repeats are used
+        // up): the player is asked again without them.
+        let mut refused_actions = BTreeSet::<String>::new();
+        // The kinds of stack object each proposing player already answered
+        // above without a list of its actions.
+        let mut proposed_above = BTreeSet::<(usize, String)>::new();
         loop {
             let action_number = next_action_number;
             next_action_number += 1;
@@ -80,6 +86,12 @@ impl GameEngine {
             // A replayed decision is answered from the loop body without
             // enumerating the player's legal actions (loop_replay.rs).
             let mut replay_stopped_here = false;
+            if provider.replay_active() {
+                let player_id = &self.state.players[priority_player].id;
+                if provider.replay_ends_cycle(&self.state, player_id) {
+                    provider.end_replayed_cycle(self.loop_delta_snapshot());
+                }
+            }
             let replayed = if provider.replay_active() {
                 match self.replayed_priority_action(
                     provider,
@@ -99,10 +111,46 @@ impl GameEngine {
                 None
             };
             let action = if let Some(action) = replayed {
+                if provider.replay_piles()
+                    && let Some(remaining) = loop_iteration_allowances
+                        .get_mut(&(action.player_id.clone(), action.id.clone()))
+                {
+                    *remaining = remaining.saturating_sub(1);
+                }
                 action
             } else {
-                let mut options = self.try_legal_priority_actions(priority_player)?;
                 let player_id = self.state.players[priority_player].id.clone();
+                let decision_id = format!(
+                    "priority:{}:{}:{action_number}",
+                    self.state.turn_number, priority_player
+                );
+                // A player that proposes is asked before anything is listed.
+                // Once the window may be looping it is asked from the list
+                // like any other: loops are detected, offered and replayed by
+                // comparing the options of their iterations.
+                let asked_to_propose = provider.proposes_priority_actions(&player_id)
+                    && !replay_stopped_here
+                    && !provider.answers_from_a_loop()
+                    && action_occurrences.values().all(|count| *count < 2)
+                    && (self.state.stack.is_empty()
+                        || proposed_above
+                            .insert((priority_player, stack_top_identity(&self.state))));
+                let proposed = if asked_to_propose {
+                    self.proposed_priority_options(
+                        provider,
+                        priority_player,
+                        &decision_id,
+                        &refused_actions,
+                    )?
+                } else {
+                    None
+                };
+                let actions_unlisted = proposed.is_some();
+                let mut options = match proposed {
+                    Some(options) => options,
+                    None => self.try_legal_priority_actions(priority_player)?,
+                };
+                options.retain(|action| !refused_actions.contains(&action.id));
                 let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
                 let has_non_mana_action = options.iter().any(|action| {
                     action.kind != ActionKind::PassPriority
@@ -119,7 +167,8 @@ impl GameEngine {
                         .and_then(Value::as_bool)
                         .unwrap_or(false)
                 });
-                let should_prompt = has_non_mana_action
+                let should_prompt = asked_to_propose
+                    || has_non_mana_action
                     || (requires_explicit_pass && (has_mana_action || nonpass_action_taken));
                 let action = if !should_prompt {
                     options
@@ -136,19 +185,36 @@ impl GameEngine {
                     }
                     // A replay that stopped at this decision leaves it as the
                     // asked decision it would have been, without a checkpoint.
-                    if self.state.stack.is_empty()
-                        && !provider.replay_active()
+                    if !provider.replay_active()
                         && !replay_stopped_here
-                        && provider.mark_checkpoint(&player_id, self.loop_delta_snapshot())
-                        && let Some(offer) = provider.offer()
+                        && provider.mark_checkpoint(
+                            &self.state,
+                            &player_id,
+                            self.loop_delta_snapshot(),
+                        )
                     {
-                        options.push(self.loop_shortcut_offer_action(offer, action_number));
+                        // Piling up an action is repeating it: the offer
+                        // cannot exceed the repeats the player named.
+                        let repeats_left = provider
+                            .offer()
+                            .and_then(LoopOffer::held_action_ids)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|action_id| {
+                                loop_iteration_allowances
+                                    .get(&(player_id.clone(), action_id.to_string()))
+                            })
+                            .min()
+                            .copied();
+                        if let Some(repeats) = repeats_left {
+                            provider.limit_offer(i32::try_from(repeats).unwrap_or(i32::MAX));
+                        }
+                        if let Some(offer) = provider.offer() {
+                            options.push(self.loop_shortcut_offer_action(offer, action_number));
+                        }
                     }
                     let request = EngineDecisionRequest {
-                        id: format!(
-                            "priority:{}:{}:{action_number}",
-                            self.state.turn_number, priority_player
-                        ),
+                        id: decision_id,
                         kind: DecisionKind::Priority,
                         player_id: player_id.clone(),
                         source_card: None,
@@ -185,7 +251,7 @@ impl GameEngine {
                             .cloned()
                             .unwrap_or_default();
                         let repetition_key = (player_id.clone(), selected.id.clone());
-                        let resource_snapshot = self.loop_resource_snapshot();
+                        let resource_snapshot = self.loop_resource_snapshot(&player_id);
                         let prior_action_occurrence = loop_resource_history.get(&repetition_key);
                         let state_is_equal_or_greater =
                             prior_action_occurrence.is_some_and(|history| {
@@ -276,26 +342,52 @@ impl GameEngine {
                             provider.begin_loop_iteration(&player_id, &selected.id);
                         }
                         let selected = if !repetition_allowed {
-                            let mut alternatives = request
+                            // The named repeats are done: later decisions are
+                            // the players' own again.
+                            provider.end_reused_choices();
+                            // The player named how often it repeats this
+                            // action, so it must now choose differently (as in
+                            // CR 732.3). The engine never picks another action
+                            // for it: with objects on the stack the player
+                            // passes, so they resolve and it gets priority
+                            // back; otherwise it is asked again without the
+                            // action, or passes when nothing else is left.
+                            let is_alternative = |candidate: &LegalAction| {
+                                candidate.kind != ActionKind::PassPriority
+                                    && candidate.kind != ActionKind::ProposeLoopShortcut
+                                    && candidate.id != selected.id
+                                    && !refused_actions.contains(&candidate.id)
+                            };
+                            let has_alternative = self.state.stack.is_empty()
+                                && (request.options.iter().any(is_alternative)
+                                    || (actions_unlisted
+                                        && self
+                                            .try_legal_priority_actions(priority_player)?
+                                            .iter()
+                                            .any(is_alternative)));
+                            if has_alternative {
+                                self.record_event(
+                                    "decisionLoopAvoided",
+                                    Some(player_id.clone()),
+                                    selected.card_instance_id.clone(),
+                                    json!({
+                                        "decisionKind": "priority",
+                                        "repeatedActionId": selected.id,
+                                        "askedAgain": true,
+                                        "loopKind": loop_kind,
+                                    }),
+                                );
+                                provider.forget_last_answer(&player_id);
+                                refused_actions.insert(selected.id);
+                                continue;
+                            }
+                            let replacement = request
                                 .options
                                 .iter()
-                                .filter(|candidate| {
-                                    candidate.kind != ActionKind::PassPriority
-                                        && candidate.kind != ActionKind::ProposeLoopShortcut
-                                        && candidate.id != selected.id
-                                        && !seen.contains(&candidate.id)
-                                })
-                                .cloned()
-                                .collect::<Vec<_>>();
-                            alternatives.shuffle(&mut self.rng);
-                            let replacement = alternatives.into_iter().next().or_else(|| {
-                                request
-                                    .options
-                                    .iter()
-                                    .find(|candidate| candidate.kind == ActionKind::PassPriority)
-                                    .cloned()
-                            });
+                                .find(|candidate| candidate.kind == ActionKind::PassPriority)
+                                .cloned();
                             if let Some(replacement) = replacement {
+                                provider.replace_last_answer(&replacement);
                                 self.record_event(
                                     "decisionLoopAvoided",
                                     Some(player_id.clone()),
@@ -323,6 +415,7 @@ impl GameEngine {
                 };
                 action
             };
+            refused_actions.clear();
 
             if action.kind == ActionKind::PassPriority {
                 consecutive_passes += 1;
@@ -467,7 +560,10 @@ impl GameEngine {
             && self.splice_cost_target_ids(action).is_empty()
     }
 
-    fn loop_resource_snapshot(&self) -> LoopResourceSnapshot {
+    /// The resources a repeated action of `player_id` is compared by. A stack
+    /// of only its own objects is left out: letting some of them resolve
+    /// without any other change does not make its next repeat a new action.
+    fn loop_resource_snapshot(&self, player_id: &str) -> LoopResourceSnapshot {
         fn add_resource(resources: &mut BTreeMap<String, i64>, key: String, amount: i64) {
             *resources.entry(key).or_default() += amount;
         }
@@ -503,7 +599,14 @@ impl GameEngine {
         serde_json::to_string(&self.state.permissions)
             .unwrap_or_default()
             .hash(&mut context);
-        serde_json::to_string(&self.state.rule_modifiers)
+        // Damage shields wait for damage and only add up: they are a
+        // resource, not a different position.
+        let (shields, modifiers) = self
+            .state
+            .rule_modifiers
+            .iter()
+            .partition::<Vec<_>, _>(|modifier| is_damage_shield(modifier));
+        serde_json::to_string(&modifiers)
             .unwrap_or_default()
             .hash(&mut context);
         serde_json::to_string(&self.state.outcome)
@@ -511,6 +614,13 @@ impl GameEngine {
             .hash(&mut context);
 
         let mut resources = BTreeMap::new();
+        for shield in shields {
+            let mut shield = shield.clone();
+            if let Some(fields) = shield.as_object_mut() {
+                fields.remove("shieldId");
+            }
+            add_resource(&mut resources, format!("shield|{shield}"), 1);
+        }
         for player in &self.state.players {
             player.id.hash(&mut context);
             player.has_lost.hash(&mut context);
@@ -615,7 +725,12 @@ impl GameEngine {
                 -i64::from(commander.casts_from_command_zone),
             );
         }
-        for object in &self.state.stack {
+        let only_own_objects = self
+            .state
+            .stack
+            .iter()
+            .all(|object| object.controller == player_id);
+        for object in self.state.stack.iter().filter(|_| !only_own_objects) {
             add_resource(
                 &mut resources,
                 format!(

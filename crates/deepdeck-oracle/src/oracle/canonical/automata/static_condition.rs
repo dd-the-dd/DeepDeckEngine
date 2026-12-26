@@ -1653,6 +1653,8 @@ enum ObjectHistoryVerb {
     PutIntoHand,
     /// `left your graveyard`, `left a graveyard` (CR 400.7).
     LeftGraveyard,
+    /// `was put into exile` (CR 406.1).
+    PutIntoExile,
 }
 
 /// Casting-mode participles: the decision the cast record keeps for a
@@ -1716,6 +1718,10 @@ fn object_history_verb_at(cursor: &OracleTokenCursor<'_>) -> Option<(usize, Obje
             if is_verb_form(next, VerbLemma::Put, VerbForm::PastParticiple)
                 && word_is(cursor, offset + 2, "into")
             {
+                // Exile is one zone without an owner (CR 406.1).
+                if word_is(cursor, offset + 3, "exile") {
+                    return Some((offset, ObjectHistoryVerb::PutIntoExile));
+                }
                 let zone = (offset + 3..offset + 6).find_map(|index| {
                     let word = cursor.peek_ahead(index)?;
                     ["graveyard", "hand"]
@@ -1820,7 +1826,8 @@ fn recognize_owned_zone(
 /// permanent left the battlefield under your control this turn`, `no spells
 /// were cast last turn`, `a spell was warped this turn`, `no creatures
 /// attacked this turn`, `an enchantment was put into your graveyard from the
-/// battlefield this turn`: a counted object phrase of the shared object
+/// battlefield this turn`, `one or more cards were put into exile this
+/// turn`: a counted object phrase of the shared object
 /// query, a recorded zone change or cast, an optional control relation and
 /// the turn.
 pub(in crate::oracle::canonical) fn recognize_object_event_history_atom(
@@ -1870,9 +1877,15 @@ pub(in crate::oracle::canonical) fn recognize_object_event_history_atom(
             "an explicit spell-domain query",
         )?;
         (query.predicate, HistoryPlayer::Any, ObjectKind::Spell)
-    } else if from_anywhere || verb == ObjectHistoryVerb::LeftGraveyard {
-        // Cards put into a graveyard from anywhere (the arrival record), or
-        // cards that left a graveyard (one departure record per card).
+    } else if from_anywhere
+        || matches!(
+            verb,
+            ObjectHistoryVerb::LeftGraveyard | ObjectHistoryVerb::PutIntoExile
+        )
+    {
+        // Cards put into a graveyard from anywhere (the arrival record),
+        // cards that left a graveyard or cards put into exile (one record
+        // per card).
         cursor.require(!exclude_source, "counted cards without `another`")?;
         let predicate = cursor.bounded(verb_position, recognize_counted_cards)?;
         (predicate, HistoryPlayer::Any, ObjectKind::Card)
@@ -1953,6 +1966,13 @@ pub(in crate::oracle::canonical) fn recognize_object_event_history_atom(
             consume_current(cursor)?;
             player = recognize_owned_zone(cursor, "graveyard")?.unwrap_or(HistoryPlayer::Any);
             HistoryEvent::CardLeftGraveyard
+        }
+        ObjectHistoryVerb::PutIntoExile => {
+            // `was put into exile`: from any zone, whoever owns the card.
+            consume_current(cursor)?;
+            consume_current(cursor)?;
+            cursor.consume_phrase(&["into", "exile"])?;
+            HistoryEvent::CardPutIntoExile
         }
         ObjectHistoryVerb::WasCast => {
             consume_current(cursor)?;

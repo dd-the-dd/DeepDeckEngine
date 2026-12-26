@@ -220,7 +220,7 @@
             "id": "target-spell",
             "name": "Payable Target Instant",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

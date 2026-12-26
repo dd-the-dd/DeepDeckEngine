@@ -268,7 +268,7 @@ impl GameEngine {
             .filter(|card| card.counters.get("loyalty").copied().unwrap_or(0) <= 0)
             .filter(|card| {
                 !self
-                    .battlefield_static_modifiers()
+                    .shared_battlefield_static_modifiers()
                     .iter()
                     .any(|(source, modifier)| {
                         source.controller == card.controller

@@ -44,7 +44,7 @@
             "id": "board-wipe",
             "name": "Board Wipe",
             "typeLine": "Sorcery",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

@@ -14,6 +14,7 @@
 //! BODY := CHOICE "."
 //!       | "you" "may" COST "." OUTCOME SOURCE "enters" ENTERING-STATE
 //!         [CONDITION] "."
+//!       | COUNTED-ACTION "." ENTRY [CONDITION] "." [RESTATEMENT "."]
 //! CHOICE := "choose" DOMAIN
 //! CONTINUATION := "If" CONDITION "," ENTRY "."         (CR 614.1c)
 //!               | OUTCOME "," ENTRY "."                (`If you do|don't`)
@@ -240,7 +241,26 @@ pub(in crate::oracle::canonical) struct EntryContinuationFrame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct EntryCountedFrameNode {
     pub action: super::entry_replacement::EntryCountedActionNode,
-    pub state: EnteringStateNode,
+    pub state: EntryCountedOutcome,
+}
+
+/// How the entering state reads the objects of the counted action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum EntryCountedOutcome {
+    /// `SOURCE enters with ... for each NOUN VERBed this way.`
+    Scaled(EnteringStateNode),
+    /// `It enters with a K counter on it if a NOUN VERBed this way has K.
+    /// [The same is true for K1, ..., and Kn.]`: each state applies on its
+    /// own condition.
+    Gated(Vec<EntryGatedCountersNode>),
+}
+
+/// Counters the permanent enters with when an object the counted action
+/// affected satisfies the condition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct EntryGatedCountersNode {
+    pub counters: Vec<EntryCounterNode>,
+    pub condition: super::SentenceConditionNode,
 }
 
 impl EntryFrameNode {
@@ -499,6 +519,20 @@ fn recognize_entry_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ent
         )?;
         if word_at(cursor, 0, "on") {
             cursor.consume_phrase(&["on", "the", "battlefield"])?;
+            // `any creature on the battlefield with mana value less than or
+            // equal to ...`: the shared postnominal list continues the
+            // copied permanent's predicate after its zone (CR 400.1).
+            cursor.enter("replacement.entry-frame.copy.battlefield.postnominal");
+            let end = query_end_after_location(cursor);
+            let head = object.predicate.clone();
+            object.predicate = cursor.bounded(end, |cursor| {
+                super::continue_unrelated_predicate(
+                    cursor,
+                    super::ObjectQueryContext::ORDINARY,
+                    head,
+                    false,
+                )
+            })?;
         }
         None
     };
@@ -651,7 +685,8 @@ fn recognize_entry_condition(
 }
 
 /// A closing reminder restating the rule of a counter whose effect the
-/// counter itself carries (CR 122.1d: a stun counter replaces untapping).
+/// counter itself carries (CR 122.1d: a stun counter replaces untapping;
+/// CR 122.1c: a shield counter replaces damage and destruction).
 /// It adds no rule, so it is read only after such a counter, as the last
 /// parenthesized group of the ability.
 pub(in crate::oracle::canonical) fn recognize_intrinsic_counter_reminder<'c>(
@@ -662,8 +697,8 @@ pub(in crate::oracle::canonical) fn recognize_intrinsic_counter_reminder<'c>(
     cursor.require(
         counters
             .into_iter()
-            .any(|counter| counter.as_str() == "stun"),
-        "a reminder only after a counter with an intrinsic rule (CR 122.1d)",
+            .any(|counter| matches!(counter.as_str(), "stun" | "shield")),
+        "a reminder only after a counter with an intrinsic rule (CR 122.1c-d)",
     )?;
     cursor.consume("(")?;
     let mut depth = 1_usize;
@@ -1081,6 +1116,59 @@ fn recognize_optional_entry_cost(
     })
 }
 
+/// The entering state `COUNTERS if CONDITION` of a counted entry body just
+/// closed, then an optional `The same is true for K1, ..., and Kn.`: the
+/// shared keyword restatement, over the counter and the condition.
+fn recognize_gated_entry_counters(
+    cursor: &mut OracleTokenCursor<'_>,
+    state: EnteringStateNode,
+    gate: SourceEntryConditionNode,
+) -> MachineResult<Vec<EntryGatedCountersNode>> {
+    cursor.enter("replacement.entry-action.gated-counters");
+    cursor.require(
+        !gate.unless
+            && !state.tapped
+            && !state.counters.is_empty()
+            && state.keywords.is_empty()
+            && state.abilities.is_empty(),
+        "only counters, gated by one `if` condition after a counted action",
+    )?;
+    let first = EntryGatedCountersNode {
+        counters: state.counters,
+        condition: gate.condition,
+    };
+    if !super::keyword_restatement_starts(cursor) {
+        return Ok(vec![first]);
+    }
+    cursor.enter("replacement.entry-action.restated-counter");
+    let [counter] = first.counters.as_slice() else {
+        return Err(cursor.fail("a restated state with one kind of counter"));
+    };
+    let restated = super::keyword_of_counter(&counter.counter)
+        .filter(|keyword| super::restate_condition(&first.condition, *keyword, *keyword).is_some())
+        .ok_or_else(|| {
+            cursor.fail("a keyword counter whose condition names the same keyword (CR 122.1b)")
+        })?;
+    let count = counter.count.clone();
+    let mut gated = vec![first];
+    for keyword in super::recognize_restated_keywords(cursor, restated)? {
+        let counter = super::counter_of_keyword(keyword)
+            .ok_or_else(|| cursor.fail("a keyword a counter can grant (CR 122.1b)"))?;
+        let condition = super::restate_condition(&gated[0].condition, restated, keyword)
+            .ok_or_else(|| cursor.fail("a rewritable restated condition"))?;
+        gated.push(EntryGatedCountersNode {
+            counters: vec![EntryCounterNode {
+                counter,
+                count: count.clone(),
+            }],
+            condition,
+        });
+    }
+    cursor.enter("replacement.entry-action.restatement-terminator");
+    cursor.consume(".")?;
+    Ok(gated)
+}
+
 /// `[you may] VERB any number of OBJECTS. SOURCE enters STATE. [RESTRICTION]`
 /// after `As SOURCE enters,`: the shared counted action, then the shared
 /// entering-state reader as the second action of the body, so its
@@ -1092,21 +1180,23 @@ fn recognize_counted_entry_body(
 ) -> MachineResult<EntryCountedFrameNode> {
     let mut action = super::entry_replacement::recognize_entry_counted_action(cursor)?;
     cursor.enter("replacement.entry-action.outcome-source");
-    let source = recognize_entering_source(cursor, name_links, name_failure)?;
-    cursor.require(
-        source == LocalObjectReference::SourceSelf,
-        "the same entering source",
-    )?;
+    recognize_same_entering_source(cursor, name_links, name_failure)?;
     recognize_entry_verb(cursor, false)?;
-    let state = super::entry_replacement::read_with_entry_action_result(cursor, |cursor| {
+    let mut state = super::entry_replacement::read_with_entry_action_result(cursor, |cursor| {
         recognize_entering_state(cursor, name_links, name_failure)
     })?;
     cursor.require(
-        state.condition.is_none() && state.copy.is_none(),
-        "an entering state without a condition or copy after a counted action",
+        state.copy.is_none(),
+        "an entering state without a copy after a counted action",
     )?;
     cursor.enter("replacement.entry-action.outcome-terminator");
     cursor.consume(".")?;
+    if let Some(gate) = state.condition.take() {
+        let state =
+            EntryCountedOutcome::Gated(recognize_gated_entry_counters(cursor, state, gate)?);
+        return Ok(EntryCountedFrameNode { action, state });
+    }
+    let state = EntryCountedOutcome::Scaled(state);
     super::entry_replacement::recognize_entering_cards_restriction(cursor, &mut action)?;
     Ok(EntryCountedFrameNode { action, state })
 }

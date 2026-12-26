@@ -84,6 +84,8 @@ impl GameEngine {
         &self,
         source: &CardInstance,
     ) -> SourceDamageProperties {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         SourceDamageProperties {
             controller_id: source.controller.clone(),
             owner_id: source.owner.clone(),

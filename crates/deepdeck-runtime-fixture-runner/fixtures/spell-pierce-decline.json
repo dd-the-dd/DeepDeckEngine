@@ -98,7 +98,7 @@
             "id": "target-spell",
             "name": "Target Test Instant",
             "typeLine": "Instant",
-            "manaCost": "",
+            "manaCost": "{0}",
             "rules": [
               {
                 "kind": "spellAbility",

@@ -9,6 +9,9 @@ mod spells;
 #[cfg(test)]
 #[path = "perf_tests.rs"]
 mod perf_tests;
+#[cfg(test)]
+#[path = "proposal_tests.rs"]
+mod proposal_tests;
 
 use super::super::*;
 
@@ -496,10 +499,8 @@ impl GameEngine {
             self.state.stack.iter().any(|object| {
                 stack_object_is_spell(object)
                     && (has_keyword(&object.card.definition, "splitSecond")
-                        || self
-                            .battlefield_static_modifiers()
-                            .iter()
-                            .any(|(source, modifier)| {
+                        || self.shared_battlefield_static_modifiers().iter().any(
+                            |(source, modifier)| {
                                 value_kind(modifier) == Some("grantKeywordToSpells")
                                     && modifier["keyword"].as_str() == Some("splitSecond")
                                     && self.event_player_reference_matches(
@@ -512,7 +513,8 @@ impl GameEngine {
                                         &object.card.definition,
                                         &modifier["where"],
                                     )
-                            }))
+                            },
+                        ))
             })
         });
         if split_second {

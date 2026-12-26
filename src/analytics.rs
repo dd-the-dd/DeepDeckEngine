@@ -1,6 +1,7 @@
 use crate::engine::{
     ActionKind, DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError, GameMode,
-    GameSetup, GameState, GameStatus, GameStep, LegalAction,
+    GameSetup, GameState, GameStatus, GameStep, LegalAction, PriorityProposal,
+    PriorityProposalRequest,
 };
 use crate::pilot_catalog::{
     PILOT_DEFINITIONS, PilotCapabilities, pilot_definition, training_pilots,
@@ -300,6 +301,20 @@ impl<P: DecisionProvider> DecisionProvider for ObservedDecisionProvider<P> {
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
         self.inner.choose_card_name(state, request)
+    }
+
+    /// The recorded metrics count the legal actions of every priority
+    /// decision, so a recorded game lists them.
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        !self.recording && self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.inner.propose_priority_action(state, request)
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {

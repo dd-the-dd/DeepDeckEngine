@@ -303,7 +303,39 @@ impl GameEngine {
                     super::mana_retention::makes_spell_uncounterable(restriction, spending_card)
                 })
         });
+        // CR 106.6, 611.2a: the keywords each unit spent on the spell
+        // grants it until end of turn.
+        let mut spent_spell_keywords = Vec::<String>::new();
+        let mut grant = |restriction: &Value| {
+            for keyword in
+                super::mana_retention::spent_on_spell_keywords(restriction, spending_card)
+            {
+                if !spent_spell_keywords.contains(&keyword) {
+                    spent_spell_keywords.push(keyword);
+                }
+            }
+        };
+        for activation in &selected {
+            if let Some(restriction) = sources
+                .iter()
+                .find(|(source_id, _)| *source_id == activation.source_id)
+                .and_then(|(_, choices)| {
+                    choices.iter().find(|choice| {
+                        choice.origin == activation.origin && choice.symbols == activation.symbols
+                    })
+                })
+                .and_then(|choice| choice.spend_restriction.as_ref())
+            {
+                grant(restriction);
+            }
+        }
+        for pool_index in &pool_indices {
+            if let Some(restriction) = player.mana_pool[*pool_index].spend_restriction.as_ref() {
+                grant(restriction);
+            }
+        }
         Ok(found.then_some(ManaPayment {
+            spent_spell_keywords,
             activations: selected,
             phyrexian_life_paid,
             pool_symbols: pool_indices
@@ -602,12 +634,43 @@ impl GameEngine {
                 ..ManaPayment::default()
             }));
         }
+        /// Worlds of one pass already proved to lead to no payment.
+        #[derive(Default)]
+        struct FailedWorlds {
+            /// The initial world is `OrderedManaState::order_free` and the
+            /// requirement reads no life: the activations alone, in any
+            /// order, identify the world.
+            order_free: bool,
+            by_activations: BTreeSet<Vec<String>>,
+            by_resources: BTreeSet<(Vec<String>, String, i32)>,
+        }
+        impl FailedWorlds {
+            fn record(&mut self, world: (Vec<String>, String, i32)) {
+                if self.order_free {
+                    self.by_activations.insert(world.0.clone());
+                }
+                self.by_resources.insert(world);
+            }
+        }
+        /// The activations of `prefix` without their order.
+        fn activation_set(prefix: &[ManaActivation]) -> Result<Vec<String>, EngineError> {
+            let mut activations = prefix
+                .iter()
+                .map(|activation| {
+                    serde_json::to_string(&activation.declaration)
+                        .map_err(|error| EngineError::new(error.to_string()))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            activations.sort();
+            Ok(activations)
+        }
         fn visit<P>(
             requirement: &ManaRequirement,
             project: &mut P,
             prefix: &mut Vec<ManaActivation>,
             ranks: &mut Vec<Option<usize>>,
             projections: &mut usize,
+            failed: &mut FailedWorlds,
             max_tier: u8,
             skipped: &mut bool,
         ) -> Result<Option<ManaPayment>, EngineError>
@@ -618,6 +681,10 @@ impl GameEngine {
             // no legal payment exists. The pure production path has no such DFS.
             const MAX_PROJECTIONS: usize = 4096;
             const MAX_ACTIVATIONS: usize = 128;
+            let activations = activation_set(prefix)?;
+            if failed.order_free && failed.by_activations.contains(&activations) {
+                return Ok(None);
+            }
             if *projections >= MAX_PROJECTIONS {
                 return Err(EngineError::new(
                     "ordered mana payment search exceeded its projection budget",
@@ -676,7 +743,21 @@ impl GameEngine {
                         .available_mana_cant_be_countered_indices
                         .contains(index)
                 });
+                let mut spent_spell_keywords = Vec::<String>::new();
+                for index in &selected_pool {
+                    for keyword in state
+                        .available_mana_spent_keywords
+                        .get(index)
+                        .into_iter()
+                        .flatten()
+                    {
+                        if !spent_spell_keywords.contains(keyword) {
+                            spent_spell_keywords.push(keyword.clone());
+                        }
+                    }
+                }
                 return Ok(Some(ManaPayment {
+                    spent_spell_keywords,
                     activations: prefix.clone(),
                     phyrexian_life_paid,
                     pool_indices: selected_pool,
@@ -684,6 +765,24 @@ impl GameEngine {
                     cant_be_countered,
                     ordered: true,
                 }));
+            }
+
+            // In closed production the activations made, whatever their
+            // order, with the pool and the life left, decide every
+            // continuation (`OrderedManaState::pool_key`): a world that
+            // failed once is not searched again.
+            if prefix.is_empty() {
+                failed.order_free =
+                    state.order_free && requirement.phyrexian.values().all(|amount| *amount <= 0);
+            }
+            let world = state
+                .closed_production
+                .then(|| (activations, state.pool_key, state.available_life));
+            if world
+                .as_ref()
+                .is_some_and(|world| failed.by_resources.contains(world))
+            {
+                return Ok(None);
             }
 
             let mut unresolved_branch = state.deferred_branch_error;
@@ -716,15 +815,37 @@ impl GameEngine {
                                 option.choice.symbols.as_slice(),
                                 mana_units_spent(&option.choice.activation_requirement),
                             )
+                        })
+                        .chain(
+                            state
+                                .dormant_outputs
+                                .iter()
+                                .filter(|output| output.cost_tier <= max_tier)
+                                .map(|output| {
+                                    (
+                                        output.source_id.as_str(),
+                                        output.symbols.as_slice(),
+                                        output.spent,
+                                    )
+                                }),
+                        )
+                        .map(|(source, symbols, spent)| {
+                            let spent = if state.every_unit_spendable { spent } else { 0 };
+                            (source, symbols, spent)
                         }),
                 )
             {
                 if state
                     .choices
                     .iter()
-                    .any(|option| option.cost_tier > max_tier)
+                    .map(|option| option.cost_tier)
+                    .chain(state.dormant_outputs.iter().map(|output| output.cost_tier))
+                    .any(|tier| tier > max_tier)
                 {
                     *skipped = true;
+                }
+                if let Some(world) = world {
+                    failed.record(world);
                 }
                 return Ok(None);
             }
@@ -734,6 +855,7 @@ impl GameEngine {
                 ));
             }
             let last_rank = ranks.last().copied().flatten();
+            let mut failed_twins = BTreeSet::new();
             for option in state.choices {
                 if option.cost_tier > max_tier {
                     *skipped = true;
@@ -745,6 +867,14 @@ impl GameEngine {
                 // first payment found.
                 if let (Some(last), Some(rank)) = (last_rank, option.commuting_rank)
                     && rank < last
+                {
+                    continue;
+                }
+                // The twin of an activation that failed here fails too.
+                let symmetry = option.symmetry.filter(|_| state.closed_production);
+                if symmetry
+                    .as_ref()
+                    .is_some_and(|twin| failed_twins.contains(twin))
                 {
                     continue;
                 }
@@ -764,6 +894,7 @@ impl GameEngine {
                     prefix,
                     ranks,
                     projections,
+                    failed,
                     max_tier,
                     skipped,
                 );
@@ -771,7 +902,7 @@ impl GameEngine {
                 ranks.pop();
                 match outcome {
                     Ok(Some(payment)) => return Ok(Some(payment)),
-                    Ok(None) => {}
+                    Ok(None) => failed_twins.extend(symmetry),
                     Err(error) => {
                         // Other complete branches can still prove a payment.
                         // An unexamined/unsupported branch precludes Ok(None).
@@ -786,7 +917,12 @@ impl GameEngine {
             }
             match unresolved_branch {
                 Some(error) => Err(error),
-                None => Ok(None),
+                None => {
+                    if let Some(world) = world {
+                        failed.record(world);
+                    }
+                    Ok(None)
+                }
             }
         }
 
@@ -802,6 +938,7 @@ impl GameEngine {
                 &mut Vec::new(),
                 &mut Vec::new(),
                 &mut 0,
+                &mut FailedWorlds::default(),
                 max_tier,
                 &mut skipped,
             );
@@ -814,16 +951,6 @@ impl GameEngine {
     }
 }
 
-/// Whether no selection of at most one output per source, added to the
-/// pool, can hold the requirement's mana: fewer units than its colored,
-/// generic, snow and hybrid symbols (Phyrexian symbols can be paid with
-/// life, CR 107.4f), or fewer of one colored symbol than it requires.
-/// `outputs` are the spendable outputs, several per source when it has
-/// alternatives, each with the mana units its own activation cost spends
-/// (a filter such as `{1}, {T}: Add one mana of any color` spends one).
-/// That mana comes from the same pool and producers, so a source adds at
-/// most its output less what it spends to the total; for one set of
-/// colors it may still add its whole output there.
 /// The mana units a mana ability's own cost spends at least: every
 /// symbol but Phyrexian ones, which life can pay (CR 107.4f).
 pub(super) fn mana_units_spent(requirement: &ManaRequirement) -> usize {
@@ -839,6 +966,14 @@ pub(super) fn mana_units_spent(requirement: &ManaRequirement) -> usize {
         + requirement.hybrid.len()
 }
 
+/// Whether no selection of at most one output per source, added to the
+/// pool, can hold the requirement's mana: enough units for every set of its
+/// colored symbols and, with the same selection, for the whole cost (Phyrexian
+/// symbols can be paid with life, CR 107.4f). `outputs` are the spendable
+/// outputs, several per source when it has alternatives, each with the mana
+/// units its own activation cost spends (a filter such as `{1}, {T}: Add one
+/// mana of any color` spends one). That mana comes from the same pool and
+/// producers, so a source adds at most its output less what it spends.
 pub(super) fn closed_production_cannot_pay<'a>(
     requirement: &ManaRequirement,
     pool: impl Iterator<Item = &'a str>,
@@ -853,44 +988,24 @@ pub(super) fn closed_production_cannot_pay<'a>(
             .or_default()
             .push((symbols, spent));
     }
-    let total = pool.len()
-        + choices_by_source
-            .values()
-            .map(|choices| {
-                choices
-                    .iter()
-                    .map(|(symbols, spent)| symbols.len().saturating_sub(*spent))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .sum::<usize>();
-    let required = positive(requirement.generic)
-        + positive(requirement.snow)
-        + requirement
-            .colored
-            .values()
-            .copied()
-            .map(positive)
-            .sum::<usize>()
-        + requirement.hybrid.len();
-    if total < required {
-        return true;
-    }
-    // Hall's condition: every set of required colored symbols needs at
-    // least as many units able to pay one of them, counting each source's
-    // best single output for that set (a source activates at most once).
-    // Singleton sets are the per-symbol bound.
+    let required = mana_units_spent(requirement);
     let colors = requirement
         .colored
         .iter()
         .filter(|(_, amount)| positive(**amount) > 0)
         .collect::<Vec<_>>();
-    (1_usize..(1 << colors.len())).any(|mask| {
-        let selected = |symbol: &str| {
+    // Hall's condition: every set of required colored symbols needs at least
+    // as many units able to pay one of them. A source activates at most once,
+    // so the output that makes such a unit is also the one that counts for
+    // the whole cost: a filter that makes the color adds nothing to the
+    // total, although the same land could have added one. The empty set is the
+    // bound on the total alone.
+    (0_usize..(1 << colors.len())).any(|mask| {
+        let selected = |symbol: &String| {
             colors
                 .iter()
                 .enumerate()
-                .any(|(index, (color, _))| mask & (1 << index) != 0 && color.as_str() == symbol)
+                .any(|(index, (color, _))| mask & (1 << index) != 0 && *color == symbol)
         };
         let needed = colors
             .iter()
@@ -898,20 +1013,29 @@ pub(super) fn closed_production_cannot_pay<'a>(
             .filter(|(index, _)| mask & (1 << index) != 0)
             .map(|(_, (_, amount))| positive(**amount))
             .sum::<usize>();
-        let available = pool.iter().filter(|symbol| selected(symbol)).count()
-            + choices_by_source
-                .values()
-                .map(|choices| {
-                    choices
-                        .iter()
-                        .map(|(symbols, _)| {
-                            symbols.iter().filter(|symbol| selected(symbol)).count()
-                        })
-                        .max()
-                        .unwrap_or(0)
-                })
-                .sum::<usize>();
-        available < needed
+        // `most[n]`: the most units in all while at least `n` of them (up to
+        // `needed`) pay a selected color.
+        let mut most = vec![None::<usize>; needed + 1];
+        let pooled = pool
+            .iter()
+            .filter(|symbol| selected(&(**symbol).to_string()))
+            .count();
+        most[pooled.min(needed)] = Some(pool.len());
+        for choices in choices_by_source.values() {
+            let mut next = most.clone();
+            for (symbols, spent) in choices {
+                let units = symbols.len().saturating_sub(*spent);
+                let paying = symbols.iter().filter(|symbol| selected(symbol)).count();
+                for (count, total) in most.iter().enumerate() {
+                    if let Some(total) = total {
+                        let reached = &mut next[(count + paying).min(needed)];
+                        *reached = (*reached).max(Some(total + units));
+                    }
+                }
+            }
+            most = next;
+        }
+        most[needed].is_none_or(|total| total < required)
     })
 }
 
@@ -1120,6 +1244,9 @@ pub(in crate::engine) struct ManaPayment {
     pub(in crate::engine) pool_indices: Vec<usize>,
     pub(in crate::engine) pool_symbols: Vec<String>,
     pub(in crate::engine) cant_be_countered: bool,
+    /// The keywords the spent units grant the spell until end of turn
+    /// (`spentOnSpellGains`, CR 106.6).
+    pub(in crate::engine) spent_spell_keywords: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -1166,12 +1293,19 @@ pub(in crate::engine) fn mana_payment_decision(payment: &ManaPayment) -> Value {
             "sourceId": null,
         }));
     }
-    if payment.cant_be_countered || !payment.pool_symbols.is_empty() || payment.ordered {
+    if payment.cant_be_countered
+        || !payment.pool_symbols.is_empty()
+        || payment.ordered
+        || !payment.spent_spell_keywords.is_empty()
+    {
         let mut metadata = json!({
             "kind": "manaPaymentMetadata",
             "cantBeCountered": payment.cant_be_countered,
             "manaPoolSymbols": payment.pool_symbols,
         });
+        if !payment.spent_spell_keywords.is_empty() {
+            metadata["spentSpellKeywords"] = json!(payment.spent_spell_keywords);
+        }
         if payment.ordered {
             metadata["orderedManaPayment"] = Value::Bool(true);
         }

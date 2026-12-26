@@ -19,24 +19,64 @@ pub(super) struct OrderedManaChoice {
     /// 0 only taps, 1 has a side effect or life cost (Ancient Tomb),
     /// 2 sacrifices its source or costs extra mana (Lotus Petal).
     pub cost_tier: u8,
+    /// Equal for two activations of interchangeable permanents (see
+    /// `interchangeable_permanents`): in closed production, when one of them
+    /// leads to no payment, neither does the other.
+    pub symmetry: Option<String>,
+}
+
+/// An output a producer outside the current declarations may still make: a
+/// filter whose own mana cost nothing in the pool pays yet.
+pub(super) struct DormantOutput {
+    pub source_id: String,
+    pub symbols: Vec<String>,
+    /// The mana units its activation spends at least.
+    pub spent: usize,
+    pub cost_tier: u8,
 }
 
 pub(super) struct OrderedManaState {
     pub available_mana: Vec<(usize, String, bool)>,
     pub available_mana_cant_be_countered_indices: Vec<usize>,
+    /// The keywords each pool unit grants the spell it pays for.
+    pub available_mana_spent_keywords: BTreeMap<usize, Vec<String>>,
     pub available_life: i32,
     pub choices: Vec<OrderedManaChoice>,
     /// A provider-dependent producer is not executable without that choice,
     /// but it must not hide other complete alternatives or an already paid goal.
     pub deferred_branch_error: Option<EngineError>,
-    /// Diagnostic/progress identity only. Event history affects rules; this is
-    /// never permission to equate worlds using only resource counts.
-    pub progress_key: String,
-    /// Every activation that can still follow is one of `choices`, each a
-    /// commuting fixed tap producer: no activation can add a producer or
-    /// change an output. The pool plus each source's largest spendable
-    /// output then bounds all the mana any continuation can reach.
+    /// The whole pool, spendable or not: a multiset, but in pool order while
+    /// a producer that spends mana remains, since its cost is paid from the
+    /// first units able to pay it. In closed production two worlds reached by
+    /// the same activations with the same pool and life offer the same
+    /// continuations: those activations only tapped, sacrificed or paid with
+    /// their own sources. Outside closed production it is no permission to
+    /// equate worlds.
+    pub pool_key: String,
+    /// Every activation that can still follow is one of `choices` or makes
+    /// one of `dormant_outputs`, once per source: no activation can add a
+    /// producer or enlarge an output. The pool plus each source's largest
+    /// spendable output then bounds all the mana any continuation can reach.
     pub closed_production: bool,
+    pub dormant_outputs: Vec<DormantOutput>,
+    /// A producer's mana cost may be paid with mana this payment cannot
+    /// spend, so the bound may not subtract what a filter spends.
+    pub every_unit_spendable: bool,
+    /// Closed production where no activation pays mana or life: the pool
+    /// after any activations is the initial one plus their outputs, whatever
+    /// their order.
+    pub order_free: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    static PROJECTED_MANA_WORLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many game states this thread's ordered payment searches projected.
+#[cfg(test)]
+pub(super) fn projected_mana_worlds() -> usize {
+    PROJECTED_MANA_WORLDS.with(std::cell::Cell::get)
 }
 
 /// The worlds after each activation of the current search path, so a
@@ -69,12 +109,11 @@ enum FixedProduction {
     /// bound then counts only what it adds beyond the mana it spends
     /// (`closed_production_cannot_pay`). Only a world where no static
     /// ability changes activation costs admits it, since the bound reads the
-    /// printed cost, and only the root bound (`ordered_payment_is_unreachable`),
-    /// which reads every source's plan: inside the search a filter is not
-    /// among the declared activations until mana can pay its cost, so a
-    /// world with an untapped filter stays open there.
+    /// printed cost. Inside the search a filter is not among the declared
+    /// activations until mana can pay its cost: the bound counts it from its
+    /// source's plan (`DormantOutput`).
     ///
-    /// `root` marks the root bound, which also admits one mana of a color the
+    /// `root` marks the bounds, which also admit one mana of a color the
     /// state fixes for the whole payment: the commander's color identity
     /// (Arcane Signet, CR 903.4) or a color an opponent's land could produce
     /// (Exotic Orchard). No ability activated while paying changes either.
@@ -86,7 +125,12 @@ enum FixedProduction {
 /// string or one color of choice (CR 106.1, 605.1a), with no life or mana
 /// cost. An intrinsic land ability (no program) is `{T}: Add` one fixed
 /// symbol (CR 305.6).
-fn fixed_production(choice: &ManaChoice, source: &CardInstance, scope: FixedProduction) -> bool {
+fn fixed_production(
+    choice: &ManaChoice,
+    source: &CardInstance,
+    scope: FixedProduction,
+    types_fixed: bool,
+) -> bool {
     if (choice.life_cost != 0 && scope == FixedProduction::Commuting)
         || (choice.sacrifices_source && scope == FixedProduction::Commuting)
         || (!choice.activation_requirement.is_empty()
@@ -101,13 +145,104 @@ fn fixed_production(choice: &ManaChoice, source: &CardInstance, scope: FixedProd
         return false;
     }
     match choice.program(source) {
-        Some(rule) => fixed_production_rule(rule, scope),
+        Some(rule) => fixed_production_rule(rule, scope, types_fixed),
         None => choice.origin.is_none() && choice.intrinsic_symbols.is_some(),
     }
 }
 
-/// The program half of `fixed_production`.
-fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
+/// A permanent filter that reads only card types and subtypes, and only
+/// positively: a permanent that leaves can never add a match.
+fn positive_type_filter(filter: &Value) -> bool {
+    match value_kind(filter) {
+        Some("cardTypeContains" | "subtypeContains") => {
+            filter["value"].is_string() && filter.as_object().is_some_and(|m| m.len() == 2)
+        }
+        Some("and" | "or") => {
+            filter.as_object().is_some_and(|m| m.len() == 2)
+                && filter["operands"].as_array().is_some_and(|operands| {
+                    !operands.is_empty() && operands.iter().all(positive_type_filter)
+                })
+        }
+        _ => false,
+    }
+}
+
+/// `the number of TYPE permanents (you control)`: tapping changes nothing of
+/// it and a departure can only lower it, while
+/// `GameEngine::permanent_types_are_fixed` holds.
+fn shrinking_count(expression: &Value) -> bool {
+    value_kind(expression) == Some("countPermanents")
+        && positive_type_filter(&expression["where"])
+        && expression.as_object().is_some_and(|fields| {
+            fields.iter().all(|(key, value)| match key.as_str() {
+                "kind" | "where" => true,
+                "player" => {
+                    value_kind(value) == Some("abilityController")
+                        || (value_kind(value) == Some("controllerOf")
+                            && value_kind(&value["object"]) == Some("self"))
+                }
+                "allPlayers" | "excludeSource" => value.is_boolean(),
+                _ => false,
+            })
+        })
+}
+
+/// A condition that holds while such counts are large enough: once false it
+/// stays false for the whole payment.
+fn shrinking_condition(condition: &Value) -> bool {
+    match value_kind(condition) {
+        Some("compare") => {
+            matches!(condition["operator"].as_str(), Some(">=" | ">"))
+                && shrinking_count(&condition["left"])
+                && integer_value(&condition["right"]).is_some()
+        }
+        Some("and" | "or") => condition["operands"].as_array().is_some_and(|operands| {
+            !operands.is_empty() && operands.iter().all(shrinking_condition)
+        }),
+        _ => false,
+    }
+}
+
+/// `{C} for each Locus on the battlefield`, `{C}. If you control ..., add
+/// {C}{C}{C} instead`: the output evaluated now holds every output any later
+/// moment of the payment gives.
+fn shrinking_output(mana: &Value) -> bool {
+    match value_kind(mana) {
+        Some("fixedMana") => {
+            mana["symbol"].is_string()
+                && shrinking_count(&mana["amount"])
+                && mana.as_object().is_some_and(|fields| fields.len() == 3)
+        }
+        Some("conditionalMana") => {
+            let symbols = |value: &Value| {
+                value
+                    .as_str()
+                    .filter(|text| parse_mana_requirement(text).is_some())
+                    .map(parse_mana_symbols)
+            };
+            let (Some(mut larger), Some(smaller)) =
+                (symbols(&mana["then"]), symbols(&mana["else"]))
+            else {
+                return false;
+            };
+            shrinking_condition(&mana["condition"])
+                && mana.as_object().is_some_and(|fields| fields.len() == 4)
+                && smaller.iter().all(|symbol| {
+                    larger
+                        .iter()
+                        .position(|candidate| candidate == symbol)
+                        .map(|index| larger.swap_remove(index))
+                        .is_some()
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The program half of `fixed_production`. Outputs and activation conditions
+/// that count permanents are fixed only when permanents keep their types
+/// (`types_fixed`, see `GameEngine::permanent_types_are_fixed`).
+fn fixed_production_rule(rule: &Value, scope: FixedProduction, types_fixed: bool) -> bool {
     let only_keys = |value: &Value, keys: &[&str]| {
         value
             .as_object()
@@ -155,6 +290,10 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                 .and_then(parse_mana_requirement)
                 .is_some()
     };
+    // Lion's Eye Diamond: no output or condition admitted here reads a hand.
+    let discard_hand = |cost: &Value| {
+        value_kind(cost) == Some("discardHand") && only_keys(cost, &["kind", "player"])
+    };
     let remove_own_counters = |cost: &Value| {
         value_kind(cost) == Some("removeCounters")
             && only_keys(cost, &["kind", "count", "counter", "permanent"])
@@ -192,6 +331,7 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                         || sacrifice_self(cost)
                         || pay_life(cost)
                         || remove_own_counters(cost)
+                        || discard_hand(cost)
                         || (mana_costs && fixed_mana_cost(cost))
                 })
         }
@@ -203,7 +343,13 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
             .all(|effect| damage_to_controller(effect) || sacrifice_self_if_own(effect)),
     };
     value_kind(rule) == Some("manaAbility")
-        && only_keys(rule, &["kind", "source", "costs", "effects"])
+        && only_keys(
+            rule,
+            &["kind", "source", "costs", "effects", "activationCondition"],
+        )
+        && rule
+            .get("activationCondition")
+            .is_none_or(|condition| types_fixed && shrinking_condition(condition))
         && rule.get("source").is_none_or(self_object)
         && costs_supported
         && followups_supported
@@ -215,6 +361,11 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
             || (value_kind(mana) == Some("chooseColor")
                 && mana["amount"].as_u64().is_some()
                 && only_keys(mana, &["kind", "amount", "spendRestriction"]))
+            || (types_fixed && shrinking_output(mana))
+            // Chrome Mox: nothing a payment does changes the linked card.
+            || (value_kind(mana) == Some("linkedExiledCardColors")
+                && mana["amount"].as_u64().is_some()
+                && only_keys(mana, &["kind", "amount", "object"]))
             // "{T}: Add {W} or {U}.": a choice among printed outputs reads
             // nothing of the world, so it is as fixed as a color choice.
             || (value_kind(mana) == Some("chooseOne")
@@ -234,6 +385,18 @@ fn fixed_production_rule(rule: &Value, scope: FixedProduction) -> bool {
                 && only_keys(mana, &["kind", "amount"])))
 }
 
+/// Whether a granted mana ability is a fixed once-per-source producer.
+pub(super) fn granted_program_is_fixed(rule: &Value) -> bool {
+    fixed_production_rule(
+        rule,
+        FixedProduction::OncePerSource {
+            mana_costs: false,
+            root: true,
+        },
+        false,
+    )
+}
+
 /// Whether activating `choice` taps its source: a program with a tap cost,
 /// or an intrinsic land ability (`{T}: Add`, CR 305.6).
 fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
@@ -251,11 +414,15 @@ fn choice_taps_its_source(choice: &ManaChoice, source: &CardInstance) -> bool {
 fn mana_abilities_are_once_per_source_of(
     permanent: &CardInstance,
     mana_costs: bool,
-    root: bool,
+    types_fixed: bool,
 ) -> bool {
+    let scope = FixedProduction::OncePerSource {
+        mana_costs,
+        root: true,
+    };
     permanent.definition.printed_rules().iter().all(|rule| {
         value_kind(rule) != Some("manaAbility")
-            || fixed_production_rule(rule, FixedProduction::OncePerSource { mana_costs, root })
+            || fixed_production_rule(rule, scope, types_fixed)
             || (permanent.tapped
                 && rule["costs"]
                     .as_array()
@@ -375,7 +542,7 @@ impl GameEngine {
     /// on a land tap. Only then do fixed tap producers commute.
     fn ordered_production_world_is_fixed(&self, player_index: usize) -> bool {
         !self.mana_production_requires_postcost(None)
-            && !self.has_granted_mana_programs_reaching(player_index)
+            && self.granted_mana_programs_are_fixed(player_index)
             && !self
                 .state
                 .rule_modifiers
@@ -387,6 +554,81 @@ impl GameEngine {
             })
     }
 
+    /// Whether no payment out of fixed-output producers can give a permanent
+    /// a card type or subtype it does not have now, nor make one lose it by
+    /// tapping. Such a payment only taps permanents and sacrifices some of
+    /// its producers, so a static ability writing types may not be
+    /// conditional, and one that replaces or removes types may not belong to
+    /// a producer that sacrifices itself. Read from the printed rules, since
+    /// a condition that is false now could become true.
+    pub(super) fn permanent_types_are_fixed(&self) -> bool {
+        let removes_while = |modifier: &Value| value_kind(modifier) == Some("removeCardTypeWhile");
+        let replaces_types = |modifier: &Value| {
+            matches!(
+                value_kind(modifier),
+                Some(
+                    "setSubtypes"
+                        | "setLandSubtype"
+                        | "setCardTypes"
+                        | "modifySubtypeSet"
+                        | "nonbasicLandsBecomeMountains"
+                )
+            )
+        };
+        let adds_types = |modifier: &Value| {
+            matches!(
+                value_kind(modifier),
+                Some(
+                    "addCardType"
+                        | "addSubtype"
+                        | "addAllBasicLandTypes"
+                        | "counterLinkedCharacteristics"
+                )
+            )
+        };
+        !self.state.rule_modifiers.iter().any(removes_while)
+            && self
+                .state
+                .players
+                .iter()
+                .flat_map(|player| &player.battlefield)
+                .all(|permanent| {
+                    let rules = permanent.definition.printed_rules();
+                    let departs = || {
+                        rules.iter().any(|rule| {
+                            value_kind(rule) == Some("manaAbility")
+                                && rule_contains_kind(rule, "sacrificePermanent")
+                        })
+                    };
+                    rules
+                        .iter()
+                        .filter(|rule| value_kind(rule) == Some("staticAbility"))
+                        .all(|rule| {
+                            let conditional = |modifier: &Value| {
+                                removes_while(modifier)
+                                    || rule.get("condition").is_some()
+                                    || modifier.get("condition").is_some()
+                                    || rule
+                                        .get("activeWhile")
+                                        .is_some_and(|active| value_kind(active) != Some("inZone"))
+                            };
+                            rule["modifiers"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter(|modifier| {
+                                    removes_while(modifier)
+                                        || replaces_types(modifier)
+                                        || adds_types(modifier)
+                                })
+                                .all(|modifier| {
+                                    !conditional(modifier)
+                                        && !(replaces_types(modifier) && departs())
+                                })
+                        })
+                })
+    }
+
     /// Every mana ability of the player's permanents outside
     /// `excluded_sources` is a fixed-output producer usable once per source,
     /// or a tap ability of a tapped permanent (which nothing here untaps).
@@ -395,12 +637,15 @@ impl GameEngine {
         player: &EnginePlayer,
         excluded_sources: &BTreeSet<String>,
         mana_costs: bool,
+        types_fixed: bool,
     ) -> bool {
         player
             .battlefield
             .iter()
             .filter(|permanent| !excluded_sources.contains(&permanent.instance_id))
-            .all(|permanent| mana_abilities_are_once_per_source_of(permanent, mana_costs, true))
+            .all(|permanent| {
+                mana_abilities_are_once_per_source_of(permanent, mana_costs, types_fixed)
+            })
     }
 
     /// Whether every activation cost is the printed one: no static ability
@@ -409,7 +654,7 @@ impl GameEngine {
     /// activation spends. Only then may a filter join the closed bound.
     fn activation_costs_are_printed(&self) -> bool {
         !self
-            .battlefield_static_modifiers()
+            .shared_battlefield_static_modifiers()
             .iter()
             .any(|(_, modifier)| {
                 matches!(
@@ -469,8 +714,14 @@ impl GameEngine {
             return false;
         };
         let mana_costs = self.activation_costs_are_printed();
+        let types_fixed = self.permanent_types_are_fixed();
         if !self.ordered_production_world_is_fixed(player_index)
-            || !self.mana_abilities_are_once_per_source(player, excluded_sources, mana_costs)
+            || !self.mana_abilities_are_once_per_source(
+                player,
+                excluded_sources,
+                mana_costs,
+                types_fixed,
+            )
         {
             return false;
         }
@@ -531,6 +782,7 @@ impl GameEngine {
                         mana_costs,
                         root: true,
                     },
+                    types_fixed,
                 ) {
                     return false;
                 }
@@ -678,13 +930,19 @@ impl GameEngine {
         excluded_sources: &BTreeSet<String>,
         stop_at_failure: bool,
     ) -> Result<OrderedWorldProjection, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
+        #[cfg(test)]
+        PROJECTED_MANA_WORLDS.with(|count| count.set(count.get() + 1));
         let shadow = self;
         let player = shadow
             .state
             .players
             .get(player_index)
             .ok_or_else(|| EngineError::new("ordered mana projection player is missing"))?;
-        let fixed_world = shadow.ordered_production_world_is_fixed(player_index);
+        let fixed_world = shadow
+            .ordered_production_world_is_fixed(player_index)
+            .then(|| shadow.permanent_types_are_fixed());
         let context =
             mana_projection_context::ManaProjectionContext::for_value_interpretation(shadow);
         // Each source's certified producers, read once for this world: the
@@ -747,6 +1005,12 @@ impl GameEngine {
         )?;
         let mut entries = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut paid = mana_postcost_preview::PaidActivationShadow::default();
+        let classes = if fixed_world.is_some() {
+            shadow.interchangeable_permanents(player, &plans)
+        } else {
+            BTreeMap::new()
+        };
         for action in declared {
             let source_id = action
                 .card_instance_id
@@ -758,8 +1022,10 @@ impl GameEngine {
                 &action,
                 source_id,
                 &plans,
+                &classes,
                 &context,
                 &mut seen,
+                &mut paid,
             );
             match entry {
                 Ok(projected) => entries.extend(projected),
@@ -770,17 +1036,50 @@ impl GameEngine {
                 }),
             }
         }
-        // `mana_abilities_are_once_per_source`, per permanent.
-        let open_producers = player
-            .battlefield
-            .iter()
-            .filter(|permanent| !mana_abilities_are_once_per_source_of(permanent, false, false))
-            .map(|permanent| permanent.instance_id.clone())
-            .collect();
+        // `mana_abilities_are_once_per_source`, per permanent, and the
+        // outputs of its plan.
+        let mana_costs = shadow.activation_costs_are_printed();
+        let scope = FixedProduction::OncePerSource {
+            mana_costs,
+            root: true,
+        };
+        let mut open_producers = Vec::new();
+        let mut planned_outputs = Vec::new();
+        if let Some(types_fixed) = fixed_world {
+            for permanent in &player.battlefield {
+                let plan = plans
+                    .get(&permanent.instance_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let usable = |choice: &&ManaChoice| {
+                    !(permanent.tapped && choice_taps_its_source(choice, permanent))
+                };
+                if !mana_abilities_are_once_per_source_of(permanent, mana_costs, types_fixed)
+                    || !plan
+                        .iter()
+                        .filter(usable)
+                        .all(|choice| fixed_production(choice, permanent, scope, types_fixed))
+                {
+                    open_producers.push(permanent.instance_id.clone());
+                }
+                planned_outputs.extend(plan.iter().filter(usable).map(|choice| PlannedOutput {
+                    source_id: permanent.instance_id.clone(),
+                    spent: mana_payment::mana_units_spent(&choice.activation_requirement),
+                    pays_life: choice.life_cost > 0,
+                    cost_tier: mana_payment::mana_cost_tier(
+                        choice,
+                        automatically_pure(choice, permanent),
+                    ),
+                    symbols: choice.symbols.clone(),
+                    spend_restriction: choice.spend_restriction.clone(),
+                }));
+            }
+        }
         Ok(OrderedWorldProjection {
+            planned_outputs,
             pool: player.mana_pool.clone(),
             life: player.life,
-            fixed_world,
+            fixed_world: fixed_world.is_some(),
             source_failures,
             entries,
             open_producers,
@@ -793,12 +1092,14 @@ impl GameEngine {
     fn project_ordered_mana_declaration(
         &self,
         player_index: usize,
-        fixed_world: bool,
+        fixed_world: Option<bool>,
         action: &LegalAction,
         source_id: &str,
         plans: &BTreeMap<String, Vec<ManaChoice>>,
+        classes: &BTreeMap<String, usize>,
         context: &mana_projection_context::ManaProjectionContext<'_>,
         seen: &mut BTreeSet<String>,
+        paid: &mut mana_postcost_preview::PaidActivationShadow,
     ) -> Result<Vec<ProjectedManaEntry>, EngineError> {
         let shadow = self;
         let (p, c) = shadow
@@ -830,9 +1131,11 @@ impl GameEngine {
             .ok_or_else(|| {
                 EngineError::new("ordered mana declaration has no certified producer")
             })?;
-        let postcost = match shadow
-            .postcost_choices_for_declared_action(action, &declaration_choice)?
-        {
+        let postcost = match shadow.postcost_choices_for_declared_action(
+            action,
+            &declaration_choice,
+            paid,
+        )? {
             mana_postcost_preview::PostcostManaPreview::Complete(choices) => choices,
             mana_postcost_preview::PostcostManaPreview::DeferredNeedsProvider { request_id } => {
                 return Ok(vec![ProjectedManaEntry::Deferred {
@@ -870,28 +1173,38 @@ impl GameEngine {
             let key =
                 serde_json::to_string(&key).map_err(|error| EngineError::new(error.to_string()))?;
             if seen.insert(key) {
-                let commuting_rank = (fixed_world
-                    && p == player_index
-                    && fixed_production(&result, source, FixedProduction::Commuting))
+                let commuting_rank = (p == player_index
+                    && fixed_world.is_some_and(|types_fixed| {
+                        fixed_production(&result, source, FixedProduction::Commuting, types_fixed)
+                    }))
                 .then_some(c);
                 let once_per_source = p == player_index
                     && fixed_production(
                         &result,
                         source,
                         FixedProduction::OncePerSource {
-                            mana_costs: false,
-                            root: false,
+                            mana_costs: true,
+                            root: true,
                         },
+                        fixed_world == Some(true),
                     );
-                let pure = origin
-                    .as_ref()
-                    .and_then(|origin| origin.program(source))
-                    .is_none_or(|rule| {
-                        mana_ability_execution::automatic_payment_capability(rule).is_safe()
-                    });
+                let symmetry = classes.get(source_id).and_then(|class| {
+                    // An output alternative of the same program, whatever
+                    // object holds it; a declared target or choice is no
+                    // property of the source alone.
+                    (declaration.targets.is_empty()
+                        && !result
+                            .program(source)
+                            .is_some_and(|rule| rule.get("declaration").is_some()))
+                    .then(|| format!("{class}:{}", plan_choice_key(&result, source)))
+                });
                 entries.push(ProjectedManaEntry::Choice {
                     source_id: source_id.to_string(),
-                    cost_tier: mana_payment::mana_cost_tier(&result, pure),
+                    symmetry,
+                    cost_tier: mana_payment::mana_cost_tier(
+                        &result,
+                        automatically_pure(&result, source),
+                    ),
                     choice: result,
                     declaration,
                     commuting_rank,
@@ -901,6 +1214,119 @@ impl GameEngine {
         }
         Ok(entries)
     }
+}
+
+/// Whether automatic payment treats the producer of `choice` as pure
+/// production (`mana_ability_execution::automatic_payment_capability`).
+fn automatically_pure(choice: &ManaChoice, source: &CardInstance) -> bool {
+    choice
+        .program(source)
+        .is_none_or(|rule| mana_ability_execution::automatic_payment_capability(rule).is_safe())
+}
+
+/// One planned output without the identity of its holder: two permanents
+/// whose plans have equal keys produce alike.
+fn plan_choice_key(choice: &ManaChoice, source: &CardInstance) -> String {
+    json!([
+        choice.native_rule_index(),
+        choice.program(source),
+        choice.intrinsic_symbols,
+        choice.symbols,
+        choice.snow,
+        choice.life_cost,
+        choice.spend_restriction,
+        format!("{:?}", choice.activation_requirement),
+        choice.sacrifices_source,
+    ])
+    .to_string()
+}
+
+impl GameEngine {
+    /// For each permanent of the player that has a twin, the battlefield
+    /// index of the first of them. Twins have the same card, status, counters
+    /// and marks (their object identities aside) and the same producer plan,
+    /// nothing is attached to either, and no effect in force names either, so
+    /// exchanging them gives the same game.
+    fn interchangeable_permanents(
+        &self,
+        player: &EnginePlayer,
+        plans: &BTreeMap<String, Vec<ManaChoice>>,
+    ) -> BTreeMap<String, usize> {
+        let marks = |permanent: &CardInstance| {
+            permanent
+                .flags
+                .iter()
+                .filter(|(flag, _)| !flag.starts_with("trackedZoneObject:"))
+                .map(|(flag, value)| (flag.clone(), *value))
+                .collect::<Vec<_>>()
+        };
+        let plan = |permanent: &CardInstance| {
+            plans
+                .get(&permanent.instance_id)
+                .into_iter()
+                .flatten()
+                .map(|choice| plan_choice_key(choice, permanent))
+                .collect::<Vec<_>>()
+        };
+        let named = std::cell::OnceCell::new();
+        let singled_out = |permanent: &CardInstance| {
+            permanent.attached_to.is_some()
+                || self
+                    .state
+                    .players
+                    .iter()
+                    .flat_map(|player| &player.battlefield)
+                    .any(|other| other.attached_to.as_deref() == Some(&*permanent.instance_id))
+                || named
+                    .get_or_init(|| {
+                        json!([self.state.rule_modifiers, self.state.permissions]).to_string()
+                    })
+                    .contains(&permanent.instance_id)
+        };
+        let mut classes = BTreeMap::<String, usize>::new();
+        for (index, permanent) in player.battlefield.iter().enumerate() {
+            if plans.get(&permanent.instance_id).is_none_or(Vec::is_empty) || singled_out(permanent)
+            {
+                continue;
+            }
+            let twin = player.battlefield[..index]
+                .iter()
+                .enumerate()
+                .find(|(_, other)| {
+                    other.definition.name == permanent.definition.name
+                        && other.tapped == permanent.tapped
+                        && other.summoning_sick == permanent.summoning_sick
+                        && other.damage_marked == permanent.damage_marked
+                        && other.power_modifier == permanent.power_modifier
+                        && other.toughness_modifier == permanent.toughness_modifier
+                        && other.counters == permanent.counters
+                        && other.owner == permanent.owner
+                        && other.controller == permanent.controller
+                        && other.battle_protector == permanent.battle_protector
+                        && other.definition == permanent.definition
+                        && other.printed_definition == permanent.printed_definition
+                        && marks(other) == marks(permanent)
+                        && plan(other) == plan(permanent)
+                        && !singled_out(other)
+                })
+                .map(|(index, other)| (index, other.instance_id.clone()));
+            if let Some((first, id)) = twin {
+                classes.insert(id, first);
+                classes.insert(permanent.instance_id.clone(), first);
+            }
+        }
+        classes
+    }
+}
+
+/// An output of a permanent's producer plan, declared or not.
+struct PlannedOutput {
+    source_id: String,
+    symbols: Vec<String>,
+    spend_restriction: Option<Value>,
+    spent: usize,
+    pays_life: bool,
+    cost_tier: u8,
 }
 
 /// The payment an ordered projection is read for.
@@ -1006,6 +1432,7 @@ enum ProjectedManaEntry {
         commuting_rank: Option<usize>,
         once_per_source: bool,
         cost_tier: u8,
+        symmetry: Option<String>,
     },
     /// A producer whose cost needs a provider decision.
     Deferred {
@@ -1037,8 +1464,10 @@ pub(super) struct OrderedWorldProjection {
     source_failures: Vec<(String, EngineError)>,
     entries: Vec<ProjectedManaEntry>,
     /// Permanents with a mana ability that is not a fixed once-per-source
-    /// producer of an untapped permanent.
+    /// producer of an untapped permanent (read in a fixed world only).
     open_producers: Vec<String>,
+    /// Every output the player's plans may still make (in a fixed world).
+    planned_outputs: Vec<PlannedOutput>,
 }
 
 impl OrderedWorldProjection {
@@ -1071,6 +1500,7 @@ impl OrderedWorldProjection {
                     commuting_rank,
                     once_per_source,
                     cost_tier,
+                    symmetry,
                 } => {
                     every_choice_once_per_source &= *once_per_source;
                     let spendable = produced_mana_can_pay(
@@ -1083,6 +1513,7 @@ impl OrderedWorldProjection {
                         source_id: source_id.clone(),
                         spendable_symbols: if spendable { choice.symbols.len() } else { 0 },
                         cost_tier: *cost_tier,
+                        symmetry: symmetry.clone(),
                         choice: choice.clone(),
                         declaration: declaration.clone(),
                         commuting_rank: *commuting_rank,
@@ -1133,6 +1564,22 @@ impl OrderedWorldProjection {
                     .then_some(*index)
             })
             .collect();
+        let available_mana_spent_keywords = available_mana
+            .iter()
+            .filter_map(|(index, _, _)| {
+                let keywords = self.pool[*index]
+                    .spend_restriction
+                    .as_ref()
+                    .map(|restriction| {
+                        super::mana_retention::spent_on_spell_keywords(
+                            restriction,
+                            spending.spending_card,
+                        )
+                    })
+                    .unwrap_or_default();
+                (!keywords.is_empty()).then_some((*index, keywords))
+            })
+            .collect();
         // No producer outside `choices` can become usable: every other mana
         // ability of the player is a fixed-output producer or already tapped.
         let closed_production = self.fixed_world
@@ -1142,17 +1589,53 @@ impl OrderedWorldProjection {
                 .open_producers
                 .iter()
                 .all(|source_id| !admitted(source_id));
+        let mut every_unit_spendable = available_mana.len() == self.pool.len();
+        let mut order_free = closed_production;
+        let mut pool_order_matters = false;
+        let mut dormant_outputs = Vec::new();
+        for output in self
+            .planned_outputs
+            .iter()
+            .filter(|output| admitted(&output.source_id))
+        {
+            let spendable = produced_mana_can_pay(
+                &output.spend_restriction,
+                spending.spending_card,
+                spending.ability_source,
+                spending.spending_source_zone,
+            );
+            every_unit_spendable &= spendable;
+            order_free &= !output.pays_life && output.spent == 0;
+            pool_order_matters |= output.spent > 0;
+            if output.spent > 0 && spendable {
+                dormant_outputs.push(DormantOutput {
+                    source_id: output.source_id.clone(),
+                    symbols: output.symbols.clone(),
+                    spent: output.spent,
+                    cost_tier: output.cost_tier,
+                });
+            }
+        }
+        let mut pool = self
+            .pool
+            .iter()
+            .map(|mana| format!("{}{:?}", mana.symbol, mana.spend_restriction))
+            .collect::<Vec<_>>();
+        if !pool_order_matters {
+            pool.sort();
+        }
         Ok(OrderedManaState {
             available_mana,
             available_mana_cant_be_countered_indices,
+            available_mana_spent_keywords,
             available_life: self.life,
             choices,
             deferred_branch_error,
-            // The ordered kernel deliberately does not memoize worlds by
-            // resource counts. Avoid a full GameState serialization solely
-            // for an unused diagnostic key.
-            progress_key: String::new(),
+            pool_key: pool.join(","),
             closed_production,
+            dormant_outputs,
+            every_unit_spendable,
+            order_free,
         })
     }
 }

@@ -49,6 +49,8 @@ mod card_zone_operands_runtime;
 
 #[path = "tests/cast_history_current_object_runtime.rs"]
 mod cast_history_current_object_runtime;
+#[path = "tests/castable_card_runtime.rs"]
+mod castable_card_runtime;
 #[path = "tests/graveyard_exile_payment_runtime.rs"]
 mod graveyard_exile_payment_runtime;
 #[path = "tests/mana_prohibited_cast_runtime.rs"]
@@ -286,8 +288,12 @@ mod counter_stack_object_runtime;
 mod counter_cost_mana_source_runtime;
 #[path = "tests/delirium_calculated_stats_runtime.rs"]
 mod delirium_calculated_stats_runtime;
+#[path = "tests/free_cast_chain_runtime.rs"]
+mod free_cast_chain_runtime;
 #[path = "tests/offered_cast_cost_runtime.rs"]
 mod offered_cast_cost_runtime;
+#[path = "tests/prepare_spell_card_runtime.rs"]
+mod prepare_spell_card_runtime;
 #[path = "tests/requiting_hex_runtime.rs"]
 mod requiting_hex_runtime;
 
@@ -493,6 +499,9 @@ mod runtime_smoke;
 mod target_collection_runtime;
 #[path = "tests/temporary_continuous_rules_runtime.rs"]
 mod temporary_continuous_rules_runtime;
+
+#[path = "tests/land_type_setting_runtime.rs"]
+mod land_type_setting_runtime;
 
 #[path = "tests/static_modifier_frame_runtime.rs"]
 mod static_modifier_frame_runtime;
@@ -21155,6 +21164,9 @@ mod player_performers_runtime;
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;
 
+#[path = "tests/created_turn_runtime.rs"]
+mod created_turn_runtime;
+
 #[path = "tests/player_designations_runtime.rs"]
 mod player_designations_runtime;
 
@@ -21308,6 +21320,8 @@ mod batch_set_superlative_b29_runtime;
 mod coordinated_player_object_quality_grants_b29_runtime;
 #[path = "tests/destination_choice_b29_runtime.rs"]
 mod destination_choice_b29_runtime;
+#[path = "tests/draft_deck_cards_runtime.rs"]
+mod draft_deck_cards_runtime;
 #[path = "tests/fixed_set_cost_b29_runtime.rs"]
 mod fixed_set_cost_b29_runtime;
 #[path = "tests/legacy_residual_clusters_b28_runtime.rs"]

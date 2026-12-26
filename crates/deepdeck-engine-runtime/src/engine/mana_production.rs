@@ -13,7 +13,7 @@ pub(super) enum ManaProductionMode {
 
 impl GameEngine {
     pub(super) fn mana_abilities_replaced_by_land_subtype(&self, permanent: &CardInstance) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(source, modifier)| {
                 (value_kind(modifier) == Some("nonbasicLandsBecomeMountains")
@@ -525,7 +525,10 @@ impl GameEngine {
         }
         let replaced_land_subtypes = self.mana_abilities_replaced_by_land_subtype(permanent);
         if replaced_land_subtypes {
-            choices.clear();
+            // The land loses the abilities of its rules text, not those other
+            // effects grant it (CR 305.7).
+            choices
+                .retain(|choice| matches!(choice.origin, Some(ManaProgramOrigin::Granted { .. })));
         }
         if is_land(&permanent.definition) {
             for symbols in self.static_basic_land_mana(permanent) {
@@ -640,7 +643,7 @@ impl GameEngine {
         }
         if is_land(&permanent.definition)
             && self
-                .battlefield_static_modifiers()
+                .shared_battlefield_static_modifiers()
                 .iter()
                 .any(|(_, modifier)| value_kind(modifier) == Some("dampingSphereMana"))
         {

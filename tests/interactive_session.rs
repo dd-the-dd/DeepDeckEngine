@@ -183,7 +183,7 @@ fn multi_action_mana_land() -> CardDefinition {
 }
 
 fn modal_target_spell() -> CardDefinition {
-    let mut definition = card("modal-target", "Modal Target", "Sorcery", "");
+    let mut definition = card("modal-target", "Modal Target", "Sorcery", "{0}");
     definition.rules = vec![json!({
         "kind": "spellAbility",
         "source": { "kind": "self" },
@@ -1290,4 +1290,34 @@ fn a_human_seat_concedes_the_game_at_any_time() {
         assert_eq!(outcome.losers, vec![conceding.to_string()]);
         assert!(manager.concede(&view.session_id, winner).is_err());
     }
+}
+
+/// Feature: beside its frames, the spectator stream says who the game waits
+/// for, since a frame is only recorded once its decision is answered.
+#[test]
+fn the_spectator_stream_says_who_the_game_waits_for() {
+    let manager = GameSessionManager::new();
+    let view = land_session(&manager, 61);
+    let activity = |cursor| {
+        manager
+            .spectator_frames(&view.session_id, cursor)
+            .expect("spectator frames are readable")["activity"]
+            .clone()
+    };
+    let waiting = activity(None);
+    assert_eq!(waiting["phase"], "awaitingDecision", "{waiting}");
+    assert_eq!(waiting["playerId"], decision(&view).player_id.as_str());
+    assert!(waiting["startedAtUnixMs"].as_u64().is_some_and(|at| at > 0));
+
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    let later = activity(Some(0));
+    assert_eq!(later["startedAtUnixMs"], waiting["startedAtUnixMs"]);
+    assert!(later["elapsedMs"].as_u64() >= Some(30), "{later}");
+
+    manager
+        .concede(&view.session_id, "one")
+        .expect("the seat concedes");
+    let finished = activity(None);
+    assert_eq!(finished["phase"], "finished", "{finished}");
+    assert!(finished.get("playerId").is_none());
 }

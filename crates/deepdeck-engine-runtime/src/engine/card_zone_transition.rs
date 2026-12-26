@@ -7,6 +7,9 @@ use super::object_identity::{
 };
 use super::{CardInstance, EngineError, GameEngine};
 
+/// The recorded event kind of one card put into exile (CR 406.1).
+const CARD_ENTERED_EXILE: &str = "cardEnteredExile";
+
 pub(super) fn node_requires_checkpoint(value: &serde_json::Value) -> bool {
     matches!(
         super::value_kind(value),
@@ -418,7 +421,9 @@ impl GameEngine {
         reason: ObjectTransitionReason,
     ) -> Result<(), EngineError> {
         if matches!(source.zone, ObjectZone::OutsideGame(_)) {
-            return self.admit_card_entering_the_game(card, source, destination, reason);
+            self.admit_card_entering_the_game(card, source, destination, reason)?;
+            self.record_card_entered_exile(card, source, destination);
+            return Ok(());
         }
         if object_identity_of(card)? != source.identity {
             return Err(EngineError::new(
@@ -480,7 +485,33 @@ impl GameEngine {
                 self.end_combat_records(&card.instance_id);
             }
         }
+        self.record_card_entered_exile(card, source, destination);
         Ok(())
+    }
+
+    /// CR 406.1: one record per card put into exile from another zone, read
+    /// by `if one or more cards were put into exile this turn`. A token or a
+    /// copy of a spell is not a card (CR 111.7, 707.10a). The record keeps no
+    /// characteristic: the card may be exiled face down (CR 406.3).
+    fn record_card_entered_exile(
+        &mut self,
+        card: &CardInstance,
+        source: &CardMovementSource,
+        destination: &ObjectZone,
+    ) {
+        if !matches!(destination, ObjectZone::Exile)
+            || matches!(source.zone, ObjectZone::Exile)
+            || card.definition.is_token
+            || super::is_spell_copy(card)
+        {
+            return;
+        }
+        self.record_event(
+            CARD_ENTERED_EXILE,
+            Some(card.owner.clone()),
+            Some(card.instance_id.clone()),
+            serde_json::json!({ "from": source.zone.name() }),
+        );
     }
 }
 
@@ -648,6 +679,8 @@ impl GameEngine {
         >,
         provider: Option<&mut dyn super::DecisionProvider>,
     ) -> Result<PreparedGraveyardDestination, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         use super::replacement_pipeline::{GraveyardReplacementOrigin, ReplacedGraveyardZone};
         use super::*;
         // The finality counter is one of the proposed graveyard-destination
@@ -659,7 +692,7 @@ impl GameEngine {
         proposals.extend(self.propose_graveyard_destination_replacements(
             card,
             &graveyard_owner_id,
-            &self.battlefield_static_modifiers(),
+            &self.shared_battlefield_static_modifiers(),
         ));
         let selected = self.select_graveyard_destination_proposal(card, &proposals, provider)?;
         Ok(match selected {

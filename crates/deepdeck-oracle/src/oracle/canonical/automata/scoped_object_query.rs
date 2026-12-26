@@ -22,12 +22,23 @@ pub(in crate::oracle::canonical) enum DeparturePlayer {
     OpponentOfAbilityController,
 }
 
+/// Which departures of this turn a query reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum DepartureKind {
+    /// `died`, `put into a graveyard from the battlefield` (CR 700.4).
+    Died,
+    /// `left the battlefield`, whatever zone the object went to (CR 603.6c).
+    LeftBattlefield,
+}
+
 /// The departures of this turn a query reads (CR 700.4: an object dies when
 /// it is put into a graveyard from the battlefield). The records keep the
 /// last known characteristics of each object (CR 603.10a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct DepartureHistory {
-    /// `died under your control`: the player who controlled it as it died.
+    pub kind: DepartureKind,
+    /// `died|left the battlefield under your control`: the player who
+    /// controlled it as it departed.
     pub controller: Option<DeparturePlayer>,
     /// `put into your graveyard`: the owner of the graveyard it went to,
     /// which is its owner (CR 404.2).

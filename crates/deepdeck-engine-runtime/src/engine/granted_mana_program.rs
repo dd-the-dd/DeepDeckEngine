@@ -351,6 +351,19 @@ fn filter_reads(filter: &Value, out: &mut BTreeSet<String>) -> bool {
         // Counter presence reads no characteristic a modifier can write.
         Some("hasCounter") => counter_presence_filter_supported(filter),
         Some("nameEquals") => filter["value"].is_string(),
+        // `nonbasic`, `snow`, `legendary`: a supertype, which only
+        // `addSupertype` writes.
+        Some("typeLineContains") => {
+            let Some(name) = filter["value"].as_str().filter(|value| {
+                ["basic", "snow", "legendary", "world"]
+                    .iter()
+                    .any(|supertype| value.eq_ignore_ascii_case(supertype))
+            }) else {
+                return false;
+            };
+            out.insert(format!("supertype:{}", name.to_ascii_lowercase()));
+            true
+        }
         Some("and" | "or") => filter["operands"]
             .as_array()
             .is_some_and(|v| v.iter().all(|f| filter_reads(f, out))),
@@ -363,12 +376,54 @@ fn trait_write(modifier: &Value) -> Option<String> {
     let (prefix, key) = match value_kind(modifier) {
         Some("addCardType" | "temporaryCardType" | "removeCardTypeWhile") => ("type", "cardType"),
         Some("addSubtype" | "temporarySubtype") => ("subtype", "subtype"),
-        Some("setSubtypes" | "setLandSubtype") => return Some("subtype:*".into()),
+        Some("addSupertype") => ("supertype", "supertype"),
+        Some("setSubtypes") => return Some("subtype:*".into()),
+        // Only land types are set or added (CR 305.7, 205.1a).
+        Some("setLandSubtype" | "nonbasicLandsBecomeMountains" | "addAllBasicLandTypes") => {
+            return Some("landSubtype:*".into());
+        }
         _ => return None,
     };
     modifier[key]
         .as_str()
         .map(|name| format!("{prefix}:{}", name.to_ascii_lowercase()))
+}
+
+/// Whether a characteristic write can change the answer of a read. A read
+/// subtype of no registered class is compared with every subtype write.
+fn write_reaches_read(write: &str, read: &str) -> bool {
+    write == read
+        || read
+            .strip_prefix("subtype:")
+            .is_some_and(|name| match write {
+                "subtype:*" => true,
+                "landSubtype:*" => {
+                    super::subtypes::registered_subtype_class(name) != Some("creature")
+                }
+                _ => false,
+            })
+}
+
+/// Every trait a modifier can write, `counterLinkedCharacteristics` included.
+fn trait_writes(modifier: &Value) -> Vec<String> {
+    let mut writes = trait_write(modifier).into_iter().collect::<Vec<_>>();
+    if value_kind(modifier) == Some("counterLinkedCharacteristics") {
+        for (field, prefix) in [
+            ("addTypes", "type"),
+            ("addCardTypes", "type"),
+            ("addSubtypes", "subtype"),
+        ] {
+            writes.extend(
+                modifier[field]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|name| format!("{prefix}:{}", name.to_ascii_lowercase())),
+            );
+        }
+    }
+    writes
 }
 
 impl GameEngine {
@@ -433,15 +488,128 @@ impl GameEngine {
         }
     }
 
+    /// Whether the granted mana abilities that can reach the player's
+    /// permanents are as fixed as printed ones for one payment: each is an
+    /// unconditional grant of a fixed once-per-source producer to objects
+    /// selected by name, type and control only, which no mana ability gives a
+    /// permanent (`permanent_types_are_fixed`). A grantor that is sacrificed
+    /// only takes producers away. A grant whose condition is false now could
+    /// still begin, so it is read from the printed rules.
+    pub(super) fn granted_mana_programs_are_fixed(&self, player_index: usize) -> bool {
+        fn stable_filter(filter: &Value) -> bool {
+            match value_kind(filter) {
+                Some("hasCounter") => false,
+                Some("and" | "or") => filter["operands"]
+                    .as_array()
+                    .is_some_and(|operands| operands.iter().all(stable_filter)),
+                // A type or name a permanent stops having would start the grant.
+                Some("not") => value_kind(&filter["operand"]) == Some("isToken"),
+                _ => membership_filter_supported(filter),
+            }
+        }
+        if !self.has_granted_mana_programs_reaching(player_index) {
+            return true;
+        }
+        let grants_mana = |modifier: &Value| {
+            value_kind(modifier) == Some("grantActivatedAbility")
+                && value_kind(&modifier["ability"]) == Some("manaAbility")
+        };
+        let unconditional = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| &player.battlefield)
+            .flat_map(|permanent| permanent.definition.printed_rules())
+            .filter(|rule| {
+                rule["modifiers"]
+                    .as_array()
+                    .is_some_and(|modifiers| modifiers.iter().any(grants_mana))
+            })
+            .all(|rule| {
+                rule.get("condition").is_none()
+                    && rule
+                        .get("activeWhile")
+                        .is_none_or(|active| value_kind(active) == Some("inZone"))
+            });
+        unconditional
+            && self.permanent_types_are_fixed()
+            && self
+                .checked_granted_mana_static_modifier_sites()
+                .is_ok_and(|sites| {
+                    sites
+                        .iter()
+                        .filter(|site| grants_mana(&site.modifier))
+                        .all(|site| {
+                            let selector = &site.modifier["objects"];
+                            site.modifier.get("condition").is_none()
+                                && (attached_to_self_selector(selector)
+                                    || (selector_shape_supported(selector)
+                                        && stable_filter(&selector["where"])))
+                                && super::mana_postcost_ordered::granted_program_is_fixed(
+                                    &site.modifier["ability"],
+                                )
+                        })
+                })
+    }
+
+    /// The characteristics the active mana grants select their holders by,
+    /// and those the producers writing them select their own objects by.
+    /// `None` when a selector reads something this vocabulary cannot name.
+    fn granted_mana_characteristic_reads(
+        &self,
+        statics: &[(CardInstance, Value)],
+    ) -> Option<BTreeSet<String>> {
+        let mut reads = BTreeSet::new();
+        for (_, modifier) in statics {
+            if value_kind(modifier) == Some("grantActivatedAbility")
+                && !activated_rule_supported(&modifier["ability"])
+                && !attached_to_self_selector(&modifier["objects"])
+                // A grant to objects with a name not chosen yet reaches none.
+                && unbound_choice_required(&modifier["objects"]["where"]) != Some(true)
+                && !filter_reads(&modifier["objects"]["where"], &mut reads)
+            {
+                return None;
+            }
+        }
+        loop {
+            let known = reads.len();
+            for (_, modifier) in statics {
+                if trait_writes(modifier)
+                    .iter()
+                    .any(|write| reads.iter().any(|read| write_reaches_read(write, read)))
+                    && !filter_reads(&modifier["objects"]["where"], &mut reads)
+                {
+                    return None;
+                }
+            }
+            if reads.len() == known {
+                return Some(reads);
+            }
+        }
+    }
+
     pub(super) fn certify_granted_mana_characteristics(&self) -> Result<(), EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         self.validate_granted_mana_static_context()?;
         let statics = self.battlefield_static_modifiers();
+        // A producer whose traits no grant depends on cannot change who has
+        // the granted ability, whatever its selector and its order.
+        let reads = self.granted_mana_characteristic_reads(&statics);
+        let relevant = |modifier: &Value| {
+            reads.as_ref().is_none_or(|reads| {
+                trait_writes(modifier)
+                    .iter()
+                    .any(|write| reads.iter().any(|read| write_reaches_read(write, read)))
+            })
+        };
         let mut writes = BTreeSet::new();
         for modifier in self
             .state
             .rule_modifiers
             .iter()
             .chain(statics.iter().map(|(_, m)| m))
+            .filter(|modifier| relevant(modifier))
         {
             if let Some(write) = trait_write(modifier) {
                 writes.insert(write);
@@ -466,7 +634,7 @@ impl GameEngine {
             }
         }
         let mut replacements = 0;
-        for (_, modifier) in &statics {
+        for (_, modifier) in statics.iter().filter(|(_, modifier)| relevant(modifier)) {
             match value_kind(modifier) {
                 Some("nonbasicLandsBecomeMountains" | "addAllBasicLandTypes") => {
                     return Err(EngineError::new(
@@ -509,10 +677,10 @@ impl GameEngine {
                     ));
                 }
             }
-            if reads.iter().any(|read| {
-                writes.contains(read)
-                    || (read.starts_with("subtype:") && writes.contains("subtype:*"))
-            }) {
+            if reads
+                .iter()
+                .any(|read| writes.iter().any(|write| write_reaches_read(write, read)))
+            {
                 return Err(EngineError::new(
                     "unsupported granted mana effective characteristic selector dependency",
                 ));
@@ -595,6 +763,8 @@ impl GameEngine {
         &self,
         holder: &CardInstance,
     ) -> Result<Vec<AdmittedManaProgram>, EngineError> {
+        // Read-only: its reads of the static modifiers share one collection.
+        let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let mut programs = native_mana_programs(holder);
         if holder.flags.get("phasedOut").copied().unwrap_or(false) {
             return Ok(programs);
@@ -656,9 +826,10 @@ impl GameEngine {
                     "unsupported granted mana recipient context",
                 ));
             }
-            if self.permanent_loses_all_abilities(holder)
-                || self.mana_abilities_replaced_by_land_subtype(holder)
-            {
+            // A land whose subtype was set lost only the abilities of its
+            // rules text, in layer 4; this grant applies in layer 6 (CR
+            // 305.7, 613.1).
+            if self.permanent_loses_all_abilities(holder) {
                 return Err(EngineError::new(
                     "unsupported granted mana ability loss/grant layer order",
                 ));

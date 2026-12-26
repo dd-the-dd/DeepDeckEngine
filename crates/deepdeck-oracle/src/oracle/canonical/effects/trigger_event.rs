@@ -2161,15 +2161,24 @@ fn lower_damage_source_batch(
     lowered: Value,
 ) -> MachineResult<Value> {
     cursor.enter("trigger.dealt-damage.source-batch-support");
+    // `one or more SOURCES deal damage to one or more players` (CR 603.2c):
+    // a player batch recipient (a per-source batch of player recipients)
+    // joins the source batch: one trigger per simultaneous event, not one
+    // per damaged player.
+    let player_batch = lowered["aggregation"].as_str() == Some("oneOrMore")
+        && lowered["recipient"]["kind"].as_str() == Some("player");
     cursor.require(
-        lowered.get("aggregation").is_none() && lowered.get("amount").is_none(),
-        "a damage-source batch without a recipient batch or an amount bound",
+        (lowered.get("aggregation").is_none() || player_batch) && lowered.get("amount").is_none(),
+        "a damage-source batch without a permanent recipient batch or an amount bound",
     )?;
     let mut pattern = json!({
         "kind": "eventPattern",
         "lemma": "dealDamage",
         "aggregation": "sourceBatch",
     });
+    if player_batch {
+        pattern["recipientBatch"] = json!(true);
+    }
     for field in ["source", "recipient", "combatOnly", "noncombatOnly"] {
         if let Some(value) = lowered.get(field) {
             pattern[field] = value.clone();
@@ -2219,6 +2228,29 @@ fn lower_damage_dealt_event(
         }
         DamageRecipient::Player(actor) => {
             json!({"kind": "player", "player": event_actor_player(*actor)})
+        }
+        // `deals combat damage to one or more players` (CR 603.2c): the
+        // generic damage pattern, one trigger per source and simultaneous
+        // event whatever the number of damaged players of the relation.
+        DamageRecipient::PlayerBatch(actor) => {
+            cursor.enter("trigger.dealt-damage.recipient-player-batch-support");
+            cursor.require(
+                complement.amount.is_none(),
+                "a damage amount bound on one recipient",
+            )?;
+            let mut pattern = json!({
+                "kind": "eventPattern",
+                "lemma": "dealDamage",
+                "source": lowered["source"].take(),
+                "recipient": {"kind": "player", "player": event_actor_player(*actor)},
+                "aggregation": "oneOrMore",
+            });
+            for flag in ["combatOnly", "noncombatOnly"] {
+                if let Some(value) = lowered.get(flag) {
+                    pattern[flag] = value.clone();
+                }
+            }
+            return Ok(pattern);
         }
         DamageRecipient::Permanent(query) => {
             let mut recipient = json!({"kind": "permanent"});

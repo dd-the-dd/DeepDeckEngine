@@ -81,7 +81,7 @@ impl GameEngine {
         source: &CardDefinition,
         is_spell: bool,
     ) -> bool {
-        self.battlefield_static_modifiers()
+        self.shared_battlefield_static_modifiers()
             .iter()
             .any(|(grantor, modifier)| {
                 value_kind(modifier) == Some("cantBeTargeted")

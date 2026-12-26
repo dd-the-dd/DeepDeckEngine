@@ -9,8 +9,8 @@ use crate::analytics::{
 use crate::engine::{
     ActionKind, CalculatedPermanentStats, DecisionChoice, DecisionKind, DecisionProvider,
     EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition, GameSetup, GameState,
-    LegalAction, PlayerDeck, RandomAi, decision_number_bounds, deck_card_instance,
-    validate_decision_card_instance_ids,
+    LegalAction, PlayerDeck, PriorityProposal, PriorityProposalRequest, RandomAi,
+    decision_number_bounds, deck_card_instance, validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -28,8 +28,10 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod activity;
 mod exploration;
 
+use activity::SessionActivity;
 pub use exploration::{ForkGameSessionRequest, session_view_with_fingerprint, state_fingerprint};
 use exploration::{ReplayEntry, ReplayPlan};
 
@@ -439,6 +441,8 @@ struct SharedSession {
     /// address of the state it read and the request's id: the spectator
     /// frame of that same decision reads the same borrowed state.
     published_stats: Mutex<Option<PublishedStats>>,
+    /// Who the game is waiting for right now: a player or the Engine.
+    activity: Mutex<SessionActivity>,
 }
 
 type PublishedStats = (usize, String, BTreeMap<String, CalculatedPermanentStats>);
@@ -521,7 +525,12 @@ impl SharedSession {
         }
     }
 
+    fn set_activity(&self, activity: SessionActivity) {
+        *self.activity.lock().expect("session activity lock") = activity;
+    }
+
     fn spectator_frames(&self, after: Option<u64>) -> serde_json::Value {
+        let activity = self.activity.lock().expect("session activity lock").view();
         let stream = self.spectator.lock().expect("spectator stream lock");
         let first = stream
             .frames
@@ -546,7 +555,7 @@ impl SharedSession {
             .last()
             .and_then(|f| f["sequence"].as_u64())
             .unwrap_or(after.unwrap_or(0));
-        serde_json::json!({"frames": frames, "firstSequence": first, "latestSequence": stream.sequence,
+        serde_json::json!({"frames": frames, "activity": activity, "firstSequence": first, "latestSequence": stream.sequence,
             "hasMore": after.is_some() && last < stream.sequence,
             "truncated": after.is_some_and(|cursor| cursor.saturating_add(1) < first)})
     }
@@ -561,6 +570,9 @@ impl SharedSession {
     }
 
     fn publish_decision(&self, state: &GameState, decision: &EngineDecisionRequest) {
+        // The view a person answers from is still the Engine's work: their
+        // time starts once it is published.
+        self.set_activity(SessionActivity::computing());
         let recovery_error = self
             .pending_recovery_error
             .lock()
@@ -579,6 +591,7 @@ impl SharedSession {
         view.target_prompts = GameEngine::offered_target_prompts(state, decision);
         view.decision = Some(decision.clone());
         view.error = recovery_error;
+        self.set_activity(SessionActivity::awaiting(&decision.player_id));
         self.changed.notify_all();
     }
 
@@ -606,6 +619,7 @@ impl SharedSession {
         view.target_prompts = BTreeMap::new();
         view.decision = None;
         view.error = error.or(recovery_error);
+        self.set_activity(SessionActivity::finished());
         self.changed.notify_all();
     }
 
@@ -653,6 +667,16 @@ struct HistoryDecisionProvider<P> {
     inner: P,
     history: Option<HistoryStream>,
     shared: Arc<SharedSession>,
+    /// The rounds of the priority decision the player answers by proposing.
+    proposals: Option<ProposalRecord>,
+}
+
+/// What the player asked before a priority decision was settled: recorded
+/// with the decision, whose options are then only those it opened.
+struct ProposalRecord {
+    decision_id: String,
+    response_time: Duration,
+    proposals: Vec<serde_json::Value>,
 }
 
 impl<P> HistoryDecisionProvider<P> {
@@ -661,7 +685,15 @@ impl<P> HistoryDecisionProvider<P> {
             inner,
             history,
             shared,
+            proposals: None,
         }
+    }
+
+    /// The game now waits for this player's answer.
+    fn await_answer(&self, request: &EngineDecisionRequest) -> Instant {
+        self.shared
+            .set_activity(SessionActivity::awaiting(&request.player_id));
+        Instant::now()
     }
 
     fn publish_decision(
@@ -672,11 +704,18 @@ impl<P> HistoryDecisionProvider<P> {
         response_time: Duration,
         error: Option<String>,
     ) {
+        self.shared.set_activity(SessionActivity::computing());
         self.shared
             .record_spectator(state, Some(request), selected.clone());
         let Some(history) = &self.history else {
             return;
         };
+        let proposals = self
+            .proposals
+            .as_ref()
+            .filter(|record| record.decision_id == request.id);
+        let response_time =
+            response_time + proposals.map_or(Duration::ZERO, |record| record.response_time);
         let observation = serde_json::to_value(project_ai_state(state.clone(), request))
             .expect("player observation serializes");
         let mut payload = serde_json::Map::new();
@@ -689,6 +728,12 @@ impl<P> HistoryDecisionProvider<P> {
             "responseTimeMs".to_string(),
             serde_json::json!(response_time.as_millis().min(u128::from(u64::MAX)) as u64),
         );
+        if let Some(record) = proposals {
+            payload.insert(
+                "priorityProposals".to_string(),
+                serde_json::json!(record.proposals),
+            );
+        }
         if let Some(error) = error {
             payload.insert("error".to_string(), serde_json::Value::String(error));
         }
@@ -707,7 +752,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose(state, request);
         let (selected, error) = match &result {
             Ok(index) => (
@@ -729,7 +774,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<i32, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_number(state, request);
         let (selected, error) = match &result {
             Ok(number) => (serde_json::json!({ "number": number }), None),
@@ -744,7 +789,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_card_instance_ids(state, request);
         let (selected, error) = match &result {
             Ok(card_instance_ids) => (
@@ -762,13 +807,50 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_card_name(state, request);
         let (selected, error) = match &result {
             Ok(card_name) => (serde_json::json!({ "cardName": card_name }), None),
             Err(error) => (serde_json::Value::Null, Some(error.to_string())),
         };
         self.publish_decision(state, request, selected, started.elapsed(), error);
+        result
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        let started = self.await_answer(request.decision);
+        let result = self.inner.propose_priority_action(state, request);
+        self.shared.set_activity(SessionActivity::computing());
+        if request.round == 0 {
+            self.proposals = Some(ProposalRecord {
+                decision_id: request.decision.id.clone(),
+                response_time: Duration::ZERO,
+                proposals: Vec::new(),
+            });
+        }
+        if let Some(record) = self.proposals.as_mut() {
+            record.response_time += started.elapsed();
+            record.proposals.push(match &result {
+                Ok(PriorityProposal::Pass) => serde_json::json!({"kind": "pass"}),
+                Ok(PriorityProposal::Open(source)) => {
+                    serde_json::json!({"kind": "open", "cardInstanceId": source})
+                }
+                Ok(PriorityProposal::Choose(action_id)) => {
+                    serde_json::json!({"kind": "choose", "actionId": action_id})
+                }
+                Ok(PriorityProposal::All) => serde_json::json!({"kind": "all"}),
+                Ok(PriorityProposal::Malformed) => serde_json::json!({"kind": "malformed"}),
+                Err(error) => serde_json::json!({"kind": "error", "error": error.to_string()}),
+            });
+        }
         result
     }
 
@@ -800,7 +882,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        let started = Instant::now();
+        let started = self.await_answer(request);
         let result = self.inner.choose_loop_shortcut_policy(state, request);
         let (selected, error) = match &result {
             Ok(index) => (
@@ -865,6 +947,20 @@ struct InteractiveDecisionProvider {
     consumed_choices: usize,
     exploration_from: Option<usize>,
     imposing_chance: bool,
+    proposal_outcome: Option<ProposalOutcome>,
+}
+
+/// How an agent's proposals for a priority decision ended, kept until the
+/// engine records that decision through `choose`.
+struct ProposalOutcome {
+    decision_id: String,
+    /// The option it settled on, or why the agent failed to answer.
+    answer: Result<ProposedAnswer, String>,
+}
+
+enum ProposedAnswer {
+    Pass,
+    Action(String),
 }
 
 impl InteractiveDecisionProvider {
@@ -958,8 +1054,29 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 });
         }
         if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
-            let observation = project_ai_state(state.clone(), request);
-            let failure = match agent.choose(&observation, request) {
+            let proposed = self
+                .proposal_outcome
+                .take()
+                .filter(|outcome| outcome.decision_id == request.id)
+                .map(|outcome| outcome.answer);
+            let chosen = match proposed {
+                Some(Ok(answer)) => request
+                    .options
+                    .iter()
+                    .position(|action| match &answer {
+                        ProposedAnswer::Pass => action.kind == ActionKind::PassPriority,
+                        ProposedAnswer::Action(action_id) => action.id == *action_id,
+                    })
+                    .ok_or_else(|| {
+                        EngineError::new(format!(
+                            "the proposal settled for {} is not one of its options",
+                            request.id
+                        ))
+                    }),
+                Some(Err(failure)) => Err(EngineError::new(failure)),
+                None => agent.choose(&project_ai_state(state.clone(), request), request),
+            };
+            let failure = match chosen {
                 Ok(choice) => {
                     let action_id = request.options.get(choice).map(|action| action.id.as_str());
                     agent.report_resolution(&request.id, action_id, None);
@@ -1203,6 +1320,47 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 request.id
             ))
         })
+    }
+
+    fn proposes_priority_actions(&self, player_id: &str) -> bool {
+        self.agent_clients
+            .get(player_id)
+            .is_some_and(WebSocketAgent::proposes_priority_actions)
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.proposal_outcome = None;
+        let decision = request.decision;
+        let Some(agent) = self.agent_clients.get_mut(&decision.player_id) else {
+            return Ok(PriorityProposal::All);
+        };
+        let observation = (request.round == 0).then(|| project_ai_state(state.clone(), decision));
+        let proposal = agent.propose(observation.as_ref(), state.turn_number, request);
+        let answer = match &proposal {
+            Ok(PriorityProposal::Pass) => Ok(ProposedAnswer::Pass),
+            Ok(PriorityProposal::Choose(action_id)) => {
+                Ok(ProposedAnswer::Action(action_id.clone()))
+            }
+            Ok(_) => return proposal,
+            Err(error) if Self::agent_clock_expired(error) => return proposal,
+            // A failed agent is not asked again: `choose` falls back to a
+            // random legal action, as after any failed decision.
+            Err(error) => Err(error.to_string()),
+        };
+        let failed = answer.is_err();
+        self.proposal_outcome = Some(ProposalOutcome {
+            decision_id: decision.id.clone(),
+            answer,
+        });
+        if failed {
+            Ok(PriorityProposal::All)
+        } else {
+            proposal
+        }
     }
 
     fn requests_explicit_priority_pass(&self, player_id: &str) -> bool {
@@ -1714,6 +1872,7 @@ impl GameSessionManager {
             pending_recovery_error: Mutex::new(None),
             spectator: Mutex::new(SpectatorFrames::default()),
             published_stats: Mutex::new(None),
+            activity: Mutex::new(SessionActivity::computing()),
             view: Mutex::new(initial_view),
         });
         if let Some(history) = &history {
@@ -1861,6 +2020,7 @@ impl GameSessionManager {
                     consumed_choices: 0,
                     exploration_from,
                     imposing_chance: false,
+                    proposal_outcome: None,
                 };
                 let provider = HistoryDecisionProvider::new(provider, history, Arc::clone(&shared));
                 let mut provider = ObservedDecisionProvider::with_recording(provider, analytics.is_some());

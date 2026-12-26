@@ -100,16 +100,20 @@ pub(super) fn choose_entry_objects_supported(decision: &Value) -> bool {
     }
     match decision["zone"].as_str() {
         Some("battlefield") => card_filter_supported(&decision["where"]),
+        // A printed characteristic (`creature cards`), or a share with the
+        // entering permanent.
         Some("hand") => {
-            object_predicate_eval::resolution_card_share_filter_supported(&decision["where"])
+            card_filter_supported(&decision["where"])
+                || object_predicate_eval::resolution_card_share_filter_supported(&decision["where"])
         }
         _ => false,
     }
 }
 
-/// `sacrificeEntryChoices` / `revealEntryChoices {decisionId, result}`:
-/// performs the counted action on the chosen objects and records how many
-/// it affected under `result` for the entering state that restates it.
+/// `sacrificeEntryChoices` / `revealEntryChoices` / `discardEntryChoices
+/// {decisionId, result}`: performs the counted action on the chosen objects
+/// and records how many it affected under `result` for the entering state
+/// that restates it.
 pub(super) fn entry_counted_action_supported(operation: &Value) -> bool {
     operation["decisionId"].is_string() && operation["result"].is_string()
 }
@@ -262,9 +266,10 @@ impl GameEngine {
         Ok(())
     }
 
-    /// Sacrifices (CR 701.21a) or reveals (CR 701.16a) the chosen objects
-    /// and returns how many the action affected: a permanent that can't be
-    /// sacrificed is not counted (CR 608.2c `this way`).
+    /// Sacrifices (CR 701.21a), reveals (CR 701.16a) or discards (CR 701.9a)
+    /// the chosen objects and returns how many the action affected: a
+    /// permanent that can't be sacrificed is not counted (CR 608.2c `this
+    /// way`).
     pub(super) fn apply_entry_counted_action(
         &mut self,
         card: &CardInstance,
@@ -282,6 +287,7 @@ impl GameEngine {
             .collect::<Vec<_>>();
         let source = Self::entering_replacement_source(card, decision_id);
         let affected = match value_kind(operation) {
+            Some("discardEntryChoices") => self.discard_entry_choices(card, chosen)?,
             Some("sacrificeEntryChoices") => {
                 self.sacrifice_effect_collection(chosen, &[card.controller.clone()], &source)?
             }
@@ -309,5 +315,65 @@ impl GameEngine {
             _ => return Err(EngineError::new("unsupported entry counted action")),
         };
         i64::try_from(affected.len()).map_err(|_| EngineError::new("entry count overflow"))
+    }
+
+    /// CR 614.12, 701.9a: the entering permanent's controller discards the
+    /// chosen cards of their hand as one simultaneous event. Every
+    /// destination (madness, a graveyard replacement) is prepared before the
+    /// first card moves. Returns the cards actually discarded.
+    fn discard_entry_choices(
+        &mut self,
+        card: &CardInstance,
+        chosen: Vec<String>,
+    ) -> Result<Vec<String>, EngineError> {
+        let player_index = self.player_index(&card.controller)?;
+        let mut discards = Vec::new();
+        for id in chosen {
+            if self.state.players[player_index]
+                .hand
+                .iter()
+                .any(|candidate| candidate.instance_id == id)
+            {
+                let destination = self.prepare_discard_destination(&id)?;
+                discards.push((id, destination));
+            }
+        }
+        let scope = self.begin_event_batch();
+        let discarded = self.commit_entry_discards(card, player_index, discards);
+        self.end_event_batch(scope);
+        discarded
+    }
+
+    fn commit_entry_discards(
+        &mut self,
+        card: &CardInstance,
+        player_index: usize,
+        discards: Vec<(
+            String,
+            super::card_zone_transition::PreparedGraveyardDestination,
+        )>,
+    ) -> Result<Vec<String>, EngineError> {
+        let mut discarded = Vec::with_capacity(discards.len());
+        for (id, destination) in discards {
+            let card_index = self.state.players[player_index]
+                .hand
+                .iter()
+                .position(|candidate| candidate.instance_id == id)
+                .ok_or_else(|| EngineError::new("entry discard left the hand"))?;
+            let moved = self.take_zone_card_for_movement(player_index, "hand", card_index)?;
+            self.put_owned_card_into_prepared_graveyard(player_index, moved, destination)?;
+            self.record_event(
+                "cardDiscarded",
+                Some(card.controller.clone()),
+                Some(id.clone()),
+                json!({
+                    "reason": "entryReplacement",
+                    "sourceControllerId": card.controller,
+                }),
+            );
+            self.enqueue_card_discarded_triggers(&card.controller);
+            discarded.push(id);
+        }
+        Ok(discarded)
     }
 }

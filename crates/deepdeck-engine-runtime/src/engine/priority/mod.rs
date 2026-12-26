@@ -6,8 +6,12 @@ mod loop_protocol;
 mod loop_protocol_tests;
 mod loop_replay;
 mod loop_shortcut;
+#[cfg(test)]
+mod loop_stack_tests;
+mod proposals;
 mod window;
 
+pub(in crate::engine) use loop_negotiation::is_damage_shield;
 pub(in crate::engine) use loop_protocol::*;
 pub(in crate::engine) use loop_replay::*;
 pub(in crate::engine) use loop_shortcut::*;

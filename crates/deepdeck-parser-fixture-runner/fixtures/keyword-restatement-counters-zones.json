@@ -1,0 +1,462 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "keyword-restatement-counters-zones",
+  "cases": [
+    {
+      "id": "bleeding-effect-exact",
+      "request": {
+        "cardName": "Bleeding Effect",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{W}{B}",
+        "oracleText": "At the beginning of combat on your turn, creatures you control gain flying until end of turn if a creature card in your graveyard has flying. The same is true for first strike, double strike, deathtouch, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"graveyard\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"doubleStrike\""
+              },
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasKeyword\",\"value\":\"vigilance\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "kutzils-flanker-exact",
+      "request": {
+        "cardName": "Kutzil's Flanker",
+        "typeLine": "Creature — Cat Warrior",
+        "manaCost": "{2}{W}",
+        "oracleText": "Flash\nWhen this creature enters, choose one —\n• Put a +1/+1 counter on this creature for each creature that left the battlefield under your control this turn.\n• You gain 2 life and scry 2.\n• Exile target player's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"event\":\"permanentLeftBattlefield\",\"kind\":\"countEventsThisTurn\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"value\":\"mode3\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "indominus-rex-alpha-exact",
+      "request": {
+        "cardName": "Indominus Rex, Alpha",
+        "typeLine": "Legendary Creature — Dinosaur Mutant",
+        "manaCost": "{1}{U/B}{U/B}{G}{G}",
+        "oracleText": "As Indominus Rex enters, discard any number of creature cards. It enters with a flying counter on it if a card discarded this way has flying. The same is true for first strike, double strike, deathtouch, hexproof, haste, indestructible, lifelink, menace, reach, trample, and vigilance.\nWhen Indominus Rex enters, draw a card for each counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"discardEntryChoices\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"double strike\""
+              },
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasKeyword\",\"value\":\"haste\"}"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countCounters\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "super-adaptoid-exact",
+      "request": {
+        "cardName": "Super-Adaptoid",
+        "typeLine": "Legendary Artifact Creature — Robot Villain",
+        "manaCost": "{2}",
+        "oracleText": "Super-Adaptoid's power is equal to the number of legendary creatures you control.\nWhenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"first strike\""
+              },
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"not\",\"operand\":{\"kind\":\"hasKeyword\",\"value\":\"menace\"}}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ennis-debate-moderator-exact",
+      "request": {
+        "cardName": "Ennis, Debate Moderator",
+        "typeLine": "Legendary Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "When Ennis enters, exile up to one other target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.\nAt the beginning of your end step, if one or more cards were put into exile this turn, put a +1/+1 counter on Ennis.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"event\":\"cardEnteredExile\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-per-permanent-that-left",
+      "request": {
+        "cardName": "Departure Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, draw a card for each permanent that left the battlefield this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"event\":\"permanentLeftBattlefield\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-hand-card-state",
+      "request": {
+        "cardName": "Hand Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your upkeep, if a creature card in your hand has flying, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"zone\":{\"kind\":\"hand\""
+              },
+              {
+                "pointer": "",
+                "contains": "{\"kind\":\"hasKeyword\",\"value\":\"flying\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-single-exiled-card-history",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}",
+        "oracleText": "At the beginning of your end step, if a creature card was put into exile this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"event\":\"cardEnteredExile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"where\":{\"kind\":\"cardTypeContains\",\"value\":\"Creature\"}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-entry-discard-scaled-counters",
+      "request": {
+        "cardName": "Discard Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "As this creature enters, you may discard any number of land cards. This creature enters with two +1/+1 counters on it for each card discarded this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"discardEntryChoices\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"multiply\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-entry-reveal-gated-counter",
+      "request": {
+        "cardName": "Reveal Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "As this creature enters, reveal any number of creature cards from your hand. It enters with a +1/+1 counter on it if a card revealed this way has trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"revealEntryChoices\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countDecisionCardsMatching\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-counter-restatement-without-ellipsis",
+      "request": {
+        "cardName": "Restated Counter Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, choose another target creature. If that creature has flying, put a flying counter on this creature. The same is true for reach and trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"reach\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"counter\":\"trample\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-counter-restatement-of-another-keyword",
+      "request": {
+        "cardName": "Crossed Counter Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, choose another target creature. If that creature has flying, put a haste counter on this creature. Do the same for reach and trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.keyword-restatement.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-restatement-of-a-power-counter",
+      "request": {
+        "cardName": "Power Counter Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, choose another target creature. If that creature has flying, put a +1/+1 counter on this creature. Do the same for reach and trample.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "sequence.keyword-restatement.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entry-condition-restates-another-verb",
+      "request": {
+        "cardName": "Crossed Result Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "As this creature enters, discard any number of creature cards. It enters with a flying counter on it if a card revealed this way has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "replacement.entry-action.gated-counters"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-entry-condition-on-sacrificed-permanents",
+      "request": {
+        "cardName": "Sacrifice Result Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "As this creature enters, sacrifice any number of creatures. It enters with a flying counter on it if a creature sacrificed this way has flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "replacement.entry-action.gated-counters"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-ellipsis-without-a-conjunct",
+      "request": {
+        "cardName": "Bare Ellipsis Probe",
+        "typeLine": "Creature — Bear",
+        "manaCost": "{2}",
+        "oracleText": "When this creature enters, if this creature doesn't, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "traceContainsState": "condition.source.ellipsis-antecedent"
+          }
+        ]
+      }
+    }
+  ]
+}

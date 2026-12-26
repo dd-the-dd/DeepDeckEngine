@@ -67,11 +67,48 @@ impl DecisionProvider for UndeclaredPreviewChoice {
     }
 }
 
+/// The game after the costs of the last previewed activation. The outputs of
+/// one ability (a Treasure's five colors) are declared one by one, and what
+/// its costs do does not depend on the output: they are paid once for all.
+#[derive(Default)]
+pub(super) struct PaidActivationShadow(Option<PaidActivation>);
+
+struct PaidActivation {
+    /// The declaration without its output, and the program it activates.
+    declaration: LegalAction,
+    rule: Option<Value>,
+    origin: Option<granted_mana_program::ManaProgramOrigin>,
+    life_cost: i32,
+    engine: GameEngine,
+    cost_bindings: BTreeMap<String, Value>,
+}
+
+impl PaidActivation {
+    fn declaration(action: &LegalAction) -> LegalAction {
+        let mut declaration = action.clone();
+        declaration.id.clear();
+        declaration.label.clear();
+        for output in ["manaProduced", "manaDeclaredOutput", "manaSpendRestriction"] {
+            declaration.decisions.remove(output);
+        }
+        declaration
+    }
+
+    fn pays(&self, declaration: &LegalAction, rule: Option<&Value>, declared: &ManaChoice) -> bool {
+        self.life_cost == declared.life_cost
+            && self.origin == declared.origin
+            && self.rule.as_ref() == rule
+            && self.declaration == *declaration
+    }
+}
+
 impl GameEngine {
+    /// `paid` must only be shared by previews of the same engine state.
     pub(super) fn postcost_choices_for_declared_action(
         &self,
         action: &LegalAction,
         declared: &ManaChoice,
+        paid: &mut PaidActivationShadow,
     ) -> Result<PostcostManaPreview, EngineError> {
         let source_id = action
             .card_instance_id
@@ -93,8 +130,22 @@ impl GameEngine {
                 .flatten()
                 .any(|cost| value_kind(cost) == Some("tap"))
         });
+        let source_history = rule.is_some_and(mana_postcost::source_history_required);
+        let declaration = (!source_history).then(|| PaidActivation::declaration(action));
+        if let Some(declaration) = &declaration
+            && let Some(paid) = &paid.0
+            && paid.pays(declaration, rule, declared)
+        {
+            let mut runtime_source = mana_postcost::immediate_runtime_source(action, &source);
+            runtime_source.decisions.extend(paid.cost_bindings.clone());
+            return paid
+                .engine
+                .resolve_postcost_mana_choices(rule, declared, &runtime_source)
+                .map(PostcostManaPreview::Complete);
+        }
         let mut shadow = self.clone();
         let mut provider = UndeclaredPreviewChoice::default();
+        let mut paid_bindings = None;
         let mut project = |engine: &mut GameEngine, context: Option<usize>| {
             // Read before the costs remove the sacrificed permanents.
             let cost_bindings = engine.mana_cost_object_bindings(rule, action);
@@ -113,10 +164,11 @@ impl GameEngine {
                 Some(index) => engine.immediate_source_context(index)?,
                 None => mana_postcost::immediate_runtime_source(action, &source),
             };
-            runtime_source.decisions.extend(cost_bindings);
+            runtime_source.decisions.extend(cost_bindings.clone());
+            paid_bindings = Some(cost_bindings);
             engine.resolve_postcost_mana_choices(rule, declared, &runtime_source)
         };
-        let result = if rule.is_some_and(mana_postcost::source_history_required) {
+        let result = if source_history {
             shadow.with_immediate_source_context(action, &source, |engine, context| {
                 project(engine, Some(context))
             })
@@ -128,6 +180,16 @@ impl GameEngine {
         // numeric/context error before a requested choice as deferral.
         if let Some(request_id) = provider.requested {
             return Ok(PostcostManaPreview::DeferredNeedsProvider { request_id });
+        }
+        if let (Some(declaration), Some(cost_bindings)) = (declaration, paid_bindings) {
+            paid.0 = Some(PaidActivation {
+                declaration,
+                rule: rule.cloned(),
+                origin: declared.origin.clone(),
+                life_cost: declared.life_cost,
+                engine: shadow,
+                cost_bindings,
+            });
         }
         result.map(PostcostManaPreview::Complete)
     }

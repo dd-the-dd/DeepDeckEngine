@@ -70,7 +70,7 @@ impl GameEngine {
             .iter_mut()
             .flat_map(|player| &mut player.cards)
         {
-            adventure::restore_adventurer_characteristics(card);
+            adventure::restore_linked_spell_card_characteristics(card);
         }
         if !(2..=4).contains(&setup.players.len()) {
             return Err(EngineError::new(
@@ -84,6 +84,22 @@ impl GameEngine {
         for player in &setup.players {
             if player.id.is_empty() || !player_ids.insert(player.id.clone()) {
                 return Err(EngineError::new("player IDs must be non-empty and unique"));
+            }
+            // A card that arrives without its type would be playable as nothing the
+            // rules know: free to cast, and a permanent whatever it really is.
+            let untyped = player
+                .cards
+                .iter()
+                .filter(|card| !card.is_token && !card.is_game_piece && !has_a_card_type(card))
+                .map(|card| card.name.as_str())
+                .collect::<BTreeSet<_>>();
+            if !untyped.is_empty() {
+                return Err(EngineError::new(format!(
+                    "{} has {} cards without a card type (CR 205.2a), so they cannot be played by the rules: {}",
+                    player.name,
+                    untyped.len(),
+                    untyped.into_iter().take(5).collect::<Vec<_>>().join(", ")
+                )));
             }
             if player
                 .cards
