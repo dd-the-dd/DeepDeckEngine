@@ -2134,6 +2134,26 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
     // target is a player, so `they` / `that player` names that target. A
     // damage action without such a slot publishes no player, and the
     // pronoun reader fails explicitly.
+    // `If a permanent's ability is countered this way, activated abilities
+    // of that permanent ...` (CR 113.7, 608.2c): the governed branch runs
+    // only when the counter action recorded the ability's source, so `that
+    // permanent` names that recorded battlefield permanent.
+    if let Some(reader) = super::countered_permanent_ability_reader(condition) {
+        publish_produced_antecedent(
+            cursor,
+            ObjectSubjectAntecedent {
+                reference: PermanentEffectReference::ActionResult(super::ActionResultReference {
+                    effect_index: reader,
+                    permanent: true,
+                }),
+                selector: Some(TargetSelector::Object(ObjectPredicate::ObjectKind(
+                    ObjectKind::Permanent,
+                ))),
+            },
+            ObjectProducer::PreposedCondition,
+        );
+        return;
+    }
     if super::is_damaged_player_condition(condition) {
         let mut environment = installed_binding_environment(cursor);
         if let Some(damaged) = environment.damaged_target.clone() {

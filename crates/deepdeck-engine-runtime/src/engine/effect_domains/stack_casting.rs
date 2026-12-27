@@ -67,6 +67,11 @@ fn supports_known_effect(effect: &Value) -> bool {
         Some("counterStackObject") => {
             target_reference_supported(&effect["object"])
                 && effect.get("exileInstead").is_none_or(Value::is_boolean)
+                // `bind` records the battlefield permanent whose activated
+                // or triggered ability the action countered (CR 113.7,
+                // 701.6a): empty for a spell or an ability it did not
+                // counter.
+                && effect.get("bind").is_none_or(Value::is_string)
         }
         Some("counterOpponentStackObjects") => effect["bindCountAs"].is_string(),
         Some("suspendStackItem") => {
@@ -502,15 +507,43 @@ impl GameEngine {
                 }
             }
             Some("counterStackObject") => {
+                let mut countered_source = Vec::new();
                 if let Some(TargetRef::StackObject { stack_id }) =
                     self.resolve_target(&effect["object"], stack_object, bindings)
                 {
+                    // The source of an activated or triggered ability (CR
+                    // 113.7) is read before the ability leaves the stack.
+                    let ability_source = self
+                        .state
+                        .stack
+                        .iter()
+                        .find(|object| object.id == stack_id)
+                        .filter(|object| {
+                            matches!(
+                                object.ability_kind.as_deref(),
+                                Some("activatedAbility" | "triggeredAbility")
+                            )
+                        })
+                        .map(|object| object.card.instance_id.clone());
                     self.counter_stack_object(
                         &stack_id,
                         &stack_object.card.instance_id,
                         &stack_object.controller,
                         effect["exileInstead"].as_bool().unwrap_or(false),
                     )?;
+                    let countered = !self.state.stack.iter().any(|object| object.id == stack_id);
+                    if countered
+                        && let Some(source) = ability_source
+                        && self.permanent_position(&source).is_some()
+                    {
+                        countered_source.push(source);
+                    }
+                }
+                if let Some(binding_id) = effect["bind"].as_str() {
+                    bindings.insert(
+                        binding_id.to_string(),
+                        RuntimeBinding::Objects(countered_source),
+                    );
                 }
             }
             Some("counterOpponentStackObjects") => {

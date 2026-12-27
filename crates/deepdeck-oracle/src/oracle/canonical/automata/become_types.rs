@@ -80,7 +80,12 @@ pub(in crate::oracle::canonical) enum ChosenSubtypeClass {
     /// `becomes that type` / `becomes the chosen type`: the type an earlier
     /// `choose` instruction of the same program chose (CR 608.2d). The
     /// producer owns its class; the effect sequence binds the reference.
+    /// `the first chosen type` is the same reference.
     ProgramChoice,
+    /// `becomes the second chosen type`: the type of that rank among the
+    /// coordinated choices of the same program (`choose a land type and a
+    /// basic land type`, CR 608.2d). The rank is at least 2.
+    ProgramChoiceOrdinal(u8),
 }
 
 /// Characteristics stated by `with ...`, or by a coordinated `has`/`loses`/
@@ -175,9 +180,12 @@ impl<Subject> BecomeTypesNode<Subject> {
     /// is read, not declared.
     pub(in crate::oracle::canonical) fn declares_resolution_choice(&self) -> bool {
         matches!(self.colors, Some(ColorComplementNode::Chosen(_)))
-            || self
-                .chosen_subtype
-                .is_some_and(|chosen| chosen != ChosenSubtypeClass::ProgramChoice)
+            || self.chosen_subtype.is_some_and(|chosen| {
+                !matches!(
+                    chosen,
+                    ChosenSubtypeClass::ProgramChoice | ChosenSubtypeClass::ProgramChoiceOrdinal(_)
+                )
+            })
     }
 
     /// The base power/toughness from either Oracle position.
@@ -793,6 +801,21 @@ fn recognize_type_retention_clause<Subject>(
 /// After a complement without type nouns (a color set, a chosen subtype):
 /// the retention clause `in addition to its other colors|types` when it
 /// follows, else the coordination of further verbs.
+/// The rank an ordinal word at `offset` gives a chosen type (`first`,
+/// `second`), as in `the second chosen type`.
+pub(in crate::oracle::canonical) fn chosen_type_ordinal(
+    cursor: &OracleTokenCursor<'_>,
+    offset: usize,
+) -> Option<u8> {
+    if word_at(cursor, offset, "first") {
+        Some(1)
+    } else if word_at(cursor, offset, "second") {
+        Some(2)
+    } else {
+        None
+    }
+}
+
 fn retention_or_coordination(cursor: &OracleTokenCursor<'_>) -> BecomeTypesState {
     if word_at(cursor, 0, "in") && word_at(cursor, 1, "addition") {
         BecomeTypesState::Retention
@@ -891,18 +914,34 @@ fn run_become_frame<'tokens, Subject: Clone>(
                     || (word_at(cursor, 0, "the")
                         && word_at(cursor, 1, "chosen")
                         && word_at(cursor, 2, "type"))
+                    || (word_at(cursor, 0, "the")
+                        && chosen_type_ordinal(cursor, 1).is_some()
+                        && word_at(cursor, 2, "chosen")
+                        && word_at(cursor, 3, "type"))
                 {
                     cursor.enter("effect.become-types.chosen-type-anaphor");
                     cursor.require(
                         change.chosen_subtype.is_none() && !change.names_types(),
                         "one chosen type, without other stated types",
                     )?;
-                    if word_at(cursor, 0, "that") {
+                    let ordinal = if word_at(cursor, 0, "that") {
                         cursor.consume_phrase(&["that", "type"])?;
+                        1
+                    } else if let Some(ordinal) = chosen_type_ordinal(cursor, 1) {
+                        // `the first chosen type`, `the second chosen type`:
+                        // one of the program's coordinated type choices.
+                        let raw = cursor.peek_ahead(1).unwrap_or_default().to_string();
+                        cursor.consume_phrase(&["the", raw.as_str(), "chosen", "type"])?;
+                        ordinal
                     } else {
                         cursor.consume_phrase(&["the", "chosen", "type"])?;
-                    }
-                    change.chosen_subtype = Some(ChosenSubtypeClass::ProgramChoice);
+                        1
+                    };
+                    change.chosen_subtype = Some(if ordinal == 1 {
+                        ChosenSubtypeClass::ProgramChoice
+                    } else {
+                        ChosenSubtypeClass::ProgramChoiceOrdinal(ordinal)
+                    });
                     retention_or_coordination(cursor)
                 } else if word_at(cursor, 0, "the")
                     && (word_at(cursor, 1, "creature") || word_at(cursor, 1, "basic"))

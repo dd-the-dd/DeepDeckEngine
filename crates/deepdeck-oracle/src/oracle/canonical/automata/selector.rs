@@ -5940,6 +5940,11 @@ fn chosen_creature_type_qualifier_length(cursor: &OracleTokenCursor<'_>) -> Opti
     }
     let determiner = if word(1, "the") && word(2, "chosen") {
         3
+    } else if word(1, "the") && word(2, "first") && word(3, "chosen") {
+        // `of the first chosen type`: the first of coordinated type choices
+        // is the program's chosen type (`choose a land type and a basic
+        // land type`); the program binds it to that choice.
+        4
     } else if word(1, "that") {
         2
     } else {

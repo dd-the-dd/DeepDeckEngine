@@ -6,6 +6,7 @@
 //! Clause    := SUBJECT Predicate
 //!            | "All creatures able to block" SUBJECT DURATION "do so" -- CR 509.1c
 //!            | "its activated abilities can't be activated" DURATION   -- CR 602.5
+//!            | "activated abilities of" SUBJECT "can't be activated" DURATION
 //!            | "your life total can't change" DURATION                  -- CR 119.3
 //! Predicate := (phases|phase) "out"                         -- CR 702.26b
 //!            | (becomes|become) "blocked"                   -- CR 509.1h
@@ -172,6 +173,40 @@ fn recognize_activation_prohibition(
         .peek()
         .ok_or_else(|| cursor.fail("`can't`"))?
         .to_owned();
+    cursor.consume(&prohibition)?;
+    cursor.consume_phrase(&["be", "activated"])?;
+    cursor.enter("rule-change.activation-prohibition.duration");
+    let duration =
+        recognize_trailing_or_supplied_duration(cursor, context.preposed_duration.as_ref())?;
+    cursor.require(
+        duration != EffectDurationNode::Indefinite,
+        "a duration for the activation prohibition (`this turn`, `until your next turn`)",
+    )?;
+    Ok(RuleChangeNode::ActivationProhibition { objects, duration })
+}
+
+/// `activated abilities of OPERAND can't be activated DURATION` (CR
+/// 602.5): the owner of the abilities is the shared contextual permanent
+/// operand (`that permanent`, `target creature`, an anaphor a preposed
+/// condition published), not a pronoun. The rule and its lowering are the
+/// `its activated abilities` form's; only the owner phrase differs.
+fn recognize_possessed_activation_prohibition(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+    context: &EffectRecognitionContext,
+) -> MachineResult<RuleChangeNode> {
+    cursor.enter("rule-change.activation-prohibition.possessed");
+    cursor.consume_phrase(&["activated", "abilities", "of"])?;
+    cursor.enter("rule-change.activation-prohibition.possessed.owner");
+    let objects =
+        recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)?;
+    cursor.enter("rule-change.activation-prohibition");
+    cursor.require(
+        prohibition_word_at(cursor, 0) && word_at(cursor, 1, "be") && word_at(cursor, 2, "activated"),
+        "`can't be activated`",
+    )?;
+    let prohibition = cursor.peek().unwrap_or_default().to_owned();
     cursor.consume(&prohibition)?;
     cursor.consume_phrase(&["be", "activated"])?;
     cursor.enter("rule-change.activation-prohibition.duration");
@@ -403,6 +438,15 @@ pub(in crate::oracle::canonical) fn try_recognize_object_rule_clause(
     if word_at(cursor, 0, "its") && activation_prohibition_at(cursor, 1) {
         return claimed(cursor, |cursor| {
             recognize_activation_prohibition(cursor, context).map(LocalEffectNode::RuleChange)
+        });
+    }
+    if word_at(cursor, 0, "activated")
+        && word_at(cursor, 1, "abilities")
+        && word_at(cursor, 2, "of")
+    {
+        return claimed(cursor, |cursor| {
+            recognize_possessed_activation_prohibition(cursor, name_links, name_failure, context)
+                .map(LocalEffectNode::RuleChange)
         });
     }
     if life_total_lock_starts(cursor) {

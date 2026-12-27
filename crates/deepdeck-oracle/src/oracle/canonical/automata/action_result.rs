@@ -751,6 +751,10 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// distinct players the nearest earlier damage action actually dealt
     /// damage to (prevented damage is not dealt, CR 615.1).
     DamagedPlayers,
+    /// `a permanent's ability is countered this way` (CR 113.7, 701.6a):
+    /// the battlefield permanents whose activated or triggered ability the
+    /// nearest earlier counter action countered (at most one).
+    CounteredPermanentSources,
     /// `the result`, `the flip`, `you win` (a clash): a quantity of the
     /// latest random or contested outcome (`keyword_action.rs`), read from
     /// that outcome's definite binding rather than a producer search.
@@ -807,13 +811,14 @@ impl ActionResultField {
 }
 
 impl ActionResultQuantity {
-    pub(in crate::oracle::canonical) const ALL: [Self; 6] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 7] = [
         Self::LifeLost,
         Self::ObjectCount,
         Self::Amount,
         Self::ExcessDamage,
         Self::DamageDealt,
         Self::DamagedPlayers,
+        Self::CounteredPermanentSources,
     ];
 
     pub(in crate::oracle::canonical) const fn ir_name(&self) -> &'static str {
@@ -825,6 +830,7 @@ impl ActionResultQuantity {
             Self::ExcessDamage => "excessDamage",
             Self::DamageDealt => "damageDealt",
             Self::DamagedPlayers => "damagedPlayers",
+            Self::CounteredPermanentSources => "counteredPermanentSources",
             Self::RandomResult(_) => "randomResult",
             Self::GreatestPerPlayer(_) => "greatestPerPlayer",
         }
@@ -895,6 +901,11 @@ impl ActionResultQuantity {
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
             (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
             (Self::DamagedPlayers, "dealDamage") => Some(ActionResultField::DamagedPlayers),
+            // `counterStackObject.bind` records the battlefield permanent
+            // whose ability it countered, none for a spell.
+            (Self::CounteredPermanentSources, "counterStackObject") => {
+                Some(ActionResultField::Objects)
+            }
             _ => None,
         }
     }
@@ -2057,6 +2068,76 @@ pub(in crate::oracle::canonical) fn recognize_damaged_player_condition_atom(
         operator: super::NumericComparisonOperator::GreaterThan,
         right: ConditionNumber::Integer(0),
     }))
+}
+
+/// Lexical lookahead for `a permanent's ability is|was countered this way`.
+pub(in crate::oracle::canonical) fn countered_permanent_ability_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    word_is(cursor, 0, "a")
+        && (word_is(cursor, 1, "permanent's") || word_is(cursor, 1, "permanent\u{2019}s"))
+        && word_is(cursor, 2, "ability")
+        && (word_is(cursor, 3, "is") || word_is(cursor, 3, "was"))
+        && word_is(cursor, 4, "countered")
+}
+
+/// `a permanent's ability is countered this way` (CR 113.7, 701.6a): the
+/// nearest earlier counter action of the program countered an activated or
+/// triggered ability whose source is still a battlefield permanent. The
+/// program lowering binds that action's `bind` or fails; the first action
+/// of a program has none. The governed branch names that permanent (`that
+/// permanent`) through `publish_preposed_condition_antecedent`.
+pub(in crate::oracle::canonical) fn recognize_countered_permanent_ability_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.countered-ability.subject");
+    cursor.require(
+        countered_permanent_ability_condition_starts(cursor),
+        "`a permanent's ability is countered`",
+    )?;
+    for _ in 0..5 {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.countered-ability.scope");
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("condition.countered-ability.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier counter action of this program whose countered ability the condition reads",
+    )?;
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: ActionResultQuantity::CounteredPermanentSources,
+        }),
+        operator: super::NumericComparisonOperator::GreaterThan,
+        right: ConditionNumber::Integer(0),
+    }))
+}
+
+/// The reader effect of a countered-permanent-ability condition
+/// (`recognize_countered_permanent_ability_condition_atom`), when
+/// `condition` is exactly that atom.
+pub(in crate::oracle::canonical) fn countered_permanent_ability_reader(
+    condition: &super::ConditionNode,
+) -> Option<usize> {
+    match condition {
+        super::BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+            left:
+                ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+                    reader_effect,
+                    quantity: ActionResultQuantity::CounteredPermanentSources,
+                }),
+            ..
+        })) => Some(*reader_effect),
+        _ => None,
+    }
 }
 
 /// Whether `condition` is exactly one damaged-player count
