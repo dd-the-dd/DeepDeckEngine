@@ -2,8 +2,8 @@
 //! (CR 106.8, 614.1a):
 //!
 //! ```text
-//! if TAPPING LANDS for mana , it produces PRODUCED instead of any other type
-//!     [and amount] .
+//! if TAPPING LANDS for [N or more] mana , it produces PRODUCED instead of
+//!     any other type [and amount] .
 //! TAPPING  := (a player taps | you tap) LANDS | LANDS is tapped
 //! PRODUCED := {SYMBOL} | TYPE mana | [one] mana of a color of your choice
 //! ```
@@ -46,6 +46,20 @@ pub(in crate::oracle::canonical) struct LandManaReplacementNode {
     pub produced: ReplacementManaNode,
     /// `instead of any other type and amount`: exactly one mana.
     pub one_mana: bool,
+    /// `tapped for N or more mana`: only a production of at least N mana
+    /// (N >= 2) is replaced.
+    pub minimum_amount: Option<u32>,
+}
+
+/// The width of `N or more` at `offset` (a number word or digit of at least
+/// two), with its value.
+fn minimum_amount_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(u32, usize)> {
+    let value = cursor
+        .peek_ahead(offset)
+        .and_then(super::super::parse_number_word)
+        .and_then(|value| u32::try_from(value).ok())?;
+    (value >= 2 && word_at(cursor, offset + 1, "or") && word_at(cursor, offset + 2, "more"))
+        .then_some((value, 3))
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -73,11 +87,12 @@ pub(in crate::oracle::canonical) fn land_mana_replacement_starts_at(
     (offset + 1..)
         .take_while(|index| cursor.peek_ahead(*index).is_some_and(|raw| raw != "."))
         .any(|index| {
+            let amount = minimum_amount_at(cursor, index + 1).map_or(0, |(_, width)| width);
             word_at(cursor, index, "for")
-                && word_at(cursor, index + 1, "mana")
-                && word_at(cursor, index + 2, ",")
-                && word_at(cursor, index + 3, "it")
-                && word_at(cursor, index + 4, "produces")
+                && word_at(cursor, index + 1 + amount, "mana")
+                && word_at(cursor, index + 2 + amount, ",")
+                && word_at(cursor, index + 3 + amount, "it")
+                && word_at(cursor, index + 4 + amount, "produces")
         })
 }
 
@@ -159,7 +174,13 @@ pub(in crate::oracle::canonical) fn recognize_land_mana_replacement(
     cursor.consume("if")?;
     let (tapper, lands) = recognize_tapping(cursor)?;
     cursor.enter("land-mana.event");
-    cursor.consume_phrase(&["for", "mana", ",", "it", "produces"])?;
+    cursor.consume("for")?;
+    let minimum_amount = minimum_amount_at(cursor, 0);
+    if let Some((_, width)) = minimum_amount {
+        cursor.enter("land-mana.event.minimum-amount");
+        cursor.advance_to(cursor.position() + width)?;
+    }
+    cursor.consume_phrase(&["mana", ",", "it", "produces"])?;
     let (produced, one) = recognize_produced(cursor)?;
     cursor.enter("land-mana.instead");
     cursor.consume_phrase(&["instead", "of", "any", "other", "type"])?;
@@ -179,5 +200,6 @@ pub(in crate::oracle::canonical) fn recognize_land_mana_replacement(
         lands,
         produced,
         one_mana,
+        minimum_amount: minimum_amount.map(|(value, _)| value),
     })
 }

@@ -988,7 +988,16 @@ fn lower_action_outcome(
     };
     let optional = player.is_some();
     let mut lowered =
-        lower_gated_outcome(cursor, player, effects, result, outcome, body, otherwise)?;
+        lower_gated_outcome(
+            cursor,
+            player,
+            effects,
+            result,
+            outcome,
+            body,
+            otherwise,
+            &declarations,
+        )?;
     if let Some((mut install, delayed)) = delayed {
         super::extend_delayed_step_trigger(
             cursor,
@@ -1026,6 +1035,7 @@ fn lower_action_outcome(
 /// that branch runs the declined outcome (CR 608.2c). A permission written
 /// inside the producing sentence (`If COND, you may ACTION.`) is the
 /// optional instruction's own.
+#[allow(clippy::too_many_arguments)]
 fn lower_gated_outcome(
     cursor: &mut OracleTokenCursor<'_>,
     player: Option<Value>,
@@ -1034,6 +1044,7 @@ fn lower_gated_outcome(
     outcome: PerformanceOutcome,
     body: LoweredEffectSequence,
     otherwise: Option<LoweredEffectSequence>,
+    declarations: &[Value],
 ) -> MachineResult<LoweredEffectSequence> {
     if player.is_none()
         && let [gate] = effects.as_slice()
@@ -1050,7 +1061,16 @@ fn lower_gated_outcome(
         };
         let mut gate = gate.clone();
         let inner =
-            lower_gated_outcome(cursor, None, then.clone(), result, outcome, body, otherwise)?;
+            lower_gated_outcome(
+                cursor,
+                None,
+                then.clone(),
+                result,
+                outcome,
+                body,
+                otherwise,
+                declarations,
+            )?;
         gate["then"] = Value::Array(inner.effects);
         gate["else"] = Value::Array(when_false.unwrap_or_default());
         return Ok(LoweredEffectSequence {
@@ -1087,6 +1107,7 @@ fn lower_gated_outcome(
             outcome,
             body,
             otherwise,
+            declarations,
         )?;
         let mut program = prefix;
         program.extend(lowered.effects);
@@ -1116,6 +1137,7 @@ fn lower_gated_outcome(
                 inner.clone(),
                 result,
                 body,
+                declarations,
             );
         }
         // Another player's permission (`defending player may pay {U}. If
@@ -1136,7 +1158,7 @@ fn lower_gated_outcome(
         return lower_optional_action(cursor, player, inner, outcome, body, otherwise);
     }
     if let Some(result) = result {
-        return lower_reflexive_result(cursor, player, effects, result, body);
+        return lower_reflexive_result(cursor, player, effects, result, body, declarations);
     }
     // `Pay {3}{U}{U}. If you don't, ...` (CR 118.12): the controller is
     // never forced to pay mana, so the written payment instruction is the
@@ -1205,6 +1227,7 @@ fn lower_reflexive_result(
     mut effects: Vec<Value>,
     result: &ReflexiveResultNode,
     body: LoweredEffectSequence,
+    declarations: &[Value],
 ) -> MachineResult<LoweredEffectSequence> {
     cursor.enter("lower.program.reflexive-result.producer");
     // The nearest action of the instruction that runs the restated verb.
@@ -1217,6 +1240,7 @@ fn lower_reflexive_result(
     cursor.require(
         result.one_or_more
             || affects_one_object(&effects[position])
+            || moves_one_declared_target(declarations, &effects[position])
             || moves_one_bound_library_top_card(&effects[..position], &effects[position])
             || moves_one_chosen_card(&effects[..position], &effects[position]),
         "a single affected object for a singular reflexive event (`a`/`an`), or `one or more`",
@@ -1315,6 +1339,22 @@ fn affects_one_object(member: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// True when `member` moves or exiles the cards of one target declaration
+/// of the instruction that declares at most one target (`exile target card
+/// from a graveyard`): at most one card moves (CR 115.1, 603.12).
+fn moves_one_declared_target(declarations: &[Value], member: &Value) -> bool {
+    let one = |bound: &Value| bound.as_u64() == Some(1) || bound["value"].as_u64() == Some(1);
+    matches!(
+        member["kind"].as_str(),
+        Some("exileTargetCards" | "moveCards")
+    ) && member["cards"]["kind"] == "chosenTargets"
+        && declarations.iter().any(|declaration| {
+            declaration["kind"] == "chooseTargets"
+                && declaration["id"] == member["cards"]["id"]
+                && one(&declaration["maximum"])
+        })
 }
 
 /// True when `member` moves the cards an earlier `bind` of `before` fixed

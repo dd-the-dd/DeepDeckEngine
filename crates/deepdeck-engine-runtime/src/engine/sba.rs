@@ -14,10 +14,12 @@ impl GameEngine {
         // All state-based actions of one pass happen simultaneously (CR 704.3).
         // CR 113.6: card-population grants follow their populations.
         self.refresh_card_rule_grants();
+        self.refresh_card_color_effects();
         let scope = self.begin_event_batch();
         let result = self.check_state_based_actions_pass_in_batch(provider);
         self.end_event_batch(scope);
         self.refresh_card_rule_grants();
+        self.refresh_card_color_effects();
         result
     }
 

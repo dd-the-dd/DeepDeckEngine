@@ -1064,17 +1064,21 @@ pub(super) fn record_mana_spent_flags(
 }
 
 /// `manaSpentToCast { spell, symbol? }`: the mana of one symbol, or all the
-/// mana, spent to cast a spell. `spell` is the ability's own source or the
-/// spell a cast trigger observed.
+/// mana, spent to cast a spell. `spell` is the ability's own source, the
+/// spell a cast trigger observed, or a declared target (read only while the
+/// targeting spell or ability resolves).
 pub(super) fn mana_spent_to_cast_supported(expression: &Value) -> bool {
-    matches!(
-        value_kind(&expression["spell"]),
-        Some("self" | "triggeringSpell")
-    ) && expression.get("symbol").is_none_or(|symbol| {
-        symbol
-            .as_str()
-            .is_some_and(|symbol| SPENT_MANA_SYMBOLS.contains(&symbol))
-    })
+    let spell_supported = match value_kind(&expression["spell"]) {
+        Some("self" | "triggeringSpell") => true,
+        Some("chosenTarget") => expression["spell"]["id"].is_string(),
+        _ => false,
+    };
+    spell_supported
+        && expression.get("symbol").is_none_or(|symbol| {
+            symbol
+                .as_str()
+                .is_some_and(|symbol| SPENT_MANA_SYMBOLS.contains(&symbol))
+        })
 }
 
 /// The amount a cast record answers: one symbol's count, or the total.
@@ -1185,7 +1189,38 @@ impl GameEngine {
                 symbol,
             ),
             Some("triggeringSpell") => triggering_spell_mana_spent(&stack_object.decisions, symbol),
+            Some("chosenTarget") => {
+                self.chosen_target_mana_spent(&expression["spell"], stack_object, symbol)
+            }
             _ => None,
+        }
+    }
+
+    /// The cast record of a declared target (`Counter target spell if no
+    /// mana was spent to cast it`, CR 601.2h): a targeted spell's own cast
+    /// decisions, or a targeted permanent's record. A target that is gone
+    /// or is an ability has no record (`None`).
+    fn chosen_target_mana_spent(
+        &self,
+        reference: &Value,
+        stack_object: &StackObject,
+        symbol: Option<&str>,
+    ) -> Option<i32> {
+        match stack_object.targets.get(reference["id"].as_str()?)? {
+            TargetRef::StackObject { stack_id } => {
+                let spell = self
+                    .state
+                    .stack
+                    .iter()
+                    .find(|candidate| candidate.id == *stack_id)
+                    .filter(|candidate| stack_object_is_spell(candidate))?;
+                Some(counted_from_cast_decisions(&spell.decisions, symbol))
+            }
+            TargetRef::Permanent { instance_id } => {
+                let (player, index) = self.permanent_position(instance_id)?;
+                counted_from_permanent_record(&self.state.players[player].battlefield[index], symbol)
+            }
+            TargetRef::Player { .. } | TargetRef::Card { .. } => None,
         }
     }
 }

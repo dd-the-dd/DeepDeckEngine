@@ -1935,8 +1935,22 @@ fn recognize_mana_spent_amount(
     if color.is_some() {
         consume_current(cursor)?;
     }
+    // `colored mana` totals the five colors (CR 105.1).
+    let colored = color.is_none() && word_is(cursor, 0, "colored");
+    if colored {
+        cursor.consume("colored")?;
+    }
     cursor.enter("condition.cast.mana-spent.noun");
     cursor.consume("mana")?;
+    if colored {
+        cursor.enter("condition.cast.mana-spent.colored");
+        cursor.require(
+            !word_is(cursor, 0, "of"),
+            "colored mana without a same-color restriction",
+        )?;
+        let (operator, value) = threshold_comparison(threshold);
+        return Ok(ManaSpentAmount::Colored { operator, value });
+    }
     if color.is_none() && word_is(cursor, 0, "of") {
         // `at least three mana of the same color`: some one color reaches
         // the bound; the color itself is not named.
@@ -2016,6 +2030,16 @@ fn recognize_cast_spell_reference(
             // if {C} was spent to cast it`).
             _ => resolve_cast_record_pronoun(cursor, context)?,
         };
+        // A singular target the program declared keeps its own cast record
+        // (`Counter target spell if no mana was spent to cast it`, CR
+        // 601.2h), read while the program resolves.
+        if context.program.is_some()
+            && context.scope == ConditionScope::Program
+            && let ConditionObjectReference::Permanent(PermanentEffectReference::Target(binding)) =
+                reference
+        {
+            return Ok(CastSpellReference::DeclaredTarget(binding));
+        }
         cursor.enter("condition.cast.mana-spent.source-pronoun");
         cursor.require(
             reference == ConditionObjectReference::SOURCE,
@@ -4456,6 +4480,16 @@ fn recognize_participle_subject(
     let nominal = plain_nominal_at(cursor, 0)
         .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
     consume_current(cursor)?;
+    // `the revealed land card`: a card type restated with the card domain
+    // noun names the same nominal (CR 205.2a); the card domain adds nothing
+    // the card type does not already state for a card result.
+    if matches!(nominal, TargetNominal::CardType(_))
+        && word_is(cursor, 0, "card")
+        && plain_nominal_at(cursor, 0).is_some()
+    {
+        cursor.enter("condition.sentence.object.participle-card-noun");
+        cursor.consume("card")?;
+    }
     cursor.enter("condition.sentence.object.participle-antecedent");
     if let Some(program) = context.program {
         let environment = condition_binding_environment(cursor, program.effects);

@@ -215,6 +215,11 @@ pub(in crate::oracle::canonical) struct SpellPopulationCostNode {
     /// the spell's controller, the player casting it (CR 601.2a); `None`
     /// when the frame applies on every turn.
     pub during_caster_turn: Option<bool>,
+    /// `for each [other] spell that player has cast this turn` (CR 601.2f):
+    /// the increase is added once per spell its caster cast earlier this
+    /// turn. The spell being cast has no cast record yet (CR 601.2i), so
+    /// `other` restates the same count.
+    pub per_caster_spell_this_turn: bool,
 }
 
 /// The frame grammar (one sentence; a trailing reminder of a floor is
@@ -228,6 +233,8 @@ pub(in crate::oracle::canonical) struct SpellPopulationCostNode {
 /// Body      := COST "more" "to" "cast" [TurnClause]
 ///            | N "mana" "to" "cast"                  (with its Threshold)
 /// TurnClause:= ["except"] "during" "its" "controller's" "turn"
+/// PerEvent  := "for" "each" ["other"] "spell" ("that" "player" "has" |
+///              "they" "have") "cast" "this" "turn"
 /// ```
 ///
 /// The frame is committed once its adjustment (`more`, `N mana to cast`)
@@ -282,6 +289,7 @@ pub(in crate::oracle::canonical) fn recognize_spell_population_cost_frame(
     cursor.enter("spell-population-cost.verb");
     cursor.consume(if each { "costs" } else { "cost" })?;
     cursor.enter("spell-population-cost.body");
+    let mut per_caster_spell_this_turn = false;
     let (adjustment, during_caster_turn) = if cursor
         .peek_token()
         .is_some_and(|token| token.token_type == "manaSymbol")
@@ -300,6 +308,7 @@ pub(in crate::oracle::canonical) fn recognize_spell_population_cost_frame(
             threshold.is_none(),
             "an increase without a total-cost threshold",
         )?;
+        per_caster_spell_this_turn = recognize_optional_caster_spell_count(cursor)?;
         let turn = recognize_optional_caster_turn_clause(cursor)?;
         (SpellPopulationCostAdjustment::Increase(cost), turn)
     } else {
@@ -326,7 +335,37 @@ pub(in crate::oracle::canonical) fn recognize_spell_population_cost_frame(
         spells,
         adjustment,
         during_caster_turn,
+        per_caster_spell_this_turn,
     })
+}
+
+/// `for each [other] spell that player has cast this turn` after an
+/// increase: `that player` (or `they`) is the caster of the spell whose
+/// cost is determined, the antecedent the population's caster names.
+fn recognize_optional_caster_spell_count(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<bool> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(cursor, 0, "for") && word(cursor, 1, "each")) {
+        return Ok(false);
+    }
+    cursor.enter("spell-population-cost.per-caster-spell");
+    cursor.consume_phrase(&["for", "each"])?;
+    if word(cursor, 0, "other") {
+        cursor.consume("other")?;
+    }
+    cursor.consume("spell")?;
+    if word(cursor, 0, "they") {
+        cursor.consume_phrase(&["they", "have"])?;
+    } else {
+        cursor.consume_phrase(&["that", "player", "has"])?;
+    }
+    cursor.consume_phrase(&["cast", "this", "turn"])?;
+    Ok(true)
 }
 
 /// A positive fixed amount of mana (`three`, `3`).

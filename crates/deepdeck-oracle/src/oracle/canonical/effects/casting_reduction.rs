@@ -364,6 +364,14 @@ fn lower_spell_population_cost_frame(
             if let Some(during) = node.during_caster_turn {
                 modifier["duringCasterTurn"] = json!(during);
             }
+            // CR 601.2f: one increase per spell the caster cast this turn.
+            if node.per_caster_spell_this_turn {
+                modifier["perEvent"] = json!({
+                    "kind": "countEventsThisTurn",
+                    "event": "spellCast",
+                    "player": { "kind": "castingPlayer" },
+                });
+            }
             modifier
         }
         SpellPopulationCostAdjustment::Floor(amount) => {

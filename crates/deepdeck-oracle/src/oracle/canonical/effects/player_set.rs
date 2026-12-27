@@ -59,7 +59,10 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
                 MemberHistory::LostLife => {
                     json!({"kind": "lifeLostThisTurn", "player": population_member()})
                 }
-                MemberHistory::DealtDamage { combat_only } => {
+                MemberHistory::DealtDamage {
+                    combat_only,
+                    by_source,
+                } => {
                     let mut events = json!({
                         "kind": "countEventsThisTurn",
                         "event": "damageDealt",
@@ -67,6 +70,9 @@ pub(in crate::oracle::canonical) fn lower_player_member_restriction(
                     });
                     if *combat_only {
                         events["detail"] = json!({ "combat": true });
+                    }
+                    if *by_source {
+                        events["damageSource"] = self_ref();
                     }
                     events
                 }

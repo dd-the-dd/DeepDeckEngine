@@ -190,6 +190,10 @@ struct ReadExclusion {
 pub(in crate::oracle::canonical) struct QueryRelations {
     controller: Option<ReadRelation>,
     caster: Option<ReadRelation>,
+    /// `a player casts` (CR 601.2a): spells cast by any player. Only the
+    /// spell cast query consumes it (the cast relation of every player);
+    /// every other projection refuses it.
+    any_caster: Option<RelationSite>,
     owner: Option<ReadRelation>,
     /// `that died this turn`, `put into your graveyard from the battlefield
     /// this turn`: the objects are departures of this turn, not present
@@ -236,6 +240,7 @@ impl QueryRelations {
     pub(in crate::oracle::canonical) fn is_empty(&self) -> bool {
         self.controller.is_none()
             && self.caster.is_none()
+            && self.any_caster.is_none()
             && self.owner.is_none()
             && self.departure.is_none()
             && self.source_exclusion.is_none()
@@ -546,6 +551,16 @@ impl RecognizedObjectQuery {
         if let Some(site) = &self.relations.source_exclusion {
             return Err(refuse_source_exclusion(cursor, site));
         }
+        if let Some(site) = &self.relations.any_caster {
+            cursor.enter("selector.player-relation.any-caster.consumer");
+            return Err(cursor.fail_with_span(
+                "a spell cast query (the cast relation of every player)",
+                site.token_index,
+                site.span_start,
+                site.span_end,
+                site.raw.clone(),
+            ));
+        }
         if let Some(origin) = &self.relations.cast_origin {
             let site = &origin.site;
             cursor.enter("selector.cast-origin.consumer");
@@ -694,9 +709,12 @@ impl RecognizedObjectQuery {
     /// control consumer reads it; a parent that records the owner of the
     /// cast card splits it off. Any other owner fails at its verb.
     pub(in crate::oracle::canonical) fn into_spell_cast_query(
-        self,
+        mut self,
         cursor: &mut OracleTokenCursor<'_>,
     ) -> MachineResult<super::SpellCastQueryNode> {
+        // `a player casts`: every player is a caster, so no caster scope
+        // restricts the spells (CR 601.2a).
+        self.relations.any_caster = None;
         self.refuse_unprojected(cursor)?;
         self.refuse_past_relation(cursor)?;
         if let Some(relation) = &self.relations.controller {
@@ -1322,6 +1340,18 @@ fn recognize_object_query_frame_from(
                     )?;
                     retain_player_relation(cursor, &mut frame, first_verb, first)?;
                     retain_player_relation(cursor, &mut frame, second_verb, second)?;
+                    ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(width) = any_player_cast_relation_width(cursor)
+                    .filter(|_| {
+                        frame.relations.caster.is_none() && frame.relations.any_caster.is_none()
+                    })
+                {
+                    // `a player casts`, `players cast` (CR 601.2a): every
+                    // player may be the caster. Only a spell cast query
+                    // consumes the relation.
+                    cursor.enter("selector.player-relation.any-caster");
+                    frame.relations.any_caster = Some(relation_site_at(cursor, width - 1)?);
+                    cursor.advance_to(cursor.position() + width)?;
                     ObjectQueryState::ReadPostnominalQualifier
                 } else if player_relation_subject_starts(cursor) {
                     // `you control`, `an opponent owns`, `you cast`, `you
@@ -3107,6 +3137,23 @@ fn bound_player_relation_starts(cursor: &OracleTokenCursor<'_>) -> bool {
         return false;
     };
     word(head, "controls") || word(head, "owns") || word(head, "casts")
+}
+
+/// The width of `a player casts` / `players cast` at the cursor: the cast
+/// relation of every player (CR 601.2a). Lexical lookahead only.
+fn any_player_cast_relation_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if word(0, "a") && word(1, "player") && word(2, "casts") {
+        Some(3)
+    } else if word(0, "players") && word(1, "cast") {
+        Some(2)
+    } else {
+        None
+    }
 }
 
 /// A card-origin relation (`from your starting deck`) or its negation, as

@@ -103,8 +103,12 @@ pub(super) fn cast_from_zone_permits(
 //
 // ```text
 // allowance := { spent: "any" | W|U|B|R|G, asThough: "anyColor" | "anyType" | W|U|B|R|G }
-// staticAllowance := { kind: spendManaAsThough, player: controllerOf self,
-//                      where: FILTER | null, allowance }
+// staticAllowance := { kind: spendManaAsThough,
+//                      player: controllerOf self | eachPlayer,
+//                      payments?: "spells" (default) | "activations" | "all",
+//                      where?: FILTER | null        (spells only),
+//                      abilitySources?: SELECTOR    (activations only),
+//                      allowance }
 // castXRestriction := { kind: restrictXManaType, mana: SYMBOL, amount: xValue }
 //                     (a stack-or-cast static of the spell itself)
 // castManaProhibition := { kind: prohibitManaPayment, object: self }
@@ -152,13 +156,49 @@ pub(super) fn spend_as_though_supported(allowance: &Value) -> bool {
         }
 }
 
-/// A static allowance of the source's controller over the spells it casts.
+/// A static allowance of the source's controller or of every player over
+/// the spells cast (the default), the abilities activated (of the
+/// `abilitySources` permanents) or every mana payment (CR 609.4b).
 pub(super) fn static_spend_as_though_supported(modifier: &Value) -> bool {
+    let holder = match value_kind(&modifier["player"]) {
+        Some("controllerOf") => value_kind(&modifier["player"]["object"]) == Some("self"),
+        Some("eachPlayer") => true,
+        _ => false,
+    };
+    let scope = match modifier.get("payments").map(Value::as_str) {
+        None | Some(Some("spells")) => {
+            modifier.get("abilitySources").is_none()
+                && (modifier["where"].is_null() || card_filter_supported(&modifier["where"]))
+        }
+        Some(Some("activations")) => {
+            modifier["where"].is_null()
+                && modifier
+                    .get("abilitySources")
+                    .is_some_and(static_object_selector_supported)
+        }
+        Some(Some("all")) => modifier["where"].is_null() && modifier.get("abilitySources").is_none(),
+        Some(_) => false,
+    };
     value_kind(modifier) == Some(SPEND_MANA_AS_THOUGH)
-        && value_kind(&modifier["player"]) == Some("controllerOf")
-        && value_kind(&modifier["player"]["object"]) == Some("self")
-        && (modifier["where"].is_null() || card_filter_supported(&modifier["where"]))
+        && holder
+        && scope
         && spend_as_though_supported(&modifier["allowance"])
+}
+
+/// Whether the static allowance's holder is `player_id`.
+fn static_allowance_holds_for(source: &CardInstance, modifier: &Value, player_id: &str) -> bool {
+    match value_kind(&modifier["player"]) {
+        Some("eachPlayer") => true,
+        _ => source.controller == player_id,
+    }
+}
+
+/// Whether the static allowance covers casting spells.
+fn static_allowance_covers_casts(modifier: &Value) -> bool {
+    matches!(
+        modifier.get("payments").map(Value::as_str),
+        None | Some(Some("spells" | "all"))
+    )
 }
 
 /// One symbol rewritten so the allowance's mana can pay it: a colored
@@ -375,13 +415,53 @@ impl GameEngine {
             self.battlefield_static_modifiers()
                 .into_iter()
                 .filter(|(source, modifier)| {
-                    source.controller == player_id
+                    static_allowance_holds_for(source, modifier, player_id)
                         && static_spend_as_though_supported(modifier)
+                        && static_allowance_covers_casts(modifier)
                         && (modifier["where"].is_null()
                             || matches_card_filter(card, &modifier["where"]))
                 })
                 .map(|(_, modifier)| modifier["allowance"].clone()),
         );
+        for allowance in &allowances {
+            costs = costs
+                .iter()
+                .map(|cost| apply_spend_as_though(cost, allowance))
+                .collect();
+        }
+        costs
+    }
+
+    /// The mana costs of an activation once every static allowance its
+    /// activator holds over it rewrote them (CR 609.4b): an allowance over
+    /// every payment, or over the abilities of matching permanents (only an
+    /// ability of a permanent, `ability_permanent`, can match one).
+    pub(super) fn apply_activation_mana_spending_allowances(
+        &self,
+        player_id: &str,
+        ability_permanent: Option<&CardInstance>,
+        mut costs: Vec<String>,
+    ) -> Vec<String> {
+        let allowances = self
+            .battlefield_static_modifiers()
+            .into_iter()
+            .filter(|(source, modifier)| {
+                static_allowance_holds_for(source, modifier, player_id)
+                    && static_spend_as_though_supported(modifier)
+                    && match modifier["payments"].as_str() {
+                        Some("all") => true,
+                        Some("activations") => ability_permanent.is_some_and(|permanent| {
+                            Self::static_selector_matches(
+                                source,
+                                &modifier["abilitySources"],
+                                permanent,
+                            )
+                        }),
+                        _ => false,
+                    }
+            })
+            .map(|(_, modifier)| modifier["allowance"].clone())
+            .collect::<Vec<_>>();
         for allowance in &allowances {
             costs = costs
                 .iter()

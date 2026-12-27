@@ -5,7 +5,7 @@
 //! ```text
 //! { kind: replaceLandManaType, tapper: "anyPlayer" | PLAYER,
 //!   objects: STATIC_SELECTOR, mana: { kind: "type", symbol } | { kind: "chosenColor" },
-//!   quantity: "unchanged" | "one" }
+//!   quantity: "unchanged" | "one", minimumAmount?: N }
 //! ```
 
 use super::super::*;
@@ -28,13 +28,18 @@ pub(in crate::oracle::canonical) fn lower_land_mana_replacement(
         }
         ReplacementManaNode::ChosenColor => json!({ "kind": "chosenColor" }),
     };
-    Ok(json!({
+    let mut modifier = json!({
         "kind": "replaceLandManaType",
         "tapper": tapper,
         "objects": objects,
         "mana": mana,
         "quantity": if node.one_mana { "one" } else { "unchanged" },
-    }))
+    });
+    // `tapped for N or more mana`: only such a production is replaced.
+    if let Some(minimum) = node.minimum_amount {
+        modifier["minimumAmount"] = json!(minimum);
+    }
+    Ok(modifier)
 }
 
 /// The created-rule duration of a land mana replacement.

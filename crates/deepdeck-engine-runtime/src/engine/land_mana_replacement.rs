@@ -6,8 +6,11 @@
 //! ```text
 //! { kind: replaceLandManaType, tapper: "anyPlayer" | controllerOf(self),
 //!   objects: STATIC_SELECTOR, mana: { kind: "type", symbol } | { kind: "chosenColor" },
-//!   quantity: "unchanged" | "one" }
+//!   quantity: "unchanged" | "one", minimumAmount?: N }
 //! ```
+//!
+//! `minimumAmount` (`tapped for two or more mana`) applies the replacement
+//! only to a production of at least that many mana.
 //!
 //! A land is "tapped for mana" when the mana ability producing the mana has
 //! the tap symbol in its cost; an intrinsic land ability always does.
@@ -39,6 +42,9 @@ pub(super) fn modifier_supported(modifier: &Value) -> Option<bool> {
                 _ => false,
             }
             && matches!(modifier["quantity"].as_str(), Some("unchanged" | "one"))
+            && modifier
+                .get("minimumAmount")
+                .is_none_or(|minimum| minimum.as_u64().is_some_and(|minimum| minimum >= 2))
     })
 }
 
@@ -94,7 +100,12 @@ impl GameEngine {
                             .flatten()
                             .any(|cost| value_kind(cost) == Some("tap"))
                     });
-                    if !taps_permanent || choice.symbols.is_empty() {
+                    // `tapped for N or more mana`: a smaller production is
+                    // not replaced.
+                    let below_minimum = modifier["minimumAmount"]
+                        .as_u64()
+                        .is_some_and(|minimum| (choice.symbols.len() as u64) < minimum);
+                    if !taps_permanent || choice.symbols.is_empty() || below_minimum {
                         return vec![choice];
                     }
                     replaced_symbols(modifier, choice.symbols.len())

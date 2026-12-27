@@ -72,6 +72,20 @@ impl GameEngine {
         source: &CardInstance,
         decisions: &BTreeMap<String, Value>,
     ) -> bool {
+        self.trigger_rule_condition_holds(condition, source, decisions, None)
+    }
+
+    /// The intervening `if` of the triggered ability `rule` as it would be
+    /// put on the stack: the pending ability carries its own rule, so a
+    /// record of that ability (`if you haven't added mana with this ability
+    /// this turn`) reads the same rule its resolution will.
+    fn trigger_rule_condition_holds(
+        &self,
+        condition: &Value,
+        source: &CardInstance,
+        decisions: &BTreeMap<String, Value>,
+        rule: Option<&Value>,
+    ) -> bool {
         let mut pending = StackObject {
             id: "pending-trigger-condition".to_string(),
             controller: source.controller.clone(),
@@ -79,7 +93,7 @@ impl GameEngine {
             cant_be_countered: false,
             exile_on_leave_stack: false,
             ability_kind: Some("triggeredAbility".to_string()),
-            ability_rule: None,
+            ability_rule: rule.cloned(),
             decisions: decisions.clone(),
             targets: BTreeMap::new(),
         };
@@ -126,7 +140,7 @@ impl GameEngine {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
         if rule.get("condition").is_some_and(|condition| {
-            !self.trigger_publication_condition_holds(condition, source, &decisions)
+            !self.trigger_rule_condition_holds(condition, source, &decisions, Some(&rule))
         }) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }

@@ -116,6 +116,10 @@ impl GameEngine {
                     .collect::<Vec<_>>()
             });
             for (card, source_zone, face_index) in land_sources {
+                // CR 400.1: a prohibition of land plays from this zone.
+                if self.land_play_from_zone_prohibited(&player.id, source_zone) {
+                    continue;
+                }
                 // A land play is not a cast, but its entry can still be
                 // prohibited for a creature card in its original source zone.
                 if self

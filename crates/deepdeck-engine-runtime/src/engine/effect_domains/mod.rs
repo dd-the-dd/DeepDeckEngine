@@ -48,8 +48,9 @@ mod triggers;
 mod type_modification;
 
 pub(super) use characteristic_layers::{
-    battlefield_object_operand_supported, characteristic_object_supported, marker_added_colors,
-    marker_base_power_toughness, marker_card_types, marker_colors,
+    COLOR_ADD_MARKER, COLOR_SET_MARKER, battlefield_object_operand_supported,
+    characteristic_object_supported, marker_added_colors, marker_base_power_toughness,
+    marker_card_types, marker_colors,
 };
 pub(super) use combat_removal::ends_with_combat as combat_removal_ends_with_combat;
 pub(super) use face_status::TURNED_FACE_DOWN_BY_EFFECT;

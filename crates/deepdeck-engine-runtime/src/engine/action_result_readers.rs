@@ -167,6 +167,12 @@ fn bind_reader(reader: &Value, producer: &mut Value, position: usize) -> Option<
             let verb = reader["verb"].as_str()?;
             let filter = reader.get("where").cloned().unwrap_or(Value::Null);
             let last_known = reader["lastKnown"].as_bool() == Some(true);
+            // `another NOUN ... this way` (CR 109.1): the source is not
+            // counted; only an identity count can leave it out.
+            let exclude_source = reader["excludeSource"].as_bool() == Some(true);
+            if exclude_source && last_known {
+                return None;
+            }
             let objects = if verb == "revealed" {
                 if value_kind(producer) != Some("revealCards") || last_known {
                     return None;
@@ -190,12 +196,17 @@ fn bind_reader(reader: &Value, producer: &mut Value, position: usize) -> Option<
             } else {
                 return None;
             };
+            let objects = if filter.is_null() {
+                objects
+            } else {
+                json!({ "kind": "filterObjects", "objects": objects, "where": filter })
+            };
             Some(json!({
                 "kind": "countObjects",
-                "objects": if filter.is_null() {
-                    objects
+                "objects": if exclude_source {
+                    json!({ "kind": "setDifference", "left": objects, "right": { "kind": "self" } })
                 } else {
-                    json!({ "kind": "filterObjects", "objects": objects, "where": filter })
+                    objects
                 },
             }))
         }
