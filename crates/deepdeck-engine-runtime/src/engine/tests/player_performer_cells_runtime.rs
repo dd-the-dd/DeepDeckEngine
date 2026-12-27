@@ -298,3 +298,77 @@ fn another_player_adds_a_type_the_tapped_land_produced() {
     resolve_rule(&mut engine, source, &rule, decisions, &mut Offer(true));
     assert!(engine.state.players[1].mana_pool.is_empty());
 }
+
+/// `unless its controller has this creature deal 2 damage to them` (CR
+/// 118.12): the damage instruction is offered to the payer as their own;
+/// taken, the payer is dealt the damage and the guarded destruction does not
+/// happen; declined, the land is destroyed.
+#[test]
+fn a_caused_damage_unless_payment_is_offered_to_the_payer() {
+    let rule = parsed_rule(
+        "Dwarven Driller",
+        "Creature — Dwarf",
+        "{T}: Destroy target land unless its controller has this creature deal 2 damage to them.",
+        0,
+    );
+    let offer = rule["effects"]
+        .as_array()
+        .expect("effects")
+        .iter()
+        .find(|effect| effect["kind"] == "offerAction")
+        .cloned()
+        .unwrap_or_else(|| panic!("an offered damage instruction: {rule:#}"));
+    assert_eq!(offer["action"]["kind"], "dealDamage", "{rule:#}");
+    let target_id = offer["players"]["object"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the controller of the declared land pays: {rule:#}"))
+        .to_string();
+    for taken in [true, false] {
+        let mut engine = test_engine(2);
+        let driller = card(&mut engine, "driller", "Creature — Dwarf", "player-0");
+        let land = card(&mut engine, "land", "Land — Mountain", "player-1");
+        engine.state.players[0].battlefield = vec![driller.clone()];
+        engine.state.players[1].battlefield = vec![land];
+        let payer_life = engine.state.players[1].life;
+        let stack_object = StackObject {
+            id: "stack:driller".to_string(),
+            controller: "player-0".to_string(),
+            card: driller,
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some(rule["kind"].as_str().unwrap_or("").to_string()),
+            ability_rule: Some(rule.clone()),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([(
+                target_id.clone(),
+                TargetRef::Permanent {
+                    instance_id: "land".to_string(),
+                },
+            )]),
+        };
+        let mut bindings = BTreeMap::new();
+        let mut decisions = BTreeMap::new();
+        for effect in rule["effects"].as_array().expect("effects") {
+            engine
+                .execute_effect(
+                    effect,
+                    None,
+                    &stack_object,
+                    &mut bindings,
+                    &mut decisions,
+                    &mut Offer(taken),
+                )
+                .expect("the program resolves");
+        }
+        if taken {
+            assert_eq!(engine.state.players[1].life, payer_life - 2, "the payer");
+            assert_eq!(engine.state.players[1].battlefield.len(), 1, "the land stays");
+        } else {
+            assert_eq!(engine.state.players[1].life, payer_life);
+            assert!(
+                engine.state.players[1].battlefield.is_empty(),
+                "declined: the land is destroyed"
+            );
+        }
+    }
+}

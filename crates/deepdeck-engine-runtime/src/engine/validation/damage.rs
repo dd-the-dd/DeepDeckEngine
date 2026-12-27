@@ -41,6 +41,7 @@ pub(in super::super) fn damage_effect_supported(effect: &Value) -> Option<bool> 
                 // instead` (CR 120.4a): the player dealt the damage beyond lethal.
                 && effect.get("excessRecipient").is_none_or(player_reference_supported)
                 && effect.get("bindDealtAs").is_none_or(Value::is_string)
+                && effect.get("bindDamagedPlayersAs").is_none_or(Value::is_string)
                 && effect.get("bindRecipientAs").is_none_or(Value::is_string)
                 && effect.get("cantBePrevented").is_none_or(Value::is_boolean)
         }

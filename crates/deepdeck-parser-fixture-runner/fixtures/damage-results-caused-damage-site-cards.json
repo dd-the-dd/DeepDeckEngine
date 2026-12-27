@@ -1,0 +1,401 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/damage-results-caused-damage-site-cards",
+  "cases": [
+    {
+      "id": "exact-screaming-nemesis-damaged-player-condition",
+      "request": {
+        "cardName": "Screaming Nemesis",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{R}",
+        "oracleText": "Haste\nWhenever this creature is dealt damage, it deals that much damage to any other target. If a player is dealt damage this way, they can't gain life for the rest of the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDamagedPlayersAs"
+              },
+              {
+                "pointer": "",
+                "contains": "restrictPlayerActions"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-play-with-fire-damaged-player-condition",
+      "request": {
+        "cardName": "Play with Fire",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Play with Fire deals 2 damage to any target. If a player is dealt damage this way, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDamagedPlayersAs"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-sonic-shrieker-damaged-player-discards",
+      "request": {
+        "cardName": "Sonic Shrieker",
+        "typeLine": "Creature — Bird Dinosaur",
+        "manaCost": "{3}{R}{R}",
+        "oracleText": "Flying\nWhen this creature enters, it deals 2 damage to any target and you gain 2 life. If a player is dealt damage this way, they discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDamagedPlayersAs"
+              },
+              {
+                "pointer": "",
+                "contains": "discard"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-damaged-player-or-planeswalker-mills",
+      "request": {
+        "cardName": "Damaged Player Witness",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Whenever you cast an instant or sorcery spell, this creature deals 1 damage to target player or planeswalker. If a player is dealt damage this way, they mill two cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "bindDamagedPlayersAs"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-damaged-opponent-is-not-the-counted-player",
+      "request": {
+        "cardName": "Damaged Opponent Witness",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Damaged Opponent Witness deals 2 damage to any target. If an opponent is dealt damage this way, they discard a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "selector.predicate.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-goblin-charbelcher-revealed-land-card-doubles-damage",
+      "request": {
+        "cardName": "Goblin Charbelcher",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{3}, {T}: Reveal cards from the top of your library until you reveal a land card. This artifact deals damage equal to the number of nonland cards revealed this way to any target. If the revealed land card was a Mountain, this artifact deals double that damage instead. Put the revealed cards on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "multiply"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-revealed-creature-card-triples-damage",
+      "request": {
+        "cardName": "Revealed Card Witness",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{2}, {T}: Reveal cards from the top of your library until you reveal a creature card. This artifact deals damage equal to the number of noncreature cards revealed this way to any target. If the revealed creature card was a Dragon, this artifact deals triple that damage instead. Put the revealed cards on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "multiply"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-double-that-damage-after-a-life-gain",
+      "request": {
+        "cardName": "Doubled Damage Witness",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Doubled Damage Witness deals 2 damage to any target. You gain 2 life. If you control a Mountain, Doubled Damage Witness deals double that damage instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.damage.amount.restated"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dwarven-driller-caused-damage-unless",
+      "request": {
+        "cardName": "Dwarven Driller",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{3}{R}",
+        "oracleText": "{T}: Destroy target land unless its controller has this creature deal 2 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lava-blister-caused-damage-unless",
+      "request": {
+        "cardName": "Lava Blister",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}",
+        "oracleText": "Destroy target nonbasic land unless its controller has Lava Blister deal 6 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-molten-influence-caused-damage-unless",
+      "request": {
+        "cardName": "Molten Influence",
+        "typeLine": "Instant",
+        "manaCost": "{1}{R}",
+        "oracleText": "Counter target instant or sorcery spell unless its controller has Molten Influence deal 4 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-blazing-salvo-related-payer-caused-damage",
+      "request": {
+        "cardName": "Blazing Salvo",
+        "typeLine": "Instant",
+        "manaCost": "{R}",
+        "oracleText": "Blazing Salvo deals 3 damage to target creature unless that creature's controller has Blazing Salvo deal 5 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-skullscorch-declared-player-caused-damage",
+      "request": {
+        "cardName": "Skullscorch",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{R}{R}",
+        "oracleText": "Target player discards two cards at random unless that player has Skullscorch deal 4 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-tap-unless-caused-damage",
+      "request": {
+        "cardName": "Caused Damage Witness",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "{1}, {T}: Tap target creature unless its controller has this artifact deal 3 damage to them.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "offerAction"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-caused-damage-with-a-postposed-amount",
+      "request": {
+        "cardName": "Postposed Amount Witness",
+        "typeLine": "Creature — Dwarf",
+        "manaCost": "{2}{R}",
+        "oracleText": "{T}: Destroy target land unless its controller has this creature deal damage to them equal to its power.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "sequence.unless.caused-damage.amount"
+          }
+        ]
+      }
+    }
+  ]
+}
