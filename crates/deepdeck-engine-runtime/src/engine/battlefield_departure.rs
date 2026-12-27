@@ -37,6 +37,8 @@ pub(super) enum FrozenGraveyardDestination {
         reflexive: Option<(CardInstance, Value)>,
         /// The source a replacement exile is linked to (CR 607.2a).
         link_source: Option<CardInstance>,
+        /// Counters the replacement exile puts on the card (CR 122.6).
+        exile_counters: Vec<(String, i32)>,
     },
 }
 #[derive(Clone)]
@@ -251,6 +253,7 @@ impl GameEngine {
                 let destination = if proposal.program.zone == ReplacedGraveyardZone::Exile
                     && proposal.program.reflexive.is_none()
                     && proposal.program.link_source.is_none()
+                    && proposal.program.exile_counters.is_empty()
                 {
                     FrozenGraveyardDestination::Exile {
                         replacement_source_id: proposal.source_id,
@@ -263,6 +266,7 @@ impl GameEngine {
                         zone: proposal.program.zone,
                         reflexive: proposal.program.reflexive,
                         link_source: proposal.program.link_source,
+                        exile_counters: proposal.program.exile_counters,
                     }
                 };
                 (destination, consume_specific)
@@ -428,6 +432,7 @@ impl GameEngine {
                 // Published with the replacement event of the departure.
                 reflexive: _,
                 link_source,
+                exile_counters,
             } => {
                 let owner_id = self.state.players[owner_index].id.clone();
                 self.commit_card_zone_transition(
@@ -436,6 +441,12 @@ impl GameEngine {
                     &zone.object_zone(&owner_id),
                     ObjectTransitionReason::Move,
                 )?;
+                // CR 122.6: the card enters exile with the counters.
+                if zone == ReplacedGraveyardZone::Exile {
+                    for (counter, count) in exile_counters {
+                        *card.counters.entry(counter).or_insert(0) += count;
+                    }
+                }
                 self.place_replaced_graveyard_card(owner_index, card, zone);
                 if let Some(source) = link_source
                     && zone == ReplacedGraveyardZone::Exile

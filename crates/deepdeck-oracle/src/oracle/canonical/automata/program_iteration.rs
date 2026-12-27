@@ -319,6 +319,27 @@ pub(in crate::oracle::canonical) enum RepeatedProcess {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::oracle::canonical) struct RepeatProcessNode {
     pub process: RepeatedProcess,
+    /// `until A or B have been put into their graveyard this way[,
+    /// whichever comes first]`: the stop of the repetition, read after
+    /// every performance over what all performances so far put there.
+    pub until: Option<RepeatUntilNode>,
+}
+
+/// One stop of a repetition, counted over the cards the process put into
+/// the zone so far (CR 608.2c): `a creature card` (at least one card the
+/// query admits) or `X cards` (at least that many cards).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum RepeatStopNode {
+    Matching(ObjectPredicate),
+    Count(NumericExpression),
+}
+
+/// `until STOP [or STOP] have|has been put into POSSESSOR graveyard this
+/// way`: the stops, any one of which ends the repetition (`whichever comes
+/// first`), over the cards the repeated process put into a graveyard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) struct RepeatUntilNode {
+    pub stops: Vec<RepeatStopNode>,
 }
 
 fn word_at(cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str) -> bool {
@@ -451,7 +472,8 @@ pub(in crate::oracle::canonical) fn nominal_restates_selector(
 
 /// `repeat this process` / `repeat the following process` at the cursor.
 pub(in crate::oracle::canonical) fn repeat_process_starts(cursor: &OracleTokenCursor<'_>) -> bool {
-    word_at(cursor, 0, "repeat")
+    (word_at(cursor, 0, "repeats") && word_at(cursor, 1, "this") && word_at(cursor, 2, "process"))
+        || word_at(cursor, 0, "repeat")
         && ((word_at(cursor, 1, "this") && word_at(cursor, 2, "process"))
             || (word_at(cursor, 1, "the")
                 && word_at(cursor, 2, "following")
@@ -488,7 +510,17 @@ pub(in crate::oracle::canonical) fn recognize_repeat_process(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<RepeatProcessNode> {
     cursor.enter("effect.repeat-process.verb");
-    cursor.consume("repeat")?;
+    // `then repeats this process`: the finite form after the performer of
+    // the process (`Target opponent mills a card, then repeats ...`).
+    if word_at(cursor, 0, "repeats") {
+        cursor.consume("repeats")?;
+        cursor.require(
+            word_at(cursor, 0, "this") && word_at(cursor, 1, "process"),
+            "`repeats this process` after the performer of the process",
+        )?;
+    } else {
+        cursor.consume("repeat")?;
+    }
     if word_at(cursor, 0, "the") {
         cursor.enter("effect.repeat-process.following");
         cursor.consume_phrase(&["the", "following", "process"])?;
@@ -504,10 +536,23 @@ pub(in crate::oracle::canonical) fn recognize_repeat_process(
         )?;
         return Ok(RepeatProcessNode {
             process: RepeatedProcess::Following { times },
+            until: None,
         });
     }
     cursor.enter("effect.repeat-process.anaphor");
     cursor.consume_phrase(&["this", "process"])?;
+    if word_at(cursor, 0, "until") {
+        let until = recognize_repeat_until(cursor)?;
+        cursor.enter("effect.repeat-process.complete");
+        cursor.require(
+            matches!(cursor.peek(), None | Some(".")),
+            "the sentence end after the repetition's stop",
+        )?;
+        return Ok(RepeatProcessNode {
+            process: RepeatedProcess::Preceding { additional: None },
+            until: Some(until),
+        });
+    }
     cursor.enter("effect.repeat-process.bound");
     let additional = if word_at(cursor, 0, "once") {
         cursor.consume("once")?;
@@ -537,7 +582,81 @@ pub(in crate::oracle::canonical) fn recognize_repeat_process(
     )?;
     Ok(RepeatProcessNode {
         process: RepeatedProcess::Preceding { additional },
+        until: None,
     })
+}
+
+/// The offset of the token ending one stop of an `until` list: its `or`,
+/// or the `have|has` of the shared result clause. Lexical lookahead only.
+fn repeat_stop_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    (0..16)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(*offset)
+                .is_some_and(|raw| !matches!(raw, "." | "," | ";"))
+        })
+        .find(|offset| {
+            *offset > 0
+                && (word_at(cursor, *offset, "or")
+                    || word_at(cursor, *offset, "have")
+                    || word_at(cursor, *offset, "has"))
+        })
+}
+
+/// `until STOP [or STOP] have|has been put into their|your graveyard this
+/// way[, whichever comes first]`. A stop is `a|an CARD QUERY` or `AMOUNT
+/// cards`; the result clause names the graveyard the repeated process puts
+/// cards into. Another result (`exiled this way`) fails here explicitly.
+fn recognize_repeat_until(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<RepeatUntilNode> {
+    cursor.enter("effect.repeat-process.until");
+    cursor.consume("until")?;
+    let mut stops = Vec::new();
+    loop {
+        cursor.enter("effect.repeat-process.until.stop");
+        let end = repeat_stop_end(cursor)
+            .ok_or_else(|| cursor.fail("a stop ended by `or` or `have been put`"))?;
+        let stop = if word_at(cursor, 0, "a") || word_at(cursor, 0, "an") {
+            let article = cursor.peek().unwrap_or("a").to_owned();
+            cursor.consume(&article)?;
+            let end = cursor.position() + end - 1;
+            let query = cursor.bounded(end, super::recognize_object_query)?;
+            cursor.require(
+                query.controller.is_none()
+                    && !query.exclude_source
+                    && query.predicate.is_in_domain(super::ObjectKind::Card),
+                "an unscoped card query as a stop of the repetition",
+            )?;
+            RepeatStopNode::Matching(query.predicate)
+        } else {
+            let offset = amount_end(cursor, "cards")
+                .ok_or_else(|| cursor.fail("`AMOUNT cards` as a stop of the repetition"))?;
+            let amount = bounded_amount(cursor, offset)?;
+            cursor.consume("cards")?;
+            RepeatStopNode::Count(amount)
+        };
+        stops.push(stop);
+        if word_at(cursor, 0, "or") {
+            cursor.consume("or")?;
+            continue;
+        }
+        break;
+    }
+    cursor.enter("effect.repeat-process.until.result");
+    let auxiliary = if word_at(cursor, 0, "has") { "has" } else { "have" };
+    cursor.consume(auxiliary)?;
+    cursor.consume_phrase(&["been", "put", "into"])?;
+    if word_at(cursor, 0, "their") {
+        cursor.consume("their")?;
+    } else {
+        cursor.consume("your")?;
+    }
+    cursor.consume_phrase(&["graveyard", "this", "way"])?;
+    if word_at(cursor, 0, ",") {
+        cursor.enter("effect.repeat-process.until.whichever");
+        cursor.require(stops.len() > 1, "`whichever comes first` after several stops")?;
+        cursor.consume_phrase(&[",", "whichever", "comes", "first"])?;
+    }
+    Ok(RepeatUntilNode { stops })
 }
 
 #[cfg(test)]

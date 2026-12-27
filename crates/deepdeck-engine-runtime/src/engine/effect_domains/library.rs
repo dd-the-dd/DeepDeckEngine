@@ -21,6 +21,9 @@ fn supports_known_effect(effect: &Value) -> bool {
             numeric_expression_supported(&effect["count"])
                 && player_reference_supported(&effect["player"])
                 && effect.get("bind").is_none_or(Value::is_string)
+                // The milled cards a graveyard received (`put into their
+                // graveyard this way`); a replaced destination is not one.
+                && effect.get("bindGraveyard").is_none_or(Value::is_string)
         }
 
         Some("recordLibrarySearch") => {
@@ -189,6 +192,20 @@ impl GameEngine {
                     Some(&stack_object.controller),
                     Some(&mut *provider as &mut dyn DecisionProvider),
                 )?;
+                if let Some(binding_id) = effect["bindGraveyard"].as_str() {
+                    // CR 701.17a, 614.6: a milled card a replacement sent
+                    // elsewhere was not put into a graveyard this way.
+                    let in_graveyard = milled
+                        .iter()
+                        .filter(|id| {
+                            self.state.players.iter().any(|player| {
+                                player.graveyard.iter().any(|card| card.instance_id == **id)
+                            })
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(in_graveyard));
+                }
                 if let Some(binding_id) = effect["bind"].as_str() {
                     bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(milled));
                 }

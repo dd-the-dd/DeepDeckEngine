@@ -1024,3 +1024,57 @@ fn either_or_card_source_may_choose_nothing() {
 
 const YES: &str = "perform the optional effects";
 const NO: &str = "choose decline";
+
+/// `you may cast the exiled card without paying its mana cost if that
+/// spell's mana value is 4 or less` (CR 601.2, 709.3): the resolution-time
+/// cast carries a resulting-spell limit, judged on the half a split card is
+/// cast as; a land play has no spell for it to limit.
+#[test]
+fn resolution_cast_spell_limit_judges_the_half_that_is_cast() {
+    let at_most_four = json!({"kind":"compare", "operator":"<=",
+        "left":{"kind":"manaValueOf","object":{"kind":"candidate"}},
+        "right":{"kind":"integer","value":4}});
+    let cast = json!({"kind":"castAnyNumber", "player":{"kind":"controller"},
+        "where":{"kind":"canBeCastAsSpell"}, "timing":{"kind":"duringResolution"},
+        "withoutPayingManaCost":true, "alternativeCostsAllowed":false,
+        "additionalCostsApply":true, "variableManaValue":{"kind":"integer","value":0},
+        "cards":{"kind":"boundObjects","binding":"exiled"}, "sourceZone":"exile",
+        "maximum":{"kind":"integer","value":1}, "bind":"offeredCast",
+        "spellWhere":at_most_four});
+    assert!(super::cast_any_number_supported(&cast));
+    let mut with_lands = cast.clone();
+    with_lands["playLands"] = json!(true);
+    assert!(!super::cast_any_number_supported(&with_lands));
+    let split: CardDefinition = serde_json::from_value(json!({
+        "id":"split-limit", "name":"Small // Large", "typeLine":"Instant // Sorcery",
+        "manaCost":"{1}{R} // {4}{U}{U}",
+        "rules":[{"kind":"rulesMarker","splitFaces":[
+            {"name":"Small","typeLine":"Instant","manaCost":"{1}{R}","rules":[]},
+            {"name":"Large","typeLine":"Sorcery","manaCost":"{4}{U}{U}","rules":[]}]}],
+    }))
+    .unwrap();
+    let card = card_instance("player-0", &split, 1);
+    let action = |face: usize| LegalAction {
+        id: format!("cast:{face}"),
+        kind: ActionKind::CastSpell,
+        player_id: "player-0".to_string(),
+        label: String::new(),
+        card_instance_id: Some(card.instance_id.clone()),
+        payment_sources: Vec::new(),
+        decisions: BTreeMap::from([("splitFaceIndex".to_string(), json!(face))]),
+        targets: BTreeMap::new(),
+        target_order: Vec::new(),
+        attacker_id: None,
+        blocker_id: None,
+    };
+    assert!(resolution_casting::cast_action_spell_matches(
+        &card,
+        &action(0),
+        &at_most_four
+    ));
+    assert!(!resolution_casting::cast_action_spell_matches(
+        &card,
+        &action(1),
+        &at_most_four
+    ));
+}

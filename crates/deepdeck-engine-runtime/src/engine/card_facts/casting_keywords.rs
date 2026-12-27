@@ -58,6 +58,19 @@ pub(in crate::engine) fn companion_deck_condition_met(
                     .into_iter()
                     .all(|symbol| seen.insert(symbol))
             }),
+        // CR 702.139a: every starting-deck card matching `where` has a name
+        // no other such card has (Lutri, the Spellchaser).
+        Some("distinctCardNames") => {
+            let condition = &ability["deckCondition"];
+            let mut seen = BTreeSet::new();
+            cards
+                .iter()
+                .filter(|card| is_deck_library_card_for_mode(card, game_mode))
+                .filter(|card| {
+                    condition["where"].is_null() || matches_card_filter(*card, &condition["where"])
+                })
+                .all(|card| seen.insert(card.name.as_str()))
+        }
         Some("everyStartingDeckCard") => {
             let condition = &ability["deckCondition"];
             cards

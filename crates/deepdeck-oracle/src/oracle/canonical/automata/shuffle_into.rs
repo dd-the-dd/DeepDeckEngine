@@ -209,6 +209,76 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_selected_permanents(
     }))
 }
 
+/// `put all|each PERMANENT-QUERY on top of|on the bottom of their owners'
+/// libraries` (`Put all creatures on the bottom of their owners'
+/// libraries.`): the shared resolution selection of battlefield permanents
+/// and the owner's library at one end (CR 400.3). The frame claims only a
+/// battlefield query followed by `on`; after the claim, a destination
+/// failure is its own diagnostic.
+pub(in crate::oracle::canonical) fn try_recognize_put_selected_permanents_on_library(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<Option<SelectedPermanentsEffectNode>> {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| is_verb_form(raw, VerbLemma::Put, VerbForm::Base))
+        || !cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("all") || raw.eq_ignore_ascii_case("each"))
+    {
+        return Ok(None);
+    }
+    let determiner = cursor.position() + 1;
+    let mut tokens = cursor.token_slice(0, usize::MAX).to_vec();
+    super::source_sacrifice::atomic_action::player_subject::reclassify_token(
+        &mut tokens[determiner],
+        "all",
+    );
+    let mut view = cursor.with_tokens(&tokens);
+    view.enter("effect.put-on-library.verb");
+    view.consume(verb_entry(VerbLemma::Put).surface(VerbForm::Base))?;
+    view.enter("effect.put-on-library.permanent-selection");
+    let Ok(operand) = recognize_permanent_selection_operand(&mut view) else {
+        return Ok(None);
+    };
+    if operand.bounds.is_some()
+        || !view
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("on"))
+    {
+        return Ok(None);
+    }
+    cursor.advance_to(view.position())?;
+    cursor.enter("effect.put-on-library.position");
+    cursor.consume("on")?;
+    let bottom = if cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("top"))
+    {
+        cursor.consume_phrase(&["top", "of"])?;
+        false
+    } else {
+        cursor.consume_phrase(&["the", "bottom", "of"])?;
+        true
+    };
+    cursor.enter("effect.put-on-library.owner-library");
+    cursor.consume("their")?;
+    let owners = cursor
+        .peek()
+        .filter(|raw| {
+            raw.eq_ignore_ascii_case("owners'") || raw.eq_ignore_ascii_case("owners\u{2019}")
+        })
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| cursor.fail("`owners'` libraries"))?;
+    cursor.consume(&owners)?;
+    cursor.consume("libraries")?;
+    cursor.enter("effect.put-on-library.complete");
+    Ok(Some(SelectedPermanentsEffectNode {
+        action: SelectedPermanentAction::PutOnOwnerLibrary { bottom },
+        operand,
+        until: None,
+    }))
+}
+
 /// `into its owner's library`, `into their owners' libraries`, `into your
 /// library`, `into their library`: the library a shuffled object goes to.
 /// Every card goes to its owner's library (CR 400.3) whatever possessive is

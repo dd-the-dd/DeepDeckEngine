@@ -32,6 +32,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
         if effect.action == SelectedPermanentAction::ShuffleIntoOwnerLibrary {
             return Ok(shuffle_into_owner_libraries(objects, scope));
         }
+        if let SelectedPermanentAction::PutOnOwnerLibrary { bottom } = effect.action {
+            return Ok(vec![put_on_owner_libraries(objects, bottom)]);
+        }
         return Ok(vec![match effect.action {
             SelectedPermanentAction::Untap => json!({"kind":"untapPermanents", "objects":objects}),
             // `tap all QUERY`: the established collection tap (CR 611.2c).
@@ -53,8 +56,9 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             SelectedPermanentAction::Destroy { cannot_regenerate } => {
                 lower_destroy_selected(objects, cannot_regenerate)
             }
-            SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
-                unreachable!("the shuffle is lowered before the single-instruction actions")
+            SelectedPermanentAction::ShuffleIntoOwnerLibrary
+            | SelectedPermanentAction::PutOnOwnerLibrary { .. } => {
+                unreachable!("library moves are lowered before the single-instruction actions")
             }
         }]);
     };
@@ -138,11 +142,29 @@ pub(in crate::oracle::canonical) fn lower_selected_permanents_effects(
             SelectedPermanentAction::Destroy { cannot_regenerate } => {
                 lower_destroy_selected(decision_result(&id), cannot_regenerate)
             }
+            SelectedPermanentAction::PutOnOwnerLibrary { bottom } => {
+                put_on_owner_libraries(decision_result(&id), bottom)
+            }
             SelectedPermanentAction::ShuffleIntoOwnerLibrary => {
                 unreachable!("the shuffle is lowered before the single-instruction actions")
             }
         },
     ])
+}
+
+/// `put all QUERY on the bottom of their owners' libraries` (CR 400.3): the
+/// shared card mover puts every selected permanent at one end of its owner's
+/// library; each owner arranges the cards their library receives, unseen by
+/// the other players (CR 401.4).
+fn put_on_owner_libraries(objects: Value, bottom: bool) -> Value {
+    json!({
+        "kind":"moveCards",
+        "cards":objects,
+        "to":{"kind":"library",
+            "player":{"kind":"ownerOf","object":{"kind":"candidate"}},
+            "position": if bottom { "bottom" } else { "top" }},
+        "order":{"kind":"ownerArranges"},
+    })
 }
 
 /// `destroy OBJECTS [. It can't be regenerated]` over selected permanents.

@@ -519,7 +519,93 @@ pub(super) fn lower_repeat_process(
             )
         })?;
     }
+    if let Some(until) = &node.until {
+        cursor.enter("lower.repeat-process.until");
+        let mut stops = Vec::new();
+        for stop in &until.stops {
+            stops.push(match stop {
+                RepeatStopNode::Matching(predicate) => {
+                    json!({"where": lower_card_object_predicate(predicate)})
+                }
+                RepeatStopNode::Count(amount) => json!({"count":
+                    lower_numeric_expression(amount).ok_or_else(|| {
+                        limit(cursor, "a stop count the shared numeric lowering represents")
+                    })?}),
+            });
+        }
+        marker["until"] = json!({"stops": stops, "into": "graveyard"});
+    }
     Ok(marker)
+}
+
+/// The binding the repeated process's graveyard results accumulate under
+/// (`put into their graveyard this way`), and its performance results.
+const REPEATED_GRAVEYARD_RESULTS: &str = "repeatedProcessGraveyard";
+const REPEATED_PERFORMANCE_RESULTS: &str = "repeatedProcessMilled";
+
+/// The one mill step of a process (CR 701.17a), wherever it stands.
+fn mill_steps(value: &mut Value) -> Vec<&mut Value> {
+    if value.get("kind").and_then(Value::as_str) == Some("mill") {
+        return vec![value];
+    }
+    match value {
+        Value::Object(map) => map.values_mut().flat_map(mill_steps).collect(),
+        Value::Array(items) => items.iter_mut().flat_map(mill_steps).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `until STOPS have been put into their graveyard this way` over a
+/// process with exactly one mill: the mill binds what each performance put
+/// into the graveyard; the process accumulates it across performances and
+/// stops once any stop holds, or once a performance milled nothing (an
+/// empty library, CR 701.17b). `None` when the process has no single mill.
+fn repeat_until_frame(process: &mut [Value], until: &Value) -> Option<Value> {
+    if until["into"].as_str() != Some("graveyard") {
+        return None;
+    }
+    let mut steps = process.iter_mut().flat_map(mill_steps).collect::<Vec<_>>();
+    let [mill] = steps.as_mut_slice() else {
+        return None;
+    };
+    if mill.get("bindGraveyard").is_some() {
+        return None;
+    }
+    mill["bindGraveyard"] = json!(REPEATED_GRAVEYARD_RESULTS);
+    let performed = match mill["bind"].as_str() {
+        Some(bind) => bind.to_owned(),
+        None => {
+            mill["bind"] = json!(REPEATED_PERFORMANCE_RESULTS);
+            REPEATED_PERFORMANCE_RESULTS.to_owned()
+        }
+    };
+    let results = json!({"kind": "boundObjects", "binding": REPEATED_GRAVEYARD_RESULTS});
+    let stops = until["stops"]
+        .as_array()?
+        .iter()
+        .map(|stop| {
+            let (objects, threshold) = match (stop.get("where"), stop.get("count")) {
+                (Some(filter), None) => (
+                    json!({"kind": "filterObjects", "objects": results, "where": filter}),
+                    json!({"kind": "integer", "value": 1}),
+                ),
+                (None, Some(count)) => (results.clone(), count.clone()),
+                _ => return None,
+            };
+            Some(json!({"kind": "compare", "operator": ">=",
+                "left": {"kind": "countObjects", "objects": objects},
+                "right": threshold}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let condition = match stops.as_slice() {
+        [single] => single.clone(),
+        _ => json!({"kind": "or", "operands": stops}),
+    };
+    Some(json!({
+        "until": condition,
+        "accumulate": [REPEATED_GRAVEYARD_RESULTS, performed],
+        "progress": performed,
+    }))
 }
 
 /// Keys whose values are other rules or rules performed later: a
@@ -639,7 +725,19 @@ pub(in crate::oracle::canonical) fn wrap_repeated_processes(rule: &mut Value) {
         return;
     };
     let rest = effects.split_off(index + 1);
-    let process = std::mem::take(effects);
+    let mut process = std::mem::take(effects);
+    let frame = match marker.get("until") {
+        Some(until) => match repeat_until_frame(&mut process, until) {
+            Some(frame) => Some(frame),
+            None => {
+                process.iter_mut().for_each(mark_unresolved);
+                effects.extend(process);
+                effects.extend(rest);
+                return;
+            }
+        },
+        None => None,
+    };
     let mut repeatable = json!({
         "kind": "repeatableProcess",
         "process": marker["process"].clone(),
@@ -647,6 +745,11 @@ pub(in crate::oracle::canonical) fn wrap_repeated_processes(rule: &mut Value) {
     });
     if let Some(additional) = marker.get("additional") {
         repeatable["maxRepeats"] = additional.clone();
+    }
+    if let Some(frame) = frame {
+        for key in ["until", "accumulate", "progress"] {
+            repeatable[key] = frame[key].clone();
+        }
     }
     effects.push(repeatable);
     effects.extend(rest);

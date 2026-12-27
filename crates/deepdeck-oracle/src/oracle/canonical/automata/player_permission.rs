@@ -208,6 +208,26 @@ fn close_temporary_rule(
     }
 }
 
+/// A rule whose subject already stated its lifetime (`SPELLS you cast this
+/// turn`, CR 611.2a): it lasts until end of turn. A sentence-level preposed
+/// lifetime or a trailing one after it is a second duration, refused.
+fn close_subject_period_rule(
+    cursor: &mut OracleTokenCursor<'_>,
+    rule: TemporaryRuleNode,
+    supplied: Option<&EffectDurationNode>,
+) -> TemporaryPlayerPermissionParseAttempt {
+    if supplied.is_some() || temporary_duration_starts(cursor) {
+        cursor.enter("temporary-rule.duration.second");
+        return TemporaryPlayerPermissionParseAttempt::FailedCommitted(
+            cursor.fail("no second duration after the subject's `this turn`"),
+        );
+    }
+    TemporaryPlayerPermissionParseAttempt::Parsed(TemporaryPlayerPermissionNode {
+        rule,
+        duration: TemporaryRuleDuration::Effect(EffectDurationNode::UntilEndOfCurrentTurn),
+    })
+}
+
 /// The lifetime and sentence boundary belong to the caller, not this header.
 pub(in crate::oracle::canonical) fn recognize_additional_land_allowance_header(
     cursor: &mut OracleTokenCursor<'_>,
@@ -336,8 +356,8 @@ pub(in crate::oracle::canonical) fn try_recognize_temporary_player_permission(
         return attempt;
     }
     // A lifetime inside the spell subject (`Artifact spells you cast this
-    // turn cost {1} less to cast`) is not read by the spell query: the
-    // player-rule failure stays the explicit diagnostic.
+    // turn cost {1} less to cast`) is read by the reduction child above; any
+    // other rule keeps the player-rule failure as its explicit diagnostic.
     try_recognize_temporary_player_rule(cursor, supplied)
 }
 
@@ -373,9 +393,19 @@ fn try_recognize_temporary_counter_prohibition(
 ) -> Option<TemporaryPlayerPermissionParseAttempt> {
     let checkpoint = cursor.checkpoint();
     let mut probe = cursor.clone();
-    let subject = super::recognize_spell_set_counter_prohibition(&mut probe).ok()?;
+    let (subject, subject_period) =
+        super::recognize_spell_set_counter_prohibition(&mut probe).ok()?;
     *cursor = probe;
     cursor.enter("temporary-rule.counter-prohibition");
+    if subject_period {
+        // `Creature spells you cast this turn can't be countered` (CR
+        // 611.2a): the cast relation's `this turn` is the rule's lifetime.
+        return Some(close_subject_period_rule(
+            cursor,
+            TemporaryRuleNode::SpellCounterProhibition(subject),
+            supplied,
+        ));
+    }
     Some(close_temporary_rule(
         cursor,
         checkpoint,
@@ -394,7 +424,8 @@ fn try_recognize_temporary_spell_cost_reduction(
 ) -> Option<TemporaryPlayerPermissionParseAttempt> {
     let checkpoint = cursor.checkpoint();
     let mut probe = cursor.clone();
-    let node = match super::try_recognize_casting_cost_reduction_clause(&mut probe) {
+    let (attempt, subject_period) = super::try_recognize_casting_cost_reduction_clause(&mut probe);
+    let node = match attempt {
         CastingReductionReadAttempt::Parsed(node) => node,
         CastingReductionReadAttempt::NotClaimed
         | CastingReductionReadAttempt::FailedCommitted(_) => return None,
@@ -404,6 +435,15 @@ fn try_recognize_temporary_spell_cost_reduction(
     }
     *cursor = probe;
     cursor.enter("temporary-rule.spell-cost-reduction");
+    if subject_period {
+        // `Artifact spells you cast this turn cost {1} less to cast`: the
+        // cast relation's `this turn` is the rule's lifetime (CR 611.2a).
+        return Some(close_subject_period_rule(
+            cursor,
+            TemporaryRuleNode::SpellCostReduction(node),
+            supplied,
+        ));
+    }
     Some(close_temporary_rule(
         cursor,
         checkpoint,

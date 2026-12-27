@@ -146,6 +146,12 @@ pub(in crate::engine) fn companion_ability_supported(value: &Value) -> bool {
                 integer_value(&value["deckCondition"]["count"]).is_some_and(|count| count >= 0)
             }
             Some("noRepeatedManaSymbol") => true,
+            // CR 702.139a: the names of the starting-deck cards in `where`
+            // are pairwise different; `where` is a static card filter.
+            Some("distinctCardNames") => {
+                value["deckCondition"]["where"].is_null()
+                    || card_filter_supported(&value["deckCondition"]["where"])
+            }
             // CR 702.139a-b: every starting-deck card in `where` matches
             // `satisfies`; both are static card filters.
             Some("everyStartingDeckCard") => {

@@ -270,6 +270,37 @@ pub(in crate::oracle::canonical) struct CardPermissionNode {
     /// to cast.` sentence: a cost increase whose subject is exactly the
     /// spells this frame casts (CR 601.2f), never another spell.
     pub cost_increase: Option<CastCostIncreaseNode>,
+    /// `if that spell's mana value is 4 or less` after the cast: a limit on
+    /// the spell the cast would put on the stack (CR 601.2, 709.3: a split
+    /// card is judged by the half cast), never a condition read on
+    /// resolution. Only a cast while the effect resolves carries it.
+    pub spell_limit: Option<ObjectPredicate>,
+}
+
+/// `if that spell's mana value ...` right after a cast: the resulting-spell
+/// limit of the cast. Pure lookahead.
+fn resulting_spell_limit_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    peek_word(cursor, 0, "if")
+        && peek_word(cursor, 1, "that")
+        && cursor.peek_ahead(2).is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("spell's") || raw.eq_ignore_ascii_case("spell\u{2019}s")
+        })
+        && numeric_property_starts_at(cursor, 3)
+}
+
+/// `if that spell's PROPERTY is COMPARISON`: the shared numeric property and
+/// its literal comparison tail, over the spell the cast creates.
+fn recognize_resulting_spell_limit(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ObjectPredicate> {
+    cursor.enter("card-action.permit.spell-limit");
+    let possessive = cursor.peek_ahead(2).unwrap_or("spell's").to_owned();
+    cursor.consume_phrase(&["if", "that"])?;
+    cursor.consume(&possessive)?;
+    let property = recognize_selector_numeric_property(cursor)?;
+    cursor.enter("card-action.permit.spell-limit.copula");
+    cursor.consume("is")?;
+    recognize_numeric_property_comparison_tail(cursor, property)
 }
 
 /// `. A|Each spell cast [by an opponent] this way costs MANA more to cast`:
@@ -1813,6 +1844,99 @@ fn try_recognize_hidden_card_choice(
     }
 }
 
+/// The chosen quantity a chosen determiner states, `None` for any other.
+fn chosen_card_quantity(
+    determiner: &Option<ObjectDeterminer>,
+) -> Option<CardSelectionQuantityNode> {
+    match determiner {
+        Some(ObjectDeterminer::Chosen {
+            quantity,
+            another: false,
+        }) => Some(match quantity {
+            ChosenObjectQuantity::Exactly(count) => {
+                CardSelectionQuantityNode::Exactly(count.clone())
+            }
+            ChosenObjectQuantity::UpTo(count) => CardSelectionQuantityNode::UpTo(count.clone()),
+            ChosenObjectQuantity::AnyNumber => CardSelectionQuantityNode::AnyNumber,
+        }),
+        _ => None,
+    }
+}
+
+/// `a|N|up to N exiled QUERY` with `exiled` not opening a linked-exile tail
+/// (`exiled with`). Pure lookahead through the shared determiner reader.
+fn exiled_card_adjective_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let mut probe = cursor.clone();
+    recognize_object_determiner(&mut probe)
+        .is_ok_and(|determiner| chosen_card_quantity(&determiner).is_some())
+        && peek_word(&probe, 0, "exiled")
+        && !peek_word(&probe, 1, "with")
+}
+
+/// `a|N|up to N exiled QUERY OWNERSHIP`: the cards in exile (CR 406.1) a
+/// choice reads, narrowed by the shared query and its owner relation.
+/// Committed at the `exiled` participle.
+fn recognize_exiled_card_choice(
+    cursor: &mut OracleTokenCursor<'_>,
+    committed: &mut bool,
+) -> MachineResult<HiddenCardChoiceNode> {
+    cursor.enter("card-action.public-zone-choice.exiled");
+    let determiner = recognize_object_determiner(cursor)?;
+    let quantity = cursor.require_value(
+        chosen_card_quantity(&determiner),
+        "a chosen quantity of exiled cards",
+    )?;
+    cursor.consume("exiled")?;
+    *committed = true;
+    cursor.enter("card-action.public-zone-choice.exiled.query");
+    let query = recognize_object_noun_query(cursor, ObjectQueryContext::ORDINARY)?;
+    cursor.require(
+        infer_noun_phrase_domain(&query, &[ObjectKind::Card]) == Some(ObjectKind::Card),
+        "a card query after `exiled`",
+    )?;
+    exiled_cards_by_owner(cursor, query, quantity)
+}
+
+/// Exiled cards narrowed by their owners (CR 406.1: exile is one shared
+/// zone, read here as each owner's exiled cards): `you own` names the
+/// controller's, `an opponent owns` every opponent's. A controller relation
+/// is refused: a card in exile has none (CR 108.4a).
+fn exiled_cards_by_owner(
+    cursor: &mut OracleTokenCursor<'_>,
+    query: RecognizedObjectQuery,
+    quantity: CardSelectionQuantityNode,
+) -> MachineResult<HiddenCardChoiceNode> {
+    cursor.enter("card-action.public-zone-choice.exile.owner");
+    let related = query.into_related_query(cursor)?;
+    cursor.require(
+        related.objects.controller.is_none(),
+        "no controller of a card in exile (CR 108.4a)",
+    )?;
+    let owner = match related.ownership {
+        Some(ObjectOwnershipScope::AbilityController) => {
+            CardZoneOwnerNode::Player(LocalPlayerReference::Controller)
+        }
+        Some(ObjectOwnershipScope::OpponentOfAbilityController) => {
+            CardZoneOwnerNode::Players(PlayerSetReferenceNode::OpponentsOfAbilityController)
+        }
+        _ => {
+            return Err(cursor.fail(
+                "exiled cards `you own` or `an opponent owns`: exile is one shared zone, \
+                 read by owner (CR 406.1)",
+            ));
+        }
+    };
+    Ok(HiddenCardChoiceNode {
+        quantity,
+        predicate: related.objects.predicate,
+        source: HiddenCardSourceNode::Zone {
+            zone: CardZoneName::Exile,
+            owner,
+        },
+        random: false,
+    })
+}
+
 /// `in exile` or `in OWNER graveyard` at the cursor, read by the shared
 /// owned-zone reader. Pure lookahead.
 fn public_choice_zone_starts(cursor: &OracleTokenCursor<'_>) -> bool {
@@ -1842,6 +1966,24 @@ fn try_recognize_public_zone_card_choice(
 ) -> CollectionOperandAttempt<HiddenCardChoiceNode> {
     let mut trial = cursor.clone();
     let mut committed = false;
+    // `an exiled card an opponent owns`: the prenominal participle names
+    // the same exile zone as a trailing `in exile` (CR 406.1).
+    if exiled_card_adjective_starts(&trial) {
+        let result = recognize_exiled_card_choice(&mut trial, &mut committed);
+        return match result {
+            Ok(node) => {
+                trial.enter("card-action.public-zone-choice.complete");
+                let end_position = trial.position();
+                *cursor = trial;
+                CollectionOperandAttempt::Recognized(RecognizedEffectFragment {
+                    node,
+                    end_position,
+                })
+            }
+            Err(failure) if committed => CollectionOperandAttempt::FailedCommitted(failure),
+            Err(failure) => CollectionOperandAttempt::RejectedCandidate(failure),
+        };
+    }
     let result = (|| -> MachineResult<HiddenCardChoiceNode> {
         trial.enter("card-action.public-zone-choice.cards");
         let phrase = recognize_object_noun_phrase(
@@ -1879,21 +2021,7 @@ fn try_recognize_public_zone_card_choice(
         if peek_word(&trial, 0, "exile") {
             trial.enter("card-action.public-zone-choice.exile");
             trial.consume("exile")?;
-            let related = phrase.query.into_related_query(&mut trial)?;
-            trial.require(
-                related.objects.controller.is_none()
-                    && related.ownership == Some(ObjectOwnershipScope::AbilityController),
-                "exiled cards `you own`: exile is one shared zone, chosen from by its owner (CR 406.1)",
-            )?;
-            return Ok(HiddenCardChoiceNode {
-                quantity,
-                predicate: related.objects.predicate,
-                source: HiddenCardSourceNode::Zone {
-                    zone: CardZoneName::Exile,
-                    owner: CardZoneOwnerNode::Player(LocalPlayerReference::Controller),
-                },
-                random: false,
-            });
+            return exiled_cards_by_owner(&mut trial, phrase.query, quantity);
         }
         trial.enter("card-action.public-zone-choice.graveyard");
         trial.require(
@@ -3663,6 +3791,11 @@ fn recognize_card_permission_frame(
     }
     cursor.enter("card-action.permit.spending");
     let mut spending = recognize_coordinated_spending(cursor)?;
+    let spell_limit = if resulting_spell_limit_starts(cursor) {
+        Some(recognize_resulting_spell_limit(cursor)?)
+    } else {
+        None
+    };
     cursor.enter("card-action.cast.optionality");
     cursor.require(
         optional || (duration.is_none() && window.is_none()),
@@ -3730,6 +3863,7 @@ fn recognize_card_permission_frame(
         spending,
         graveyard_exile,
         cost_increase,
+        spell_limit,
     })
 }
 

@@ -268,6 +268,19 @@ fn lower_departure_replacement_modifier(
         "graveyardOwners": lower_graveyard_owners(graveyard_owners),
         "to": lower_replacement_destination(node.destination),
     });
+    if let Some(counters) = &node.exile_counters {
+        // `exile it with a void counter on it` (CR 122.6): a literal count,
+        // since the replacement applies outside any resolution.
+        cursor.enter("lower.departure-replacement.exile-counters");
+        let count = match &counters.count {
+            NumericExpression::Atom(NumericAtom::Integer(count)) if *count > 0 => *count,
+            _ => return Err(cursor.fail("a literal positive number of counters")),
+        };
+        modifier["to"]["enterWithCounters"] = json!([{
+            "counter": counters.counter.as_str(),
+            "count": { "kind": "integer", "value": count },
+        }]);
+    }
     let from_battlefield = match &node.subject {
         DepartureSubjectNode::Source => {
             modifier["object"] = self_ref();

@@ -1,0 +1,334 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch40/subject-periods-and-bound-zones",
+  "cases": [
+    {
+      "id": "exact-spellbinding-soprano-cast-relation-period-reduction",
+      "request": {
+        "cardName": "Spellbinding Soprano",
+        "typeLine": "Creature — Human Bard",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever this creature attacks, instant and sorcery spells you cast this turn cost {1} less to cast.\nEncore {3}{R} ({3}{R}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "reduceCastingCost"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-triggered-cast-relation-period-uncounterable",
+      "request": {
+        "cardName": "Test Choir",
+        "typeLine": "Creature — Human Bard",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, enchantment spells you cast this turn can't be countered.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "installTemporaryStaticModifiers"
+              },
+              {
+                "pointer": "/effects/0/duration/kind",
+                "equals": "untilEndOfCurrentTurn"
+              },
+              {
+                "pointer": "/effects/0/modifiers/0/kind",
+                "equals": "cantBeCountered"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cast-relation-period-with-trailing-lifetime-fails",
+      "request": {
+        "cardName": "Test Echo",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Creature spells you cast this turn cost {1} less to cast until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "temporary-rule.duration.second"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-storm-entity-other-spells-cast-by-any-player",
+      "request": {
+        "cardName": "Storm Entity",
+        "typeLine": "Creature — Elemental",
+        "manaCost": "{1}{R}",
+        "oracleText": "Haste\nThis creature enters with a +1/+1 counter on it for each other spell cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-cards-discarded-by-any-player-this-turn",
+      "request": {
+        "cardName": "Test Gleaner",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}",
+        "oracleText": "You gain 1 life for each card discarded this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-other-before-a-draw-history-fails",
+      "request": {
+        "cardName": "Test Reader",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "You gain 1 life for each other card drawn this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "numeric.history-count.other"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-go-blank-bound-player-graveyard",
+      "request": {
+        "cardName": "Go Blank",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Target player discards two cards. Then exile that player's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-target-creature-controller-graveyard",
+      "request": {
+        "cardName": "Test Pyre",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{B}",
+        "oracleText": "Destroy target creature. Exile its controller's graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "exact-hurkyls-recall-target-player-ownership",
+      "request": {
+        "cardName": "Hurkyl's Recall",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Return all artifacts target player owns to their hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-destroy-creatures-target-opponent-owns",
+      "request": {
+        "cardName": "Test Reclamation",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Destroy all creatures target opponent owns.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-cast-relation-of-a-target-player-fails",
+      "request": {
+        "cardName": "Test Hush",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Exile all spells target player casts.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "selector.controller-qualifier.relation-or-negation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ethersworn-canonist-additional-spell-quota",
+      "request": {
+        "cardName": "Ethersworn Canonist",
+        "typeLine": "Artifact Creature — Human Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/modifiers/0/kind",
+                "equals": "castLimitPerTurn"
+              },
+              {
+                "pointer": "/modifiers/0/maximum/value",
+                "equals": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-additional-creature-spell-quota",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{2}",
+        "oracleText": "Each player who has cast a creature spell this turn can't cast additional creature spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-additional-quota-with-a-different-history-set",
+      "request": {
+        "cardName": "Test Warden",
+        "typeLine": "Artifact Creature — Golem",
+        "manaCost": "{2}",
+        "oracleText": "Each player who has cast a creature spell this turn can't cast additional noncreature spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "static.cast-quota.history-matches"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-lutri-distinct-names-companion",
+      "request": {
+        "cardName": "Lutri, the Spellchaser",
+        "typeLine": "Legendary Creature — Elemental Otter",
+        "manaCost": "{1}{U/R}{U/R}",
+        "oracleText": "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/ability/deckCondition/kind",
+                "equals": "distinctCardNames"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-distinct-names-of-creature-cards",
+      "request": {
+        "cardName": "Test Otter",
+        "typeLine": "Creature — Otter",
+        "manaCost": "{1}{U}",
+        "oracleText": "Companion — Each creature card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    }
+  ]
+}

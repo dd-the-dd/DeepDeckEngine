@@ -98,10 +98,14 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// destination is the battlefield produces it; a token creation or any
     /// other entry fails at lowering instead of being counted.
     PutOntoBattlefield,
+    /// `put into your hand this way`: the cards a card move put into the
+    /// ability controller's hand (CR 400.3). Only a move whose destination
+    /// is that hand produces it.
+    PutIntoYourHand,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 14] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 15] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -116,6 +120,7 @@ impl ActionResultVerb {
         Self::PutIntoYourGraveyard,
         Self::Died,
         Self::PutOntoBattlefield,
+        Self::PutIntoYourHand,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -166,6 +171,7 @@ impl ActionResultVerb {
             Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
             Self::Died => "died",
             Self::PutOntoBattlefield => "putOntoBattlefield",
+            Self::PutIntoYourHand => "putIntoYourHand",
         }
     }
 
@@ -204,8 +210,9 @@ impl ActionResultVerb {
                 "sacrificePermanents",
                 "sacrificePermanent",
             ],
-            // A card move onto the battlefield (`records_result`).
-            Self::PutOntoBattlefield => &[],
+            // A card move onto the battlefield or into the controller's
+            // hand (`records_result`).
+            Self::PutOntoBattlefield | Self::PutIntoYourHand => &[],
         }
     }
 
@@ -228,6 +235,18 @@ impl ActionResultVerb {
                 // `bind` records the cards the move put onto the battlefield,
                 // which are the permanents they became (CR 110.2).
                 Self::PutOntoBattlefield => effect["to"]["kind"] == "battlefield",
+                // A surveil's move of its chosen cards (CR 701.25a) puts
+                // them into its performer's graveyard; `your` restates only
+                // the controller's own graveyard.
+                Self::PutIntoGraveyard => effect["to"]["kind"] == "graveyard",
+                Self::PutIntoYourGraveyard => {
+                    effect["to"]["kind"] == "graveyard"
+                        && effect["to"]["player"] == controller_reference()
+                }
+                Self::PutIntoYourHand => {
+                    effect["to"]["kind"] == "hand"
+                        && effect["to"]["player"] == controller_reference()
+                }
                 _ => false,
             },
             _ => false,
@@ -249,6 +268,7 @@ impl ActionResultVerb {
                 | Self::Drawn
                 | Self::PutIntoGraveyard
                 | Self::PutIntoYourGraveyard
+                | Self::PutIntoYourHand
         )
     }
 
@@ -261,6 +281,11 @@ impl ActionResultVerb {
             Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield
         )
     }
+}
+
+/// The ability controller as the lowered player reference.
+fn controller_reference() -> serde_json::Value {
+    serde_json::json!({ "kind": "controllerOf", "object": { "kind": "self" } })
 }
 
 /// The past participle of a restated action at `offset` (`destroyed`,
@@ -340,6 +365,10 @@ fn put_destination_at(
     }
     if word_is(cursor, offset + 1, "exile") {
         return Some((ActionResultVerb::Exiled, 2));
+    }
+    // `into your hand`: the controller's own hand (CR 400.3).
+    if word_is(cursor, offset + 1, "your") && word_is(cursor, offset + 2, "hand") {
+        return Some((ActionResultVerb::PutIntoYourHand, 3));
     }
     let (holder, yours) = graveyard_holder_at(cursor, offset + 1)?;
     let zone = offset + 1 + holder;
@@ -1263,9 +1292,19 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
         // `put into a graveyard` restates a mill's destination; `put into
         // your graveyard` too, the lowering proving the mill is the
         // controller's own (`records_result`).
+        // A surveil puts its chosen cards into its performer's graveyard
+        // (CR 701.25a).
         ActionResultVerb::PutIntoGraveyard | ActionResultVerb::PutIntoYourGraveyard => {
             action_result_verb_produced_by(ActionResultVerb::Milled, effect)
+                || matches!(effect, LocalEffectNode::Surveil(_))
         }
+        // `You may put a land card from among them into your hand`: a card
+        // move whose destination is a hand.
+        ActionResultVerb::PutIntoYourHand => matches!(
+            effect,
+            LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. })
+                if destination.zone == super::CardZoneName::Hand
+        ),
         // A death restates an action that removed permanents to a graveyard
         // (CR 700.4); which of them died is read from their departures.
         ActionResultVerb::Died => {
@@ -1355,6 +1394,11 @@ pub(in crate::oracle::canonical) fn resolve_action_result_antecedent(
                 player: super::PlayerEffectSubject::Controller,
                 action: SingularPlayerAction::Mill(_),
             })
+        )
+        && !matches!(
+            effect,
+            LocalEffectNode::Surveil(surveil)
+                if surveil.player == super::LocalPlayerReference::Controller
         )
     {
         return None;
@@ -1466,7 +1510,8 @@ fn antecedent_noun(
         | LocalEffectNode::OptionalDrawCards(_)
         | LocalEffectNode::CardAction(_)
         | LocalEffectNode::ControllerLibrarySearch(_)
-        | LocalEffectNode::OptionalLibrarySearch(_) => card_noun(),
+        | LocalEffectNode::OptionalLibrarySearch(_)
+        | LocalEffectNode::Surveil(_) => card_noun(),
         _ => None,
     }
 }
@@ -1566,11 +1611,46 @@ pub(in crate::oracle::canonical) fn active_action_result_condition_starts(
             .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
     word(0, "you")
-        && cursor
+        && ((cursor
             .peek_ahead(1)
             .and_then(ActionResultVerb::from_active_word)
             .is_some()
-        && active_result_end(cursor).is_some()
+            && active_result_end(cursor).is_some())
+            || active_put_destination(cursor).is_some())
+}
+
+/// `you put QUANTITY NOUN DESTINATION this way` (`If you put a card into
+/// your graveyard this way`, `If you put an artifact onto the battlefield
+/// this way`): the offset of the destination after the noun, the verb it
+/// restates and its width. The destination is the shared restated `put`
+/// destination (`put_destination_at`), immediately followed by `this way`;
+/// the noun may be long (`a card with mana value less than or equal to the
+/// amount of life you gained this turn`), so the clause, not a fixed
+/// window, bounds the scan. Lexical lookahead only.
+fn active_put_destination(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, ActionResultVerb, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !(word(0, "you") && word(1, "put")) {
+        return None;
+    }
+    (3..40)
+        .take_while(|offset| {
+            cursor
+                .peek_ahead(offset - 1)
+                .is_some_and(|raw| !matches!(raw, "." | ";" | ":"))
+                && (!word(offset - 1, ",")
+                    || super::coordinated_characteristic_comma(cursor, offset - 1))
+        })
+        .find_map(|offset| {
+            let (verb, width) = put_destination_at(cursor, offset)?;
+            (word(offset + width, "this") && word(offset + width + 1, "way"))
+                .then_some((offset, verb, width))
+        })
 }
 
 /// Offset of `this` in `... this way` before the end of the clause.
@@ -1598,6 +1678,9 @@ fn active_result_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
 pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_atom(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<ConditionAtom> {
+    if let Some((destination, verb, width)) = active_put_destination(cursor) {
+        return recognize_active_put_result_atom(cursor, destination, verb, width);
+    }
     cursor.enter("condition.action-result.active.subject");
     let end = active_result_end(cursor)
         .map(|offset| cursor.position() + offset)
@@ -1624,6 +1707,49 @@ pub(in crate::oracle::canonical) fn recognize_active_action_result_condition_ato
     let (operator, value) = threshold_comparison(threshold);
     // `you` restates the producer's performer: a population loop's union of
     // every member's result is not the controller's own (`performed_by`).
+    let mut reference = ActionResultReferenceNode::new(query.predicate, verb);
+    reference.adjuncts.performer = Some(ResultPlayer::Controller);
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::ActionResultObjects(reference),
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
+/// `you put QUANTITY NOUN DESTINATION this way` (CR 608.2c): the restated
+/// cards a move to that destination put there, compared like the other
+/// active restatements. The noun is the shared object collection bounded
+/// before the destination; the destination is the restated verb itself and
+/// filters nothing beyond what its producer proves (`records_result`).
+fn recognize_active_put_result_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    destination: usize,
+    verb: ActionResultVerb,
+    width: usize,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.action-result.active-put.subject");
+    let destination = cursor.position() + destination;
+    cursor.consume_phrase(&["you", "put"])?;
+    cursor.enter("condition.action-result.active-put.quantity");
+    let threshold = recognize_count_threshold(cursor, true)?;
+    cursor.enter("condition.action-result.active-put.objects");
+    let query = cursor.bounded(destination, recognize_object_collection)?;
+    cursor.require(
+        !query.exclude_source && query.controller.is_none() && query.predicate.has_nominal_head(),
+        "a nominal object phrase without a controller relation",
+    )?;
+    cursor.require(
+        cursor.position() == destination,
+        "the restated destination right after the noun",
+    )?;
+    cursor.enter("condition.action-result.active-put.destination");
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.consume_phrase(&["this", "way"])?;
+    let (operator, value) = threshold_comparison(threshold);
     let mut reference = ActionResultReferenceNode::new(query.predicate, verb);
     reference.adjuncts.performer = Some(ResultPlayer::Controller);
     Ok(ConditionAtom::Compare(ConditionComparison {

@@ -13,14 +13,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "cast"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
@@ -34,14 +28,8 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
-          {
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "cast"
-          }
-        ]
+        "outcome": "success",
+        "cardStatus": "canonical"
       }
     },
     {
@@ -178,8 +166,7 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "state": "selector.controller-qualifier.relation-or-negation",
-            "found": "cast"
+            "state": "temporary-rule.duration.second"
           }
         ]
       }

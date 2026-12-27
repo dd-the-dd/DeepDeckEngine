@@ -729,6 +729,38 @@ fn simple_past_history_lemma(lemma: VerbLemma) -> bool {
     lemma != VerbLemma::Cast
 }
 
+/// The head noun a reduced history relative (`NOUN cast|drawn|... this
+/// turn`) may follow: an object noun of a recorded event's domain. The
+/// shared object query still reads and types the whole noun phrase.
+fn counted_history_noun(raw: &str) -> bool {
+    [
+        "spell",
+        "spells",
+        "card",
+        "cards",
+        "permanent",
+        "permanents",
+        "token",
+        "tokens",
+        "creature",
+        "creatures",
+        "artifact",
+        "artifacts",
+        "enchantment",
+        "enchantments",
+        "land",
+        "lands",
+        "instant",
+        "instants",
+        "sorcery",
+        "sorceries",
+        "planeswalker",
+        "planeswalkers",
+    ]
+    .iter()
+    .any(|noun| raw.eq_ignore_ascii_case(noun))
+}
+
 /// The relative clause of a counted history collection at `offset`: its
 /// width before the verb, the actor, and the verb's lemma.
 fn history_relative_at(
@@ -750,6 +782,18 @@ fn history_relative_at(
         (3, HistoryPlayer::Opponent, VerbForm::PastParticiple)
     } else if word(offset, "you") {
         (1, HistoryPlayer::Controller, VerbForm::Past)
+    } else if offset > 0
+        && cursor
+            .peek_ahead(offset - 1)
+            .is_some_and(counted_history_noun)
+        && word(offset + 1, "this")
+        && word(offset + 2, "turn")
+    {
+        // `spells cast this turn`, `cards drawn this turn`: a reduced
+        // relative clause names no actor, so every player's records count
+        // (CR 601.2i, 121.1). The participle directly follows the counted
+        // noun; `spells you cast this turn` keeps its actor.
+        (0, HistoryPlayer::Any, VerbForm::PastParticiple)
     } else {
         return None;
     };

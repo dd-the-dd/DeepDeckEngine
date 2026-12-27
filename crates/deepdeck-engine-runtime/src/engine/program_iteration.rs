@@ -65,6 +65,7 @@ pub(super) fn program_iteration_supported(effect: &Value) -> Option<bool> {
                 && effect
                     .get("maxRepeats")
                     .is_none_or(numeric_expression_supported)
+                && repeat_until_supported(effect)
                 && effect["effects"].as_array().is_some_and(|effects| {
                     !effects.is_empty()
                         && effects
@@ -93,6 +94,32 @@ pub(super) fn program_iteration_supported(effect: &Value) -> Option<bool> {
         // enclosing `repeatableProcess`, never on its own.
         Some("repeatProcess" | "unresolvedRepeatedProcess") => Some(false),
         _ => None,
+    }
+}
+
+/// `until` of a repeated process: a condition read after each performance
+/// over the object sets named by `accumulate` (the union of every
+/// performance), with a `progress` set among them whose emptiness after a
+/// performance ends the repetition. All three or none.
+fn repeat_until_supported(effect: &Value) -> bool {
+    match (
+        effect.get("until"),
+        effect.get("accumulate"),
+        effect.get("progress"),
+    ) {
+        (None, None, None) => true,
+        (Some(until), Some(names), Some(progress)) => {
+            effect.get("maxRepeats").is_none()
+                && condition_supported(until)
+                && names.as_array().is_some_and(|names| {
+                    !names.is_empty()
+                        && names
+                            .iter()
+                            .all(|name| name.as_str().is_some_and(|name| !name.is_empty()))
+                        && names.contains(progress)
+                })
+        }
+        _ => false,
     }
 }
 
@@ -219,6 +246,18 @@ impl GameEngine {
         let entry_bindings = bindings.clone();
         let entry_decisions = decisions.clone();
         let mut repeated = 0_usize;
+        // `until ... this way`: the sets every performance bound, unioned.
+        let accumulate = effect["accumulate"]
+            .as_array()
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut accumulated: Vec<Vec<String>> = vec![Vec::new(); accumulate.len()];
         loop {
             bindings.remove(&signal);
             self.execute_effects(
@@ -229,7 +268,43 @@ impl GameEngine {
                 provider,
             )?;
             let requested = bindings.remove(&signal).is_some();
-            if !requested || self.state.outcome.is_some() {
+            if let Some(until) = effect.get("until") {
+                let progressed = matches!(
+                    effect["progress"].as_str().and_then(|name| bindings.get(name)),
+                    Some(RuntimeBinding::Objects(objects)) if !objects.is_empty()
+                );
+                for (name, members) in accumulate.iter().zip(accumulated.iter_mut()) {
+                    match bindings.get(name) {
+                        None => {}
+                        Some(RuntimeBinding::Objects(objects)) => {
+                            for object in objects {
+                                if !members.contains(object) {
+                                    members.push(object.clone());
+                                }
+                            }
+                        }
+                        Some(_) => {
+                            return Err(EngineError::new(format!(
+                                "the accumulated result {name} of a repeated process is an object set"
+                            )));
+                        }
+                    }
+                    bindings.insert(name.clone(), RuntimeBinding::Objects(members.clone()));
+                }
+                // CR 608.2c: the process stops at its first satisfied stop,
+                // or once a performance could not be performed at all.
+                if !progressed
+                    || self.state.outcome.is_some()
+                    || self.checked_runtime_numeric_condition(
+                        until,
+                        stack_object,
+                        bindings,
+                        decisions,
+                    )?
+                {
+                    return Ok(());
+                }
+            } else if !requested || self.state.outcome.is_some() {
                 return Ok(());
             }
             if bound.is_some_and(|bound| repeated >= usize::try_from(bound).unwrap_or(0)) {
@@ -244,6 +319,10 @@ impl GameEngine {
             // A new performance: no binding or choice of the last pass.
             *bindings = entry_bindings.clone();
             *decisions = entry_decisions.clone();
+            for (name, members) in accumulate.iter().zip(&accumulated) {
+                // The stop reads every performance's results so far.
+                bindings.insert(name.clone(), RuntimeBinding::Objects(members.clone()));
+            }
         }
     }
 

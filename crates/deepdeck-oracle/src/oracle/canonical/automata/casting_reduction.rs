@@ -82,25 +82,52 @@ enum ReductionEnvelope {
 pub(in crate::oracle::canonical) fn try_recognize_casting_cost_reduction(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> CastingReductionReadAttempt {
-    try_read_reduction(cursor, ReductionEnvelope::Ability)
+    let mut period = false;
+    try_read_reduction(cursor, ReductionEnvelope::Ability, &mut period)
 }
 
 /// A spell-population reduction read as one clause of a resolving
 /// instruction: the same reader, ending before the sentence's lifetime or
-/// terminator, which the enclosing temporary-rule frame owns.
+/// terminator, which the enclosing temporary-rule frame owns. The flag is
+/// `true` when the cast relation of the subject stated the rule's own
+/// lifetime (`Artifact spells you cast this turn cost {1} less to cast`,
+/// CR 611.2a); the enclosing frame reads it as that lifetime.
 pub(in crate::oracle::canonical) fn try_recognize_casting_cost_reduction_clause(
     cursor: &mut OracleTokenCursor<'_>,
-) -> CastingReductionReadAttempt {
-    try_read_reduction(cursor, ReductionEnvelope::Clause)
+) -> (CastingReductionReadAttempt, bool) {
+    let mut period = false;
+    let attempt = try_read_reduction(cursor, ReductionEnvelope::Clause, &mut period);
+    (attempt, period)
+}
+
+/// `you cast this turn cost|costs`: the period after the cast relation of a
+/// resolving reduction's spell subject. A reduction applies only while a
+/// spell is cast (CR 601.2f), so the spells cast this turn that it reduces
+/// are the spells cast while a rule lasting this turn applies (CR 611.2a).
+/// Pure lookahead; the relation itself was read by the spell query.
+fn cast_relation_period_follows(
+    cursor: &OracleTokenCursor<'_>,
+    query: &SpellCastQueryNode,
+) -> bool {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    query.caster.is_some()
+        && word(0, "this")
+        && word(1, "turn")
+        && (word(2, "cost") || word(2, "costs"))
 }
 
 fn try_read_reduction(
     cursor: &mut OracleTokenCursor<'_>,
     envelope: ReductionEnvelope,
+    period: &mut bool,
 ) -> CastingReductionReadAttempt {
     let mut trial = cursor.clone();
     let mut owned = false;
-    let result = read_reduction(&mut trial, &mut owned, envelope);
+    let result = read_reduction(&mut trial, &mut owned, envelope, period);
     match result {
         Ok(node) => {
             *cursor = trial;
@@ -115,6 +142,7 @@ fn read_reduction(
     cursor: &mut OracleTokenCursor<'_>,
     owned: &mut bool,
     envelope: ReductionEnvelope,
+    period: &mut bool,
 ) -> MachineResult<CastingCostReductionNode> {
     cursor.enter("casting-reduction.subject");
     let (subject, quantified_each) = if cursor
@@ -141,6 +169,13 @@ fn read_reduction(
         // `spells you cast from your graveyard`: the reduction records the
         // zone a spell is cast from (CR 601.2a, 601.2f).
         let query = recognize_spell_cast_collection_with_origin(cursor)?;
+        // `Artifact spells you cast this turn cost {1} less to cast`: only a
+        // clause of a resolving instruction has a lifetime to state.
+        if envelope == ReductionEnvelope::Clause && cast_relation_period_follows(cursor, &query) {
+            cursor.enter("casting-reduction.subject.period");
+            cursor.consume_phrase(&["this", "turn"])?;
+            *period = true;
+        }
         if target_relative_follows(cursor) {
             // `Spells you cast that target this creature`: the targets are
             // chosen before the total cost (CR 601.2c, 601.2f).
@@ -660,7 +695,8 @@ pub(in crate::oracle::canonical) fn recognize_casting_cost_reduction(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<CastingCostReductionNode> {
     let mut owned = false;
-    read_reduction(cursor, &mut owned, ReductionEnvelope::Ability)
+    let mut period = false;
+    read_reduction(cursor, &mut owned, ReductionEnvelope::Ability, &mut period)
 }
 
 /// Legacy name, now a typed subject adapter over the single reduction reader.
