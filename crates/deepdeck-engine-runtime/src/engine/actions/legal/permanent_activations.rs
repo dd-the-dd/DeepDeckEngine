@@ -611,6 +611,13 @@ impl GameEngine {
                             .map(|cost| mana_cost_as_generic(cost))
                             .collect();
                     }
+                    // CR 609.4b: static spending allowances over this
+                    // permanent's abilities or over every payment.
+                    payable_mana_costs = self.apply_activation_mana_spending_allowances(
+                        &player.id,
+                        Some(permanent),
+                        payable_mana_costs,
+                    );
                     let Some(payment) = session.payment_for_activation_mana_costs(
                         player_index,
                         &payable_mana_costs,

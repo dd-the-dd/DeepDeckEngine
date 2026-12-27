@@ -1,0 +1,278 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "condition/cast-and-ability-records-batch47",
+  "cases": [
+    {
+      "id": "exact-void-mirror",
+      "request": {
+        "cardName": "Void Mirror",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a player casts a spell, if no colored mana was spent to cast it, counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringSpell"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"add\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"symbol\":\"G\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"symbol\":\"C\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-nix",
+      "request": {
+        "cardName": "Nix",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Counter target spell if no mana was spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-carpet-of-flowers",
+      "request": {
+        "cardName": "Carpet of Flowers",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "abilityManaAddsThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-colored-mana-threshold-of-observed-spell",
+      "request": {
+        "cardName": "Probe Colored Echo",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever you cast a spell, if two or more colored mana was spent to cast it, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"add\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-target-permanent-cast-record",
+      "request": {
+        "cardName": "Probe Free Snare",
+        "typeLine": "Instant",
+        "manaCost": "{U}",
+        "oracleText": "Tap target creature if no mana was spent to cast it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "manaSpentToCast"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenTarget"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-mana-record-guard-of-another-step",
+      "request": {
+        "cardName": "Probe Combat Bloom",
+        "typeLine": "Enchantment",
+        "manaCost": "{R}",
+        "oracleText": "At the beginning of combat on your turn, if you haven't added mana with this ability this turn, you may add {R}{R}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "abilityManaAddsThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-revealed-card-type-with-card-noun",
+      "request": {
+        "cardName": "Probe Belching Reveal",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{3}, {T}: Reveal cards from the top of your library until you reveal a land card. If the revealed land card is a Mountain, you gain 2 life. Put the revealed cards on the bottom of your library in any order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "Mountain"
+              },
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-colored-mana-of-any-color",
+      "request": {
+        "cardName": "Probe Same Color Mirror",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a player casts a spell, if two or more colored mana of any color was spent to cast it, counter that spell.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.cast.mana-spent.colored"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-resolution-count-as-intervening-if",
+      "request": {
+        "cardName": "Probe Early Echo",
+        "typeLine": "Enchantment",
+        "manaCost": "{G}",
+        "oracleText": "At the beginning of your upkeep, if this ability has resolved one or more times this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.allow-list"
+          }
+        ]
+      }
+    }
+  ]
+}

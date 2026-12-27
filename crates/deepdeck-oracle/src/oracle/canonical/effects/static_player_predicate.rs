@@ -121,6 +121,11 @@ fn lower_prohibited_player_action(
         ProhibitedPlayerActionNode::PlayLands => json!({
             "kind": "prohibitPlayerAction", "players": players.clone(), "action": "playLand",
         }),
+        // CR 305.1, 400.1: only a land played from the named zone.
+        ProhibitedPlayerActionNode::PlayLandsFrom(zone) => json!({
+            "kind": "prohibitPlayerAction", "players": players.clone(), "action": "playLand",
+            "sourceZones": [zone.ir_name()],
+        }),
         ProhibitedPlayerActionNode::LoseGame => {
             json!({ "kind": "cantLoseGame", "player": players.clone() })
         }

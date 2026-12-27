@@ -44,7 +44,9 @@ const PENDING_EXERT_REFLEXIVE: &str = "pendingExertReflexiveTrigger";
 /// 307.1, 606.3 timing replaced for the named class).
 pub(super) const ACTIVATE_AS_THOUGH_INSTANT: &str = "activateAsThoughInstant";
 /// `you may activate ABILITIES twice each turn rather than only once` (CR
-/// 606.3): more uses of a once-each-turn limit.
+/// 606.3), `CREATURES can boast twice during each of your turns rather than
+/// once` (CR 702.142c): more uses of a once-each-turn limit, optionally
+/// while a `condition` of the allowance's controller holds.
 pub(super) const ADDITIONAL_ACTIVATIONS_EACH_TURN: &str = "additionalActivationsEachTurn";
 
 /// The keyword class of an activated rule for the activation allowances:
@@ -103,8 +105,12 @@ pub(super) fn static_player_permission_modifier_supported(modifier: &Value) -> b
         }
         Some(ADDITIONAL_ACTIVATIONS_EACH_TURN) => {
             super::casting_cost::activation_population_supported(&modifier["abilities"])
-                && modifier["abilities"]["class"].as_str() == Some("loyalty")
+                && matches!(
+                    modifier["abilities"]["class"].as_str(),
+                    Some("boast" | "loyalty")
+                )
                 && integer_value(&modifier["amount"]).is_some_and(|amount| amount > 0)
+                && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("exertAsAttacks") => {
             names_self(modifier)
@@ -573,6 +579,16 @@ impl GameEngine {
                 value_kind(modifier) == Some(kind)
                     && source.controller == activator
                     && self.activation_population_matches(source, &modifier["abilities"], &subject)
+                    // `during each of your turns` (CR 702.142c): an
+                    // allowance that holds only while its condition does.
+                    && modifier.get("condition").is_none_or(|condition| {
+                        self.condition_value_with_source(
+                            condition,
+                            &source.controller,
+                            &BTreeMap::new(),
+                            Some(source),
+                        )
+                    })
             })
             .map(|(_, modifier)| modifier)
             .collect()

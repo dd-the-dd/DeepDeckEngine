@@ -778,3 +778,27 @@ fn an_airbended_card_is_cast_by_its_owner_for_two() {
         "only its owner may cast it"
     );
 }
+
+#[test]
+fn a_land_tapped_for_two_or_more_mana_produces_one_colorless_and_smaller_taps_keep_theirs() {
+    let rules = parsed_rules(
+        "Probe Damping Field",
+        "Artifact",
+        "{2}",
+        "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.",
+    );
+    let modifier = rules[0]["modifiers"][0].clone();
+    assert_eq!(modifier["minimumAmount"], json!(2));
+    assert!(
+        battlefield_static_modifier_supported(&modifier),
+        "{modifier:#}"
+    );
+    let mut e = engine();
+    put_onto_battlefield(&mut e, 1, &definition("damping-field", "Artifact", rules));
+    let temple = put_onto_battlefield(&mut e, 0, &tapping_land("temple", "Land", "{G}{G}"));
+    let grove = put_onto_battlefield(&mut e, 0, &tapping_land("grove", "Land", "{G}"));
+    // CR 106.8: two mana from one tap becomes exactly one {C}.
+    assert_eq!(produced(&e, &temple), vec![symbols(&["C"])]);
+    // One mana is below the minimum: unchanged.
+    assert_eq!(produced(&e, &grove), vec![symbols(&["G"])]);
+}

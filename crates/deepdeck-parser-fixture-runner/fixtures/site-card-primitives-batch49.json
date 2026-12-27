@@ -1,0 +1,615 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static/site-card-primitives-batch49",
+  "cases": [
+    {
+      "id": "exact-damping-sphere",
+      "request": {
+        "cardName": "Damping Sphere",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.\nEach spell a player casts costs {1} more to cast for each other spell that player has cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"additionalCastingCost\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"perEvent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"castingPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"eachPlayer\""
+              },
+              {
+                "pointer": "",
+                "notContains": "dampingSphereSpellTax"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-noncreature-spells-players-cast-per-spell",
+      "request": {
+        "cardName": "Probe Spell Toll",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Noncreature spells players cast cost {2} more to cast for each spell that player has cast this turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"perEvent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"castingPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "{2}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-per-unit-increase-counting-artifacts",
+      "request": {
+        "cardName": "Probe Artifact Toll",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Each spell a player casts costs {1} more to cast for each artifact you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mycosynth-lattice",
+      "request": {
+        "cardName": "Mycosynth Lattice",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "All permanents are artifacts in addition to their other types.\nAll cards that aren't on the battlefield, spells, and permanents are colorless.\nPlayers may spend mana as though it were mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setCardColors\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"cardsOutsideBattlefield\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"spellsOnStack\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"setColor\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-mycosynth-lattice-spending",
+      "request": {
+        "cardName": "Mycosynth Lattice",
+        "typeLine": "Artifact",
+        "manaCost": "{6}",
+        "oracleText": "All permanents are artifacts in addition to their other types.\nAll cards that aren't on the battlefield, spells, and permanents are colorless.\nPlayers may spend mana as though it were mana of any color.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"spendManaAsThough\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payments\":\"all\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"eachPlayer\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"anyColor\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-painters-servant",
+      "request": {
+        "cardName": "Painter's Servant",
+        "typeLine": "Artifact Creature — Scarecrow",
+        "manaCost": "{2}",
+        "oracleText": "As this creature enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"addCardColors\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"addColor\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"storedColor\""
+              },
+              {
+                "pointer": "",
+                "notContains": "setStoredColor"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-cards-outside-battlefield-are-blue",
+      "request": {
+        "cardName": "Probe Blue Wash",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "All cards that aren't on the battlefield and spells are blue.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setCardColors\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"U\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"spellsOnStack\""
+              },
+              {
+                "pointer": "",
+                "notContains": "\"kind\":\"setColor\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-cross-zone-colorless-and-a-color",
+      "request": {
+        "cardName": "Probe Mixed Wash",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "All cards that aren't on the battlefield, spells, and permanents are colorless and green.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-agathas-soul-cauldron-spending",
+      "request": {
+        "cardName": "Agatha's Soul Cauldron",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{2}",
+        "oracleText": "You may spend mana as though it were mana of any color to activate abilities of creatures you control.\nCreatures you control with +1/+1 counters on them have all activated abilities of all creature cards exiled with Agatha's Soul Cauldron.\n{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a +1/+1 counter on target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"spendManaAsThough\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"payments\":\"activations\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"abilitySources\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-agathas-soul-cauldron-grant",
+      "request": {
+        "cardName": "Agatha's Soul Cauldron",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{2}",
+        "oracleText": "You may spend mana as though it were mana of any color to activate abilities of creatures you control.\nCreatures you control with +1/+1 counters on them have all activated abilities of all creature cards exiled with Agatha's Soul Cauldron.\n{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a +1/+1 counter on target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"grantActivatedAbilitiesFromLinkedExile\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"linkedSource\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-agathas-soul-cauldron-reflexive",
+      "request": {
+        "cardName": "Agatha's Soul Cauldron",
+        "typeLine": "Legendary Artifact",
+        "manaCost": "{2}",
+        "oracleText": "You may spend mana as though it were mana of any color to activate abilities of creatures you control.\nCreatures you control with +1/+1 counters on them have all activated abilities of all creature cards exiled with Agatha's Soul Cauldron.\n{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a +1/+1 counter on target creature you control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"linkToSource\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"conditional\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-graveyard-land-abilities-and-artifact-spending",
+      "request": {
+        "cardName": "Probe Land Cauldron",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "Players may spend mana as though it were mana of any color to activate abilities of artifacts you control.\nCreatures you control have all activated abilities of all land cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"grantActivatedAbilitiesFromZone\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"graveyard\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spending-for-abilities-of-graveyard-cards",
+      "request": {
+        "cardName": "Probe Grave Spending",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "You may spend mana as though it were mana of any color to activate abilities of creature cards in your graveyard.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-hope-of-ghirapur",
+      "request": {
+        "cardName": "Hope of Ghirapur",
+        "typeLine": "Legendary Artifact Creature — Thopter",
+        "manaCost": "{1}",
+        "oracleText": "Flying\nSacrifice Hope of Ghirapur: Until your next turn, target player who was dealt combat damage by Hope of Ghirapur this turn can't cast noncreature spells.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"damageSource\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "\"combat\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-each-opponent-dealt-damage-by-this-artifact",
+      "request": {
+        "cardName": "Probe Spark Ledger",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Sacrifice this artifact: Each opponent who was dealt damage by this artifact this turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"damageSource\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "notContains": "\"combat\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-dealt-damage-by-another-creature",
+      "request": {
+        "cardName": "Probe Other Ledger",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Sacrifice this artifact: Each opponent who was dealt damage by another creature this turn loses 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-arid-archway",
+      "request": {
+        "cardName": "Arid Archway",
+        "typeLine": "Land — Desert",
+        "manaCost": "",
+        "oracleText": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand. If another Desert was returned this way, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}{C}.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"right\":{\"kind\":\"self\"}"
+              },
+              {
+                "pointer": "",
+                "contains": "Desert"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-another-elf-returned-this-way",
+      "request": {
+        "cardName": "Probe Elf Recall",
+        "typeLine": "Creature — Elf",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, return a creature you control to its owner's hand. If another Elf was returned this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"setDifference\""
+              },
+              {
+                "pointer": "",
+                "contains": "Elf"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-another-with-a-sharing-group",
+      "request": {
+        "cardName": "Probe Shared Return",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Return up to two target permanents to their owners' hands. If another two permanents that share a color were returned this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

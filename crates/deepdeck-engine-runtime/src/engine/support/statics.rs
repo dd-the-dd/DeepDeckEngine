@@ -267,6 +267,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("prohibitPlayerAction") => {
             life::prohibited_player_set_supported(&modifier["players"])
                 && life::prohibited_player_action_supported(&modifier["action"])
+                && modifier.get("sourceZones").is_none_or(|zones| {
+                    life::prohibited_land_play_zones_supported(modifier, zones)
+                })
         }
         Some("removeLegendaryFromTokenCopy") => true,
         Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),
@@ -368,6 +371,8 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier.get("condition").is_none_or(condition_supported)
         }
         Some("addAllBasicLandTypes") => static_object_selector_supported(&modifier["objects"]),
+        // CR 105.2c: colours of cards outside the battlefield and spells.
+        Some("addCardColors") => card_color_effects::card_color_effect_supported(modifier),
         Some("addCardType") => {
             static_object_selector_supported(&modifier["objects"])
                 && modifier["cardType"].is_string()
@@ -377,6 +382,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
             value_kind(&modifier["object"]) == Some("self")
                 && value_kind(&modifier["choice"]) == Some("chosenCreatureType")
                 && modifier["choice"]["decisionId"].is_string()
+        }
+        Some("addColor") => {
+            static_object_selector_supported(&modifier["objects"])
+                && card_color_effects::static_colors_supported(&modifier["colors"])
         }
         Some("addEnteringCounters") => {
             static_object_selector_supported(&modifier["objects"])
@@ -414,6 +423,12 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && modifier
                     .get("duringCasterTurn")
                     .is_none_or(Value::is_boolean)
+                // `for each other spell that player has cast this turn` (CR
+                // 601.2f): the increase is paid once per recorded event.
+                && modifier.get("perEvent").is_none_or(|per_event| {
+                    modifier.get("spellTarget").is_none()
+                        && event_history::casting_event_history_supported(per_event)
+                })
         }
         Some("additionalLandPlay") => {
             player_static_modifiers::static_player_population_supported(&modifier["player"])
@@ -791,6 +806,7 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                 && static_affected_object::affected_object_amount_supported(&modifier["toughness"])
                 && modifier.get("condition").is_none_or(condition_supported)
         }
+        Some("setCardColors") => card_color_effects::card_color_effect_supported(modifier),
         Some("setCardTypes" | "modifySubtypeSet") => {
             GameEngine::static_type_modifier_supported(modifier)
         }

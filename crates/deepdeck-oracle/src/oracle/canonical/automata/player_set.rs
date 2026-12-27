@@ -656,6 +656,8 @@ pub(in crate::oracle::canonical) enum MemberHistory {
     LostLife,
     DealtDamage {
         combat_only: bool,
+        /// `by SOURCE` (CR 120.2): only damage the ability's source dealt.
+        by_source: bool,
     },
     /// `attacked [with a creature] this turn` (CR 508.1, 506.3): the member
     /// was the active player who declared at least one attacking creature
@@ -1394,7 +1396,19 @@ fn recognize_member_history(
             cursor.consume("combat")?;
         }
         cursor.consume("damage")?;
-        MemberHistory::DealtDamage { combat_only }
+        // `by this creature`, `by NAME`: the shared source reference, with
+        // the name links the enclosing ability installed.
+        let by_source = word_at(cursor, 0, "by");
+        if by_source {
+            cursor.enter("player-set.relative.who.dealt-damage.source");
+            cursor.consume("by")?;
+            let names = cursor.source_names().to_vec();
+            super::recognize_source_reference(cursor, &names, None)?;
+        }
+        MemberHistory::DealtDamage {
+            combat_only,
+            by_source,
+        }
     } else if word_at(cursor, 0, "attacked") {
         cursor.enter("player-set.relative.who.attacked");
         cursor.consume("attacked")?;

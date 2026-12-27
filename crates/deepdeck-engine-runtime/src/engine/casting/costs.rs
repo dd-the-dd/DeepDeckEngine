@@ -496,27 +496,6 @@ impl GameEngine {
             costs.extend(std::iter::repeat_n(mana_cost, count));
         }
         costs.extend(keyword_programs::entwine_mana_costs(card, decisions));
-        let damping_spheres = self
-            .shared_battlefield_static_modifiers()
-            .iter()
-            .filter(|(_, modifier)| value_kind(modifier) == Some("dampingSphereSpellTax"))
-            .count();
-        if damping_spheres > 0 {
-            let prior_spells = self
-                .state
-                .events
-                .iter()
-                .filter(|event| {
-                    event.turn_number == self.state.turn_number
-                        && event.kind == "spellCast"
-                        && event.player_id.as_deref() == Some(controller_id)
-                })
-                .count();
-            let tax = damping_spheres.saturating_mul(prior_spells);
-            if tax > 0 {
-                costs.push(format!("{{{tax}}}"));
-            }
-        }
         for (source, modifier) in self.battlefield_static_modifiers() {
             if value_kind(&modifier) != Some("additionalCastingCost")
                 || modifier.get("spellTarget").is_some()
@@ -538,10 +517,24 @@ impl GameEngine {
             {
                 continue;
             }
+            // `for each EVENT` (CR 601.2f): one increase per recorded event,
+            // read with the casting player as `castingPlayer`.
+            let repetitions = match modifier.get("perEvent") {
+                None => 1,
+                Some(per_event) => self
+                    .casting_event_history_count(
+                        per_event,
+                        controller_id,
+                        &source.controller,
+                        &source,
+                    )
+                    .and_then(|count| usize::try_from(count).ok())
+                    .unwrap_or(0),
+            };
             if value_kind(&modifier["cost"]) == Some("payMana")
                 && let Some(mana_cost) = modifier["cost"]["manaCost"].as_str()
             {
-                costs.push(mana_cost.to_string());
+                costs.extend(std::iter::repeat_n(mana_cost.to_string(), repetitions));
             }
         }
         let temporary_tax = self

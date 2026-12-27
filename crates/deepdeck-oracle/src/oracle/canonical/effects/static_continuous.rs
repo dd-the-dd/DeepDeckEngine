@@ -91,6 +91,14 @@ pub(in crate::oracle::canonical) fn try_parse_static_continuous_effect(
     if !static_ability_source_face(input.face_type_line) {
         return StaticContinuousParseAttempt::NotClaimed;
     }
+    // CR 105.2c: a subject naming cards outside the battlefield reaches
+    // every zone; its own frame lowers the card-population colour effect.
+    if cross_zone_color_subject_starts(&OracleTokenCursor::new(
+        "cross-zone-color",
+        input.tokens,
+    )) {
+        return parse_cross_zone_color_static(input);
+    }
     let mut cursor = OracleTokenCursor::new("static-continuous-effect", input.tokens);
     let mut committed = false;
     let mut zone_of_function = None;
@@ -1205,6 +1213,20 @@ fn read_object_predicates(
                 cursor.consume("toughness")?;
                 modifiers.push(read_base_stats_value(cursor, objects, subject_number)?);
             }
+            Some(StaticPredicateHead::Grant)
+                if !gapped
+                    && word_in(cursor.peek_ahead(1), &["all"])
+                    && word_in(cursor.peek_ahead(2), &["activated"]) =>
+            {
+                // `have all activated abilities of CARDS` (CR 113.6, 613.1f):
+                // the activated abilities of every card of a population.
+                cursor.consume(&verb)?;
+                *committed = true;
+                let names = cursor.replace_source_names(Some(input.name_links.into()));
+                let modifier = read_granted_card_activated_abilities(cursor, objects);
+                cursor.replace_source_names(names);
+                modifiers.push(modifier?);
+            }
             Some(StaticPredicateHead::Grant) => {
                 if !gapped {
                     cursor.consume(&verb)?;
@@ -1485,6 +1507,38 @@ fn read_object_predicates(
                     "objects": objects.clone(),
                     "keyword": landwalk.keyword,
                 }));
+            }
+            Some(StaticPredicateHead::Ability) if word_in(cursor.peek_ahead(1), &["boast"]) => {
+                // `can boast twice [during each of your turns] rather than
+                // once` (CR 702.142c, 606.3): to boast is to activate a boast
+                // ability; the objects' boast abilities get one more use of
+                // their once-each-turn limit, the shared activation
+                // allowance over the boast class.
+                cursor.consume("can")?;
+                *committed = true;
+                cursor.enter("static.continuous.boast-allowance");
+                cursor.consume_phrase(&["boast", "twice"])?;
+                let mut modifier = json!({
+                    "kind": "additionalActivationsEachTurn",
+                    "abilities": {
+                        "excludesManaAbilities": true,
+                        "class": "boast",
+                        "sources": objects.clone(),
+                    },
+                    "amount": 1,
+                });
+                cursor.enter("static.continuous.boast-allowance.turn");
+                if word_in(cursor.peek(), &["during"]) {
+                    // Only during the allowance controller's own turns.
+                    cursor.consume_phrase(&["during", "each", "of", "your", "turns"])?;
+                    modifier["condition"] =
+                        json!({ "kind": "duringControllerTurn", "player": controller() });
+                } else {
+                    cursor.consume_phrase(&["each", "turn"])?;
+                }
+                cursor.enter("static.continuous.boast-allowance.limit");
+                cursor.consume_phrase(&["rather", "than", "once"])?;
+                modifiers.push(modifier);
             }
             Some(StaticPredicateHead::Ability) => {
                 cursor.consume("can")?;
@@ -2407,6 +2461,55 @@ fn read_keyword_loss(cursor: &mut OracleTokenCursor<'_>, objects: &Value) -> Mac
         }
     }
     Ok(json!({ "kind": "loseKeywords", "objects": objects.clone(), "keywords": keywords }))
+}
+
+/// `all activated abilities of all CARDS exiled with SOURCE` (CR 607.2a)
+/// or `... of all CARDS in ZONE` after `have`: the shared linked-exile card
+/// collection or the shared card population, whose cards lend their
+/// activated abilities to the subject.
+fn read_granted_card_activated_abilities(
+    cursor: &mut OracleTokenCursor<'_>,
+    objects: &Value,
+) -> MachineResult<Value> {
+    cursor.enter("static.continuous.card-activated-abilities");
+    cursor.consume_phrase(&["all", "activated", "abilities", "of"])?;
+    let mut linked = cursor.clone();
+    if word_in(linked.peek(), &["all"]) {
+        linked.consume("all")?;
+    }
+    if linked_exile_cards_starts(&linked) {
+        *cursor = linked;
+        let predicate = recognize_linked_exile_cards(cursor)?;
+        return Ok(json!({
+            "kind": "grantActivatedAbilitiesFromLinkedExile",
+            "objects": objects.clone(),
+            "cards": {
+                "kind": "cards",
+                "zone": { "kind": "exile", "player": { "kind": "eachPlayer" } },
+                "where": lower_card_object_predicate(&predicate),
+                "linkedSource": self_ref(),
+            },
+        }));
+    }
+    let population = recognize_card_population(cursor)?;
+    cursor.enter("static.continuous.card-activated-abilities.zone");
+    let cards = lower_card_population(cursor, &population)?;
+    // One zone of one player: the zone the engine reads the cards from.
+    cursor.require(
+        cards["kind"] == "cardsInZone"
+            && matches!(cards["zone"]["kind"].as_str(), Some("graveyard" | "exile"))
+            && cards["zone"].get("player").is_some(),
+        "the graveyard or exile of one player",
+    )?;
+    Ok(json!({
+        "kind": "grantActivatedAbilitiesFromZone",
+        "objects": objects.clone(),
+        "cards": {
+            "kind": "cards",
+            "zone": cards["zone"].clone(),
+            "where": cards.get("where").cloned().unwrap_or(Value::Null),
+        },
+    }))
 }
 
 /// `COLOR (("," | "and") COLOR)*`, `all colors` or `colorless` after the

@@ -77,9 +77,12 @@ impl ConditionScope {
         if atom.reads_action_result() {
             return self == Self::Program;
         }
-        // The resolving ability's own record exists only while it resolves.
+        // The resolving ability's own record exists only while it resolves;
+        // the mana its earlier resolutions added is already read as the
+        // triggered ability is put on the stack (CR 603.4).
         if atom.reads_ability_history() {
-            return self == Self::Program;
+            return self == Self::Program
+                || (self == Self::TriggerGuard && atom.reads_only_trigger_guard_ability_history());
         }
         // A spell's ordinal is read on the spell a cast event observed;
         // only a parent that binds that event can resolve it. The source's
@@ -260,6 +263,23 @@ impl ConditionAtom {
                     ConditionNumber::Expression(expression)
                         if super::reads_ability_history(expression)
                 ))
+        )
+    }
+
+    /// Whether every ability record the atom reads is one a triggered
+    /// ability being put on the stack already reads (`if you haven't added
+    /// mana with this ability this turn`).
+    pub(in crate::oracle::canonical) fn reads_only_trigger_guard_ability_history(&self) -> bool {
+        matches!(
+            self,
+            Self::Compare(ConditionComparison { left, right, .. })
+                if [left, right].into_iter().all(|number| match number {
+                    ConditionNumber::Expression(expression) => {
+                        !super::reads_ability_history(expression)
+                            || super::reads_trigger_guard_ability_history(expression)
+                    }
+                    _ => true,
+                })
         )
     }
 
@@ -628,6 +648,13 @@ pub(in crate::oracle::canonical) enum ManaSpentAmount {
     /// At least this much mana of one color, whichever color it is (`at
     /// least three mana of the same color`, CR 105.1, 601.2h).
     SameColor(u8),
+    /// The colored mana spent, all five colors together, compared with a
+    /// fixed value (`no colored mana`, `two or more colored mana`; colorless
+    /// is not a color, CR 105.1).
+    Colored {
+        operator: NumericComparisonOperator,
+        value: i64,
+    },
 }
 
 impl ManaSpentAmount {
@@ -657,6 +684,11 @@ pub(in crate::oracle::canonical) enum CastSpellReference {
         object: PermanentEffectReference,
         by_controller: bool,
     },
+    /// A singular target the program declared (`Counter target spell if no
+    /// mana was spent to cast it`): the cast record of the targeted spell,
+    /// or of the permanent a targeted spell became (CR 601.2h), read while
+    /// the program resolves.
+    DeclaredTarget(super::TargetBinding),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1389,11 +1421,21 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
                 .peek_ahead(1)
                 .is_some_and(|next| !next.eq_ignore_ascii_case("or"))
         });
+    // `another NOUN` (CR 109.1): at least one restated object other than
+    // the ability's source.
+    let another = cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("another"));
     let threshold = match bare_group {
         Some(size) => {
             let raw = cursor.peek().unwrap_or_default().to_owned();
             cursor.consume(&raw)?;
             CountThreshold::at_least(size)
+        }
+        None if another => {
+            cursor.enter("condition.action-result.another");
+            cursor.consume("another")?;
+            CountThreshold::at_least(1)
         }
         None => super::recognize_count_threshold(cursor, true)?,
     };
@@ -1419,8 +1461,13 @@ pub(in crate::oracle::canonical) fn recognize_action_result_condition_atom(
         "`at least` a number of restated objects that share a characteristic",
     )?;
     let (operator, value) = threshold_comparison(threshold);
+    cursor.require(
+        !another || sharing.is_none(),
+        "`another` before a restated result without a sharing group",
+    )?;
     let mut reference = super::ActionResultReferenceNode::new(predicate, verb);
     reference.sharing = sharing;
+    reference.exclude_source = another;
     Ok(ConditionAtom::Compare(ConditionComparison {
         subject: ConditionPlayerSubject::Controller,
         left: ConditionNumber::ActionResultObjects(reference),

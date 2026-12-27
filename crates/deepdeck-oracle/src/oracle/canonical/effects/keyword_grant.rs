@@ -299,6 +299,11 @@ pub(in crate::oracle::canonical) fn lower_keyword_grant_to_object(
                 effects.insert(0, super::resolution_choice::lower_color_choice());
                 color_chosen = true;
             }
+            // `colorless or from the color of your choice` (CR 105.2c): the
+            // same choice also offers colorless.
+            if resolution_color_choice_offers_colorless(&rule) {
+                effects[0]["includeColorless"] = json!(true);
+            }
             bind_resolution_color_choice(&mut rule);
         }
         effects.push(json!({

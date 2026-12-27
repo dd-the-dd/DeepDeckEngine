@@ -162,7 +162,7 @@ fn lower_player_keyword_qualities(qualities: &[ProtectionQuality]) -> Result<Val
     if qualities.iter().any(|quality| {
         matches!(
             quality,
-            ProtectionQuality::ResolutionColorChoice
+            ProtectionQuality::ResolutionColorChoice { .. }
                 | ProtectionQuality::ProtectedObjectColors
                 | ProtectionQuality::SourceInDomain { .. }
         )

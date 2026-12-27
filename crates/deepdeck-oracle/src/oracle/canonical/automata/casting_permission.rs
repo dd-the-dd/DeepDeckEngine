@@ -180,14 +180,35 @@ pub(in crate::oracle::canonical) enum PlayerPermissionNode {
     /// `PERMISSION, and you may PERMISSION`: allowances granted together by
     /// one static ability, in written order.
     Conjoined(Vec<PlayerPermissionNode>),
-    /// `you may spend MANA as though it were ... to cast SPELLS` (CR
-    /// 609.4b): a spending allowance over the spells the holder casts. An
-    /// allowance without a scope covers every payment (abilities too) and
-    /// is refused by its reader.
+    /// `you|players may spend MANA as though it were ... [SCOPE]` (CR
+    /// 609.4b): a spending allowance of the holder (the source's controller
+    /// or every player) over the payments its scope names.
     SpendManaAsThough {
+        holder: SpendAllowanceHolder,
         allowance: ManaSpendAllowanceNode,
-        spells: ObjectPredicate,
+        scope: SpendAllowanceScope,
     },
+}
+
+/// Who may spend mana under a spending allowance (CR 609.4b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum SpendAllowanceHolder {
+    /// `you may`: the source's controller.
+    Controller,
+    /// `players may`: every player.
+    EachPlayer,
+}
+
+/// The payments a spending allowance covers (CR 609.4b).
+#[derive(Clone, Debug)]
+pub(in crate::oracle::canonical) enum SpendAllowanceScope {
+    /// No scope: every payment of mana, spells and abilities alike.
+    EveryPayment,
+    /// `to cast SPELLS`: the costs of the matching spells the holder casts.
+    Spells(ObjectPredicate),
+    /// `to activate abilities of PERMANENTS`: the activation costs of the
+    /// abilities of the matching permanents.
+    Activations(ObjectQueryNode),
 }
 
 /// What an activation allowance changes for its abilities.
@@ -821,7 +842,11 @@ fn permission_predicates<'a>(node: &'a PlayerPermissionNode, out: &mut Vec<&'a O
             }
         }
         PlayerPermissionNode::AlternativeManaCost { spells, .. }
-        | PlayerPermissionNode::SpendManaAsThough { spells, .. } => out.push(spells),
+        | PlayerPermissionNode::SpendManaAsThough {
+            scope: SpendAllowanceScope::Spells(spells),
+            ..
+        } => out.push(spells),
+        PlayerPermissionNode::SpendManaAsThough { .. } => {}
         PlayerPermissionNode::Conjoined(members) => {
             for member in members {
                 permission_predicates(member, out);
@@ -978,6 +1003,15 @@ pub(in crate::oracle::canonical) fn static_permission_kind(
     if self_flash_statement_starts(cursor, name_links, name_failure) {
         return Some(StaticPermissionKind::SelfFlash);
     }
+    // `players may spend MANA as though ...`: an allowance every player
+    // holds; no other permission is read with that actor.
+    if peek_is(cursor, 0, "players") && peek_is(cursor, 1, "may") {
+        let mut allowance = cursor.clone();
+        return (allowance.advance_to(cursor.position() + 2).is_ok()
+            && peek_is(&allowance, 0, "spend")
+            && mana_spend_allowance_starts(&allowance))
+        .then_some(StaticPermissionKind::SpendManaAsThough);
+    }
     if !(peek_is(cursor, 0, "you") && peek_is(cursor, 1, "may")) {
         return None;
     }
@@ -1112,7 +1146,11 @@ pub(in crate::oracle::canonical) fn try_recognize_static_player_permission(
     let mut trial = cursor.clone();
     let parsed = (|| -> MachineResult<PlayerPermissionNode> {
         // `SOURCE has flash ...` states the card's own keyword: no actor.
-        if kind != StaticPermissionKind::SelfFlash {
+        // The spending allowance reads its own holder (`you` or `players`).
+        if !matches!(
+            kind,
+            StaticPermissionKind::SelfFlash | StaticPermissionKind::SpendManaAsThough
+        ) {
             trial.enter("permission.actor");
             trial.consume_phrase(&["you", "may"])?;
         }
@@ -1279,34 +1317,58 @@ fn recognize_activation_allowance_permission(
     })
 }
 
-/// `spend MANA as though it were ... to cast SPELLS` (CR 609.4b): the shared
-/// allowance, then its scope over the shared spell query of the holder's
-/// casts. Without `to cast SPELLS` the allowance covers every payment
-/// (activated abilities too), which no runtime rewrite represents.
+/// `(you | players) may spend MANA as though it were ... [SCOPE]` (CR
+/// 609.4b): the holder, the shared allowance, then its scope. SCOPE :=
+/// `to cast SPELLS` (the shared spell query of the holder's casts) | `to
+/// activate abilities of PERMANENTS` (the shared permanent collection) |
+/// nothing (every payment the holder makes).
 fn recognize_spend_as_though_permission(
     cursor: &mut OracleTokenCursor<'_>,
     _inputs: &SourcePermissionInputs<'_>,
 ) -> MachineResult<PlayerPermissionNode> {
+    cursor.enter("permission.actor");
+    let holder = if peek_is(cursor, 0, "players") {
+        cursor.consume_phrase(&["players", "may"])?;
+        SpendAllowanceHolder::EachPlayer
+    } else {
+        cursor.consume_phrase(&["you", "may"])?;
+        SpendAllowanceHolder::Controller
+    };
     cursor.enter("permission.spending.allowance");
     let allowance = recognize_mana_spend_allowance(cursor)?;
     cursor.enter("permission.spending.scope");
-    cursor.require(
-        peek_is(cursor, 0, "to") && peek_is(cursor, 1, "cast"),
-        "a cast scope `to cast SPELLS`; an allowance over every payment, activations included, is not represented",
-    )?;
-    cursor.consume_phrase(&["to", "cast"])?;
-    let spells = recognize_spell_cast_collection(cursor)?;
-    cursor.enter("permission.spending.spells");
-    cursor.require(
-        matches!(
-            spells.caster,
-            None | Some(SpellCasterScope::AbilityController)
-        ) && !object_predicate_uses_x(&spells.predicate),
-        "spells the holder casts, without another caster or an undeclared numeric producer",
-    )?;
+    let scope = if cursor.peek() == Some(".") {
+        SpendAllowanceScope::EveryPayment
+    } else if peek_is(cursor, 0, "to") && peek_is(cursor, 1, "activate") {
+        cursor.consume_phrase(&["to", "activate", "abilities", "of"])?;
+        cursor.enter("permission.spending.ability-sources");
+        let objects = recognize_object_collection(cursor)?;
+        cursor.require(
+            objects.denotes_battlefield_permanents(),
+            "permanents whose abilities are activated",
+        )?;
+        SpendAllowanceScope::Activations(objects)
+    } else {
+        cursor.require(
+            peek_is(cursor, 0, "to") && peek_is(cursor, 1, "cast"),
+            "a scope `to cast SPELLS` or `to activate abilities of PERMANENTS`, or none",
+        )?;
+        cursor.consume_phrase(&["to", "cast"])?;
+        let spells = recognize_spell_cast_collection(cursor)?;
+        cursor.enter("permission.spending.spells");
+        cursor.require(
+            matches!(
+                spells.caster,
+                None | Some(SpellCasterScope::AbilityController)
+            ) && !object_predicate_uses_x(&spells.predicate),
+            "spells the holder casts, without another caster or an undeclared numeric producer",
+        )?;
+        SpendAllowanceScope::Spells(spells.predicate)
+    };
     Ok(PlayerPermissionNode::SpendManaAsThough {
+        holder,
         allowance,
-        spells: spells.predicate,
+        scope,
     })
 }
 

@@ -416,6 +416,15 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
         let spell = match node.spell {
             CastSpellReference::Source(_) => self_ref(),
             CastSpellReference::EventSpell => json!({ "kind": "triggeringSpell" }),
+            CastSpellReference::DeclaredTarget(binding) => bindings
+                .and_then(|bindings| {
+                    bound_permanent_reference_value(
+                        PermanentEffectReference::Target(binding),
+                        bindings.permanent_targets,
+                    )
+                })
+                .filter(|reference| reference["kind"] == "chosenTarget")
+                .ok_or("the singular target declared earlier in this program")?,
             CastSpellReference::ObservedPermanent { .. } => {
                 unreachable!("an observed permanent's record was lowered above")
             }
@@ -452,6 +461,15 @@ fn lower_cast_fact(node: &CastFactNode, bindings: Option<&ConditionObjectBinding
                 .iter()
                 .map(|symbol| compare(">=", spent(Some(*symbol)), integer(i64::from(count))))
                 .collect()),
+            // The five colors summed (colorless is not a color, CR 105.1).
+            ManaSpentAmount::Colored { operator, value } => {
+                let colored = ManaSpentAmount::SYMBOLS[..5]
+                    .iter()
+                    .map(|symbol| spent(Some(*symbol)))
+                    .reduce(|left, right| json!({ "kind": "add", "left": left, "right": right }))
+                    .expect("five colors");
+                compare(operator.ir_operator(), colored, integer(value))
+            }
         };
         return Ok(if negated { not(fact) } else { fact });
     }

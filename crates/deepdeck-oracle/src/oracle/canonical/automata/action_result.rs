@@ -470,6 +470,10 @@ pub(in crate::oracle::canonical) struct ActionResultReferenceNode {
     /// Only the action-result condition states it; every other consumer
     /// receives `None`.
     pub sharing: Option<super::SharedCharacteristic>,
+    /// `if another Desert was returned this way`: the ability's source is
+    /// not one of the counted objects (CR 109.1). Only the action-result
+    /// condition states it.
+    pub exclude_source: bool,
 }
 
 impl ActionResultReferenceNode {
@@ -483,6 +487,7 @@ impl ActionResultReferenceNode {
             verb,
             adjuncts: ActionResultAdjuncts::default(),
             sharing: None,
+            exclude_source: false,
         }
     }
 }
@@ -636,6 +641,7 @@ pub(in crate::oracle::canonical) fn recognize_action_result_reference(
         verb: tail.verb,
         adjuncts: tail.adjuncts,
         sharing: None,
+        exclude_source: false,
     })
 }
 

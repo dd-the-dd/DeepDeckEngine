@@ -1,0 +1,510 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "static/permissions-and-grants-batch48",
+  "cases": [
+    {
+      "id": "exact-giver-of-runes",
+      "request": {
+        "cardName": "Giver of Runes",
+        "typeLine": "Creature — Kor Cleric",
+        "manaCost": "{W}",
+        "oracleText": "{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "chooseColor"
+              },
+              {
+                "pointer": "",
+                "contains": "\"includeColorless\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "chosenColor"
+              },
+              {
+                "pointer": "",
+                "notContains": "resolutionColorChoice"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-instant-colorless-or-chosen-color",
+      "request": {
+        "cardName": "Probe Rune Ward",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature you control gains protection from colorless or from the color of your choice until end of turn. Draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"includeColorless\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "draw"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-artifacts-or-chosen-color",
+      "request": {
+        "cardName": "Probe Wrong Ward",
+        "typeLine": "Instant",
+        "manaCost": "{W}",
+        "oracleText": "Target creature gains protection from artifacts or from the color of your choice until end of turn.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-samut-tyrant-of-naktamun",
+      "request": {
+        "cardName": "Samut, Tyrant of Naktamun",
+        "typeLine": "Legendary Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Instant and sorcery spells you control have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantKeywordToSpells"
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"splitSecond\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-creature-spells-you-control-split-second",
+      "request": {
+        "cardName": "Probe Hasty Caster",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Creature spells you control have split second.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "grantKeywordToSpells"
+              },
+              {
+                "pointer": "",
+                "contains": "\"keyword\":\"splitSecond\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-spells-you-control-have-flying",
+      "request": {
+        "cardName": "Probe Flying Spells",
+        "typeLine": "Creature — Human Wizard",
+        "manaCost": "{1}{U}",
+        "oracleText": "Instant spells you control have flying.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-birgi-god-of-storytelling",
+      "request": {
+        "cardName": "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
+        "typeLine": "Legendary Creature — God // Legendary Artifact",
+        "manaCost": "{2}{R} // {4}{R}",
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "birgi:face-0",
+            "name": "Birgi, God of Storytelling",
+            "typeLine": "Legendary Creature — God",
+            "manaCost": "{2}{R}",
+            "oracleText": "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.\nCreatures you control can boast twice during each of your turns rather than once."
+          },
+          {
+            "id": "birgi:face-1",
+            "name": "Harnfel, Horn of Bounty",
+            "typeLine": "Legendary Artifact",
+            "manaCost": "{4}{R}",
+            "oracleText": "Discard a card: Exile the top two cards of your library. You may play those cards this turn."
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "additionalActivationsEachTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"boast\""
+              },
+              {
+                "pointer": "",
+                "contains": "duringControllerTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-other-creatures-boast-each-turn",
+      "request": {
+        "cardName": "Probe Boast Captain",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Other creatures you control can boast twice each turn rather than once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "additionalActivationsEachTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "\"class\":\"boast\""
+              },
+              {
+                "pointer": "",
+                "notContains": "duringControllerTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-boast-three-times",
+      "request": {
+        "cardName": "Probe Boast Braggart",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{1}{R}",
+        "oracleText": "Creatures you control can boast three times during each of your turns rather than once.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-tomik-distinguished-advokist",
+      "request": {
+        "cardName": "Tomik, Distinguished Advokist",
+        "typeLine": "Legendary Creature — Human Advisor",
+        "manaCost": "{W}{W}",
+        "oracleText": "Flying\nLands on the battlefield and land cards in graveyards can't be the targets of spells or abilities your opponents control.\nYour opponents can't play land cards from graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cantBeTargeted"
+              },
+              {
+                "pointer": "",
+                "contains": "cardsCantBeTargeted"
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "prohibitPlayerAction"
+              },
+              {
+                "pointer": "",
+                "contains": "\"sourceZones\":[\"graveyard\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-creatures-and-creature-cards-untargetable",
+      "request": {
+        "cardName": "Probe Crypt Warden",
+        "typeLine": "Creature — Spirit",
+        "manaCost": "{2}{B}",
+        "oracleText": "Creatures on the battlefield and creature cards in graveyards can't be the targets of spells or abilities your opponents control.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cantBeTargeted"
+              },
+              {
+                "pointer": "",
+                "contains": "cardsCantBeTargeted"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-each-opponent-cant-play-lands-from-graveyards",
+      "request": {
+        "cardName": "Probe Grave Lock",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Each opponent can't play lands from graveyards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"action\":\"playLand\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"sourceZones\":[\"graveyard\"]"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-play-land-cards-from-libraries",
+      "request": {
+        "cardName": "Probe Library Lock",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{W}",
+        "oracleText": "Your opponents can't play land cards from libraries.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "partial-damping-sphere-land-ability",
+      "request": {
+        "cardName": "Probe Damping Field",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "replaceLandManaType"
+              },
+              {
+                "pointer": "",
+                "contains": "\"minimumAmount\":2"
+              },
+              {
+                "pointer": "",
+                "contains": "\"quantity\":\"one\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-three-or-more-mana-becomes-black",
+      "request": {
+        "cardName": "Probe Choking Field",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "If a land is tapped for three or more mana, it produces {B} instead of any other type.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"minimumAmount\":3"
+              },
+              {
+                "pointer": "",
+                "contains": "\"quantity\":\"unchanged\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-one-or-more-mana",
+      "request": {
+        "cardName": "Probe Dull Field",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "If a land is tapped for one or more mana, it produces {C} instead of any other type and amount.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

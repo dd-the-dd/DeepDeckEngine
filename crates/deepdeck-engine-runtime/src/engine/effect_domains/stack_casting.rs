@@ -710,7 +710,10 @@ impl GameEngine {
         let allowed = 1_i64
             .saturating_add(i64::from(self.additional_land_play_count(&player_id)))
             .max(0);
-        if i64::try_from(played).unwrap_or(i64::MAX) >= allowed {
+        if i64::try_from(played).unwrap_or(i64::MAX) >= allowed
+            // CR 400.1: a prohibition of land plays from this zone.
+            || self.land_play_from_zone_prohibited(&player_id, source_zone)
+        {
             return Vec::new();
         }
         cards

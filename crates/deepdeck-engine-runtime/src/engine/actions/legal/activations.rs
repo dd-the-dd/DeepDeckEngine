@@ -259,6 +259,13 @@ impl GameEngine {
                                 },
                             );
                         }
+                        // CR 609.4b: an allowance over every payment also
+                        // covers an ability of a card off the battlefield.
+                        let payable_mana_costs = self.apply_activation_mana_spending_allowances(
+                            &player.id,
+                            None,
+                            payable_mana_costs,
+                        );
                         let excluded_sources = Self::activated_cost_target_ids(rule)
                             .iter()
                             .filter_map(|id| declaration.targets.get(id))

@@ -1166,6 +1166,31 @@ impl GameEngine {
     ) -> BTreeSet<String> {
         let mut colors = self.permanent_color_symbols_before_additions(permanent);
         colors.extend(effect_domains::marker_added_colors(&permanent.definition));
+        // CR 105.3, 613.7: an `addColor` static adds its colours after every
+        // colour-setting static applied before it in timestamp order.
+        let statics = self.shared_battlefield_static_modifiers();
+        let applies = |source: &CardInstance, modifier: &Value, kinds: &[&str]| {
+            value_kind(modifier).is_some_and(|kind| kinds.contains(&kind))
+                && Self::static_selector_matches(source, &modifier["objects"], permanent)
+        };
+        let after_last_set = statics
+            .iter()
+            .rposition(|(source, modifier)| {
+                applies(
+                    source,
+                    modifier,
+                    &["setAllColors", "setColor", "setStoredColor"],
+                )
+            })
+            .map_or(0, |index| index + 1);
+        for (source, modifier) in &statics[after_last_set..] {
+            if applies(source, modifier, &["addColor"])
+                && let Some(added) =
+                    card_color_effects::static_color_symbols(source, &modifier["colors"])
+            {
+                colors.extend(added);
+            }
+        }
         colors
     }
 

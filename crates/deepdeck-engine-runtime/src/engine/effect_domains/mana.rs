@@ -142,7 +142,12 @@ impl GameEngine {
                     "manaAdded",
                     Some(player_id),
                     Some(stack_object.card.instance_id.clone()),
-                    json!({ "mana": symbols }),
+                    json!({
+                        "mana": symbols,
+                        // The resolving ability's rule (`abilityManaAddsThisTurn`).
+                        "abilityDigest":
+                            super::super::resolution_records::stack_ability_digest(stack_object),
+                    }),
                 );
             }
             Some("addFixedManaSymbols") => {
@@ -171,7 +176,12 @@ impl GameEngine {
                     "manaAdded",
                     Some(player_id),
                     Some(stack_object.card.instance_id.clone()),
-                    json!({ "mana": symbols }),
+                    json!({
+                        "mana": symbols,
+                        // The resolving ability's rule (`abilityManaAddsThisTurn`).
+                        "abilityDigest":
+                            super::super::resolution_records::stack_ability_digest(stack_object),
+                    }),
                 );
             }
             _ => {

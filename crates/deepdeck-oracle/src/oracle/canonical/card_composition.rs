@@ -243,7 +243,11 @@ fn link_exiles_to_linked_readers(abilities: &mut [ParsedOracleAbility]) {
     // The linked set, or the one linked card a singular reader names
     // (`copy the exiled card`).
     let reads_linked = |rule: &Value| {
-        mentions(rule, "\"cardsExiledWithSource\"") || mentions(rule, "\"cardExiledWithSource\"")
+        mentions(rule, "\"cardsExiledWithSource\"")
+            || mentions(rule, "\"cardExiledWithSource\"")
+            // `all activated abilities of all creature cards exiled with
+            // SOURCE`: a static grant reading the same linked set.
+            || mentions(rule, "\"linkedSource\"")
     };
     let reads_face_link =
         |rule: &Value| reads_linked(rule) && mentions(rule, &format!("\"link\":\"{FACE_LINK}\""));
