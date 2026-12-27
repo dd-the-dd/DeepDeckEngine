@@ -469,7 +469,8 @@ pub(in crate::engine) fn keyword_rule_supported(rule: &Value) -> bool {
                 || (value_kind(&rule["ability"]) == Some("bestow")
                     && rule["ability"]["manaCost"]
                         .as_str()
-                        .is_some_and(|cost| parse_mana_requirement(cost).is_some()))
+                        .is_some_and(|cost| parse_mana_requirement(cost).is_some())
+                    && keyword_actions::bestow_additional_costs_supported(&rule["ability"]))
                 || matches!(
                     value_kind(&rule["ability"]),
                     Some(

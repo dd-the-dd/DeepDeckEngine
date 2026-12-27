@@ -167,6 +167,15 @@ pub(in crate::oracle::canonical) struct FrameBindings {
     /// (`resolve_nominal_antecedent`, `resolve_pronoun_antecedent`). Only the
     /// outcome parent sets it (`with_prior_step_target`). `None` otherwise.
     pub prior_step_target: Option<DeclaredTargetAntecedent>,
+    /// The kind of permanent the producing instruction of an `If you do`
+    /// outcome proved the ability's source attached to (`you may pay {1}{G}
+    /// if this permanent is attached to a creature you control. If you do,
+    /// create a token that's a copy of that creature`, CR 301.5a, 303.4a,
+    /// 608.2c): the selector of the condition's anchor query. The body's
+    /// nominal anaphor names the permanent the source is attached to when no
+    /// nearer antecedent has its nominal (`resolve_nominal_antecedent`).
+    /// Only the outcome parent sets it (`with_producer_attachment_host`).
+    pub attachment_host: Option<TargetSelector>,
     /// The event is an object becoming the target of a spell or ability
     /// (CR 115.1): its record names the targeting stack object and that
     /// object's controller (`that spell or ability's controller`). Only the
@@ -365,6 +374,67 @@ pub(in crate::oracle::canonical) fn with_prior_step_target(
         _ => None,
     };
     context
+}
+
+/// The context of an `If you do` body whose producing sentence gated its
+/// instruction on the ability's source being attached to a permanent of a
+/// query (`you may pay {1}{G} if this permanent is attached to a creature
+/// you control. If you do, ... that creature`, CR 301.5a, 303.4a, 608.2c):
+/// the body may name that permanent by a nominal the anchor query
+/// guarantees. The runtime reads the permanent the source is attached to as
+/// the body resolves; a sentence without such a condition publishes nothing.
+pub(in crate::oracle::canonical) fn with_producer_attachment_host(
+    mut context: EffectRecognitionContext,
+    producer: &super::EffectSequenceNode,
+) -> EffectRecognitionContext {
+    context.frame.attachment_host = producer
+        .conditionals
+        .iter()
+        .find_map(|conditional| attachment_host_selector(&conditional.condition));
+    context
+}
+
+/// The anchor selector of a condition that proves the source attached to a
+/// permanent: an atom, or one conjunct of a conjunction (each conjunct
+/// holds when the instruction is performed). A disjunction or a negation
+/// proves no attachment.
+fn attachment_host_selector(condition: &super::ConditionNode) -> Option<TargetSelector> {
+    match condition {
+        super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node)) => {
+            match &node.object {
+                super::ConditionObjectReference::Permanent(PermanentEffectReference::Source(
+                    _,
+                )) => attached_anchor_selector(&node.predicate),
+                _ => None,
+            }
+        }
+        super::BooleanConditionNode::And(operands) => {
+            operands.iter().find_map(attachment_host_selector)
+        }
+        _ => None,
+    }
+}
+
+/// `attached to a creature you control`: the selector of the anchor query
+/// an attachment relation of the predicate (or of one operand of its
+/// intersection) names.
+fn attached_anchor_selector(predicate: &ObjectPredicate) -> Option<TargetSelector> {
+    match predicate {
+        ObjectPredicate::Related(related)
+            if related.kind == super::ObjectRelationKind::AttachedTo =>
+        {
+            match &related.anchor {
+                super::RelationAnchor::Query(query) => {
+                    Some(TargetSelector::Object(query.predicate.clone()))
+                }
+                _ => None,
+            }
+        }
+        ObjectPredicate::Intersection(operands) => {
+            operands.iter().find_map(attached_anchor_selector)
+        }
+        _ => None,
+    }
 }
 
 /// The producer's declared permanent target when it names `nominals`
@@ -5404,6 +5474,23 @@ pub(in crate::oracle::canonical) fn resolve_nominal_antecedent(
         .filter(|moved| moved_permanent_names(moved, nominals))
     {
         return Ok(moved.reference);
+    }
+    // `you may pay {1}{G} if this permanent is attached to a creature you
+    // control. If you do, create a token that's a copy of that creature`:
+    // the permanent the producer's condition proved the source attached to,
+    // named by a nominal its anchor query guarantees (CR 301.5a, 303.4a). It
+    // is the farthest antecedent: every nearer object of the body wins.
+    if environment
+        .frame
+        .attachment_host
+        .as_ref()
+        .is_some_and(|selector| selector_names_nominals(selector, nominals))
+    {
+        return Ok(PermanentEffectReference::Attached(
+            environment
+                .source_attachment
+                .unwrap_or(AttachedObjectRole::Enchanted),
+        ));
     }
     Err(match environment.object {
         None => "a preceding singular permanent subject in this lexical scope",

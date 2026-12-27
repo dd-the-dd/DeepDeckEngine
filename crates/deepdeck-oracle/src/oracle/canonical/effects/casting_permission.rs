@@ -646,6 +646,16 @@ fn lower_self_cast_permission(
             (CardZoneName::Hand.ir_name(), modifier)
         }
     };
+    let mut modifier = modifier;
+    if let Some(keyword) = node.using_keyword {
+        // `using its bestow ability` (CR 702.103a): only bestowed casts.
+        cursor.enter("permission.self-cast.using-keyword");
+        cursor.require(
+            keyword == CastingKeyword::Bestow && node.origin.is_some(),
+            "a self cast from a zone using its bestow ability (no other keyword route has a runtime)",
+        )?;
+        modifier["usingKeyword"] = json!("bestow");
+    }
     let mut rule = json!({
         "kind":"staticAbility", "source":self_ref(),
         "activeWhile":{"kind":"inZone", "object":self_ref(), "zone":{"kind":zone}},

@@ -484,6 +484,10 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
                     .is_none_or(Value::is_boolean)
                 && modifier.get("linkedToSource").is_none_or(Value::is_boolean)
                 && modifier.get("onceEachTurn").is_none_or(Value::is_boolean)
+                // `using its bestow ability`: only the keyword's casts.
+                && modifier
+                    .get("usingKeyword")
+                    .is_none_or(|keyword| keyword.as_str() == Some("bestow"))
                 && modifier.get("additionalCost").is_none_or(|cost| {
                     resolution_optional_card_cost_supported(cost)
                         || (modifier["sourceZone"].as_str() != Some("hand")

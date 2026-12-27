@@ -658,6 +658,13 @@ impl GameEngine {
         self.apply_delve_cost(action, &spell_definition, delve_maximum)?;
         self.apply_flashback_cost(action, &spell_definition, provider)?;
         self.apply_escape_costs(action, &spell_definition)?;
+        // CR 702.103a: a bestow cost's nonmana part (`Collect evidence N`).
+        self.apply_bestow_keyword_costs(
+            &action.player_id,
+            &spell_definition,
+            action.card_instance_id.as_deref(),
+            &action.decisions,
+        )?;
         self.apply_splice_costs(action, provider)?;
         self.apply_alternative_sacrifice_cost(action, &spell_definition)?;
         self.apply_nonmana_alternative_cost(action, &spell_definition)?;

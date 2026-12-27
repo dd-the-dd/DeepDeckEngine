@@ -1,0 +1,263 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "attached-host-created-tokens-next-turn-batch47",
+  "cases": [
+    {
+      "id": "exact-springheart-nantuko-attached-host-copy-and-no-token-fallback",
+      "request": {
+        "cardName": "Springheart Nantuko",
+        "typeLine": "Enchantment Creature — Insect Monk",
+        "manaCost": "{1}{G}",
+        "oracleText": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 2,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"attachedPermanent\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"absentIsZero\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"binding\":\"createdTokens\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-created-token-positive-outcome-after-optional-creation",
+      "request": {
+        "cardName": "Probe Created Token Positive",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{G}",
+        "oracleText": "You may pay {2}. If you do, create a 1/1 green Saproling creature token. If you created a token this way, you gain 3 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"countBoundObjects\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"absentIsZero\":true"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-created-token-condition-without-producer",
+      "request": {
+        "cardName": "Probe Created Token Without Producer",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{G}",
+        "oracleText": "You gain 2 life. If you didn't create a token this way, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-result.created-tokens.producer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-galvanic-relay-during-next-turn-play-permission",
+      "request": {
+        "cardName": "Galvanic Relay",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile the top card of your library. During your next turn, you may play that card.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"duringNextTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-during-next-turn-cast-two-exiled-cards",
+      "request": {
+        "cardName": "Probe During Next Turn Cast",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}{R}",
+        "oracleText": "Exile the top two cards of your library. During your next turn, you may cast those cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"duringNextTurn\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-detectives-phoenix-composite-bestow-from-graveyard",
+      "request": {
+        "cardName": "Detective's Phoenix",
+        "typeLine": "Enchantment Creature — Phoenix",
+        "manaCost": "{2}{R}",
+        "oracleText": "Flying, haste\nBestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard. If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast Detective's Phoenix from your graveyard using its bestow ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"kind\":\"exileCardsWithTotalManaValue\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"namedAction\":\"collectEvidence\""
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"usingKeyword\":\"bestow\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-composite-bestow-without-graveyard-permission",
+      "request": {
+        "cardName": "Probe Evidence Bestow",
+        "typeLine": "Enchantment Creature — Spirit",
+        "manaCost": "{3}{W}",
+        "oracleText": "Bestow—{1}{W}, Collect evidence 4. (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nEnchanted creature gets +1/+1.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"manaCost\":\"{1}{W}\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"minimum\":4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-graveyard-cast-using-unsupported-keyword",
+      "request": {
+        "cardName": "Probe Using Blitz",
+        "typeLine": "Creature — Goblin",
+        "manaCost": "{1}{R}",
+        "oracleText": "Blitz {R}\nYou may cast Probe Using Blitz from your graveyard using its blitz ability.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 1,
+            "code": "oracle_machine_failure",
+            "state": "permission.self-cast.using-keyword"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-during-opponent-next-turn-window",
+      "request": {
+        "cardName": "Probe During Opponent Turn",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{R}",
+        "oracleText": "Exile the top card of your library. During target opponent's next turn, you may play that card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    }
+  ]
+}

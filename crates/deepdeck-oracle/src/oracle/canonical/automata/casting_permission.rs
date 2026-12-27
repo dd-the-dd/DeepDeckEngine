@@ -213,6 +213,9 @@ pub(in crate::oracle::canonical) struct SelfCastPermissionNode {
     pub timing_cost: Option<ManaCostNode>,
     /// `if CONDITION` / `as long as CONDITION` (CR 611.3a).
     pub condition: Option<ConditionNode>,
+    /// `using its KEYWORD ability`: only casts that use that casting
+    /// keyword's alternative cost are permitted (CR 702.103a for bestow).
+    pub using_keyword: Option<super::CastingKeyword>,
 }
 
 pub(in crate::oracle::canonical) enum CastingPermissionRecognition {
@@ -1358,6 +1361,21 @@ fn recognize_self_cast_permission(
         consume_words(cursor, &["more", "to", "cast", "it"])?;
         timing_cost = Some(cost);
     }
+    // `using its KEYWORD ability`: the registered casting keyword whose
+    // alternative cost every cast through this permission uses.
+    let mut using_keyword = None;
+    if origin.is_some() && peek_is(cursor, 0, "using") && peek_is(cursor, 1, "its") {
+        cursor.enter("permission.self-cast.using-keyword");
+        consume_words(cursor, &["using", "its"])?;
+        let (keyword, width) = cursor.require_value(
+            super::casting_keyword_named_at(cursor),
+            "a registered casting keyword after `using its`",
+        )?;
+        let start = cursor.position();
+        cursor.advance_to(start + width)?;
+        consume_words(cursor, &["ability"])?;
+        using_keyword = Some(keyword);
+    }
     cursor.enter("permission.self-cast.cost");
     cursor.require(
         !peek_is(cursor, 0, "by")
@@ -1381,6 +1399,7 @@ fn recognize_self_cast_permission(
         as_though_flash,
         timing_cost,
         condition,
+        using_keyword,
     }))
 }
 
@@ -1427,6 +1446,7 @@ fn recognize_self_flash_statement(
         as_though_flash: true,
         timing_cost: None,
         condition: Some(condition),
+        using_keyword: None,
     }))
 }
 

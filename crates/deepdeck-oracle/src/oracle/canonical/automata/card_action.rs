@@ -221,6 +221,9 @@ pub(in crate::oracle::canonical) enum CardPermissionWindowNode {
     /// priority in the untap step before it (CR 502.4), so the window and
     /// `until your next turn` admit the same plays.
     UntilYourNextUpkeep,
+    /// A preposed `during your next turn`: the permission applies only
+    /// during the controller's next turn (CR 500.1), not before it.
+    DuringYourNextTurn,
 }
 
 /// One cast/play frame (CR 601.2, 608.2g) with independent slots:
@@ -838,6 +841,21 @@ pub(in crate::oracle::canonical) fn recognize_card_action(
         let Some((mut trial, window)) = try_preposed_permission_window(cursor) else {
             return Ok(None);
         };
+        cursor.require(
+            supplied_duration.is_none(),
+            "one preposed window for one permission",
+        )?;
+        let node =
+            recognize_card_permission(&mut trial, frame.without_preposed_duration(), Some(window))?;
+        *cursor = trial;
+        return Ok(Some(CardActionNode::Permit(node)));
+    }
+    // `During your next turn, you may play that card.`: claimed only when
+    // the complete comma-closed window precedes a permission head; any other
+    // `during` phrase continues to the later families unchanged.
+    if head.eq_ignore_ascii_case("during")
+        && let Some((mut trial, window)) = try_preposed_permission_window(cursor)
+    {
         cursor.require(
             supplied_duration.is_none(),
             "one preposed window for one permission",
@@ -1969,6 +1987,8 @@ fn try_preposed_permission_window<'a>(
     let mut trial = cursor.clone();
     let window = if peek_word(&trial, 0, "for") {
         recognize_exiled_window(&mut trial).ok()?
+    } else if peek_word(&trial, 0, "during") {
+        recognize_during_next_turn_window(&mut trial).ok()?
     } else if next_upkeep_window_starts(&trial) {
         recognize_next_upkeep_window(&mut trial).ok()?
     } else if peek_word(&trial, 1, "your") {
@@ -2030,6 +2050,16 @@ fn recognize_exiled_window(
     cursor.consume(if plural { "remain" } else { "remains" })?;
     cursor.consume("exiled")?;
     Ok(CardPermissionWindowNode::WhileInExile)
+}
+
+/// A preposed `during your next turn` (CR 500.1): the window opens as that
+/// turn begins and closes as it ends.
+fn recognize_during_next_turn_window(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<CardPermissionWindowNode> {
+    cursor.enter("card-action.permit.window.during-next-turn");
+    cursor.consume_phrase(&["during", "your", "next", "turn"])?;
+    Ok(CardPermissionWindowNode::DuringYourNextTurn)
 }
 
 /// `until your next end step`.

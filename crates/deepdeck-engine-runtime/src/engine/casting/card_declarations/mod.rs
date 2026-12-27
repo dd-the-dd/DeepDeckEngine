@@ -67,7 +67,8 @@ impl GameEngine {
             self.expand_conspire_declarations(card, controller_id, casting_source, assignments);
         assignments = self.expand_casualty_declarations(card, controller_id, assignments);
         assignments = self.expand_enchant_target_declarations(card, controller_id, assignments)?;
-        assignments = self.expand_bestow_declarations(card, controller_id, assignments)?;
+        assignments =
+            self.expand_bestow_declarations(card, controller_id, casting_source, assignments)?;
         assignments = self.expand_spell_ability_declarations(
             card,
             controller_id,

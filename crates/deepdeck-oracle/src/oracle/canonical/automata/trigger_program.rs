@@ -988,6 +988,7 @@ pub(in crate::oracle::canonical) fn event_frame(
         cost_chosen_amount: None,
         prior_step_result: None,
         prior_step_target: None,
+        attachment_host: None,
         cost_paid_object: None,
         prior_step_amount: false,
         member_step_amount: false,

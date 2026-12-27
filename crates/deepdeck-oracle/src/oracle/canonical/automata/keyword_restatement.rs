@@ -312,7 +312,7 @@ fn substitute_number(
                 substitute_predicate(&reference.predicate, from, to, occurrences)?;
             ConditionNumber::ActionResultObjects(reference)
         }
-        ConditionNumber::Expression(_) => return None,
+        ConditionNumber::Expression(_) | ConditionNumber::CreatedTokens => return None,
     })
 }
 

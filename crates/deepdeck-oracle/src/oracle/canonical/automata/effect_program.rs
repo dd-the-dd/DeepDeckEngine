@@ -1384,8 +1384,13 @@ fn recognize_optional_action_block(
             )),
             PerformanceOutcome::Performed => super::with_prior_step_amount(with_prior_step_target(
                 with_prior_step_result(
-                    inherit_sequence_antecedents(
-                        &inherit_producer_player_antecedent(context, &action),
+                    // `you may pay {1}{G} if this permanent is attached to a
+                    // creature you control. If you do, ... that creature`.
+                    super::with_producer_attachment_host(
+                        inherit_sequence_antecedents(
+                            &inherit_producer_player_antecedent(context, &action),
+                            &action,
+                        ),
                         &action,
                     ),
                     &action,
@@ -1666,8 +1671,11 @@ fn recognize_instruction_outcome_block(
                 PerformanceOutcome::Performed => {
                     super::with_prior_step_amount(with_prior_step_target(
                         with_prior_step_result(
-                            inherit_sequence_antecedents(
-                                &inherit_producer_player_antecedent(context, &action),
+                            super::with_producer_attachment_host(
+                                inherit_sequence_antecedents(
+                                    &inherit_producer_player_antecedent(context, &action),
+                                    &action,
+                                ),
                                 &action,
                             ),
                             &action,
