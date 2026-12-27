@@ -71,9 +71,12 @@ permanent concerné ne justifie pas de supprimer ce sous-système ni son histori
 Une introduction tardive doit disposer des faits de tour nécessaires au moment
 où les règles les demandent ; l'activation ne peut pas inventer un passé vide.
 
-La recherche actuelle trouve daybound/nightbound dans le catalogue officiel,
-mais ne démontre pas un sous-système jour/nuit exécuté par le moteur. Cet exemple
-fixe le contrat futur ; il ne prouve pas un coût actuel supprimable.
+Le moteur exécute ce sous-système dans `engine/day_night.rs` : la désignation
+est un modificateur de partie `dayNight` absent tant qu'il ne fait ni jour ni
+nuit, le changement de l'étape de dégagement (CR 502.2) lit les sorts lancés au
+tour précédent, et les contrôles immédiats de daybound/nightbound
+(CR 702.145c-d, f-g) accompagnent chaque vérification des actions basées sur
+un état. Il est toujours chargé ; ce n'est pas un coût supprimable.
 
 ## Points d'entrée actuels à profiler
 

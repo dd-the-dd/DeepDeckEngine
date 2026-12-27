@@ -98,10 +98,16 @@ pub(in crate::oracle::canonical) enum ActionResultVerb {
     /// destination is the battlefield produces it; a token creation or any
     /// other entry fails at lowering instead of being counted.
     PutOntoBattlefield,
+    /// The creature a blight put its -1/-1 counters on (CR 701.65a): `the
+    /// blighted creature`. It stays the same permanent. Only a paid blight
+    /// resolution cost names it (`resolution_cost_result`); no instruction
+    /// records it yet, so a `blighted this way` restatement fails at
+    /// lowering instead of being counted.
+    Blighted,
 }
 
 impl ActionResultVerb {
-    pub(in crate::oracle::canonical) const ALL: [Self; 14] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 15] = [
         Self::Destroyed,
         Self::Milled,
         Self::Discarded,
@@ -116,6 +122,7 @@ impl ActionResultVerb {
         Self::PutIntoYourGraveyard,
         Self::Died,
         Self::PutOntoBattlefield,
+        Self::Blighted,
     ];
 
     pub(in crate::oracle::canonical) fn from_word(word: &str) -> Option<Self> {
@@ -129,6 +136,7 @@ impl ActionResultVerb {
             "tapped" => Some(Self::Tapped),
             "returned" => Some(Self::Returned),
             "drawn" => Some(Self::Drawn),
+            "blighted" => Some(Self::Blighted),
             _ => None,
         }
     }
@@ -166,6 +174,7 @@ impl ActionResultVerb {
             Self::PutIntoYourGraveyard => "putIntoYourGraveyard",
             Self::Died => "died",
             Self::PutOntoBattlefield => "putOntoBattlefield",
+            Self::Blighted => "blighted",
         }
     }
 
@@ -206,6 +215,8 @@ impl ActionResultVerb {
             ],
             // A card move onto the battlefield (`records_result`).
             Self::PutOntoBattlefield => &[],
+            // A paid blight cost (`bindPaidObject`), never a runtime action.
+            Self::Blighted => &[],
         }
     }
 
@@ -258,7 +269,7 @@ impl ActionResultVerb {
     pub(in crate::oracle::canonical) const fn preserves_permanents(self) -> bool {
         matches!(
             self,
-            Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield
+            Self::Tapped | Self::DealtDamage | Self::PutOntoBattlefield | Self::Blighted
         )
     }
 }
@@ -1290,6 +1301,8 @@ pub(in crate::oracle::canonical) fn action_result_verb_produced_by(
             LocalEffectNode::CardAction(super::CardActionNode::Move { destination, .. })
                 if destination.zone == super::CardZoneName::Battlefield
         ),
+        // Only a paid blight resolution cost names its creature.
+        ActionResultVerb::Blighted => false,
     }
 }
 

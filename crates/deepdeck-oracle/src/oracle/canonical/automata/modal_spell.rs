@@ -21,6 +21,9 @@
 //! SpreeBody   := "Spree" [Reminder] SpreeMode{2,}                    (CR 702.172)
 //! SpreeMode   := "+" ManaCost "—" EffectProgram
 //!
+//! TieredBody  := "Tiered" [Reminder] TieredMode{2,}                  (CR 702.183)
+//! TieredMode  := "•" Label "—" ManaCost "—" EffectProgram
+//!
 //! PawprintBody := "choose" "up" "to" Number "{P}" "worth" "of" "modes" "."
 //!                 [RepeatPermission] PawprintMode{2,}               (CR 700.2i)
 //! PawprintMode := "{P}"+ "—" EffectProgram
@@ -814,6 +817,90 @@ pub(in crate::oracle::canonical) fn recognize_spree_modal(
         cursor,
         ModalHeaderNode {
             count: ModeCountNode::AtLeast(1),
+            allow_repeated: false,
+            chooser: ModeChooserNode::Controller,
+            history: None,
+        },
+        modes.len(),
+    )?;
+    cursor.finish()?;
+    Ok(EffectSequenceModalNode {
+        cardinality,
+        modes,
+        mode_costs,
+        pawprint: None,
+        upgrade: None,
+        chooser: ModeChooserNode::Controller,
+        history: None,
+    })
+}
+
+/// A Tiered mode marker: a bullet, the mode's label, an em dash and the
+/// mode's mana cost.
+fn tiered_marker_at(tokens: &[crate::oracle::model::RecognizedEntity], offset: usize) -> bool {
+    if tokens[offset].raw != MODE_BULLET {
+        return false;
+    }
+    let label = flavor_word_label_width(&tokens[offset + 1..]);
+    label > 0
+        && tokens
+            .get(offset + 1 + label + 1)
+            .is_some_and(|token| token.token_type == "manaSymbol")
+}
+
+/// Structural markers of a Tiered body: the `Tiered` keyword and a `• LABEL
+/// — COST —` mode marker. Nothing is consumed.
+pub(in crate::oracle::canonical) fn tiered_body_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    let tokens = cursor.token_slice(cursor.position(), usize::MAX);
+    word_at(cursor, 0, "tiered") && (0..tokens.len()).any(|offset| tiered_marker_at(tokens, offset))
+}
+
+/// `Tiered (reminder) • LABEL — COST — MODE ...` (CR 702.183a): the caster
+/// chooses exactly one mode and pays that mode's cost as an additional cost
+/// to cast the spell. The label names the mode and has no rules meaning
+/// (CR 207.2d); the reminder restates the keyword (CR 207.2). The mode costs
+/// are the Spree container's per-mode additional costs (`mode_costs`).
+pub(in crate::oracle::canonical) fn recognize_tiered_modal(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<EffectSequenceModalNode> {
+    let context = EffectRecognitionContext::default();
+    cursor.enter("modal.tiered.keyword");
+    cursor.consume("tiered")?;
+    if cursor.peek() == Some("(") {
+        cursor.enter("modal.tiered.reminder");
+        cursor.consume_phrase(&["(", "choose", "one", "additional", "cost", ".", ")"])?;
+    }
+    let mut modes = Vec::new();
+    let mut mode_costs = Vec::new();
+    while cursor.peek() == Some(MODE_BULLET) {
+        cursor.enter("modal.tiered.mode-marker");
+        cursor.require(
+            tiered_marker_at(cursor.token_slice(0, usize::MAX), cursor.position()),
+            "a Tiered mode `• LABEL — COST — EFFECT`",
+        )?;
+        cursor.consume(MODE_BULLET)?;
+        let label = flavor_word_label_width(cursor.token_slice(cursor.position(), usize::MAX));
+        cursor.advance_to(cursor.position() + label)?;
+        cursor.consume(HEADER_DASH)?;
+        cursor.enter("modal.tiered.mode-cost");
+        mode_costs.push(recognize_mana_cost(cursor)?);
+        cursor.enter("modal.tiered.mode-dash");
+        cursor.consume(HEADER_DASH)?;
+        modes.push(recognize_mode_program(
+            cursor,
+            name_links,
+            name_failure,
+            &context,
+            |tokens, offset| tokens[offset].raw == MODE_BULLET,
+        )?);
+    }
+    cursor.enter("modal.tiered.complete");
+    let cardinality = resolve_cardinality(
+        cursor,
+        ModalHeaderNode {
+            count: ModeCountNode::Exactly(1),
             allow_repeated: false,
             chooser: ModeChooserNode::Controller,
             history: None,

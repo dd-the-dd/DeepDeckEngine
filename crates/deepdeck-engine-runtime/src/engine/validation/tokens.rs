@@ -12,6 +12,9 @@ fn copied_object_supported(object: &Value) -> bool {
         || target_reference_supported(object)
         || object_expression_supported(object)
         || super::super::entry_observation::observed_object_reference_supported(object)
+        // `a copy of the sacrificed creature`: its paying cost's record of
+        // the permanent as it last existed (CR 608.2h, 707.2).
+        || super::super::object_condition::cost_paid_permanent_reference(object)
 }
 
 /// One copiable-value exception (CR 707.9b): the characteristic-change

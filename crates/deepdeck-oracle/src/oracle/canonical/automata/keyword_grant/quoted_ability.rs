@@ -53,6 +53,22 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+thread_local! {
+    /// The name of the face whose ability grants the quote being compiled
+    /// (`Equipped creature has "... Return Trusty Boomerang to its owner's
+    /// hand."`): inside the quote that name denotes the granting source, not
+    /// the object holding the ability (CR 113.2c, 201.5). One quote level
+    /// only: a nested quote's grantor is the quote's own holder.
+    static GRANTING_SOURCE_NAME: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The name of the source granting the quoted ability being compiled, if
+/// the reader is inside one.
+pub(in crate::oracle::canonical) fn granting_source_name() -> Option<String> {
+    GRANTING_SOURCE_NAME.with(|slot| slot.borrow().clone())
+}
+
 /// Reads `read` with the ability source's face as the holder of every quoted
 /// ability read directly inside it. `None` (no face known) keeps the default.
 pub(in crate::oracle::canonical) fn with_source_as_quoted_ability_grantee<T>(
@@ -223,6 +239,11 @@ fn recognize_quoted_ability_body(
     // The holder's given name answers this level only (see the slot).
     let holder = QUOTED_ABILITY_HOLDER_NAME.with(|slot| slot.take());
     let grantee = QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| slot.take());
+    // The face compiling this quote is its grantor; a holder that has the
+    // same name is named through its own link instead.
+    let granting = crate::oracle::pipeline::source_face_name()
+        .filter(|name| holder.as_deref() != Some(name.as_str()));
+    let enclosing_granting = GRANTING_SOURCE_NAME.with(|slot| slot.replace(granting));
     let result = crate::oracle::parse_oracle_card(crate::oracle::OracleCardParseRequest {
         card_name: holder
             .clone()
@@ -235,6 +256,7 @@ fn recognize_quoted_ability_body(
     });
     QUOTED_ABILITY_HOLDER_NAME.with(|slot| *slot.borrow_mut() = holder);
     QUOTED_ABILITY_GRANTEE_TYPE_LINE.with(|slot| *slot.borrow_mut() = grantee);
+    GRANTING_SOURCE_NAME.with(|slot| *slot.borrow_mut() = enclosing_granting);
     let rules = match result.abilities.as_slice() {
         [ability] if ability.status == "canonical" && ability.rule.is_some() => {
             vec![ability.rule.clone().expect("checked canonical rule")]

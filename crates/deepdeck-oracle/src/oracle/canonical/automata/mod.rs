@@ -606,6 +606,12 @@ mod tests;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LocalObjectReference {
     SourceSelf,
+    /// The permanent whose ability granted the quoted ability being read,
+    /// named inside the quote by its own name (`Equipped creature has "...
+    /// Return Trusty Boomerang to its owner's hand."`, CR 113.2c, 201.5).
+    /// The runtime resolves it from the grant's recorded grantor while that
+    /// grantor is the same object on the battlefield (CR 400.7).
+    GrantingSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

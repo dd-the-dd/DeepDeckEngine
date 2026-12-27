@@ -260,6 +260,8 @@ pub(in crate::engine) fn target_reference_supported(reference: &Value) -> bool {
             Some("boundObject" | "singleBoundObject")
         ) && reference["binding"].is_string())
         || value_kind(reference) == Some("blockingPermanent")
+        // The grantor of a granted quoted ability (`granting_source.rs`).
+        || value_kind(reference) == Some("grantingSource")
         || value_kind(reference) == Some("combatCounterpart")
         || (value_kind(reference) == Some("linkedObject")
             && value_kind(&reference["source"]) == Some("self"))

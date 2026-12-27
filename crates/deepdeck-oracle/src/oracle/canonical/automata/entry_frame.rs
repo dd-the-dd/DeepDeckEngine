@@ -528,7 +528,7 @@ fn recognize_entry_copy(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ent
             object.predicate = cursor.bounded(end, |cursor| {
                 super::continue_unrelated_predicate(
                     cursor,
-                    super::ObjectQueryContext::ORDINARY,
+                    super::ObjectQueryContext::ENTERING_COPY,
                     head,
                     false,
                 )

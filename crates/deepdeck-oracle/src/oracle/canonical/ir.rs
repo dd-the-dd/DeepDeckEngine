@@ -20,6 +20,17 @@ pub(super) fn self_ref() -> Value {
     json!({ "kind": "self" })
 }
 
+/// The IR object of a local source reference: the ability's own source, or
+/// the permanent that granted the quoted ability (`grantingSource`).
+pub(super) fn local_object_ref(reference: super::automata::LocalObjectReference) -> Value {
+    match reference {
+        super::automata::LocalObjectReference::SourceSelf => self_ref(),
+        super::automata::LocalObjectReference::GrantingSource => {
+            json!({ "kind": "grantingSource" })
+        }
+    }
+}
+
 pub(super) fn controller() -> Value {
     json!({ "kind": "controllerOf", "object": self_ref() })
 }

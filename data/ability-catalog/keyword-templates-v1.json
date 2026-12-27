@@ -875,6 +875,34 @@
         "When this artifact enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order.",
         "When this creature enters, look at the top $Nw cards of your library, exile one face down, then put the rest on the bottom in a random order."
       ]
+    },
+    {
+      "canonicalId": "daybound-and-nightbound",
+      "templateVersion": 1,
+      "lexeme": "daybound",
+      "parameter": "none",
+      "rulesClause": "daybound-and-nightbound.cr-702-145b",
+      "rulesSection": "702.145b",
+      "faceKind": "permanent",
+      "intrinsic": "daybound",
+      "abilities": [],
+      "reminders": [
+        "If a player casts no spells during their own turn, it becomes night next turn."
+      ]
+    },
+    {
+      "canonicalId": "daybound-and-nightbound",
+      "templateVersion": 1,
+      "lexeme": "nightbound",
+      "parameter": "none",
+      "rulesClause": "daybound-and-nightbound.cr-702-145e",
+      "rulesSection": "702.145e",
+      "faceKind": "permanent",
+      "intrinsic": "nightbound",
+      "abilities": [],
+      "reminders": [
+        "If a player casts at least two spells during their own turn, it becomes day next turn."
+      ]
     }
   ]
 }

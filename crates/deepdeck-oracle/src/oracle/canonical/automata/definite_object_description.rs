@@ -64,6 +64,13 @@ pub(in crate::oracle::canonical) enum DescribedObject {
     /// or as its last known information (CR 608.2h). Only the antecedent
     /// registry produces it (`recognize_characteristic_relation_anchor`).
     EventSpell,
+    /// The spell whose total cost a static cost modification of the source
+    /// is determining (`Spells you cast cost {1} less to cast for each card
+    /// with the same name as that spell in your graveyard`, CR 601.2f): a
+    /// relation reads its characteristics while that cost is determined.
+    /// Only the antecedent registry produces it, inside a spell-population
+    /// cost amount (`BindingEnvironment::costed_spell`).
+    CostedSpell,
 }
 
 /// The kind of producer a description restates (`docs`: the reader never

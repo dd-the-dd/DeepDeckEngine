@@ -3276,7 +3276,7 @@ fn lower_local_effect_sequence_with_collections(
             {
                 cursor.enter("lower.damage.divided");
                 let source = match damage.fixed_source() {
-                    Some(LocalObjectReference::SourceSelf) => self_ref(),
+                    Some(reference) => local_object_ref(reference),
                     None => {
                         let sources = lower_ordinary_permanent_subject(
                             cursor,
@@ -3549,7 +3549,7 @@ fn lower_local_effect_sequence_with_collections(
                 // group or a reference the binding environment resolved.
                 cursor.enter("lower.damage.bound-recipient");
                 let source = match damage.fixed_source() {
-                    Some(LocalObjectReference::SourceSelf) => self_ref(),
+                    Some(reference) => local_object_ref(reference),
                     None => {
                         return Err(EffectSequenceLoweringFailure::FailedSupport(
                             cursor.fail("a fixed damage source for a bound recipient"),
@@ -7118,7 +7118,8 @@ fn operand_on_battlefield(operand: &PermanentOperandNode, sequence: &EffectSeque
         // filtered by a permanent noun (`restated_result_subject.rs`).
         | PermanentOperandNode::RestatedResult { .. } => true,
         // A card outside the battlefield, read only for its copiable values.
-        PermanentOperandNode::CopiedCardTarget(_) => false,
+        PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => false,
         PermanentOperandNode::BoundReference(reference) => match reference {
             PermanentEffectReference::Source(_) | PermanentEffectReference::Attached(_) => true,
             // The permanent target an outcome's producing instruction

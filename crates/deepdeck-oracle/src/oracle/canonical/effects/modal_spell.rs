@@ -10,13 +10,19 @@ pub(in crate::oracle::canonical) fn claims_promoted_effect_sequence_modal_family
     input: &AbilityInput<'_>,
 ) -> bool {
     let probe = OracleTokenCursor::new("modal-body-probe", input.tokens);
-    modal_body_starts(&probe) || spree_body_starts(&probe) || pawprint_body_starts(&probe)
+    modal_body_starts(&probe)
+        || spree_body_starts(&probe)
+        || tiered_body_starts(&probe)
+        || pawprint_body_starts(&probe)
 }
 
 /// The Spree container (CR 702.172) is claimed by its keyword and `+ COST`
-/// markers before any keyword-line family can read `Spree` alone.
+/// markers before any keyword-line family can read `Spree` alone; the
+/// Tiered container (CR 702.183) by its keyword and `• LABEL — COST —`
+/// markers before the keyword line can read `Tiered` alone.
 pub(in crate::oracle::canonical) fn claims_promoted_spree_family(input: &AbilityInput<'_>) -> bool {
-    spree_body_starts(&OracleTokenCursor::new("spree-body-probe", input.tokens))
+    let probe = OracleTokenCursor::new("spree-body-probe", input.tokens);
+    spree_body_starts(&probe) || tiered_body_starts(&probe)
 }
 
 pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
@@ -25,6 +31,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
     let mut cursor = OracleTokenCursor::new("modal-effect-program", input.tokens);
     let modal = if spree_body_starts(&cursor) {
         recognize_spree_modal(&mut cursor, input.name_links, input.name_resolution_failure)?
+    } else if tiered_body_starts(&cursor) {
+        recognize_tiered_modal(&mut cursor, input.name_links, input.name_resolution_failure)?
     } else if pawprint_body_starts(&cursor) {
         recognize_pawprint_modal(&mut cursor, input.name_links, input.name_resolution_failure)?
     } else {
@@ -69,7 +77,8 @@ pub(in crate::oracle::canonical) fn parse_promoted_effect_sequence_modal(
 }
 
 /// CR 702.172a: each Spree mode's cost is an additional cost paid exactly
-/// when that mode is chosen. Bulleted modes carry no cost.
+/// when that mode is chosen; a Tiered mode's cost likewise (CR 702.183a).
+/// Bulleted modes carry no cost.
 fn lower_mode_additional_costs(modal: &EffectSequenceModalNode) -> Vec<Value> {
     modal
         .mode_costs

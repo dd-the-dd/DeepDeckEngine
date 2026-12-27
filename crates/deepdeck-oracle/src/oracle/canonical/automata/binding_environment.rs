@@ -277,9 +277,10 @@ pub(in crate::oracle::canonical) const RESOLUTION_COST_PRODUCER: usize = 1 << 19
 /// The one object a resolution cost moves out of its zone when it is paid
 /// (CR 118.3, 701.21a, 701.9a): a sacrificed or returned permanent the
 /// payer chose, a discarded or exiled card. Its selector is what the
-/// payment's choice guarantees. A sequence names one only when exactly one
-/// of its parts chooses an object; a payment of mana, life, counters or a
-/// tap moves nothing (a tapped permanent stays itself, its reader is
+/// payment's choice guarantees. A blighted creature (CR 701.65a) is the one
+/// object a payment changes without moving it: it stays the same permanent.
+/// A sequence names one only when exactly one of its parts chooses an
+/// object; a payment of mana, life, other counters or a tap moves nothing (a tapped permanent stays itself, its reader is
 /// `the tapped NOUN`).
 fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResultObject> {
     use super::ResolutionCostNode as Cost;
@@ -289,7 +290,17 @@ fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResu
             filter.clone(),
         ]))
     };
+    let mut permanent = false;
     let (selector, verb) = match cost {
+        // `you may blight 1. If you do, ... the blighted creature`: the
+        // creature the payer put the counters on, still on the battlefield.
+        Cost::Blight { .. } => {
+            permanent = true;
+            (
+                TargetSelector::Object(ObjectPredicate::CardType(ObjectCardType::Creature)),
+                super::ActionResultVerb::Blighted,
+            )
+        }
         Cost::Sacrifice { object, .. } => (
             TargetSelector::Object(object.predicate.clone()),
             super::ActionResultVerb::Sacrificed,
@@ -310,7 +321,7 @@ fn resolution_cost_result(cost: &super::ResolutionCostNode) -> Option<ActionResu
     Some(ActionResultObject {
         reference: super::ActionResultReference {
             effect_index: PRIOR_STEP_RESULT_OFFSET + RESOLUTION_COST_PRODUCER,
-            permanent: false,
+            permanent,
         },
         selector,
         number: GrammaticalNumber::Singular,
@@ -527,6 +538,10 @@ impl FrameBindings {
 #[derive(Clone, Debug, Default)]
 pub(in crate::oracle::canonical) struct BindingEnvironment {
     pub frame: FrameBindings,
+    /// The amount being read is that of a static cost modification of a
+    /// spell population (CR 601.2f): `that spell` names the spell whose cost
+    /// is being determined (`DescribedObject::CostedSpell`).
+    pub costed_spell: bool,
     /// A previous action opened a lexical object scope (even an exhausted
     /// one); the frame's event objects are then no longer the default.
     pub local_object_scope: bool,
@@ -4569,6 +4584,33 @@ fn event_spell_anaphor_starts(
             .is_some_and(|object| antecedent_names(object, &spell))
 }
 
+/// `that spell` inside the amount of a spell-population cost modification
+/// (`for each card with the same name as that spell in your graveyard`): the
+/// spell whose cost is being determined (CR 601.2f). Lexical lookahead over
+/// the environment the cost reader installed.
+fn costed_spell_anaphor_starts(
+    cursor: &OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> bool {
+    environment.costed_spell
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
+        && nominal_disjunction_at(cursor, 1)
+            .is_some_and(|(nominals, _)| nominals == [TargetNominal::Domain(ObjectKind::Spell)])
+}
+
+/// Reads `read` with `that spell` naming the spell whose cost a static cost
+/// modification of a spell population is determining (CR 601.2f).
+pub(in crate::oracle::canonical) fn with_costed_spell<T>(
+    cursor: &mut OracleTokenCursor<'_>,
+    read: impl FnOnce(&mut OracleTokenCursor<'_>) -> T,
+) -> T {
+    let mut environment = installed_binding_environment(cursor);
+    environment.costed_spell = true;
+    with_installed_environment(cursor, environment, read)
+}
+
 /// The anchor of a relation that compares one characteristic of its anchor
 /// (`a card with the same name as that creature`, `with the same mana value
 /// as that spell`, CR 201.2, 202.3): a read of the anchor's
@@ -4596,6 +4638,13 @@ pub(in crate::oracle::canonical) fn recognize_characteristic_relation_anchor(
         cursor.advance_to(cursor.position() + 2)?;
         return Ok(Some(super::RelationAnchor::Described(
             super::DescribedObject::EventSpell,
+        )));
+    }
+    if costed_spell_anaphor_starts(cursor, &environment) {
+        cursor.enter("selector.relation.anchor.costed-spell");
+        cursor.advance_to(cursor.position() + 2)?;
+        return Ok(Some(super::RelationAnchor::Described(
+            super::DescribedObject::CostedSpell,
         )));
     }
     let reference = recognize_nominal_object_read(cursor, &environment)?;

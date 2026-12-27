@@ -68,6 +68,11 @@ impl GameEngine {
                 .ok()
                 .flatten()
                 .map(|instance_id| TargetRef::Permanent { instance_id }),
+            // The permanent that granted this ability, while it is the same
+            // object on the battlefield (CR 113.2c, 400.7).
+            Some(crate::engine::granting_source::GRANTING_SOURCE) => {
+                self.granting_source_target(stack_object)
+            }
             Some("triggeringStackObject") => stack_object
                 .decisions
                 .get("triggeringStackId")

@@ -16,12 +16,19 @@
 //! reflexive ability created by the outcome materializes the read from the
 //! same record when it is created (CR 603.12). No object, or several, is no
 //! single paid object: nothing is bound and the reader stays unresolved.
+//!
+//! A blight cost (CR 701.65a) moves nothing: the creature the payer put the
+//! -1/-1 counters on stays the same permanent. When no object left its
+//! zone, the one snapshotted permanent whose -1/-1 counters increased is the
+//! paid object (`the blighted creature`).
 use super::*;
 
 /// The zone an object occupied before the payment, and its characteristics
 /// there.
 pub(in crate::engine) struct PaidObjectSnapshot {
     objects: BTreeMap<String, (PaidObjectZone, Value)>,
+    /// The -1/-1 counters on each snapshotted permanent (a blight cost).
+    minus_counters: BTreeMap<String, i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +47,7 @@ impl GameEngine {
         payer_id: &str,
     ) -> PaidObjectSnapshot {
         let mut objects = BTreeMap::new();
+        let mut minus_counters = BTreeMap::new();
         for permanent in self
             .state
             .players
@@ -47,6 +55,10 @@ impl GameEngine {
             .flat_map(|player| player.battlefield.iter())
             .filter(|permanent| permanent.controller == payer_id)
         {
+            minus_counters.insert(
+                permanent.instance_id.clone(),
+                permanent.counters.get("-1/-1").copied().unwrap_or(0),
+            );
             objects.insert(
                 permanent.instance_id.clone(),
                 (
@@ -88,7 +100,10 @@ impl GameEngine {
                 }
             }
         }
-        PaidObjectSnapshot { objects }
+        PaidObjectSnapshot {
+            objects,
+            minus_counters,
+        }
     }
 
     fn still_in_zone(&self, instance_id: &str, zone: PaidObjectZone, payer_id: &str) -> bool {
@@ -122,16 +137,41 @@ impl GameEngine {
         bindings: &mut BTreeMap<String, RuntimeBinding>,
         decisions: &mut BTreeMap<String, Value>,
     ) {
-        let mut departed = snapshot
-            .objects
-            .into_iter()
-            .filter(|(instance_id, (zone, _))| !self.still_in_zone(instance_id, *zone, payer_id));
-        let Some((instance_id, (_, values))) = departed.next() else {
+        let PaidObjectSnapshot {
+            objects,
+            minus_counters,
+        } = snapshot;
+        let departed = objects
+            .iter()
+            .filter(|(instance_id, (zone, _))| !self.still_in_zone(instance_id, *zone, payer_id))
+            .collect::<Vec<_>>();
+        let paid = if departed.is_empty() {
+            // CR 701.65a: the blighted creature, still on the battlefield.
+            let blighted = minus_counters
+                .iter()
+                .filter(|(instance_id, before)| {
+                    self.permanent_position(instance_id)
+                        .map(|(player, index)| &self.state.players[player].battlefield[index])
+                        .is_some_and(|permanent| {
+                            permanent.counters.get("-1/-1").copied().unwrap_or(0) > **before
+                        })
+                })
+                .map(|(instance_id, _)| instance_id)
+                .collect::<Vec<_>>();
+            match blighted.as_slice() {
+                [instance_id] => objects.get_key_value(*instance_id),
+                _ => None,
+            }
+        } else {
+            match departed.as_slice() {
+                [paid] => Some(*paid),
+                _ => None,
+            }
+        };
+        let Some((instance_id, (_, values))) = paid else {
             return;
         };
-        if departed.next().is_some() {
-            return;
-        }
+        let (instance_id, values) = (instance_id.clone(), values.clone());
         bindings.insert(
             binding.to_owned(),
             RuntimeBinding::Objects(vec![instance_id.clone()]),

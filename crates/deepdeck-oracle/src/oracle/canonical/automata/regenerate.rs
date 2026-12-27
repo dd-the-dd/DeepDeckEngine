@@ -94,7 +94,8 @@ pub(in crate::oracle::canonical) fn recognize_regenerate_reminder(
             }
             PermanentOperandNode::Collection { .. }
             | PermanentOperandNode::RestatedResult { .. }
-            | PermanentOperandNode::CopiedCardTarget(_) => false,
+            | PermanentOperandNode::CopiedCardTarget(_)
+            | PermanentOperandNode::CopiedCostPaidObject(_) => false,
             PermanentOperandNode::Chosen(choice) => choice.singular(),
         },
         "a singular regenerated object for the printed reminder",

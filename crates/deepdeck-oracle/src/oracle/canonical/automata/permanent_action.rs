@@ -55,7 +55,8 @@ pub(in crate::oracle::canonical) fn permanent_operand_is_plural(
         PermanentOperandNode::BoundReference(PermanentEffectReference::TargetSet(_)) => true,
         PermanentOperandNode::BoundReference(_)
         | PermanentOperandNode::Reference(_)
-        | PermanentOperandNode::CopiedCardTarget(_) => false,
+        | PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => false,
         // A choice of several permanents on resolution (CR 608.2d).
         PermanentOperandNode::Chosen(choice) => !choice.singular(),
     }

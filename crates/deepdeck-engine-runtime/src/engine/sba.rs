@@ -28,6 +28,9 @@ impl GameEngine {
         self.check_quantity_failure()?;
         self.expire_watched_durations();
         self.remove_ineligible_permanents_from_combat();
+        // CR 702.145c-d, 702.145f-g: immediate checks, not state-based
+        // actions, performed whenever those are checked.
+        self.apply_day_night_keywords();
         let enduring_story_players = self
             .state
             .players

@@ -154,7 +154,9 @@ fn lower_intrinsic_definition(
         | KeywordIntrinsic::ReadAhead
         | KeywordIntrinsic::StartYourEngines
         | KeywordIntrinsic::Phasing
-        | KeywordIntrinsic::Compleated => Err(intrinsic_failure(
+        | KeywordIntrinsic::Compleated
+        | KeywordIntrinsic::Daybound
+        | KeywordIntrinsic::Nightbound => Err(intrinsic_failure(
             input,
             "keyword.template.intrinsic",
             "a keyword-ability intrinsic with a runtime keyword kind",

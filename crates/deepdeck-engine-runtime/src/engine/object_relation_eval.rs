@@ -156,6 +156,9 @@ const ATTACKING_PLAYER: &str = "attackingPlayer";
 /// resolved into `playerIds` at preparation; it has no object anchor.
 const HISTORY_IN_PERIOD: &str = "historyInPeriod";
 
+/// The anchor naming the spell whose total cost is being determined.
+pub(super) const COSTED_SPELL: &str = "costedSpell";
+
 /// The relations whose second argument is a player role, not an object.
 fn player_role_relation(kind: Option<&str>) -> bool {
     matches!(
@@ -179,6 +182,10 @@ fn anchor_supported(anchor: &Value) -> bool {
         // The spell a cast event records, on the stack or as its countered
         // card (`resolve_target`, CR 601.2i, 608.2h).
         Some("triggeringStackObject") => true,
+        // The spell whose cost a static cost modification is determining
+        // (CR 601.2f): only the casting-cost query prepares it
+        // (`prepare_cost_query_filter`); any other reader refuses it.
+        Some(COSTED_SPELL) => true,
         Some("chosenTarget" | "chosenTargets") => anchor["id"].is_string(),
         Some("singleBoundObject" | "boundObjects") => anchor["binding"].is_string(),
         // An object a created trigger captured when it was created (CR
