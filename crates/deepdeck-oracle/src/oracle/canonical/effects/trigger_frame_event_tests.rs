@@ -853,13 +853,11 @@ fn arrival_origins_and_exile_departures_are_typed() {
         exile["events"][1],
         json!({"kind": "permanentLeftBattlefield", "object": {"kind": "self"}, "destination": "exile"})
     );
-    // Near misses: two origins, and an owner relation from the battlefield.
-    for (text, state) in [
-        (
-            "Whenever a creature card is put into your graveyard from your library or hand, draw a card.",
-            "event.object.graveyard-origin",
-        ),
-    ] {
+    // Near miss: two origins.
+    for (text, state) in [(
+        "Whenever a creature card is put into your graveyard from your library or hand, draw a card.",
+        "event.object.graveyard-origin",
+    )] {
         assert_eq!(committed_state(text), state, "{text}");
     }
 }
