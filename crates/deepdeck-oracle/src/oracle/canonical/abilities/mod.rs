@@ -5,12 +5,12 @@ mod alternative_cost_native;
 mod alternative_return_cost_native;
 mod attraction_native;
 mod blight_native;
-mod off_battlefield_characteristics;
 mod cleave_native;
 mod conditional_mana_native;
 mod cost_keyword_native;
 mod dungeon_native;
 pub(in crate::oracle::canonical) mod keyword_action_cost_native;
+mod off_battlefield_characteristics;
 
 mod enchant_native;
 mod equip_native;
@@ -46,11 +46,11 @@ pub(super) use alternative_cost_native::*;
 pub(super) use alternative_return_cost_native::*;
 pub(super) use attraction_native::*;
 pub(super) use blight_native::*;
-pub(super) use off_battlefield_characteristics::*;
 pub(super) use cleave_native::*;
 pub(super) use conditional_mana_native::*;
 pub(super) use cost_keyword_native::*;
 pub(super) use dungeon_native::*;
+pub(super) use off_battlefield_characteristics::*;
 
 pub(super) use enchant_native::*;
 pub(super) use equip_native::*;

@@ -396,7 +396,9 @@ fn replacement_exile_counters_supported(to: &Value) -> bool {
             && counters.as_array().is_some_and(|counters| {
                 !counters.is_empty()
                     && counters.iter().all(|counter| {
-                        counter["counter"].as_str().is_some_and(|name| !name.is_empty())
+                        counter["counter"]
+                            .as_str()
+                            .is_some_and(|name| !name.is_empty())
                             && value_kind(&counter["count"]) == Some("integer")
                             && integer_value(&counter["count"]).is_some_and(|count| count > 0)
                     })

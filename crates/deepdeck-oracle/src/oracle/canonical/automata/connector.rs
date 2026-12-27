@@ -347,9 +347,9 @@ pub(in crate::oracle::canonical) fn verb_chain_operand(
         Operand::Collection { objects, .. } => {
             membership_stable(&objects.predicate, changed).then(|| subject.clone())
         }
-        Operand::Chosen(_)
-        | Operand::CopiedCardTarget(_)
-        | Operand::CopiedCostPaidObject(_) => None,
+        Operand::Chosen(_) | Operand::CopiedCardTarget(_) | Operand::CopiedCostPaidObject(_) => {
+            None
+        }
     }
 }
 

@@ -31,7 +31,10 @@ fn outside_the_battlefield_the_card_is_also_a_one_one_insect_creature() {
     );
     // On the battlefield the printed planeswalker applies again.
     restore_battlefield_characteristics(&mut card);
-    assert_eq!(card.definition.type_line, "Legendary Planeswalker \u{2014} Grist");
+    assert_eq!(
+        card.definition.type_line,
+        "Legendary Planeswalker \u{2014} Grist"
+    );
     assert_eq!(card.definition.power, None);
 }
 
@@ -41,7 +44,10 @@ fn a_card_without_the_ability_is_unchanged_and_a_malformed_rule_is_refused() {
     plain.rules.clear();
     let mut card = card_instance("player-0", &plain, 1);
     apply_off_battlefield_characteristics(&mut card);
-    assert_eq!(card.definition.type_line, "Legendary Planeswalker \u{2014} Grist");
+    assert_eq!(
+        card.definition.type_line,
+        "Legendary Planeswalker \u{2014} Grist"
+    );
     assert!(!off_battlefield_rule_supported(&json!({
         "kind": "characteristicsOutsideBattlefield", "source": {"kind": "self"},
         "cardTypes": [], "subtypes": [],

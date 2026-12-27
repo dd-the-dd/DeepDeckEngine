@@ -1385,11 +1385,9 @@ fn recognize_object_query_frame_from(
                     retain_player_relation(cursor, &mut frame, first_verb, first)?;
                     retain_player_relation(cursor, &mut frame, second_verb, second)?;
                     ObjectQueryState::ReadPostnominalQualifier
-                } else if let Some(width) = any_player_cast_relation_width(cursor)
-                    .filter(|_| {
-                        frame.relations.caster.is_none() && frame.relations.any_caster.is_none()
-                    })
-                {
+                } else if let Some(width) = any_player_cast_relation_width(cursor).filter(|_| {
+                    frame.relations.caster.is_none() && frame.relations.any_caster.is_none()
+                }) {
                     // `a player casts`, `players cast` (CR 601.2a): every
                     // player may be the caster. Only a spell cast query
                     // consumes the relation.
@@ -3716,7 +3714,10 @@ fn recognize_singular_distinct_property(
     }
     if word(cursor, 0, "power") {
         cursor.consume("power")?;
-        return Ok((super::DistinctProperty::Power, Some(SelectorNumericProperty::Power)));
+        return Ok((
+            super::DistinctProperty::Power,
+            Some(SelectorNumericProperty::Power),
+        ));
     }
     if word(cursor, 0, "mana") && word(cursor, 1, "value") {
         cursor.consume_phrase(&["mana", "value"])?;

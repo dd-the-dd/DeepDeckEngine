@@ -28,7 +28,6 @@
 //! semantics (the payer chooses; an unpayable cost counts as not paid).
 use super::super::{MachineResult, OracleTokenCursor};
 use super::source_sacrifice::atomic_action::ActingSubject;
-use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::{
     BoundPlayerReference, ConditionContext, ConditionNode, ConditionScope, CostListGrammar,
     CostSequenceNode, DamageRecipientNode, LocalEffectNode, LocalPlayerReference,
@@ -41,6 +40,7 @@ use super::{
     recognize_boolean_condition_list_before_separator, recognize_condition_atom,
     recognize_conjugated_cost_sequence, recognize_gapped_alternative_payment, recognize_performer,
 };
+use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 
 /// The player who may pay. Each variant is a binding the guarded actions
 /// proved; the lowering resolves it to a game player at resolution.

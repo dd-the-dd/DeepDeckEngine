@@ -204,7 +204,10 @@ impl GameEngine {
                         })
                         .cloned()
                         .collect::<Vec<_>>();
-                    bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(in_graveyard));
+                    bindings.insert(
+                        binding_id.to_string(),
+                        RuntimeBinding::Objects(in_graveyard),
+                    );
                 }
                 if let Some(binding_id) = effect["bind"].as_str() {
                     bindings.insert(binding_id.to_string(), RuntimeBinding::Objects(milled));

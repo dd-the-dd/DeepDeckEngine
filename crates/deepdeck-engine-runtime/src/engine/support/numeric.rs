@@ -271,9 +271,7 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
                 expression["eventKind"].as_str(),
                 expression["detailField"].as_str(),
             ) {
-                (Some("spellCast"), Some("manaValue")) => {
-                    expression.get("sourceObject").is_none()
-                }
+                (Some("spellCast"), Some("manaValue")) => expression.get("sourceObject").is_none(),
                 (Some("damageDealt"), Some("amount")) => expression
                     .get("sourceObject")
                     .is_none_or(|object| value_kind(object) == Some("self")),

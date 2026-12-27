@@ -401,7 +401,11 @@ fn terminus_puts_each_creature_under_its_owners_library_in_the_owners_order() {
     assert_eq!(effects[0]["to"]["position"], "bottom");
     assert_eq!(effects[0]["order"]["kind"], "ownerArranges");
     let mut engine = test_engine(2);
-    let source = test_instance("terminus", test_definition("terminus", "Sorcery"), "player-0");
+    let source = test_instance(
+        "terminus",
+        test_definition("terminus", "Sorcery"),
+        "player-0",
+    );
     for (id, owner) in [("bear-a", 0), ("bear-b", 0), ("bear-c", 1)] {
         let owner_id = format!("player-{owner}");
         let creature = test_instance(id, test_definition(id, "Creature"), &owner_id);
@@ -409,7 +413,11 @@ fn terminus_puts_each_creature_under_its_owners_library_in_the_owners_order() {
     }
     let land = test_instance("plains", test_definition("plains", "Land"), "player-0");
     engine.state.players[0].battlefield.push(land);
-    let resident = test_instance("resident", test_definition("resident", "Instant"), "player-0");
+    let resident = test_instance(
+        "resident",
+        test_definition("resident", "Instant"),
+        "player-0",
+    );
     engine.state.players[0].library.push(resident);
     engine
         .admit_explicit_test_fixture_objects()
@@ -475,7 +483,11 @@ fn a_card_put_into_your_graveyard_by_surveil_is_the_one_that_card_returns() {
     let rule = rule_of_kind(&rules, "spellAbility");
     for (top, returned) in [("insight", true), ("grizzly", false)] {
         let mut engine = test_engine(2);
-        let source = test_instance("hindsight", test_definition("hindsight", "Sorcery"), "player-0");
+        let source = test_instance(
+            "hindsight",
+            test_definition("hindsight", "Sorcery"),
+            "player-0",
+        );
         let type_line = if returned { "Instant" } else { "Creature" };
         let card = test_instance(top, test_definition(top, type_line), "player-0");
         engine.state.players[0].library.push(card);

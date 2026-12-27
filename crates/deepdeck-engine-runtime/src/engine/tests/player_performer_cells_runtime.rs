@@ -153,7 +153,10 @@ fn an_offered_sacrifice_runs_as_the_taker_and_gates_its_outcome() {
 fn an_offered_damage_instruction_damages_the_taker_and_gates_its_outcome() {
     let rule = parsed_rule("Vexing Devil", "Creature — Devil", VEXING_DEVIL, 0);
     assert_eq!(rule["effects"][0]["kind"], "offerAction", "{rule:#}");
-    assert_eq!(rule["effects"][0]["action"]["kind"], "dealDamage", "{rule:#}");
+    assert_eq!(
+        rule["effects"][0]["action"]["kind"], "dealDamage",
+        "{rule:#}"
+    );
 
     // Taken: the opponent is dealt 4 damage and the devil is sacrificed.
     let mut engine = test_engine(2);
@@ -180,7 +183,13 @@ fn an_offered_damage_instruction_damages_the_taker_and_gates_its_outcome() {
     let devil = card(&mut engine, "devil", "Creature — Devil", "player-0");
     engine.state.players[0].battlefield = vec![devil.clone()];
     let taker_life = engine.state.players[1].life;
-    resolve_rule(&mut engine, devil, &rule, BTreeMap::new(), &mut Offer(false));
+    resolve_rule(
+        &mut engine,
+        devil,
+        &rule,
+        BTreeMap::new(),
+        &mut Offer(false),
+    );
     assert_eq!(engine.state.players[1].life, taker_life);
     assert_eq!(engine.state.players[0].battlefield.len(), 1);
 }
@@ -362,7 +371,11 @@ fn a_caused_damage_unless_payment_is_offered_to_the_payer() {
         }
         if taken {
             assert_eq!(engine.state.players[1].life, payer_life - 2, "the payer");
-            assert_eq!(engine.state.players[1].battlefield.len(), 1, "the land stays");
+            assert_eq!(
+                engine.state.players[1].battlefield.len(),
+                1,
+                "the land stays"
+            );
         } else {
             assert_eq!(engine.state.players[1].life, payer_life);
             assert!(

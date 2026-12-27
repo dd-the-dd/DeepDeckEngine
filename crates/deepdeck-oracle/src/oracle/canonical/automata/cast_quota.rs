@@ -96,8 +96,8 @@ fn recognize_additional_cast_quota(
         .ok_or_else(|| cursor.fail("`a` or `an` before the cast spell"))?
         .to_owned();
     cursor.consume(&article)?;
-    let period = offset_of(cursor, "this")
-        .ok_or_else(|| cursor.fail("`this turn` after the cast spell"))?;
+    let period =
+        offset_of(cursor, "this").ok_or_else(|| cursor.fail("`this turn` after the cast spell"))?;
     let history = bounded_spell_query(cursor, cursor.position() + period)?;
     cursor.enter("static.cast-quota.history-period");
     cursor.consume_phrase(&["this", "turn"])?;

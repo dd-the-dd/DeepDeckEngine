@@ -442,12 +442,13 @@ impl GameEngine {
                         .as_str()
                         .is_none_or(|zone| triggering_source_zone.as_deref() == Some(zone))
                         && player_event_matchers::activation_player_observed(
-                        event,
-                        source,
-                        activating_player_id,
-                    ) && event["loyaltyOnly"]
-                        .as_bool()
-                        .is_none_or(|required| !required || triggering_is_loyalty)
+                            event,
+                            source,
+                            activating_player_id,
+                        )
+                        && event["loyaltyOnly"]
+                            .as_bool()
+                            .is_none_or(|required| !required || triggering_is_loyalty)
                         && event["abilityClass"]
                             .as_str()
                             .is_none_or(|class| triggering_class.as_deref() == Some(class))

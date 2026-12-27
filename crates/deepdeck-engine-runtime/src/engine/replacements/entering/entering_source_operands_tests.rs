@@ -36,11 +36,16 @@ const FILTER: &str = r#"{"kind":"and","operands":[
      "right":{"kind":"manaSpentToCast","spell":{"kind":"self"}}}]}"#;
 
 fn entering_bird(spent: usize) -> CardInstance {
-    let mut card = card_instance("player-0", &definition("bird", "Creature — Bird", "{X}{U}"), 70);
+    let mut card = card_instance(
+        "player-0",
+        &definition("bird", "Creature — Bird", "{X}{U}"),
+        70,
+    );
     card.flags.insert("wasCast".to_string(), true);
     card.flags.insert("manaSpentRecorded".to_string(), true);
     for threshold in 1..=spent {
-        card.flags.insert(format!("manaSpent:total:{threshold}"), true);
+        card.flags
+            .insert(format!("manaSpent:total:{threshold}"), true);
     }
     card
 }
@@ -48,8 +53,16 @@ fn entering_bird(spent: usize) -> CardInstance {
 #[test]
 fn the_copy_choice_compares_candidates_with_the_mana_spent_on_the_entering_object() {
     let mut engine = engine();
-    let cheap = card_instance("player-1", &definition("cheap", "Creature — Elf", "{1}{G}"), 71);
-    let costly = card_instance("player-1", &definition("costly", "Creature — Giant", "{4}{R}"), 72);
+    let cheap = card_instance(
+        "player-1",
+        &definition("cheap", "Creature — Elf", "{1}{G}"),
+        71,
+    );
+    let costly = card_instance(
+        "player-1",
+        &definition("costly", "Creature — Giant", "{4}{R}"),
+        72,
+    );
     engine.state.players[1].battlefield = vec![cheap.clone(), costly.clone()];
     let filter: Value = serde_json::from_str(FILTER).unwrap();
     let bound = engine
@@ -59,8 +72,14 @@ fn the_copy_choice_compares_candidates_with_the_mana_spent_on_the_entering_objec
     assert!(!engine.permanent_state_matches(&costly, &bound));
     // Put onto the battlefield without being cast: no mana was spent (CR
     // 601.2h), so only a mana value 0 permanent qualifies.
-    let uncast = card_instance("player-0", &definition("bird", "Creature — Bird", "{X}{U}"), 73);
-    let bound = engine.entering_source_bound_filter(&uncast, &filter).unwrap();
+    let uncast = card_instance(
+        "player-0",
+        &definition("bird", "Creature — Bird", "{X}{U}"),
+        73,
+    );
+    let bound = engine
+        .entering_source_bound_filter(&uncast, &filter)
+        .unwrap();
     assert!(!engine.permanent_state_matches(&cheap, &bound));
 }
 

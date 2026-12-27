@@ -987,17 +987,16 @@ fn lower_action_outcome(
         None => None,
     };
     let optional = player.is_some();
-    let mut lowered =
-        lower_gated_outcome(
-            cursor,
-            player,
-            effects,
-            result,
-            outcome,
-            body,
-            otherwise,
-            &declarations,
-        )?;
+    let mut lowered = lower_gated_outcome(
+        cursor,
+        player,
+        effects,
+        result,
+        outcome,
+        body,
+        otherwise,
+        &declarations,
+    )?;
     if let Some((mut install, delayed)) = delayed {
         super::extend_delayed_step_trigger(
             cursor,
@@ -1060,17 +1059,16 @@ fn lower_gated_outcome(
                 .map(|otherwise| otherwise.effects.clone()),
         };
         let mut gate = gate.clone();
-        let inner =
-            lower_gated_outcome(
-                cursor,
-                None,
-                then.clone(),
-                result,
-                outcome,
-                body,
-                otherwise,
-                declarations,
-            )?;
+        let inner = lower_gated_outcome(
+            cursor,
+            None,
+            then.clone(),
+            result,
+            outcome,
+            body,
+            otherwise,
+            declarations,
+        )?;
         gate["then"] = Value::Array(inner.effects);
         gate["else"] = Value::Array(when_false.unwrap_or_default());
         return Ok(LoweredEffectSequence {

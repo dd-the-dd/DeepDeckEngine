@@ -105,7 +105,10 @@ fn read_cross_zone_color(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<Ve
                 cursor.consume("not")?;
             } else {
                 cursor.consume("that")?;
-                cursor.require(word(cursor, 0, "aren't"), "`aren't` before `on the battlefield`")?;
+                cursor.require(
+                    word(cursor, 0, "aren't"),
+                    "`aren't` before `on the battlefield`",
+                )?;
                 cursor.advance_to(cursor.position() + 1)?;
             }
             cursor.consume_phrase(&["on", "the", "battlefield"])?;
@@ -241,5 +244,8 @@ fn lookup_next_color(cursor: &OracleTokenCursor<'_>) -> bool {
     } else {
         1
     };
-    cursor.peek_ahead(next).and_then(lookup_card_color).is_some()
+    cursor
+        .peek_ahead(next)
+        .and_then(lookup_card_color)
+        .is_some()
 }

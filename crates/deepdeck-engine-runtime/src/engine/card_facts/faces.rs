@@ -23,7 +23,9 @@ pub(in crate::engine) fn card_instance(
     };
     apply_card_face(&mut card, 0);
     // The card starts outside the battlefield (CR 604.3).
-    crate::engine::off_battlefield_characteristics::apply_off_battlefield_characteristics(&mut card);
+    crate::engine::off_battlefield_characteristics::apply_off_battlefield_characteristics(
+        &mut card,
+    );
     card
 }
 

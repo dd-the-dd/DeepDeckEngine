@@ -72,7 +72,10 @@ fn a_per_spell_increase_counts_only_the_casting_players_spells_this_turn() {
     let rules = parsed_rules("Damping Sphere", "Artifact", "{2}", DAMPING_SPHERE);
     let modifier = find_kind(&rules[1], "additionalCastingCost").expect("the increase");
     assert_eq!(modifier["players"], json!({ "kind": "eachPlayer" }));
-    assert_eq!(modifier["perEvent"]["player"], json!({ "kind": "castingPlayer" }));
+    assert_eq!(
+        modifier["perEvent"]["player"],
+        json!({ "kind": "castingPlayer" })
+    );
     assert!(rules.iter().all(rule_is_executable));
     let mut engine = test_engine(2);
     engine.state.players[1].battlefield =
@@ -82,7 +85,11 @@ fn a_per_spell_increase_counts_only_the_casting_players_spells_this_turn() {
         .expect("fixture objects are admitted");
     let spell = test_definition("probe-spell", "Instant");
     let none = BTreeMap::new();
-    assert!(engine.casting_additional_mana_costs(&spell, "player-0", &none).is_empty());
+    assert!(
+        engine
+            .casting_additional_mana_costs(&spell, "player-0", &none)
+            .is_empty()
+    );
     spell_cast(&mut engine, "player-0", "first");
     spell_cast(&mut engine, "player-0", "second");
     spell_cast(&mut engine, "player-1", "theirs");
@@ -153,7 +160,10 @@ fn a_cross_zone_colorless_effect_reaches_hands_spells_and_permanents() {
         BTreeSet::from(["U".to_string()])
     );
     let bear = engine.state.players[0].battlefield[0].clone();
-    assert_eq!(engine.permanent_color_symbols(&bear), BTreeSet::from(["R".to_string()]));
+    assert_eq!(
+        engine.permanent_color_symbols(&bear),
+        BTreeSet::from(["R".to_string()])
+    );
 }
 
 const PAINTERS_SERVANT: &str = "As this creature enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors.";
@@ -174,8 +184,16 @@ fn a_chosen_color_added_in_every_zone_keeps_the_other_colors() {
         .as_str()
         .expect("the stored colour")
         .to_string();
-    assert!(find_kind(&rules[1], "addColor").is_some(), "the permanents' addition");
-    let mut painter = permanent("painters-servant", "Artifact Creature - Scarecrow", rules, "player-0");
+    assert!(
+        find_kind(&rules[1], "addColor").is_some(),
+        "the permanents' addition"
+    );
+    let mut painter = permanent(
+        "painters-servant",
+        "Artifact Creature - Scarecrow",
+        rules,
+        "player-0",
+    );
     painter.definition.rules.push(json!({
         "kind": "storedDecisionValue",
         "decisionId": decision_id,
@@ -219,8 +237,12 @@ fn an_activation_scoped_allowance_covers_only_the_matching_permanents() {
         colored("my-bear", "Creature - Bear", "{1}{G}", "player-0"),
         colored("my-rock", "Artifact", "{2}", "player-0"),
     ];
-    engine.state.players[1].battlefield =
-        vec![colored("their-bear", "Creature - Bear", "{1}{G}", "player-1")];
+    engine.state.players[1].battlefield = vec![colored(
+        "their-bear",
+        "Creature - Bear",
+        "{1}{G}",
+        "player-1",
+    )];
     engine
         .admit_explicit_test_fixture_objects()
         .expect("fixture objects are admitted");
@@ -280,7 +302,12 @@ fn a_damage_history_by_the_source_ignores_other_sources_and_noncombat_damage() {
     assert_eq!(history["detail"], json!({ "combat": true }));
 
     let mut engine = test_engine(2);
-    let hope = permanent("hope", "Legendary Artifact Creature - Thopter", rules, "player-0");
+    let hope = permanent(
+        "hope",
+        "Legendary Artifact Creature - Thopter",
+        rules,
+        "player-0",
+    );
     engine.state.players[0].battlefield = vec![hope.clone()];
     let mut counted = history.clone();
     counted["player"] = json!({ "kind": "eachPlayer" });

@@ -21339,3 +21339,6 @@ mod site_card_primitives_b3_runtime;
 
 #[path = "tests/site_card_primitives_runtime.rs"]
 mod site_card_primitives_runtime;
+
+#[path = "tests/static_permissions_batch48_runtime.rs"]
+mod static_permissions_batch48_runtime;

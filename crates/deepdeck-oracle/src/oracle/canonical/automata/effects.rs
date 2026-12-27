@@ -574,7 +574,9 @@ fn recognize_damage_frame_with(
                     let restated = super::installed_binding_environment(cursor)
                         .restated_damage_amount
                         .ok_or_else(|| {
-                            cursor.fail("a replaced damage action whose amount `that damage` restates")
+                            cursor.fail(
+                                "a replaced damage action whose amount `that damage` restates",
+                            )
                         })?;
                     let word = cursor.peek().unwrap_or_default().to_owned();
                     cursor.consume(&word)?;

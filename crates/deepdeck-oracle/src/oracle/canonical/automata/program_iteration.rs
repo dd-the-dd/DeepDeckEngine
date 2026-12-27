@@ -474,10 +474,10 @@ pub(in crate::oracle::canonical) fn nominal_restates_selector(
 pub(in crate::oracle::canonical) fn repeat_process_starts(cursor: &OracleTokenCursor<'_>) -> bool {
     (word_at(cursor, 0, "repeats") && word_at(cursor, 1, "this") && word_at(cursor, 2, "process"))
         || word_at(cursor, 0, "repeat")
-        && ((word_at(cursor, 1, "this") && word_at(cursor, 2, "process"))
-            || (word_at(cursor, 1, "the")
-                && word_at(cursor, 2, "following")
-                && word_at(cursor, 3, "process")))
+            && ((word_at(cursor, 1, "this") && word_at(cursor, 2, "process"))
+                || (word_at(cursor, 1, "the")
+                    && word_at(cursor, 2, "following")
+                    && word_at(cursor, 3, "process")))
 }
 
 /// The offset of the word `word` after an amount at the cursor, inside the
@@ -642,7 +642,11 @@ fn recognize_repeat_until(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<R
         break;
     }
     cursor.enter("effect.repeat-process.until.result");
-    let auxiliary = if word_at(cursor, 0, "has") { "has" } else { "have" };
+    let auxiliary = if word_at(cursor, 0, "has") {
+        "has"
+    } else {
+        "have"
+    };
     cursor.consume(auxiliary)?;
     cursor.consume_phrase(&["been", "put", "into"])?;
     if word_at(cursor, 0, "their") {
@@ -653,7 +657,10 @@ fn recognize_repeat_until(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<R
     cursor.consume_phrase(&["graveyard", "this", "way"])?;
     if word_at(cursor, 0, ",") {
         cursor.enter("effect.repeat-process.until.whichever");
-        cursor.require(stops.len() > 1, "`whichever comes first` after several stops")?;
+        cursor.require(
+            stops.len() > 1,
+            "`whichever comes first` after several stops",
+        )?;
         cursor.consume_phrase(&[",", "whichever", "comes", "first"])?;
     }
     Ok(RepeatUntilNode { stops })

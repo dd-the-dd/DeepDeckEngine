@@ -181,7 +181,10 @@ fn card_population_supported_in(cards: &Value, stack: bool) -> bool {
         .is_none_or(|filter| filter.is_null() || card_filter_supported(filter));
     match value_kind(cards) {
         Some("union") => cards["sets"].as_array().is_some_and(|sets| {
-            !sets.is_empty() && sets.iter().all(|set| card_population_supported_in(set, stack))
+            !sets.is_empty()
+                && sets
+                    .iter()
+                    .all(|set| card_population_supported_in(set, stack))
         }),
         // CR 112.1: every spell on the stack, cards and copies alike.
         Some("spellsOnStack") => stack && filter_supported,

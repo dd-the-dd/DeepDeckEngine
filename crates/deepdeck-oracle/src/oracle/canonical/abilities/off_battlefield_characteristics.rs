@@ -47,11 +47,8 @@ pub(in crate::oracle::canonical) fn parse_off_battlefield_characteristics(
     let mut cursor = OracleTokenCursor::new("off-battlefield-characteristics", input.tokens);
     cursor.enter("off-battlefield-characteristics.condition");
     cursor.consume_phrase(&["as", "long", "as"])?;
-    let source = recognize_source_reference(
-        &mut cursor,
-        input.name_links,
-        input.name_resolution_failure,
-    )?;
+    let source =
+        recognize_source_reference(&mut cursor, input.name_links, input.name_resolution_failure)?;
     cursor.require(
         source == LocalObjectReference::SourceSelf,
         "the card itself as the object outside the battlefield",

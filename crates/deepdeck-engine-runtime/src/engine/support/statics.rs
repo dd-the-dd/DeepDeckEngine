@@ -267,9 +267,9 @@ pub(in crate::engine) fn battlefield_static_modifier_supported(modifier: &Value)
         Some("prohibitPlayerAction") => {
             life::prohibited_player_set_supported(&modifier["players"])
                 && life::prohibited_player_action_supported(&modifier["action"])
-                && modifier.get("sourceZones").is_none_or(|zones| {
-                    life::prohibited_land_play_zones_supported(modifier, zones)
-                })
+                && modifier
+                    .get("sourceZones")
+                    .is_none_or(|zones| life::prohibited_land_play_zones_supported(modifier, zones))
         }
         Some("removeLegendaryFromTokenCopy") => true,
         Some("retainChosenBasicLandType") => modifier["decisionId"].is_string(),

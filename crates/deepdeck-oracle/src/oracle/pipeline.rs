@@ -585,10 +585,8 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             // CR 716.2a: a Class level header is an activated ability of the
             // Class itself, compiled from its typed cost and level.
             let parse_outcome =
-                with_source_face_type_line(
-                    document.face_name,
-                    document.face_type_line,
-                    || match announced_class_level {
+                with_source_face_type_line(document.face_name, document.face_type_line, || {
+                    match announced_class_level {
                         Some(level) => compile_class_level_up_line(&input, level),
                         None => {
                             match super::canonical::cleave_readings(face_has_cleave, &source.text) {
@@ -602,8 +600,8 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
                                     }),
                             }
                         }
-                    },
-                );
+                    }
+                });
             // Move candidate evidence out without cloning its message/trace.
             // Normalize the owned primary into the existing failure path.
             let (parse_outcome, candidate_failure) = match parse_outcome {
@@ -918,11 +916,7 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn with_source_face_type_line<T>(
-    face_name: &str,
-    type_line: &str,
-    read: impl FnOnce() -> T,
-) -> T {
+fn with_source_face_type_line<T>(face_name: &str, type_line: &str, read: impl FnOnce() -> T) -> T {
     let enclosing = SOURCE_FACE_TYPE_LINE.with(|slot| slot.replace(Some(type_line.to_string())));
     let enclosing_name = SOURCE_FACE_NAME.with(|slot| slot.replace(Some(face_name.to_string())));
     let result = read();

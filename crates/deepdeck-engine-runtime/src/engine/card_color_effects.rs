@@ -85,9 +85,16 @@ impl GameEngine {
             .filter_map(|rule| rule["modifiers"].as_array())
             .flatten()
             .any(|modifier| {
-                matches!(value_kind(modifier), Some(SET_CARD_COLORS | ADD_CARD_COLORS))
+                matches!(
+                    value_kind(modifier),
+                    Some(SET_CARD_COLORS | ADD_CARD_COLORS)
+                )
             });
-        let any_marked = self.state.stack.iter().any(|object| materialized(&object.card))
+        let any_marked = self
+            .state
+            .stack
+            .iter()
+            .any(|object| materialized(&object.card))
             || self.state.players.iter().any(|player| {
                 [
                     &player.hand,
@@ -108,7 +115,10 @@ impl GameEngine {
             self.battlefield_static_modifiers()
                 .into_iter()
                 .filter(|(_, modifier)| {
-                    matches!(value_kind(modifier), Some(SET_CARD_COLORS | ADD_CARD_COLORS))
+                    matches!(
+                        value_kind(modifier),
+                        Some(SET_CARD_COLORS | ADD_CARD_COLORS)
+                    )
                 })
                 .collect::<Vec<_>>()
         } else {

@@ -1218,7 +1218,10 @@ impl GameEngine {
             }
             TargetRef::Permanent { instance_id } => {
                 let (player, index) = self.permanent_position(instance_id)?;
-                counted_from_permanent_record(&self.state.players[player].battlefield[index], symbol)
+                counted_from_permanent_record(
+                    &self.state.players[player].battlefield[index],
+                    symbol,
+                )
             }
             TargetRef::Player { .. } | TargetRef::Card { .. } => None,
         }

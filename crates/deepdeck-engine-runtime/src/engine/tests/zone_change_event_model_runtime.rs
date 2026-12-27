@@ -517,12 +517,20 @@ fn a_source_put_into_your_graveyard_reads_its_owner_against_its_last_controller(
         "Creature — Dragon",
         "When this creature is put into your graveyard from the battlefield, you gain 3 life.",
     );
-    assert_eq!(rules[0]["event"]["ownership"], "owned", "{}", rules[0]["event"]);
+    assert_eq!(
+        rules[0]["event"]["ownership"], "owned",
+        "{}",
+        rules[0]["event"]
+    );
     assert_eq!(rules[0]["event"]["subject"]["object"]["kind"], "self");
 
     let mut engine = test_engine(2);
-    engine.state.players[0].battlefield =
-        vec![object("dragon", "Creature — Dragon", rules.clone(), "player-0")];
+    engine.state.players[0].battlefield = vec![object(
+        "dragon",
+        "Creature — Dragon",
+        rules.clone(),
+        "player-0",
+    )];
     admit(&mut engine);
     engine
         .move_permanent_to_graveyard("dragon", "destroyed")

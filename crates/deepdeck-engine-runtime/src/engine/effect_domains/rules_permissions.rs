@@ -299,9 +299,10 @@ impl GameEngine {
                 }
                 // CR 611.2b: a source-state window never starts unless the
                 // same source object holds that state now.
-                let source_state = windows.iter().copied().find(|kind| {
-                    matches!(*kind, "whileSourceTapped" | "whileSourceOnBattlefield")
-                });
+                let source_state = windows
+                    .iter()
+                    .copied()
+                    .find(|kind| matches!(*kind, "whileSourceTapped" | "whileSourceOnBattlefield"));
                 if let Some(window) = source_state
                     && !self.source_state_window_holds(stack_object, window)
                 {

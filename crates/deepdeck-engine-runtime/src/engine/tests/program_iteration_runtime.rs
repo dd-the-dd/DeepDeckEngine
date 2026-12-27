@@ -511,7 +511,11 @@ fn a_repetition_stops_at_its_first_satisfied_stop_over_its_graveyard_results() {
     let mut engine = test_engine(2);
     library_of(
         &mut engine,
-        &[("giant", "Creature \u{2014} Giant"), ("two", "Land"), ("one", "Land")],
+        &[
+            ("giant", "Creature \u{2014} Giant"),
+            ("two", "Land"),
+            ("one", "Land"),
+        ],
     );
     engine.admit_explicit_test_fixture_objects().unwrap();
     run_mill_until(&mut engine, &mill_until(2));
@@ -530,10 +534,17 @@ fn a_repetition_stops_at_its_first_satisfied_stop_over_its_graveyard_results() {
     let mut engine = test_engine(2);
     library_of(
         &mut engine,
-        &[("giant", "Creature \u{2014} Giant"), ("two", "Land"), ("one", "Land")],
+        &[
+            ("giant", "Creature \u{2014} Giant"),
+            ("two", "Land"),
+            ("one", "Land"),
+        ],
     );
     let mut replacer = permanent("void", "Enchantment", "player-0");
-    replacer.definition.rules.push(json!({"kind":"staticAbility","source":{"kind":"self"},
+    replacer
+        .definition
+        .rules
+        .push(json!({"kind":"staticAbility","source":{"kind":"self"},
         "activeWhile":{"kind":"inZone","object":{"kind":"self"},"zone":{"kind":"battlefield"}},
         "modifiers":[{"kind":"replaceGraveyardDestination",
             "graveyardOwners":{"kind":"opponentsOf","player":{"kind":"abilityController"}},

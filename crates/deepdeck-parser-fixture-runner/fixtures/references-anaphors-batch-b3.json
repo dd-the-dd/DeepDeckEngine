@@ -86,7 +86,7 @@
     {
       "id": "unseen-sacrificed-artifact-copy-on-an-artifact",
       "request": {
-        "cardName": "Probe Replicator Forge",
+        "cardName": "Probe Replicator Foundry",
         "typeLine": "Artifact",
         "manaCost": "{4}",
         "oracleText": "{2}, {T}, Sacrifice another artifact: Create a token that's a copy of the sacrificed artifact.",

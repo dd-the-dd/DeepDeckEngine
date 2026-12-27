@@ -115,10 +115,7 @@ impl GameEngine {
     /// CR 702.145b, 702.145e: a permanent with daybound or nightbound
     /// transforms only by that ability; another transform instruction does
     /// nothing to it.
-    pub(in crate::engine) fn transforms_only_by_day_night(
-        &self,
-        permanent: &CardInstance,
-    ) -> bool {
+    pub(in crate::engine) fn transforms_only_by_day_night(&self, permanent: &CardInstance) -> bool {
         self.permanent_has_keyword(permanent, DAYBOUND)
             || self.permanent_has_keyword(permanent, NIGHTBOUND)
     }
@@ -232,11 +229,14 @@ impl GameEngine {
     /// same transformation event and `transforms into` triggers as any other
     /// transformation (CR 701.27a, 603.6).
     fn transform_by_day_night(&mut self, instance_id: &str, face_index: usize) {
-        let Some(transforming) = self.permanent_position(instance_id).map(
-            |(player_index, card_index)| {
-                transforming_double_faced(&self.state.players[player_index].battlefield[card_index])
-            },
-        ) else {
+        let Some(transforming) =
+            self.permanent_position(instance_id)
+                .map(|(player_index, card_index)| {
+                    transforming_double_faced(
+                        &self.state.players[player_index].battlefield[card_index],
+                    )
+                })
+        else {
             return;
         };
         if !transforming {

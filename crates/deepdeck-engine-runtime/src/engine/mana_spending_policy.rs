@@ -176,7 +176,9 @@ pub(super) fn static_spend_as_though_supported(modifier: &Value) -> bool {
                     .get("abilitySources")
                     .is_some_and(static_object_selector_supported)
         }
-        Some(Some("all")) => modifier["where"].is_null() && modifier.get("abilitySources").is_none(),
+        Some(Some("all")) => {
+            modifier["where"].is_null() && modifier.get("abilitySources").is_none()
+        }
         Some(_) => false,
     };
     value_kind(modifier) == Some(SPEND_MANA_AS_THOUGH)

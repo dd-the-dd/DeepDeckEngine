@@ -55,8 +55,7 @@ fn total(costs: &[String]) -> i32 {
         .sum()
 }
 
-const CLEAVER_SKAAB: &str =
-    "{3}, {T}, Sacrifice another Zombie: Create two tokens that are copies of the sacrificed creature.";
+const CLEAVER_SKAAB: &str = "{3}, {T}, Sacrifice another Zombie: Create two tokens that are copies of the sacrificed creature.";
 
 /// Cleaver Skaab sacrificing `victim`: the two tokens copy the sacrificed
 /// Zombie although it is in the graveyard when the ability resolves.
@@ -191,8 +190,7 @@ const LOCKET: &str = "Spells you cast cost {1} less to cast for each card with t
 fn locket_counts_graveyard_cards_named_like_the_spell_being_cast() {
     let locket = parsed_definition("Locket of Yesterdays", "Artifact", "{1}", LOCKET);
     let mut engine = test_engine(2);
-    engine.state.players[0].battlefield =
-        vec![test_instance("locket", locket, "player-0")];
+    engine.state.players[0].battlefield = vec![test_instance("locket", locket, "player-0")];
     let mut spell = test_definition("Lightning Probe", "Instant");
     spell.name = "Lightning Probe".to_string();
     spell.mana_cost = "{3}{R}".to_string();
@@ -294,7 +292,12 @@ fn a_granted_quote_returns_its_granting_equipment() {
         engine
     };
     let engine = run(true);
-    assert!(engine.state.players[0].hand.iter().any(|card| card.instance_id == "boomerang"));
+    assert!(
+        engine.state.players[0]
+            .hand
+            .iter()
+            .any(|card| card.instance_id == "boomerang")
+    );
     assert!(
         engine.state.players[0]
             .battlefield

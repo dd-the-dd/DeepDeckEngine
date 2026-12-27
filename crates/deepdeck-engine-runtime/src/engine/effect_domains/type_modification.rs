@@ -165,14 +165,13 @@ impl GameEngine {
                 for instance_id in instance_ids {
                     // CR 702.145b, 702.145e: daybound and nightbound
                     // permanents transform only by those abilities.
-                    if self
-                        .permanent_position(&instance_id)
-                        .is_some_and(|(player_index, card_index)| {
+                    if self.permanent_position(&instance_id).is_some_and(
+                        |(player_index, card_index)| {
                             self.transforms_only_by_day_night(
                                 &self.state.players[player_index].battlefield[card_index],
                             )
-                        })
-                    {
+                        },
+                    ) {
                         continue;
                     }
                     if let Some(source) = self.transform_permanent(&instance_id, None) {

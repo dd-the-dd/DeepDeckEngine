@@ -31,8 +31,12 @@ pub(super) fn off_battlefield_rule_supported(rule: &Value) -> bool {
         && value_kind(&rule["source"]) == Some("self")
         && names("cardTypes")
         && names("subtypes")
-        && (rule["cardTypes"].as_array().is_some_and(|types| !types.is_empty())
-            || rule["subtypes"].as_array().is_some_and(|types| !types.is_empty()))
+        && (rule["cardTypes"]
+            .as_array()
+            .is_some_and(|types| !types.is_empty())
+            || rule["subtypes"]
+                .as_array()
+                .is_some_and(|types| !types.is_empty()))
         && stat("power")
         && stat("toughness")
 }

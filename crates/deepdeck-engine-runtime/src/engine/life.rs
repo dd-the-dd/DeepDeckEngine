@@ -53,7 +53,10 @@ pub(super) fn prohibited_land_play_zones_supported(modifier: &Value, zones: &Val
         && zones.as_array().is_some_and(|zones| {
             !zones.is_empty()
                 && zones.iter().all(|zone| {
-                    matches!(zone.as_str(), Some("graveyard" | "exile" | "library" | "hand"))
+                    matches!(
+                        zone.as_str(),
+                        Some("graveyard" | "exile" | "library" | "hand")
+                    )
                 })
         })
 }

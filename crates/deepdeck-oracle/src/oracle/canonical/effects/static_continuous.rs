@@ -93,10 +93,7 @@ pub(in crate::oracle::canonical) fn try_parse_static_continuous_effect(
     }
     // CR 105.2c: a subject naming cards outside the battlefield reaches
     // every zone; its own frame lowers the card-population colour effect.
-    if cross_zone_color_subject_starts(&OracleTokenCursor::new(
-        "cross-zone-color",
-        input.tokens,
-    )) {
+    if cross_zone_color_subject_starts(&OracleTokenCursor::new("cross-zone-color", input.tokens)) {
         return parse_cross_zone_color_static(input);
     }
     let mut cursor = OracleTokenCursor::new("static-continuous-effect", input.tokens);

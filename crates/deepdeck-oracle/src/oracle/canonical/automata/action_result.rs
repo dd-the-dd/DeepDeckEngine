@@ -1988,7 +1988,10 @@ pub(in crate::oracle::canonical) fn damaged_player_condition_starts(
 ) -> bool {
     damaged_player_subject_width(cursor).is_some_and(|width| {
         let copula = matches!(
-            cursor.peek_ahead(width).map(str::to_ascii_lowercase).as_deref(),
+            cursor
+                .peek_ahead(width)
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
             Some("is" | "was" | "are" | "were")
         );
         copula && word_is(cursor, width + 1, "dealt") && word_is(cursor, width + 2, "damage")

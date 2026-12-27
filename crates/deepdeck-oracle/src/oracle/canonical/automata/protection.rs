@@ -86,7 +86,9 @@ pub(in crate::oracle::canonical) enum ProtectionQuality {
     /// `the color of your choice`: one color chosen as the grant resolves.
     /// `colorless` is true for `colorless or from the color of your choice`,
     /// whose choice also offers colorless (CR 105.2c).
-    ResolutionColorChoice { colorless: bool },
+    ResolutionColorChoice {
+        colorless: bool,
+    },
     /// `each of its colors`: the colors of the protected object.
     ProtectedObjectColors,
     /// `spells that are one or more colors`: a source of one kind (`Spell`
@@ -395,9 +397,9 @@ pub(in crate::oracle::canonical) fn recognize_protection_keyword(
             cursor.enter("keyword.protection.choice-disjunction");
             cursor.require(
                 qualities
-                    == [ProtectionQuality::Predicate(ObjectPredicate::ColorQuantity(
-                        ColorQuantity::Colorless,
-                    ))],
+                    == [ProtectionQuality::Predicate(
+                        ObjectPredicate::ColorQuantity(ColorQuantity::Colorless),
+                    )],
                 "`colorless` as the only quality before `or from the color of your choice`",
             )?;
             cursor.consume_phrase(&["or", "from"])?;
@@ -505,9 +507,7 @@ pub(in crate::oracle::canonical) fn resolution_color_choice_offers_colorless(
         Value::Object(values) => values
             .values()
             .any(resolution_color_choice_offers_colorless),
-        Value::Array(values) => values
-            .iter()
-            .any(resolution_color_choice_offers_colorless),
+        Value::Array(values) => values.iter().any(resolution_color_choice_offers_colorless),
         _ => false,
     }
 }
