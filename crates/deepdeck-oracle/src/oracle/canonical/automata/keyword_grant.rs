@@ -22,7 +22,8 @@ use reminder::recognize_optional_keyword_reminder;
 pub(in crate::oracle::canonical) use printed_abilities::PRINTED_ABILITIES_BELOW_RULE;
 
 pub(in crate::oracle::canonical) use quoted_ability::{
-    GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, quoted_ability_grantee_type_line,
+    GRANTED_OBJECT_TYPE_LINE, QuotedAbilityNode, granting_source_name,
+    quoted_ability_grantee_type_line,
     quoted_ability_starts, quoted_sentence_just_closed, recognize_quoted_ability,
     recognize_quoted_ability_list, recognize_quoted_single_item, with_quoted_ability_holder_name,
     with_source_as_quoted_ability_grantee,

@@ -7,7 +7,7 @@ pub(in crate::oracle::canonical) fn lower_sacrifice_effect(
     match effect {
         SacrificeEffectNode::Source(effect) => Ok(json!({
             "kind":"sacrificePermanent",
-            "permanent": match effect.source { LocalObjectReference::SourceSelf => self_ref() },
+            "permanent": local_object_ref(effect.source),
         })),
         SacrificeEffectNode::Selected { object, count } => {
             if !domain_filter_is_representable(&object.predicate) {

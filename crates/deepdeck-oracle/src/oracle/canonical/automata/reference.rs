@@ -51,6 +51,15 @@ pub(in crate::oracle::canonical) fn recognize_source_reference(
                     SourceReferenceState::Complete
                 } else if let Some(unresolved) = unresolved_name_at(cursor.position(), name_failure)
                 {
+                    // Inside a quoted ability, the granting face's own name
+                    // names the permanent that granted it (CR 113.2c, 201.5).
+                    if super::granting_source_name()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(unresolved.raw.trim()))
+                    {
+                        cursor.enter("reference.source.granting-source");
+                        cursor.advance_to(unresolved.token_end)?;
+                        return Ok(LocalObjectReference::GrantingSource);
+                    }
                     // An unlinked word that names a mechanic or a verb is not
                     // a card name: report the concept that is actually missing.
                     if let Some(word) = classify_unsupported_word(

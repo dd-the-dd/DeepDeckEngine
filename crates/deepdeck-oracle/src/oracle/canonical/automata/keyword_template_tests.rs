@@ -31,8 +31,10 @@ fn every_row_quotes_its_cached_rules_clause_and_matches_the_catalog_version() {
     assert!(!document.templates.is_empty());
     let mut identities = std::collections::BTreeSet::new();
     for template in &document.templates {
+        // One cataloged ability may name two keywords, each defined by its
+        // own clause (daybound and nightbound, CR 702.145b, 702.145e).
         assert!(
-            identities.insert(&template.canonical_id),
+            identities.insert((&template.canonical_id, &template.lexeme)),
             "{}",
             template.canonical_id
         );

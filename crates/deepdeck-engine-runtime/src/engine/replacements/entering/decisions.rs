@@ -283,6 +283,10 @@ impl GameEngine {
         decision_id: &str,
         decisions: &mut BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
+        // `with mana value less than or equal to the amount of mana spent to
+        // cast this creature`: the entering object's own cast record, fixed
+        // before the replacement applies (CR 601.2h, 614.12).
+        let filter = self.entering_source_bound_filter(card, &decision["where"])?;
         let candidates = self
             .state
             .players
@@ -296,7 +300,7 @@ impl GameEngine {
                     && (value_kind(decision) == Some("chooseBattlefieldCreature")
                         && self.permanent_is_creature(permanent)
                         || value_kind(decision) == Some("chooseBattlefieldPermanent")
-                            && self.permanent_state_matches(permanent, &decision["where"]))
+                            && self.permanent_state_matches(permanent, &filter))
             })
             .map(|permanent| permanent.instance_id.clone())
             .collect::<Vec<_>>();

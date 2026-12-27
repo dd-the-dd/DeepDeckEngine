@@ -42,9 +42,9 @@ pub(in crate::oracle::canonical) fn claims_promoted_permanent_died_effect_sequen
 
 fn lower_event_branch(branch: &PermanentDiedEventBranchNode) -> Value {
     match branch {
-        PermanentDiedEventBranchNode::Source(LocalObjectReference::SourceSelf) => json!({
+        PermanentDiedEventBranchNode::Source(source) => json!({
             "kind": "permanentDied",
-            "object": self_ref(),
+            "object": local_object_ref(*source),
         }),
         PermanentDiedEventBranchNode::Filtered {
             predicate,

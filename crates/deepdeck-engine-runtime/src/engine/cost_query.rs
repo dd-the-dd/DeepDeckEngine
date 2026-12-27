@@ -232,6 +232,18 @@ impl GameEngine {
     ) -> Result<Value, EngineError> {
         let validated = object_predicate::try_map_predicate_leaves(filter, 0, &mut |leaf| {
             let mut prepared = leaf.clone();
+            // `with the same name as that spell` in a cost amount (CR 201.2,
+            // 601.2f): the name of the spell whose cost is being determined.
+            if value_kind(leaf) == Some("sharesCharacteristic")
+                && value_kind(&leaf["object"]) == Some(object_relation_eval::COSTED_SPELL)
+            {
+                if leaf["characteristic"].as_str() != Some("name") {
+                    return Err(EngineError::new(
+                        "cost query: only the costed spell's name is compared",
+                    ));
+                }
+                prepared = json!({"kind":"nameEquals","value":context.spell.name});
+            }
             if matches!(
                 value_kind(leaf),
                 Some("chosenCreatureType" | "chosenCardType")

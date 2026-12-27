@@ -1223,6 +1223,20 @@ fn parse_existing_native_rule(
         };
     }
 
+    // CR 604.3: the card's own characteristics outside the battlefield.
+    if claims_off_battlefield_characteristics(input) {
+        return match parse_off_battlefield_characteristics(input) {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
+
     let source_combat_restriction_rejection =
         match try_parse_static_source_combat_restriction(input) {
             StaticSourceCombatRestrictionAttempt::Parsed(draft) => {

@@ -45,6 +45,9 @@ pub(super) fn rule_supported(rule: &Value) -> bool {
                     .is_some_and(|effects| effects.iter().all(effect_supported))
         }
         Some("keywordAbility" | "keywordAbilityGroup") => keyword_rule_supported(rule),
+        Some(off_battlefield_characteristics::CHARACTERISTICS_OUTSIDE_BATTLEFIELD) => {
+            off_battlefield_characteristics::off_battlefield_rule_supported(rule)
+        }
         Some("rulesMarker") => {
             let legacy_text_marker = rule["text"].is_string()
                 && rule["splitFaces"].as_array().is_none_or(|faces| {

@@ -223,9 +223,17 @@ fn read_reduction(
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("for"));
     // `for each QUERY` multiplies the whole delta, generic and colored.
+    // `that spell` in the counted query of a spell population is the spell
+    // whose cost is being determined (CR 601.2f).
+    let costed_spell = reduction_subject_spells(&subject).is_some();
     let multiplier = if !fixed_amount_only {
         let checkpoint = cursor.checkpoint();
-        let count = match read_zone_query_count(cursor) {
+        let zone_count = if costed_spell {
+            super::with_costed_spell(cursor, read_zone_query_count)
+        } else {
+            read_zone_query_count(cursor)
+        };
+        let count = match zone_count {
             // A read zone the casting-cost reader cannot evaluate fails here;
             // the battlefield reading below never claims it instead.
             Ok(NumericExpression::CountQuery(query))

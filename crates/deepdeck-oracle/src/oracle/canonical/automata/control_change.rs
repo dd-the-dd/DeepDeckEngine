@@ -144,7 +144,8 @@ pub(in crate::oracle::canonical) fn recognize_control_change_effect(
                     PermanentOperandNode::Collection { .. }
                     | PermanentOperandNode::Chosen(_)
                     | PermanentOperandNode::RestatedResult { .. }
-                    | PermanentOperandNode::CopiedCardTarget(_) => false,
+                    | PermanentOperandNode::CopiedCardTarget(_)
+                    | PermanentOperandNode::CopiedCostPaidObject(_) => false,
                 },
                 "one object as the second member of the exchanged pair",
             )?;

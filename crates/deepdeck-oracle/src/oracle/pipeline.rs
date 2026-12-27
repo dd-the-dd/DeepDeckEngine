@@ -586,6 +586,7 @@ pub fn parse_oracle_card_native(request: OracleCardParseRequest) -> OracleCardPa
             // Class itself, compiled from its typed cost and level.
             let parse_outcome =
                 with_source_face_type_line(
+                    document.face_name,
                     document.face_type_line,
                     || match announced_class_level {
                         Some(level) => compile_class_level_up_line(&input, level),
@@ -910,11 +911,29 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn with_source_face_type_line<T>(type_line: &str, read: impl FnOnce() -> T) -> T {
+thread_local! {
+    /// The name of the face whose ability is being parsed. A quoted ability
+    /// it grants names that face (the granting source) by this name.
+    static SOURCE_FACE_NAME: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn with_source_face_type_line<T>(
+    face_name: &str,
+    type_line: &str,
+    read: impl FnOnce() -> T,
+) -> T {
     let enclosing = SOURCE_FACE_TYPE_LINE.with(|slot| slot.replace(Some(type_line.to_string())));
+    let enclosing_name = SOURCE_FACE_NAME.with(|slot| slot.replace(Some(face_name.to_string())));
     let result = read();
     SOURCE_FACE_TYPE_LINE.with(|slot| *slot.borrow_mut() = enclosing);
+    SOURCE_FACE_NAME.with(|slot| *slot.borrow_mut() = enclosing_name);
     result
+}
+
+/// The name of the face whose ability is being parsed, if any.
+pub(in crate::oracle) fn source_face_name() -> Option<String> {
+    SOURCE_FACE_NAME.with(|slot| slot.borrow().clone())
 }
 
 /// The type line of the face whose ability is being parsed, if any.

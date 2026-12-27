@@ -388,6 +388,11 @@ pub(in crate::oracle::canonical) struct ObjectQueryContext {
     /// who would cast one (CR 101.2): a comparison may read an amount of
     /// that prospective caster (`the number of lands that player controls`).
     casting_player: bool,
+    /// The permanents an entering object may enter as a copy of, chosen as
+    /// it enters (CR 614.1c, 707.9): a comparison may read the entering
+    /// object's own cast record (`the amount of mana spent to cast this
+    /// creature`, CR 601.2h), fixed before the replacement applies.
+    entering_source: bool,
 }
 
 impl ObjectQueryContext {
@@ -399,6 +404,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The continuation of a card phrase chosen at resolution from a zone
@@ -412,6 +418,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: true,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The objects of a trigger event, matched for the ability's source each
@@ -426,6 +433,7 @@ impl ObjectQueryContext {
         source_bound: true,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// The spells of a static cast prohibition (CR 101.2), matched for each
@@ -438,6 +446,20 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: true,
+        entering_source: false,
+    };
+
+    /// The permanent an entering object enters as a copy of (CR 707.9),
+    /// chosen as it enters: an ordinary query whose comparisons may also
+    /// read the entering object's own cast record.
+    pub(in crate::oracle::canonical) const ENTERING_COPY: Self = Self {
+        quota: QueryQuota::ExistingQuery,
+        source_available: None,
+        stack_targets: false,
+        source_bound: false,
+        card_resolution: false,
+        casting_player: false,
+        entering_source: true,
     };
 
     /// The candidates of a declared target slot (CR 115.1): an ordinary
@@ -449,6 +471,7 @@ impl ObjectQueryContext {
         source_bound: false,
         card_resolution: false,
         casting_player: false,
+        entering_source: false,
     };
 
     /// A resolution-owned query. Source proof is distinct from implicit
@@ -461,6 +484,7 @@ impl ObjectQueryContext {
             source_bound: false,
             card_resolution: false,
             casting_player: false,
+            entering_source: false,
         }
     }
 
@@ -479,6 +503,7 @@ impl ObjectQueryContext {
             source_bound: false,
             card_resolution: false,
             casting_player: false,
+            entering_source: false,
         }
     }
 }
@@ -1576,6 +1601,7 @@ fn recognize_object_query_frame_from(
                                     source_bound: context.source_bound,
                                     card_resolution: context.card_resolution,
                                     casting_player: context.casting_player,
+                                    entering_source: context.entering_source,
                                 },
                                 true,
                             )?
@@ -1711,6 +1737,7 @@ fn recognize_object_query_frame_from(
                             source_bound: context.source_bound,
                             card_resolution: context.card_resolution,
                             casting_player: context.casting_player,
+                            entering_source: context.entering_source,
                         },
                         true,
                     )?
@@ -3369,6 +3396,7 @@ fn recognize_except_for_list(
                 source_bound: context.source_bound,
                 card_resolution: context.card_resolution,
                 casting_player: context.casting_player,
+                entering_source: context.entering_source,
             },
             false,
         )?;
@@ -3802,6 +3830,11 @@ pub(in crate::oracle::canonical) enum ComparisonRhsAdmission {
     /// only its power or toughness, which the literal consumers read too
     /// (its counters are not proved while the ability resolves, CR 608.2h).
     ResolvingObjectCondition,
+    /// The permanents an entering object may copy, chosen as it enters (CR
+    /// 614.1c, 707.9): the literal operands, and the mana spent to cast the
+    /// entering object itself (CR 601.2h), which its cast record fixed
+    /// before the replacement applies.
+    EnteringSource,
 }
 
 impl ObjectQueryContext {
@@ -3816,6 +3849,7 @@ impl ObjectQueryContext {
 
             None if self.source_bound => ComparisonRhsAdmission::SourceBound,
             None if self.casting_player => ComparisonRhsAdmission::CastingPlayer,
+            None if self.entering_source => ComparisonRhsAdmission::EnteringSource,
             None => ComparisonRhsAdmission::Literal,
         }
     }
@@ -3984,6 +4018,22 @@ fn reads_source_state(expression: &super::NumericExpression) -> bool {
     }
 }
 
+/// The mana spent to cast the ability's own source (CR 601.2h), whole or of
+/// one symbol: a fact of its cast record, fixed before it enters.
+fn source_cast_record_amount(expression: &super::NumericExpression) -> bool {
+    matches!(
+        expression,
+        super::NumericExpression::Quantity(quantity)
+            if matches!(
+                **quantity,
+                super::NumericQuantity::ManaSpentToCast {
+                    spell: super::CastSpellReference::Source(super::LocalObjectReference::SourceSelf),
+                    ..
+                }
+            )
+    )
+}
+
 /// The source's own power or toughness alone, or the number of its counters
 /// of one kind: the operands the engine's source binder reads for a target
 /// or event consumer (`source_bound_operands`).
@@ -4050,6 +4100,9 @@ impl ComparisonRhsAdmission {
             Self::ResolvingObjectCondition => {
                 Self::Literal.admits(expression) || !reads_source_state(expression)
             }
+            Self::EnteringSource => {
+                Self::Literal.admits(expression) || source_cast_record_amount(expression)
+            }
         }
     }
 
@@ -4067,7 +4120,8 @@ impl ComparisonRhsAdmission {
             | Self::SourceBound
             | Self::CardResolution
             | Self::CastingPlayer
-            | Self::ResolvingObjectCondition => true,
+            | Self::ResolvingObjectCondition
+            | Self::EnteringSource => true,
         }
     }
 

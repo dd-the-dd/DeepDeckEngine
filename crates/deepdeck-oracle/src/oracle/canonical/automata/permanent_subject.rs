@@ -656,7 +656,8 @@ pub(in crate::oracle::canonical) fn subject_after_operand(
         PermanentOperandNode::BoundReference(reference) => Some(*reference),
         PermanentOperandNode::Reference(source) => Some(PermanentEffectReference::Source(*source)),
         // A copied card is read once, never named again as a permanent.
-        PermanentOperandNode::CopiedCardTarget(_) => None,
+        PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => None,
         // A restated set is plural: no singular subject names it.
         PermanentOperandNode::Collection { .. } | PermanentOperandNode::RestatedResult { .. } => {
             None
@@ -1761,6 +1762,18 @@ pub(in crate::oracle::canonical) fn recognize_copied_object_operand(
         cursor.enter("copy.object.complete");
         return Ok(PermanentOperandNode::BoundReference(reference));
     }
+    // `the sacrificed creature`, `the blighted creature`: the shared
+    // definite description of one object a producer in scope VERBed
+    // (`definite_object_description.rs`), read for its copiable values.
+    if first.as_deref() == Some("the")
+        && cursor
+            .peek_ahead(1)
+            .and_then(super::ActionResultVerb::from_word)
+            .is_some()
+        && super::definite_object_description_starts(cursor)
+    {
+        return recognize_copied_description(cursor, &environment);
+    }
     // `that card` / `the card`: a card is no permanent; only the card
     // antecedents of the program name it.
     if matches!(first.as_deref(), Some("that" | "the")) && card_noun_at(cursor, 1) {
@@ -1829,6 +1842,49 @@ pub(in crate::oracle::canonical) fn recognize_copied_object_operand(
         }
     }
     recognize_contextual_permanent_operand(cursor, name_links, name_failure, context)
+}
+
+/// `the VERBed NOUN` as a copied object (CR 707.2): the definite
+/// description's producer decides what is copied.
+///
+/// - a permanent an earlier action or a paid resolution cost of the program
+///   left on the battlefield (`you may blight 1. If you do, create a token
+///   that's a copy of the blighted creature`): that permanent;
+/// - the permanent a sacrifice cost of this ability paid with (`Sacrifice
+///   another Zombie: Create two tokens that are copies of the sacrificed
+///   creature`): its paying cost's record as it last existed on the
+///   battlefield (CR 608.2h);
+/// - an object an action of the program moved off the battlefield records
+///   no copiable values as it last existed, and a linked exile or a
+///   departed event object has its own copied-card readers: each fails
+///   here with a distinct diagnostic instead of copying another object.
+fn recognize_copied_description(
+    cursor: &mut OracleTokenCursor<'_>,
+    environment: &BindingEnvironment,
+) -> MachineResult<PermanentOperandNode> {
+    cursor.enter("copy.object.description");
+    let start = cursor.clone();
+    let description = super::recognize_definite_object_description(cursor, environment)?;
+    cursor.enter("copy.object.description.producer");
+    let operand = match description.object {
+        super::DescribedObject::Bound(PermanentEffectReference::ActionResult(result))
+            if result.permanent =>
+        {
+            PermanentOperandNode::BoundReference(PermanentEffectReference::ActionResult(result))
+        }
+        super::DescribedObject::CostPaid(
+            object @ super::CostPaidConditionObject::SacrificedPermanent,
+        ) => PermanentOperandNode::CopiedCostPaidObject(object),
+        _ => {
+            *cursor = start;
+            cursor.enter("copy.object.description.producer");
+            return Err(cursor.fail(
+                "a described permanent still on the battlefield, or the permanent a sacrifice cost of this ability paid with (its copiable values as it last existed, CR 608.2h, 707.2)",
+            ));
+        }
+    };
+    cursor.enter("copy.object.complete");
+    Ok(operand)
 }
 
 /// The shared subject reader does not declare a target for a reference.

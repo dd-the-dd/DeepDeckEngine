@@ -62,6 +62,39 @@ fn object_condition_leaf_supported(leaf: &Value) -> bool {
     permanent_filter_supported(leaf)
 }
 
+/// Whether `reference` names the permanent a sacrifice cost of the ability
+/// paid with (`a copy of the sacrificed creature`, CR 707.2, 608.2h).
+pub(super) fn cost_paid_permanent_reference(reference: &Value) -> bool {
+    cost_paid_object_reference(reference) == Some(COST_PAID_OBJECT_DECISIONS[0])
+}
+
+/// The permanent a sacrifice cost of the resolving ability paid with, as
+/// its paying cost recorded it on the battlefield (CR 608.2h): the object a
+/// copy reads its copiable values from (CR 707.2), even after it left the
+/// battlefield or ceased to exist. `Ok(None)` when `reference` names no
+/// such record; a missing or malformed record of a paid cost is an error.
+pub(super) fn cost_paid_permanent_last_known(
+    reference: &Value,
+    stack_object: &StackObject,
+) -> Result<Option<CardInstance>, EngineError> {
+    if !cost_paid_permanent_reference(reference) {
+        return Ok(None);
+    }
+    let malformed = || EngineError::new("a malformed cost-paid permanent record");
+    let record = stack_object
+        .decisions
+        .get(COST_PAID_OBJECT_DECISIONS[0])
+        .ok_or_else(|| {
+            EngineError::new("the sacrificed permanent its paying cost did not record")
+        })?;
+    if value_kind(record) != Some("costPaidObject") || record["permanent"].as_bool() != Some(true) {
+        return Err(malformed());
+    }
+    serde_json::from_value(record["card"].clone())
+        .map(Some)
+        .map_err(|_| malformed())
+}
+
 /// The object references an object condition accepts: the ability source,
 /// a target or bound singular reference, the object observed by an entry
 /// event, an object a cost of the ability paid with, or a bound/decided

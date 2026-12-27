@@ -191,6 +191,16 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// symbols of its cost enters with two fewer loyalty counters for each
     /// of those symbols.
     Compleated,
+    /// CR 702.145b: a front face that enters transformed at night, transforms
+    /// as it becomes night and transforms only by this ability; CR 702.145d:
+    /// while it is neither day nor night, controlling it makes it day. The
+    /// game's day/night designation and its untap-step change (CR 502.2) are
+    /// engine rules that read the keyword.
+    Daybound,
+    /// CR 702.145e: the back face that transforms as it becomes day and only
+    /// by this ability; CR 702.145g: while it is neither day nor night and no
+    /// permanent has daybound, controlling it makes it night.
+    Nightbound,
 }
 
 impl KeywordIntrinsic {
@@ -204,6 +214,8 @@ impl KeywordIntrinsic {
             Self::StartYourEngines => Some("startYourEngines"),
             Self::Phasing => Some("phasing"),
             Self::Compleated => Some("compleated"),
+            Self::Daybound => Some("daybound"),
+            Self::Nightbound => Some("nightbound"),
             Self::Ninjutsu => None,
         }
     }

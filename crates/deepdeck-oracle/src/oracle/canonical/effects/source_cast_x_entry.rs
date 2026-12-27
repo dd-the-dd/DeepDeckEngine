@@ -41,9 +41,7 @@ fn has_source_cast_x_counter_placement(tokens: &[crate::oracle::model::Recognize
 }
 
 fn lower_source(reference: &LocalObjectReference) -> Value {
-    match reference {
-        LocalObjectReference::SourceSelf => self_ref(),
-    }
+    local_object_ref(*reference)
 }
 
 fn lower_player(reference: &LocalPlayerReference) -> Value {

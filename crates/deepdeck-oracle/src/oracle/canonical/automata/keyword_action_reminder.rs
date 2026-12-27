@@ -82,6 +82,8 @@ fn reminder_object_phrase(operand: &PermanentOperandNode) -> Option<[&'static st
         PermanentOperandNode::Reference(LocalObjectReference::SourceSelf) => {
             Some(["this", "creature"])
         }
+        // The granting permanent is restated by its name, not `this`.
+        PermanentOperandNode::Reference(LocalObjectReference::GrantingSource) => None,
         PermanentOperandNode::Targets(_) | PermanentOperandNode::BoundReference(_) => {
             Some(["that", "creature"])
         }
@@ -90,7 +92,8 @@ fn reminder_object_phrase(operand: &PermanentOperandNode) -> Option<[&'static st
         PermanentOperandNode::Collection { .. }
         | PermanentOperandNode::Chosen(_)
         | PermanentOperandNode::RestatedResult { .. }
-        | PermanentOperandNode::CopiedCardTarget(_) => None,
+        | PermanentOperandNode::CopiedCardTarget(_)
+        | PermanentOperandNode::CopiedCostPaidObject(_) => None,
     }
 }
 

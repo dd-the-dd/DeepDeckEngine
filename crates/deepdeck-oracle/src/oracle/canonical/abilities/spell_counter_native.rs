@@ -132,6 +132,10 @@ pub(in crate::oracle::canonical) fn parse_promoted_counter_prohibition(
                 "object": self_ref(),
             }),
         ),
+        // A granted quote's grantor is a permanent, never a spell.
+        CounterProhibitionSubjectNode::SourceSelf(LocalObjectReference::GrantingSource) => {
+            return Err(cursor.fail("the spell itself as the uncounterable object"));
+        }
         subject @ (CounterProhibitionSubjectNode::ObjectSet(_)
         | CounterProhibitionSubjectNode::CastSpells(_)) => (
             active_while_battlefield(),

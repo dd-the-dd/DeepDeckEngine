@@ -2667,6 +2667,11 @@ fn lower_transition_branch(
             };
             Ok(json!({"kind": kind, "object": self_ref()}))
         }
+        // An event of the permanent that granted a quoted ability: the
+        // trigger matcher observes only its own source by `self`.
+        PermanentDiedEventBranchNode::Source(LocalObjectReference::GrantingSource) => Err(
+            engine_gap(cursor, "an event of the ability's own source, not of its grantor"),
+        ),
         PermanentDiedEventBranchNode::Filtered {
             predicate,
             controller: scope,

@@ -153,7 +153,7 @@ pub(in crate::oracle::canonical) fn bound_permanent_reference_value(
     bindings: &[(TargetBinding, String)],
 ) -> Option<Value> {
     match reference {
-        PermanentEffectReference::Source(LocalObjectReference::SourceSelf) => Some(self_ref()),
+        PermanentEffectReference::Source(source) => Some(local_object_ref(source)),
         PermanentEffectReference::Observed(TypedObservedEventObject::EnteringPermanent) => {
             Some(json!({"kind":"observedEventObject","event":"permanentEntered"}))
         }
@@ -418,6 +418,12 @@ pub(in crate::oracle::canonical) fn lower_ordinary_permanent_subject(
                     cursor, target, &id,
                 )?);
                 json!({"kind":"chosenTarget","id":id})
+            }
+            // `a copy of the sacrificed creature` (CR 707.2, 608.2h): the
+            // record its paying cost writes when it is paid; card
+            // composition installs `bindObjectAs` on that one cost.
+            PermanentOperandNode::CopiedCostPaidObject(object) => {
+                decision_result(object.decision_id())
             }
             _ => lower_nontargeted_permanent_operand(operand)
                 .map_err(|error| cursor.fail(error.expectation()))?,

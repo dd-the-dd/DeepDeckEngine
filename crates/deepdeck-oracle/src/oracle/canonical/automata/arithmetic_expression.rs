@@ -508,10 +508,14 @@ fn recognize_primary(
         }
         // Cast records, turn history and event amounts (CR 601.2h, 119.3,
         // 120.1): definition quantities of one shared reader each.
+        // `less than or equal to the amount of mana spent to cast this
+        // creature`: a comparison operand too; its consumer admits it only
+        // where the cast record has a value (`ComparisonRhsAdmission`).
+        if query_context.kind.reads_definition_families() && super::mana_spent_amount_starts(cursor)
+        {
+            return super::recognize_mana_spent_to_cast_amount(cursor);
+        }
         if query_context.kind == NumericReadKind::Definition {
-            if super::mana_spent_amount_starts(cursor) {
-                return super::recognize_mana_spent_to_cast_amount(cursor);
-            }
             if super::history_life_amount_starts(cursor) {
                 return super::recognize_history_life_amount(cursor);
             }

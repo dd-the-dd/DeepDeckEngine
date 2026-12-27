@@ -351,7 +351,7 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
         LocalEffectNode::TemporaryPlayerPermission(node) => lower_temporary_player_permission(node),
         LocalEffectNode::DealDamage(effect) => {
             let source = match effect.fixed_source() {
-                Some(LocalObjectReference::SourceSelf) => self_ref(),
+                Some(reference) => local_object_ref(reference),
                 None => return Err(TargetlessLoweringError::RequiresTarget),
             };
             let recipient = lower_targetless_damage_recipient(&effect.recipient, declarations)?;
@@ -514,6 +514,22 @@ pub(in crate::oracle::canonical) fn lower_targetless_local_effect(
                         && movement.controller == SourceMoveController::Owner)) =>
         {
             Ok(lower_source_move_effect(movement, self_ref(), None))
+        }
+        // `Return Trusty Boomerang to its owner's hand` inside the quote the
+        // Equipment grants: the granting permanent returns (CR 108.3,
+        // 113.2c); the runtime finds it only while it is that object.
+        LocalEffectNode::MoveSource(movement)
+            if movement.source == LocalObjectReference::GrantingSource
+                && movement.attached_to.is_none()
+                && movement.from == SourceZone::Battlefield
+                && movement.to == SourceZone::Hand
+                && movement.controller == SourceMoveController::Owner =>
+        {
+            Ok(lower_source_move_effect(
+                movement,
+                local_object_ref(movement.source),
+                None,
+            ))
         }
         // CR 701.16a: one ordinary named-token creation.
         LocalEffectNode::Investigate(effect) => {

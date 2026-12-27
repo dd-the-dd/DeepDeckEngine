@@ -1,6 +1,7 @@
 //! Replacement effects for permanents entering the battlefield.
 
 mod decisions;
+mod entering_source_operands;
 #[cfg(test)]
 #[path = "entry_continuation_tests.rs"]
 mod entry_continuation_tests;
@@ -118,11 +119,17 @@ impl GameEngine {
         provider: &mut dyn DecisionProvider,
         initial_decisions: &BTreeMap<String, Value>,
     ) -> Result<(), EngineError> {
+        // An ability defining the card's characteristics outside the
+        // battlefield stops as it enters (CR 604.3).
+        crate::engine::off_battlefield_characteristics::restore_battlefield_characteristics(card);
         let prepared_initial_decisions = nominal_choices::prepare_entry_creature_type_bindings(
             &card.definition,
             initial_decisions,
         )?;
         let initial_decisions = prepared_initial_decisions.as_ref();
+        // CR 702.145b: at night a daybound double-faced permanent enters
+        // transformed; its other entry modifications read the back face.
+        self.enter_transformed_at_night(card);
         // CR 616.1c, 707.9: an entry as a copy applies before every other
         // entry modification; the copied values then define the rules the
         // entering object's own replacements read. With several sources the
