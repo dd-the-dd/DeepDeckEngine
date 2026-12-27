@@ -2935,6 +2935,7 @@ impl BindingEnvironment {
             restated_damage_recipient: None,
             damaged_target: None,
             restated_damage_amount: None,
+            costed_spell: false,
             card_target: None,
             verbed_targets: Vec::new(),
             unless_payer: None,

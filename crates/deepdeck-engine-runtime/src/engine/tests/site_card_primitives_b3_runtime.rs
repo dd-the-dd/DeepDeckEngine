@@ -127,7 +127,7 @@ fn copies_of_the_sacrificed_creature_use_its_last_known_copiable_values() {
         .battlefield
         .iter()
         .filter(|permanent| {
-            permanent.is_token && permanent.definition.name == "Gravecrawler Probe"
+            permanent.definition.is_token && permanent.definition.name == "Gravecrawler Probe"
         })
         .collect::<Vec<_>>();
     assert_eq!(copies.len(), 2);
@@ -179,7 +179,7 @@ fn a_sacrificed_creature_copy_without_its_record_creates_nothing() {
         engine.state.players[0]
             .battlefield
             .iter()
-            .all(|permanent| !permanent.is_token)
+            .all(|permanent| !permanent.definition.is_token)
     );
 }
 
