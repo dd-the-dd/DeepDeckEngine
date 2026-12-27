@@ -807,6 +807,9 @@ pub(in crate::oracle::canonical) fn source_member_event_slot(
     member: &super::GenericTriggerEventNode,
     members: &[super::GenericTriggerEventNode],
 ) -> Option<super::EventObjectSlot> {
+    if let Some(slot) = source_attack_member_slot(member, members) {
+        return Some(slot);
+    }
     let super::GenericTriggerEventNode::SourceEvent(node) = member else {
         return None;
     };
@@ -841,4 +844,47 @@ pub(in crate::oracle::canonical) fn source_member_event_slot(
         departed: false,
         controller: None,
     })
+}
+
+/// `Whenever this creature or equipped creature attacks, ... its power`
+/// (CR 508.1, 603.2): the source's own attack among members that are all the
+/// attack of the attached creature names the attacking creature either way,
+/// the event permanent the attack record binds. Any other sibling (another
+/// verb, a modifier) binds nothing.
+fn source_attack_member_slot(
+    member: &super::GenericTriggerEventNode,
+    members: &[super::GenericTriggerEventNode],
+) -> Option<super::EventObjectSlot> {
+    if !matches!(
+        member,
+        super::GenericTriggerEventNode::Local(super::LocalTriggerEventNode::SourceAttacked { .. })
+    ) {
+        return None;
+    }
+    let mut others = members
+        .iter()
+        .filter(|other| !std::ptr::eq(*other, member))
+        .peekable();
+    others.peek()?;
+    others
+        .all(|other| {
+            matches!(
+                other,
+                super::GenericTriggerEventNode::Local(
+                    super::LocalTriggerEventNode::AttachedObjectEvent {
+                        action: super::AttachedObjectEventAction::Attack,
+                        ..
+                    }
+                )
+            )
+        })
+        .then(|| super::EventObjectSlot {
+            reference: super::PermanentEffectReference::Observed(
+                super::TypedObservedEventObject::EventPermanent,
+            ),
+            predicate: super::ObjectPredicate::CardType(super::ObjectCardType::Creature),
+            subject: true,
+            departed: false,
+            controller: None,
+        })
 }

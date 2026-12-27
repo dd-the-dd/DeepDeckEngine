@@ -325,8 +325,10 @@ pub(super) use alternative_cost::*;
 pub(super) use alternative_return_cost::*;
 pub(super) use amass::*;
 pub(super) use arithmetic_expression::{
-    DevotionColors, devotion_starts, equal_to_quantity_family_starts, recognize_devotion_colors,
-    recognize_equal_to_amount_expression, recognize_event_bound_numeric_expression,
+    DevotionColors, deferred_rounding_sentence_starts, devotion_starts,
+    equal_to_quantity_family_starts, recognize_deferred_rounding_sentence,
+    recognize_devotion_colors, recognize_equal_to_amount_expression,
+    recognize_event_bound_numeric_expression,
     recognize_query_numeric_expression, recognize_variable_definition_expression,
 };
 pub(super) use attach::*;

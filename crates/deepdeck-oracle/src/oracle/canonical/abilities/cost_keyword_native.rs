@@ -28,6 +28,24 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_parts(
     cursor: &OracleTokenCursor<'_>,
     cost: &LocalActivationCostNode,
 ) -> MachineResult<Vec<Value>> {
+    lower_keyword_cost_parts_with(cursor, cost, KeywordCostX::Absent)
+}
+
+/// Whether a keyword cost may pay `{X}`: only a casting keyword whose X is
+/// the one the spell announces while it is cast (`Flashback {X}{U}`, CR
+/// 107.3, 601.2b). The card composition proves that announcement
+/// (`contextual_binding`); every other keyword payment has no producer of X.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::oracle::canonical) enum KeywordCostX {
+    Absent,
+    AnnouncedBySpell,
+}
+
+fn lower_keyword_cost_parts_with(
+    cursor: &OracleTokenCursor<'_>,
+    cost: &LocalActivationCostNode,
+    x: KeywordCostX,
+) -> MachineResult<Vec<Value>> {
     let repeated = |part: Value, count: i64, exclude_source: bool| -> MachineResult<Vec<Value>> {
         cursor.require(
             !exclude_source,
@@ -41,8 +59,11 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_parts(
     };
     Ok(match cost {
         LocalActivationCostNode::PayMana(mana) => {
-            mana.fixed_runtime_mana_value()
-                .map_err(|error| cursor.fail(error.expected()))?;
+            match x {
+                KeywordCostX::Absent => mana.fixed_runtime_mana_value(),
+                KeywordCostX::AnnouncedBySpell => mana.fixed_runtime_mana_value_except_x(),
+            }
+            .map_err(|error| cursor.fail(error.expected()))?;
             vec![lower_resource_mana_payment(mana)]
         }
         LocalActivationCostNode::PayLife(life) if life.fixed_amount().is_none() => {
@@ -76,6 +97,26 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_parts(
                 false,
             )?
         }
+        // `Flashback—{R}{R}, Discard X cards.` (CR 107.3, 601.2h, 702.34a):
+        // exactly the X the spell announces, chosen from the caster's hand
+        // while paying. Only a casting keyword has that X producer; the card
+        // composition proves the face announces X (`contextual_binding`).
+        LocalActivationCostNode::ChosenX(chosen)
+            if x == KeywordCostX::AnnouncedBySpell
+                && chosen.action == ChosenXAction::Discard
+                && chosen.amount == ChosenObjectsAmount::AnnouncedX
+                && !chosen.exclude_source
+                && chosen.zone.is_none_or(|zone| zone == PaymentOriginZone::Hand) =>
+        {
+            let PaymentObjectFilter::Cards(filter) = &chosen.filter else {
+                return Err(cursor.fail("cards of the caster's hand a keyword discard pays"));
+            };
+            vec![json!({
+                "kind": "discardChosenCards",
+                "where": lower_card_object_predicate(filter),
+                "count": { "kind": "decisionResult", "decisionId": "xValue" },
+            })]
+        }
         LocalActivationCostNode::TapObjects(tap) => repeated(
             json!({
                 "kind": "tap",
@@ -98,9 +139,19 @@ pub(in crate::oracle::canonical) fn lower_keyword_cost_sequence(
     cursor: &OracleTokenCursor<'_>,
     costs: &ActivationCostSequenceNode,
 ) -> MachineResult<Value> {
+    lower_keyword_cost_sequence_with(cursor, costs, KeywordCostX::Absent)
+}
+
+/// [`lower_keyword_cost_sequence`] whose mana payment may pay `{X}` as `x`
+/// states.
+pub(in crate::oracle::canonical) fn lower_keyword_cost_sequence_with(
+    cursor: &OracleTokenCursor<'_>,
+    costs: &ActivationCostSequenceNode,
+    x: KeywordCostX,
+) -> MachineResult<Value> {
     let mut lowered = Vec::new();
     for cost in &costs.costs {
-        lowered.extend(lower_keyword_cost_parts(cursor, cost)?);
+        lowered.extend(lower_keyword_cost_parts_with(cursor, cost, x)?);
     }
     Ok(match lowered.len() {
         0 => return Err(cursor.fail("a keyword cost with at least one payment")),

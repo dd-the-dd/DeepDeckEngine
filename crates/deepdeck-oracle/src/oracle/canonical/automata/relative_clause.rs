@@ -795,6 +795,11 @@ pub(in crate::oracle::canonical) fn relative_clause_starts(cursor: &OracleTokenC
     is_relative_pronoun(cursor)
         && (word_at(cursor, 1, "has") && super::counter_qualifier_starts(cursor, 2)
             || word_at(cursor, 1, "have") && super::counter_qualifier_starts(cursor, 2)
+            // `that has an Adventure` (CR 715.1): the possession qualifier
+            // `recognize_relative_predicate` reads.
+            || (word_at(cursor, 1, "has") || word_at(cursor, 1, "have"))
+                && word_at(cursor, 2, "an")
+                && word_at(cursor, 3, "adventure")
             || ["is", "are", "isn't", "aren't"]
                 .iter()
                 .any(|verb| word_at(cursor, 1, verb))

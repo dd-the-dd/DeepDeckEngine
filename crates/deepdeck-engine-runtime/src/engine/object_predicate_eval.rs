@@ -238,6 +238,7 @@ fn spell_definition_atom_supported(filter: &Value) -> bool {
                 | "hasAbility"
                 | "hasManaAbility"
                 | "hasActivatedAbility"
+                | super::object_predicate::HAS_ADVENTURE
         )
     ) && super::object_predicate::definition_atom_supported(filter)
 }

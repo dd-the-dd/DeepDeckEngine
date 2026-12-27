@@ -268,6 +268,67 @@ impl GameEngine {
                 self.enqueue_card_discarded_triggers(&action.player_id);
                 Ok(())
             }
+            // `Discard X cards` (CR 107.3, 601.2h): the declared selection
+            // of exactly the announced X distinct cards of the caster's hand.
+            Some("discardChosenCards") => {
+                let required = action
+                    .decisions
+                    .get("xValue")
+                    .and_then(Value::as_i64)
+                    .and_then(|count| usize::try_from(count).ok())
+                    .ok_or_else(|| EngineError::new("keyword discard needs the announced X"))?;
+                let selected = action
+                    .decisions
+                    .get(target_id)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(ToOwned::to_owned)
+                    .collect::<Vec<_>>();
+                if selected.len() != required
+                    || selected.iter().collect::<BTreeSet<_>>().len() != required
+                {
+                    return Err(EngineError::new(
+                        "keyword discard requires exactly X distinct cards",
+                    ));
+                }
+                let player_index = self.player_index(&action.player_id)?;
+                for instance_id in &selected {
+                    let card_index = self.state.players[player_index]
+                        .hand
+                        .iter()
+                        .position(|candidate| {
+                            &candidate.instance_id == instance_id
+                                && matches_card_filter_with_decisions(
+                                    &candidate.definition,
+                                    &cost["where"],
+                                    &action.decisions,
+                                )
+                        })
+                        .ok_or_else(|| EngineError::new("keyword discard is no longer payable"))?;
+                    let (discarded, graveyard_destination) = self.take_hand_card_for_discard_with(
+                        player_index,
+                        card_index,
+                        Some(&mut *provider as &mut dyn DecisionProvider),
+                    )?;
+                    self.put_owned_card_into_prepared_graveyard(
+                        player_index,
+                        discarded,
+                        graveyard_destination,
+                    )?;
+                    self.record_event(
+                        "cardDiscarded",
+                        Some(action.player_id.clone()),
+                        Some(instance_id.clone()),
+                        json!({ "reason": "cost" }),
+                    );
+                }
+                if !selected.is_empty() {
+                    self.enqueue_card_discarded_triggers(&action.player_id);
+                }
+                Ok(())
+            }
             _ => Err(EngineError::new("unsupported keyword cost")),
         }
     }

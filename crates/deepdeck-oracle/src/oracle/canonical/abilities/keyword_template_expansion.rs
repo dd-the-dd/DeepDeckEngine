@@ -54,7 +54,7 @@ fn parameters(invocation: &KeywordTemplateInvocation) -> Value {
 fn definition(invocation: &KeywordTemplateInvocation) -> Value {
     let document = keyword_template_document();
     json!({
-        "rulesSection": invocation.template.rules_section,
+        "rulesSection": invocation.rules_section(),
         "rulesClause": invocation.template.rules_clause,
         "templateVersion": invocation.template.template_version,
         "catalogVersion": document.catalog_version,

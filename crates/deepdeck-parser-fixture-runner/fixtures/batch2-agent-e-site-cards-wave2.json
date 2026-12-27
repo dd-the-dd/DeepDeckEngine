@@ -1,0 +1,307 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch2-agent-e/site-cards-wave2",
+  "cases": [
+    {
+      "id": "exact-tanuki-transplanter-full-input",
+      "request": {
+        "cardName": "Tanuki Transplanter",
+        "typeLine": "Artifact Creature — Equipment Dog",
+        "manaCost": "{3}{G}",
+        "oracleText": "Whenever this creature or equipped creature attacks, add an amount of {G} equal to its power. Until end of turn, you don't lose this mana as steps and phases end.\nReconfigure {3} ({3}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "observedEventObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-source-or-equipped-attacker-power-gains-life",
+      "request": {
+        "cardName": "Generic Attacking Equipment",
+        "typeLine": "Artifact Creature — Equipment Dog",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever this creature or equipped creature attacks, you gain life equal to its power.\nReconfigure {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "gainLife"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-or-equipped-blocker-power-has-no-shared-attacker",
+      "request": {
+        "cardName": "Generic Attacking Equipment",
+        "typeLine": "Artifact Creature — Equipment Dog",
+        "manaCost": "{2}{W}",
+        "oracleText": "Whenever this creature or equipped creature blocks, you gain life equal to its power.\nReconfigure {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {}
+        ]
+      }
+    },
+    {
+      "id": "exact-mask-of-griselbrand-full-input",
+      "request": {
+        "cardName": "Mask of Griselbrand",
+        "typeLine": "Legendary Artifact — Equipment",
+        "manaCost": "{1}{B}{B}",
+        "oracleText": "Equipped creature has flying and lifelink.\nWhenever equipped creature dies, you may pay X life, where X is its power. If you do, draw X cards.\nEquip {3}",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "whereX"
+              },
+              {
+                "pointer": "",
+                "notContains": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-optional-life-payment-defines-x-for-draw-body",
+      "request": {
+        "cardName": "Generic X Payment Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, you may pay X life, where X is the number of creatures you control. If you do, draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "notContains": "xValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-outcome-body-x-without-any-definition",
+      "request": {
+        "cardName": "Generic X Payment Source",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{B}",
+        "oracleText": "At the beginning of your upkeep, you may pay 2 life. If you do, draw X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {}
+        ]
+      }
+    },
+    {
+      "id": "exact-conflagrate-full-input",
+      "request": {
+        "cardName": "Conflagrate",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{X}{R}",
+        "oracleText": "Conflagrate deals X damage divided as you choose among any number of targets.\nFlashback—{R}{R}, Discard X cards. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardChosenCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-flashback-discard-x-with-mana",
+      "request": {
+        "cardName": "Generic Flashback Discard Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{U}",
+        "oracleText": "Draw X cards.\nFlashback—{U}, Discard X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 2,
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "discardChosenCards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-flashback-discard-x-without-spell-x",
+      "request": {
+        "cardName": "Generic Flashback Discard Source",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Draw two cards.\nFlashback—{U}, Discard X cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 2,
+        "diagnostics": [
+          {
+            "code": "oracle_context_binding_failure",
+            "state": "binding.keyword-cost.x-value.source"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unseen-bloodthirst-x-reminder-defines-x",
+      "request": {
+        "cardName": "Generic Bloodthirst Source",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{2}{R}",
+        "oracleText": "Bloodthirst X (This creature enters with X +1/+1 counters on it, where X is the damage dealt to your opponents this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 1,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "702.54c"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-bloodthirst-x-without-definition",
+      "request": {
+        "cardName": "Generic Bloodthirst Source",
+        "typeLine": "Creature — Dinosaur",
+        "manaCost": "{2}{R}",
+        "oracleText": "Bloodthirst X",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "abilityCount": 1,
+        "diagnostics": [
+          {}
+        ]
+      }
+    },
+    {
+      "id": "exact-indoraptor-full-input",
+      "request": {
+        "cardName": "Indoraptor, the Perfect Hybrid",
+        "typeLine": "Legendary Creature — Dinosaur Mutant",
+        "manaCost": "{1}{B/G}{R}",
+        "oracleText": "Bloodthirst X (This creature enters with X +1/+1 counters on it, where X is the damage dealt to your opponents this turn.)\nMenace\nEnrage — Whenever Indoraptor is dealt damage, choose an opponent at random. Indoraptor deals damage equal to its power to that player unless they sacrifice a nontoken creature of their choice.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilityCount": 3,
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -209,8 +209,8 @@
         "abilityCount": 1,
         "diagnostics": [
           {
-            "code": "oracle_machine_failure",
-            "state": "keyword.flashback.cost-support"
+            "code": "oracle_context_binding_failure",
+            "state": "binding.keyword-cost.x-value.source"
           }
         ]
       }

@@ -6,7 +6,9 @@ fn parse(text: &str) -> MachineResult<FlashbackKeywordNode> {
 }
 #[test]
 fn fixed_flashback_cost_borrows_shared_mana_symbols_and_optional_reminder() {
-    for cost in ["{2}{R}", "{0}", "{S}{W/U}", "{3}{B/P}"] {
+    // `{X}{R}`: the X the spell announces; the card composition proves
+    // that the face announces it.
+    for cost in ["{2}{R}", "{0}", "{S}{W/U}", "{3}{B/P}", "{X}{R}"] {
         for suffix in [
             "",
             " (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
@@ -38,7 +40,7 @@ fn a_nonmana_payment_after_the_first_mana_payment_is_part_of_the_cost() {
 #[test]
 fn unsupported_costs_and_hostile_reminders_never_become_prefix_coverage() {
     for text in [
-        "Flashback {X}{R}",
+        "Flashback {X}{NOPE}",
         "Flashback Pay 3 life.",
         "Flashback Sacrifice a creature.",
         "Flashback {2}{R} (You may cast this card from your hand for its flashback cost. Then exile it.)",
