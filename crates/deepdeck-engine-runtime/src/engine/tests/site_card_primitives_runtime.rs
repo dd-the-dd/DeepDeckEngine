@@ -53,8 +53,6 @@ fn permanent(id: &str, type_line: &str, rules: Vec<Value>, owner: &str) -> CardI
     instance
 }
 
-#[test]
-
 const DAMPING_SPHERE: &str = "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount.\nEach spell a player casts costs {1} more to cast for each other spell that player has cast this turn.";
 
 fn spell_cast(engine: &mut GameEngine, player: &str, card: &str) {
@@ -276,7 +274,8 @@ fn a_damage_history_by_the_source_ignores_other_sources_and_noncombat_damage() {
     let history = rules
         .iter()
         .find_map(|rule| find_kind(rule, "countEventsThisTurn"))
-        .expect("the damage history");
+        .expect("the damage history")
+        .clone();
     assert_eq!(history["damageSource"], json!({ "kind": "self" }));
     assert_eq!(history["detail"], json!({ "combat": true }));
 

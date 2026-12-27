@@ -1286,12 +1286,15 @@ impl GameEngine {
     /// cards bottommost first, the top cards topmost last.
     fn owner_arranged_library_cards(
         &mut self,
-        moved: Vec<CardInstance>,
+        moved: Vec<super::super::card_zone_transition::OwnedMovementCard>,
         bottom: bool,
         stack_object: &StackObject,
         provider: &mut dyn DecisionProvider,
-    ) -> Result<Vec<CardInstance>, EngineError> {
-        let mut owners: Vec<(String, Vec<CardInstance>)> = Vec::new();
+    ) -> Result<Vec<super::super::card_zone_transition::OwnedMovementCard>, EngineError> {
+        let mut owners: Vec<(
+            String,
+            Vec<super::super::card_zone_transition::OwnedMovementCard>,
+        )> = Vec::new();
         for card in moved {
             match owners.iter_mut().find(|(owner, _)| *owner == card.owner) {
                 Some((_, cards)) => cards.push(card),
