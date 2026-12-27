@@ -4075,6 +4075,15 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.reminder-text");
                             skip_balanced_parenthetical(cursor)?;
                         }
+                        if !memory.effects.is_empty() && super::deferred_rounding_sentence_starts(cursor)
+                        {
+                            // `Round up each time.` (CR 107.1a): the rounding
+                            // every earlier half of the program already read
+                            // (`recognize_stated_rounding`); it adds no action.
+                            attempt_frame.commit();
+                            cursor.enter("sequence.deferred-rounding");
+                            super::recognize_deferred_rounding_sentence(cursor)?;
+                        }
                         let at_activation_reduction = stop_before_activation_reduction
                             && cursor
                                 .peek()

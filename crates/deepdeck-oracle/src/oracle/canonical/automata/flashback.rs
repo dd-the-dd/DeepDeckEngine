@@ -71,9 +71,14 @@ pub(in crate::oracle::canonical) fn recognize_flashback_keyword(
                     mana_parts <= 1,
                     "one mana payment in a Flashback cost, not several",
                 )?;
+                // `Flashback {X}{U}` (CR 107.3, 601.2b): the X of the
+                // flashback cost is the value the spell announces while it
+                // is cast. The card's composition proves that the spell face
+                // announces X (its mana cost has {X}); every other symbol is
+                // a fixed whole-mana symbol.
                 for cost in &costs.costs {
                     if let LocalActivationCostNode::PayMana(mana) = cost {
-                        mana.fixed_runtime_mana_value()
+                        mana.fixed_runtime_mana_value_except_x()
                             .map_err(|error| cursor.fail(error.expected()))?;
                     }
                 }

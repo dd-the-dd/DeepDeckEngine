@@ -412,6 +412,10 @@ fn lower_unlimited_program_step<E>(
                 )
             })
             .map_err(|expected| program_failure(cursor.fail(expected)))?;
+        // `you may pay X life, where X is its power. If you do, draw X
+        // cards.`: the body's X is the one its producer sentence defined
+        // (CR 107.3), recorded once before the payment.
+        resolve_producer_where_x_readers(&action.effects, &mut body.effects);
         // `You may copy the exiled card. If you do, you may cast the copy`:
         // the body casts the copies its producer created (CR 707.12).
         cursor.enter("lower.program.outcome.card-copies");
@@ -2739,4 +2743,55 @@ pub(in crate::oracle::canonical) fn lower_resolution_cost(
                 .ok_or("a scaled mana amount the shared numeric lowering represents")?
         }
     })
+}
+
+/// The id of the last `where X is ...` definition a lowered producer binds
+/// at any depth (`bind` with a where-X id), if any.
+fn producer_where_x_binding(effects: &[Value]) -> Option<String> {
+    fn visit(value: &Value, found: &mut Option<String>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("kind").and_then(Value::as_str) == Some("bind")
+                    && let Some(id) = map.get("id").and_then(Value::as_str)
+                    && id.starts_with(crate::oracle::contextual_binding::WHERE_X_BINDING_ID)
+                {
+                    *found = Some(id.to_owned());
+                }
+                map.values().for_each(|child| visit(child, found));
+            }
+            Value::Array(items) => items.iter().for_each(|child| visit(child, found)),
+            _ => {}
+        }
+    }
+    let mut found = None;
+    effects.iter().for_each(|effect| visit(effect, &mut found));
+    found
+}
+
+/// Names the producer's defined X in an outcome body that reads X and
+/// defines none of its own (CR 107.3, 608.2c): the body is a later sentence
+/// of the same ability, and the definition's recorded value is read, not
+/// evaluated again. A body without a producer definition keeps its X for
+/// the card-context binding pass to prove or refuse.
+fn resolve_producer_where_x_readers(producer: &[Value], body: &mut [Value]) {
+    fn replace(value: &mut Value, id: &str) {
+        if value.get("kind").and_then(Value::as_str) == Some("decisionResult")
+            && value.get("decisionId").and_then(Value::as_str) == Some("xValue")
+        {
+            *value = json!({ "kind": "boundValue", "id": id });
+            return;
+        }
+        match value {
+            Value::Object(map) => map.values_mut().for_each(|child| replace(child, id)),
+            Value::Array(items) => items.iter_mut().for_each(|child| replace(child, id)),
+            _ => {}
+        }
+    }
+    if producer_where_x_binding(body).is_some() {
+        return;
+    }
+    let Some(id) = producer_where_x_binding(producer) else {
+        return;
+    };
+    body.iter_mut().for_each(|effect| replace(effect, &id));
 }

@@ -22,7 +22,10 @@ pub(in crate::oracle::canonical) fn parse_promoted_flashback(
     // The printed payment through the shared keyword-cost lowering; the
     // graveyard-cast runtime pays one of these alone, or a composite.
     cursor.enter("keyword.flashback.cost-support");
-    let cost = lower_keyword_cost_sequence(&cursor, &flashback.costs)?;
+    // `Flashback {X}{U}`: the X the spell announces (CR 107.3); the card
+    // composition proves the face announces it.
+    let cost =
+        lower_keyword_cost_sequence_with(&cursor, &flashback.costs, KeywordCostX::AnnouncedBySpell)?;
     cursor.require(
         matches!(
             cost["kind"].as_str(),
@@ -43,7 +46,7 @@ pub(in crate::oracle::canonical) fn parse_promoted_flashback(
         }),
         &[
             "Recognize the registered Flashback keyword and its shared typed cost sequence",
-            "Require complete cost/reminder consumption and a fixed payment without an invented X producer",
+            "Require complete cost/reminder consumption and a payment whose only X is the one the spell face announces",
             "Lower the printed payments through the shared keyword-cost lowering",
             "Reuse the existing graveyard-cast and stack-leave exile permission implementation",
         ],

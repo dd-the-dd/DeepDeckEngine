@@ -592,6 +592,19 @@ fn recognize_half(
 /// `, rounded up|down` (CR 107.1a): a fraction is rounded as the text
 /// says; without a stated rounding the expression is refused.
 fn recognize_stated_rounding(cursor: &mut OracleTokenCursor<'_>) -> MachineResult<NumericRounding> {
+    // `... loses half their life. Round up each time.` (CR 107.1a): the
+    // rounding of every half of the ability is stated once, by a later
+    // sentence of the same program, which the sequence consumes.
+    let stated_here = (cursor.peek() == Some(",")
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("rounded")))
+        || cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("rounded"));
+    if !stated_here && let Some(rounding) = deferred_rounding_after(cursor) {
+        return Ok(rounding);
+    }
     if cursor.peek().is_some_and(|raw| raw == ",") {
         require_separator(cursor, ",")?;
     }
@@ -607,6 +620,74 @@ fn recognize_stated_rounding(cursor: &mut OracleTokenCursor<'_>) -> MachineResul
         }
         _ => Err(cursor.fail("`rounded up` or `rounded down`")),
     }
+}
+
+/// The words of a sentence that states the rounding of every half of its
+/// ability (CR 107.1a): `Round up each time.` / `Round down each time.`.
+const DEFERRED_ROUNDING_WIDTH: usize = 5;
+
+/// The rounding a `Round up|down each time.` sentence at the start of
+/// `tokens` states, if one does.
+fn deferred_rounding_at(tokens: &[crate::oracle::model::RecognizedEntity]) -> Option<NumericRounding> {
+    let words = tokens.get(..DEFERRED_ROUNDING_WIDTH)?;
+    let word = |index: usize, expected: &str| words[index].raw.eq_ignore_ascii_case(expected);
+    if !(word(0, "round") && word(2, "each") && word(3, "time") && words[4].raw == ".") {
+        return None;
+    }
+    if word(1, "up") {
+        Some(NumericRounding::Up)
+    } else if word(1, "down") {
+        Some(NumericRounding::Down)
+    } else {
+        None
+    }
+}
+
+/// The rounding a later top-level sentence of the same ability states for
+/// every half read before it (`Target player draws cards equal to half the
+/// number of cards in their library and loses half their life. Round up
+/// each time.`). Only a sentence that starts after a period, outside any
+/// parenthetical or quoted ability, counts. Pure lookahead.
+fn deferred_rounding_after(cursor: &OracleTokenCursor<'_>) -> Option<NumericRounding> {
+    let tokens = cursor.token_slice(cursor.position(), usize::MAX);
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.raw.as_str() {
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            "\"" | "\u{201c}" | "\u{201d}" => quoted = !quoted,
+            _ => {}
+        }
+        if depth == 0
+            && !quoted
+            && index > 0
+            && tokens[index - 1].raw == "."
+            && let Some(rounding) = deferred_rounding_at(&tokens[index..])
+        {
+            return Some(rounding);
+        }
+    }
+    None
+}
+
+/// True at a `Round up|down each time.` sentence (CR 107.1a): the
+/// sequence consumes it after the sentences whose halves it rounds.
+pub(in crate::oracle::canonical) fn deferred_rounding_sentence_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    deferred_rounding_at(cursor.token_slice(cursor.position(), usize::MAX)).is_some()
+}
+
+/// Consumes a `Round up|down each time.` sentence and returns its rounding.
+pub(in crate::oracle::canonical) fn recognize_deferred_rounding_sentence(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<NumericRounding> {
+    cursor.enter("numeric.rounding.deferred-sentence");
+    let rounding = deferred_rounding_at(cursor.token_slice(cursor.position(), usize::MAX))
+        .ok_or_else(|| cursor.fail("`Round up each time.` or `Round down each time.`"))?;
+    cursor.advance_to(cursor.position() + DEFERRED_ROUNDING_WIDTH)?;
+    Ok(rounding)
 }
 
 pub(in crate::oracle::canonical) fn devotion_starts(cursor: &OracleTokenCursor<'_>) -> bool {

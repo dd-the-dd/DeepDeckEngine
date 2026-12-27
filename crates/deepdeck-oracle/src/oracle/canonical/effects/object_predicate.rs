@@ -347,6 +347,7 @@ fn lower_object_qualifier(qualifier: &ObjectQualifier, domain: ObjectPredicateDo
             "parity": parity.ir_name(),
         }),
         ObjectQualifier::AbilityPresence(class) => json!({ "kind": class.ir_kind() }),
+        ObjectQualifier::HasAdventure => json!({ "kind": "hasAdventure" }),
         ObjectQualifier::EqualValues(property) => json!({
             "kind": "equalValues",
             "property": numeric_property_ir_name(*property),

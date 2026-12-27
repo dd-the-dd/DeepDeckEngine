@@ -549,6 +549,10 @@ pub(in crate::oracle::canonical) enum ObjectQualifier {
     /// ability`, `with abilities` (CR 113.1); `with no abilities` is its
     /// negation.
     AbilityPresence(AbilityClass),
+    /// `that has an Adventure` (CR 715.1): the card is an adventurer card,
+    /// printed with an Adventure spell part. A printed fact of the card,
+    /// read on the card, the spell and the permanent it represents.
+    HasAdventure,
     /// `with equal toughness` after a plural chosen set: every chosen object
     /// has the same value of the property (CR 208.1).
     EqualValues(SelectorNumericProperty),
@@ -629,6 +633,7 @@ impl ObjectQualifier {
             | Self::ManaCostSymbol(_)
             | Self::ManaValueParity(_)
             | Self::AbilityPresence(_)
+            | Self::HasAdventure
             | Self::EqualValues(_)
             | Self::DistinctValues(_)
             | Self::DistinctCardTypesAtLeast(_)
