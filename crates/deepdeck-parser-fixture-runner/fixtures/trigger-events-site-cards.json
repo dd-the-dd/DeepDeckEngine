@@ -91,7 +91,7 @@
         "cardName": "Zodiac Dragon",
         "typeLine": "Creature — Dragon",
         "manaCost": "{7}{R}{R}",
-        "oracleText": "Flying\nWhen this creature is put into your graveyard from the battlefield, you may return it to your hand.",
+        "oracleText": "When this creature is put into your graveyard from the battlefield, you may return it to your hand.",
         "layout": "normal",
         "faces": []
       },

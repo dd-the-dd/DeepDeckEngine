@@ -59,7 +59,7 @@
     {
       "id": "probe-grub-attack-blight-copy-of-the-blighted-creature",
       "request": {
-        "cardName": "Grub, Storied Matriarch",
+        "cardName": "Grub, Notorious Auntie",
         "typeLine": "Legendary Creature — Goblin Warlock",
         "manaCost": "{2}{B}",
         "oracleText": "Whenever Grub attacks, you may blight 1. If you do, create a tapped and attacking token that's a copy of the blighted creature, except it has \"At the beginning of the end step, sacrifice this token.\"",

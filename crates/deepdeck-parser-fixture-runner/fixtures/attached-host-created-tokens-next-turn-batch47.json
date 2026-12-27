@@ -8,7 +8,7 @@
         "cardName": "Springheart Nantuko",
         "typeLine": "Enchantment Creature — Insect Monk",
         "manaCost": "{1}{G}",
-        "oracleText": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token.",
+        "oracleText": "Bestow {1}{G}\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token.",
         "layout": "normal",
         "faces": []
       },
@@ -96,7 +96,7 @@
         "cardName": "Galvanic Relay",
         "typeLine": "Sorcery",
         "manaCost": "{2}{R}",
-        "oracleText": "Exile the top card of your library. During your next turn, you may play that card.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)",
+        "oracleText": "Exile the top card of your library. During your next turn, you may play that card.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)",
         "layout": "normal",
         "faces": []
       },

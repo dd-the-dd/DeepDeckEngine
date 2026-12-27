@@ -153,7 +153,7 @@
         "cardName": "Willow Satyr",
         "typeLine": "Creature — Satyr",
         "manaCost": "{2}{G}{G}",
-        "oracleText": "You may choose not to untap Willow Satyr during your untap step.\n{T}: Gain control of target legendary creature for as long as you control Willow Satyr and Willow Satyr remains tapped.",
+        "oracleText": "You may choose not to untap this creature during your untap step.\n{T}: Gain control of target legendary creature for as long as you control this creature and this creature remains tapped.",
         "layout": "normal",
         "faces": []
       },
