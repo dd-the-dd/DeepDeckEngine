@@ -853,6 +853,22 @@ pub(in crate::oracle::canonical) fn plan_action_result_objects(
     plans
 }
 
+/// Whether a `counterStackObject` under `effects` records `binding`.
+fn records_countered_source(effects: &[Value], binding: &str) -> bool {
+    fn visit(value: &Value, binding: &str) -> bool {
+        match value {
+            Value::Object(map) => {
+                (map.get("kind").and_then(Value::as_str) == Some("counterStackObject")
+                    && map.get("bind").and_then(Value::as_str) == Some(binding))
+                    || map.values().any(|child| visit(child, binding))
+            }
+            Value::Array(items) => items.iter().any(|child| visit(child, binding)),
+            _ => false,
+        }
+    }
+    effects.iter().any(|effect| visit(effect, binding))
+}
+
 /// The producing action of every action-result reader under `value`.
 fn collect_action_result_readers(value: &Value, found: &mut Vec<usize>) {
     match value {
@@ -984,6 +1000,14 @@ pub(in crate::oracle::canonical) fn resolve_action_result_objects(
         .iter()
         .for_each(|effect| collect_action_result_readers(effect, &mut readers));
     for effect_index in readers {
+        // A counter action whose `bind` a countered-ability condition
+        // installed records at most one permanent, the countered ability's
+        // source (CR 113.7): its reader names that binding as it is.
+        if !plans.contains_key(&effect_index)
+            && records_countered_source(effects, &action_result_binding(effect_index))
+        {
+            continue;
+        }
         let plan = plans.get(&effect_index).ok_or(
             "an earlier action of this program whose lowering records the one object it selected or moved",
         )?;

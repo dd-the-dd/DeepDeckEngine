@@ -588,6 +588,12 @@ fn read_condition_atom(
     if super::damaged_player_condition_starts(cursor) {
         return super::recognize_damaged_player_condition_atom(cursor);
     }
+    // Compare: the permanents whose ability an earlier counter action of
+    // the program countered (`If a permanent's ability is countered this
+    // way`, CR 113.7, 701.6a).
+    if super::countered_permanent_ability_condition_starts(cursor) {
+        return super::recognize_countered_permanent_ability_condition_atom(cursor);
+    }
     // Compare over the cards the source's linked abilities exiled: `a card
     // is exiled with this land`, `three or more cards have been exiled with
     // this artifact` (CR 607.2a).

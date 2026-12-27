@@ -662,6 +662,9 @@ fn lower_local_effect_sequence_with_collections(
     // A card-type or land-type choice owns the program's chosen-type
     // references; they are rebound to it once the program is lowered.
     let mut chosen_type_reader = None;
+    // Coordinated type choices (`choose a land type and a basic land
+    // type`): the reader of each rank, for `the second chosen type`.
+    let mut ordinal_type_readers = Vec::new();
     // The same order holds for a color chosen on resolution, and every
     // player chosen on resolution is lowered as the value its choice binds.
     let mut color_chosen = false;
@@ -3082,6 +3085,29 @@ fn lower_local_effect_sequence_with_collections(
                         effects.push(choice);
                         chosen_type_reader = reader;
                     }
+                    ChoiceDomainNode::TypeList(nodes) => {
+                        // CR 608.2d: coordinated type choices made in order;
+                        // the first is the program's chosen type, a later
+                        // ordinal (`the second chosen type`) reads its rank.
+                        cursor.enter("lower.choose.type-list");
+                        if creature_type_chosen {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("one type choice per effect program"),
+                            ));
+                        }
+                        creature_type_chosen = true;
+                        let (choices, readers) =
+                            super::resolution_type_choice::lower_type_choice_list(nodes).map_err(
+                                |expected| {
+                                    EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                        cursor.fail(expected),
+                                    )
+                                },
+                            )?;
+                        effects.extend(choices);
+                        chosen_type_reader = readers.first().copied();
+                        ordinal_type_readers = readers;
+                    }
                     ChoiceDomainNode::Color => {
                         // CR 608.2d: one color decision per program, read
                         // later as `the chosen color`.
@@ -3192,6 +3218,61 @@ fn lower_local_effect_sequence_with_collections(
                 cursor.enter("lower.destroy-reference.permanent-binding");
                 let mut reference =
                     lower_bound_permanent_reference(cursor, destroy.object, &target_bindings)?;
+                if let Some(selection) = destroy.partitive {
+                    // `destroy one of them chosen at random` (CR 608.2c,
+                    // 608.2d): `count` members of the bound set, chosen by
+                    // the controller or picked by the game, are the objects
+                    // the zone action moves.
+                    cursor.enter("lower.destroy-reference.partitive");
+                    let id = format!(
+                        "{}:partitiveSelection",
+                        effect_resolution_scope(effect_index)
+                    );
+                    let mut choose = json!({
+                        "kind": "chooseCards",
+                        "id": id,
+                        "player": controller(),
+                        "from": reference,
+                        "count": integer(selection.count),
+                    });
+                    if selection.random {
+                        choose["selection"] = json!({"kind": "random"});
+                    }
+                    effects.push(choose);
+                    let chosen = decision_result(&id);
+                    match destroy.action {
+                        ReferencedPermanentAction::Destroy => {
+                            let mut lowered =
+                                json!({"kind": "destroyPermanent", "permanent": chosen});
+                            if destroy.cannot_regenerate {
+                                lowered["cannotRegenerate"] = json!(true);
+                            }
+                            effects.push(lowered);
+                        }
+                        ReferencedPermanentAction::Exile if destroy.until.is_some() => {
+                            effects.push(json!({
+                                "kind": "exilePermanent",
+                                "permanent": chosen,
+                                "until": {"kind": "sourceLeavesBattlefield"},
+                            }));
+                        }
+                        // The shared card mover exiles every chosen member,
+                        // each in its owner's exile (as a chosen selection).
+                        ReferencedPermanentAction::Exile => effects.push(json!({
+                            "kind": "moveCards",
+                            "cards": chosen,
+                            "to": {"kind": "exile",
+                                "player": {"kind": "ownerOf", "object": {"kind": "candidate"}},
+                                "faceDown": false},
+                        })),
+                        _ => {
+                            return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                                cursor.fail("a destroy or exile action on members of a bound set"),
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 // The reference names one permanent (`it`, `that NOUN`): the
                 // one token a creation bound is read as that single object.
                 if reference["kind"] == "boundObjects" {
@@ -4370,6 +4451,12 @@ fn lower_local_effect_sequence_with_collections(
             |expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)),
         )?;
     }
+    cursor.enter("lower.choose.type.ordinal-consumer");
+    super::resolution_type_choice::bind_ordinal_chosen_type_readers(
+        &mut effects,
+        &ordinal_type_readers,
+    )
+    .map_err(|expected| EffectSequenceLoweringFailure::FailedSupport(cursor.fail(expected)))?;
     cursor.enter("lower.choose.objects.consumer");
     if !super::resolution_object_choice::every_chosen_object_is_read(
         &effects,

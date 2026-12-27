@@ -1424,6 +1424,7 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate,
                     action: Referenced::Destroy,
                     until: None,
+                    partitive: None,
                 },
             ))
         }
@@ -1441,6 +1442,7 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate: false,
                     action: Referenced::ReturnToOwnerHand,
                     until: None,
+                    partitive: None,
                 },
             ))
         }
@@ -1452,6 +1454,38 @@ fn recognize_untargeted_zone_change(
                     cannot_regenerate: false,
                     action: Referenced::Exile,
                     until: None,
+                    partitive: None,
+                },
+            ))
+        }
+        // `destroy one of them chosen at random`, `exile two of those
+        // creatures` (CR 608.2c, 608.2d): members chosen among the bound set
+        // on resolution, then the zone action on the chosen members.
+        (
+            ZoneChangeAction::Destroy | ZoneChangeAction::Exile,
+            VerbObjectOperandNode::Partitive {
+                reference,
+                selection,
+            },
+        ) => {
+            cursor.enter("effect.zone-change.partitive");
+            let destroy = action == ZoneChangeAction::Destroy;
+            let cannot_regenerate = match (destroy, selection.count == 1) {
+                (false, _) => false,
+                (true, true) => super::recognize_scalar_regeneration_amendment(cursor)?,
+                (true, false) => super::recognize_plural_regeneration_amendment(cursor)?,
+            };
+            Ok(LocalEffectNode::ReferencedPermanentAction(
+                super::ReferencedPermanentActionNode {
+                    object: reference,
+                    cannot_regenerate,
+                    action: if destroy {
+                        Referenced::Destroy
+                    } else {
+                        Referenced::Exile
+                    },
+                    until: None,
+                    partitive: Some(selection),
                 },
             ))
         }

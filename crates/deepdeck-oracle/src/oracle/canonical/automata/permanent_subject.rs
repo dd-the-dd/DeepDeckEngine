@@ -365,6 +365,8 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             Local(subject_after_operand(&node.recipient, effect_index))
         }
         LocalEffectNode::UntapTarget(node) => Local(Some(node.permanent)),
+        // `destroy one of them`: the chosen members are no named antecedent.
+        LocalEffectNode::ReferencedPermanentAction(node) if node.partitive.is_some() => Local(None),
         LocalEffectNode::ReferencedPermanentAction(node) => Local(Some(node.object)),
         LocalEffectNode::CreateExplicitTokens(_) => Local(Some(
             PermanentEffectReference::Observed(TypedObservedEventObject::CreatedTokens),
@@ -385,7 +387,9 @@ pub(in crate::oracle::canonical) fn permanent_subject_after_effect(
             ChoiceDomainNode::PlayerTarget(_)
             | ChoiceDomainNode::Player(_)
             | ChoiceDomainNode::DeclaredTargets(_) => Local(None),
-            ChoiceDomainNode::Number(_) | ChoiceDomainNode::Type(_) => previous,
+            ChoiceDomainNode::Number(_)
+            | ChoiceDomainNode::Type(_)
+            | ChoiceDomainNode::TypeList(_) => previous,
             ChoiceDomainNode::Objects(_) => {
                 Local(super::resolution_choice_subject(effect, effect_index))
             }

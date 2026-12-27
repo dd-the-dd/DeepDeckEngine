@@ -40,6 +40,12 @@ pub(crate) const RESOLUTION_CARD_NAME_DECISION: &str = "resolutionCardName";
 pub(crate) const RESOLUTION_CARD_TYPE_DECISION: &str = "resolutionCardType";
 pub(crate) const RESOLUTION_LAND_TYPE_DECISION: &str = "resolutionLandType";
 
+/// Decision ids of the second of two coordinated type choices (`choose a
+/// land type and a basic land type`, CR 608.2d), read by `the second chosen
+/// type`. The first choice keeps the class's own id above.
+pub(crate) const RESOLUTION_SECOND_CARD_TYPE_DECISION: &str = "resolutionCardType2";
+pub(crate) const RESOLUTION_SECOND_LAND_TYPE_DECISION: &str = "resolutionLandType2";
+
 /// The cost that records a cost-paid object binding when it is paid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CostObjectProducer {
@@ -809,6 +815,8 @@ fn resolution_type_binding_failure(rule: &Value) -> Option<(&'static str, &'stat
     for (decision, reader) in [
         (RESOLUTION_CARD_TYPE_DECISION, "chosenCardType"),
         (RESOLUTION_LAND_TYPE_DECISION, "chosenLandType"),
+        (RESOLUTION_SECOND_CARD_TYPE_DECISION, "chosenCardType"),
+        (RESOLUTION_SECOND_LAND_TYPE_DECISION, "chosenLandType"),
     ] {
         let produced = count_decision_kind(rule, "chooseOption", "id", decision)
             + count_decision_kind(rule, "chooseBasicLandType", "id", decision);
