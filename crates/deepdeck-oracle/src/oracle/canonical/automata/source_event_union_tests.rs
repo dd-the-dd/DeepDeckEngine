@@ -47,11 +47,6 @@ fn source_verbs_compose_into_an_ordered_union_and_stop_at_the_envelope_comma() {
 #[test]
 fn source_event_near_misses_fail_at_their_own_atom() {
     for (text, state) in [
-        // An owner relation on the destination has no event matcher.
-        (
-            "When this creature is put into your graveyard from the battlefield, draw a card.",
-            "event.source.put-into-graveyard.origin",
-        ),
         (
             "Whenever this creature becomes enchanted, draw a card.",
             "event.source.becomes",

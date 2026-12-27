@@ -213,10 +213,6 @@ fn claimed_frames_report_the_furthest_event_failure() {
             "engine.gap.event-matcher",
         ),
         (
-            "When this creature is put into your graveyard from the battlefield, draw a card.",
-            "event.source.put-into-graveyard.origin",
-        ),
-        (
             "At end of turn, draw a card.",
             "trigger.envelope.step-prefix",
         ),
@@ -546,13 +542,15 @@ fn zone_changes_without_an_established_observer_lower_to_move_patterns() {
         )["kind"],
         "controlledPermanentLeftBattlefield"
     );
-    // Near miss: an owner relation on the destination of a source move.
-    for (text, state) in [(
-        "When this creature is put into your graveyard from the battlefield, draw a card.",
-        "event.source.put-into-graveyard.origin",
-    )] {
-        assert_eq!(committed_state(text), state, "{text}");
-    }
+    // The source put into its owner's graveyard from the battlefield is a
+    // typed move pattern whose ownership the matcher compares (CR 400.3).
+    assert_eq!(
+        event(
+            "When this creature is put into your graveyard from the battlefield, draw a card.",
+            "Creature"
+        )["ownership"],
+        "owned"
+    );
 }
 
 #[test]
@@ -860,10 +858,6 @@ fn arrival_origins_and_exile_departures_are_typed() {
         (
             "Whenever a creature card is put into your graveyard from your library or hand, draw a card.",
             "event.object.graveyard-origin",
-        ),
-        (
-            "When this creature is put into your graveyard from the battlefield, draw a card.",
-            "event.source.put-into-graveyard.origin",
         ),
     ] {
         assert_eq!(committed_state(text), state, "{text}");

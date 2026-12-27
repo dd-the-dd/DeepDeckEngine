@@ -90,14 +90,17 @@ fn repetition_bounds_are_typed_counts() {
 fn an_untyped_repetition_qualifier_fails_explicitly() {
     // `for an enchantment` (Invoke Despair) and `until ...` (Eureka) name
     // a different process or a different end; neither is approximated.
-    for text in [
-        "repeat this process for an enchantment and a planeswalker.",
-        "Repeat this process until no one puts a card onto the battlefield.",
-    ] {
-        assert_eq!(
-            repeat(text).unwrap_err(),
+    // An `until` end is read now, so an untyped stop fails at the stop.
+    for (text, state) in [
+        (
+            "repeat this process for an enchantment and a planeswalker.",
             "effect.repeat-process.complete",
-            "{text}"
-        );
+        ),
+        (
+            "Repeat this process until no one puts a card onto the battlefield.",
+            "effect.repeat-process.until.stop",
+        ),
+    ] {
+        assert_eq!(repeat(text).unwrap_err(), state, "{text}");
     }
 }
