@@ -1272,7 +1272,10 @@ fn action_result_copula_offset(cursor: &OracleTokenCursor<'_>) -> Option<usize> 
 /// A comma inside the counted noun phrase between two negated
 /// characteristics (`a noncreature, nonland card`, CR 205.4b), which the
 /// shared object query reads; any other comma closes the condition.
-fn coordinated_characteristic_comma(cursor: &OracleTokenCursor<'_>, comma: usize) -> bool {
+pub(in crate::oracle::canonical) fn coordinated_characteristic_comma(
+    cursor: &OracleTokenCursor<'_>,
+    comma: usize,
+) -> bool {
     let negated = |offset: usize| {
         cursor.peek_ahead(offset).is_some_and(|raw| {
             let lower = raw.to_ascii_lowercase();

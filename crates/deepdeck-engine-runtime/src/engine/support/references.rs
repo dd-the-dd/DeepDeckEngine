@@ -21,7 +21,12 @@ pub(in crate::engine) fn object_expression_supported(expression: &Value) -> bool
                     // is refused here, not at resolution. A characteristic
                     // share is prepared on its anchor, then read on each
                     // card's definition (`prepared_card_atoms`).
-                    prepared_card_atoms::card_filter_with_prepared_atoms_supported(predicate)
+                    // Instance status (`with a void counter on it`, `face-up`
+                    // in exile) is bound per candidate card (CR 122.1, 406.3).
+                    (prepared_card_atoms::card_filter_with_prepared_atoms_supported(predicate)
+                        || object_predicate_eval::card_filter_with_instance_status_supported(
+                            predicate,
+                        ))
                         && object_predicate::try_map_predicate_leaves(predicate, 0, &mut |leaf| {
                             if card_selection::card_zone_query_atom_supported(leaf)
                                 || prepared_card_atoms::prepared_card_atom_supported(leaf)

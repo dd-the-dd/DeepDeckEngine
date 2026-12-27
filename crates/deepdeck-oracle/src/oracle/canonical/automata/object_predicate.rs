@@ -264,6 +264,11 @@ pub(in crate::oracle::canonical) enum ObjectRelation {
     /// card's origin, never a characteristic; only a consumer that records
     /// the card's origin (the cast record) evaluates it.
     FromStartingDeck(super::DeparturePlayer),
+    /// `[that] target player owns`, `that player owns` (CR 108.3): the
+    /// object's owner is one related player, resolved when the resolving
+    /// ability prepares the relation (`ownedBy`). The ability controller's
+    /// own ownership stays `OwnedByAbilityController`.
+    OwnedBy(super::RelatedPlayer),
 }
 
 /// A zone a spell can be cast from (CR 601.2a), as a cast origin names it.
@@ -319,6 +324,8 @@ impl ObjectRelation {
             Self::CastFrom(_) => domain == ObjectKind::Spell,
             // Recorded on the cast of a spell; no other consumer reads it.
             Self::FromStartingDeck(_) => domain == ObjectKind::Spell,
+            // The runtime prepares the owner of battlefield permanents only.
+            Self::OwnedBy(_) => domain == ObjectKind::Permanent,
             Self::Related(related) => related.supports_domain(domain),
         }
     }
@@ -333,6 +340,7 @@ impl ObjectRelation {
                 | Self::Related(_)
                 | Self::CastFrom(_)
                 | Self::FromStartingDeck(_)
+                | Self::OwnedBy(_)
         )
     }
 }
@@ -904,7 +912,10 @@ impl ObjectPredicate {
             Self::OwnedByAbilityController { .. } => {
                 matches!(domain, ObjectKind::Permanent | ObjectKind::Spell)
             }
-            Self::Designation(_) | Self::HasCounter(_) => domain == ObjectKind::Permanent,
+            Self::Designation(_) => domain == ObjectKind::Permanent,
+            // CR 122.1: counters are on permanents, and a card in exile
+            // can keep them (`an exiled card with a void counter on it`).
+            Self::HasCounter(_) => matches!(domain, ObjectKind::Permanent | ObjectKind::Card),
             Self::Relation(relation) => relation.supports_domain(domain),
             Self::Qualifier(qualifier) => qualifier.supports_domain(domain),
             Self::PermanentCard => domain != ObjectKind::Permanent,

@@ -370,6 +370,71 @@ fn guarded_restated_declined_width(cursor: &OracleTokenCursor<'_>) -> Option<usi
     (!counted).then_some(width)
 }
 
+/// `it|that card wasn't cast [this way]` closing a condition (preposed or
+/// postposed) after a sentence conditional whose branch offers a cast: the
+/// passive restatement of that offered cast, which did not happen, declined
+/// or never offered because the guard failed (CR 608.2c). `If this spell
+/// was bargained, you may cast the exiled card ... . Put the exiled card
+/// into your hand if it wasn't cast this way.` Lexical lookahead and
+/// lookback only; the program lowering binds the guarded cast or fails.
+fn guarded_uncast_restatement_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let subject = if word_is(cursor, 0, "it") {
+        1
+    } else if word_is(cursor, 0, "that") && word_is(cursor, 1, "card") {
+        2
+    } else {
+        return None;
+    };
+    if !(super::contraction_is(cursor, subject, "wasn", "t")
+        && word_is(cursor, subject + 1, "cast"))
+    {
+        return None;
+    }
+    let mut width = subject + 2;
+    if word_is(cursor, width, "this") && word_is(cursor, width + 1, "way") {
+        width += 2;
+    }
+    if !cursor
+        .peek_ahead(width)
+        .is_some_and(|raw| raw == "." || raw == ",")
+    {
+        return None;
+    }
+    let (start, _) = guarded_option_before_current_sentence(cursor)?;
+    cursor
+        .token_slice(start, start + 3)
+        .get(2)
+        .is_some_and(|token| token.raw.eq_ignore_ascii_case("cast"))
+        .then_some(width)
+}
+
+/// The absolute token range `[start, end)` of the optional clause of the
+/// sentence conditional before the sentence the cursor is in, wherever its
+/// `if` stands in that sentence. Lexical lookback only.
+fn guarded_option_before_current_sentence(
+    cursor: &OracleTokenCursor<'_>,
+) -> Option<(usize, usize)> {
+    let position = cursor.position();
+    let tokens = cursor.token_slice(0, position);
+    let period = tokens
+        .get(..position.checked_sub(1)?)?
+        .iter()
+        .rposition(|token| token.raw == ".")?;
+    let start = tokens[..period]
+        .iter()
+        .rposition(|token| token.raw == ".")
+        .map_or(0, |index| index + 1);
+    let sentence = &tokens[start..period];
+    let is = |index: usize, expected: &str| {
+        sentence
+            .get(index)
+            .is_some_and(|token| token.raw.eq_ignore_ascii_case(expected))
+    };
+    let comma = sentence.iter().position(|token| token.raw == ",")?;
+    (is(0, "if") && is(comma + 1, "you") && is(comma + 2, "may"))
+        .then_some((start + comma + 1, period))
+}
+
 /// True at a sentence-initial `if` whose condition this child may read, or
 /// at the head of a die-result row (`1-9 |`, CR 706.3).
 pub(in crate::oracle::canonical) fn sentence_condition_starts(
@@ -607,6 +672,7 @@ fn read_condition_atom(
     if context.payment.is_none()
         && context.program.is_some()
         && let Some(width) = guarded_restated_declined_width(cursor)
+            .or_else(|| guarded_uncast_restatement_width(cursor))
     {
         cursor.enter("condition.action-outcome.restated-declined");
         for _ in 0..width {

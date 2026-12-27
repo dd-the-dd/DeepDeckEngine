@@ -242,6 +242,13 @@ fn lower_object_predicate(
                 DeparturePlayer::OpponentOfAbilityController => "opponent",
             },
         })),
+        // CR 108.3: the owner is one related player, a bound player or a
+        // player target the reading action declares; the resolving ability
+        // prepares it (`ownedBy`, `object_predicate_eval.rs`).
+        ObjectPredicate::Relation(ObjectRelation::OwnedBy(player)) => Some(json!({
+            "kind": "ownedBy",
+            "player": super::lower_related_player(*player),
+        })),
         // CR 115.1: a stack object one of whose targets is a listed player
         // or a permanent of the listed query. Players and controllers are
         // roles relative to the ability controller choosing the candidates.

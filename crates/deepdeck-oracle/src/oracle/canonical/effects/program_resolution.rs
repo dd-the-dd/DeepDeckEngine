@@ -719,6 +719,16 @@ fn producer_plan(lowered: &mut [Value], effect_index: usize) -> Option<ActionRes
         [] => {}
         _ => return None,
     }
+    // `Surveil 1` (CR 701.25a): the one card the library partition looked
+    // at, whichever part its performer put it in.
+    if let Some(looked) = lowered.iter().find_map(|effect| {
+        (effect.get("kind").and_then(Value::as_str) == Some("lookAtTopCards")
+            && effect["count"] == json!({"kind":"integer", "value":1}))
+        .then(|| effect.get("bind").and_then(Value::as_str))
+        .flatten()
+    }) {
+        return Some(ActionResultObjectPlan::Bound(looked.to_owned()));
+    }
     if let Some(stop) = lowered
         .iter()
         .find_map(|effect| effect.get("stopCardBind").and_then(Value::as_str))

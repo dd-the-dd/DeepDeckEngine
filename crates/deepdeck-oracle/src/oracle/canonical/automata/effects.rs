@@ -1656,6 +1656,21 @@ fn recognize_owner_hand_destination(
         cursor.enter("effect.zone-change.destination.zone");
         return cursor.consume("hand");
     }
+    // `return all artifacts target player owns to their hand`: `their`
+    // names one player, and every returned permanent still goes to its own
+    // owner's hand whatever possessive is written (CR 400.3).
+    if plural
+        && cursor
+            .peek()
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("their"))
+        && cursor
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("hand"))
+    {
+        cursor.consume("their")?;
+        cursor.enter("effect.zone-change.destination.zone");
+        return cursor.consume("hand");
+    }
     let pronoun = cursor
         .peek()
         .filter(|raw| {

@@ -163,6 +163,11 @@ fn cast_any_number_supported(effect: &Value) -> bool {
         && effect
             .get("exileInsteadOfGraveyard")
             .is_none_or(cast_graveyard_exile_supported)
+        // `if that spell's mana value is 4 or less`: a limit on the
+        // resulting spell, never on a land played instead.
+        && effect.get("spellWhere").is_none_or(|limit| {
+            bound_stack_filter_supported(limit) && effect.get("playLands").is_none()
+        })
         // CR 601.2f: an increase only on a cast that pays mana.
         && effect.get("castCostIncrease").is_none_or(|increase| {
             effect.get("alternativeCost").is_none()
@@ -935,6 +940,15 @@ impl GameEngine {
                     admitted.push(action);
                 }
                 options = admitted;
+            }
+            // `if that spell's mana value is 4 or less` (CR 601.2): only a
+            // resulting spell the limit admits is offered.
+            if let Some(limit) = effect.get("spellWhere") {
+                options.retain(|action| {
+                    card_of(action).is_some_and(|card| {
+                        resolution_casting::cast_action_spell_matches(&card, action, limit)
+                    })
+                });
             }
             if options.is_empty() {
                 break;

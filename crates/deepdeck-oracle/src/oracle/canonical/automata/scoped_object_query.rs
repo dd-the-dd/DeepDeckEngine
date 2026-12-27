@@ -237,7 +237,8 @@ fn card_count_predicate_supported(predicate: &ObjectPredicate) -> bool {
             | ObjectRelation::Targets(_)
             | ObjectRelation::Related(_)
             | ObjectRelation::CastFrom(_)
-            | ObjectRelation::FromStartingDeck(_),
+            | ObjectRelation::FromStartingDeck(_)
+            | ObjectRelation::OwnedBy(_),
         ) => false,
         // A printed numeric characteristic of a card compared with a
         // literal (`with mana value 4 or greater`): the count's card filter

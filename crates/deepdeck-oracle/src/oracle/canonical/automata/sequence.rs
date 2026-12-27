@@ -1759,6 +1759,16 @@ fn recognize_effect_sequence_attempt_scoped(
                                 return Err(failure);
                             }
                         }
+                        // `put all|each PERMANENTS on the bottom of their
+                        // owners' libraries` (CR 400.3, 401.4).
+                        match super::try_recognize_put_selected_permanents_on_library(attempt) {
+                            Ok(Some(node)) => return Ok(LocalEffectNode::SelectedPermanents(node)),
+                            Ok(None) => {}
+                            Err(failure) => {
+                                attempt_frame.commit();
+                                return Err(failure);
+                            }
+                        }
                         // `shuffle NAME|this OBJECT into its owner's library`.
                         match super::try_recognize_shuffle_source_into_library(
                             attempt,
@@ -5526,6 +5536,35 @@ fn zone_owner_possessive_after_quantifier(cursor: &OracleTokenCursor<'_>) -> boo
     }
 }
 
+/// `return from ZONE to DESTINATION OBJECT`: the start of the object after
+/// the fronted origin and destination, and the end of the sentence. The
+/// destination is `the battlefield [under your control]` or `your hand`.
+/// Lexical lookahead only.
+fn fronted_return_adjuncts(cursor: &OracleTokenCursor<'_>) -> Option<(usize, usize)> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if !word(1, "from") {
+        return None;
+    }
+    let to = (2..8).find(|offset| word(*offset, "to"))?;
+    let mut object = if word(to + 1, "the") && word(to + 2, "battlefield") {
+        to + 3
+    } else if word(to + 1, "your") && word(to + 2, "hand") {
+        to + 3
+    } else {
+        return None;
+    };
+    if word(object, "under") && word(object + 1, "your") && word(object + 2, "control") {
+        object += 3;
+    }
+    let end = (object + 1..object + 40)
+        .find(|offset| cursor.peek_ahead(*offset).is_none_or(|raw| raw == "."))?;
+    Some((cursor.position() + object, cursor.position() + end))
+}
+
 /// `return ...`: a declared card target (counted heads are claimed by the
 /// card-target operand itself), the source or an anaphor, a resolution
 /// selection, or the shared zone change.
@@ -5534,6 +5573,29 @@ fn recognize_return_frame(
     inputs: &EffectFrameInputs<'_>,
     attempt_frame: &mut SequenceAttemptFrame,
 ) -> MachineResult<LocalEffectNode> {
+    if let Some((object, end)) = fronted_return_adjuncts(cursor) {
+        // `Return from your graveyard to the battlefield any number of
+        // target creature cards ...`: the heavy object follows its origin
+        // and destination. The same frame reads a view in the canonical
+        // order (`return OBJECT ADJUNCTS`), whose tokens are the same tokens
+        // reordered within the sentence; it must consume the whole sentence.
+        cursor.enter("effect.return.fronted-adjuncts");
+        let verb = cursor.position();
+        let tokens = cursor.token_slice(0, usize::MAX);
+        let mut reordered = tokens[..=verb].to_vec();
+        reordered.extend_from_slice(&tokens[object..end]);
+        reordered.extend_from_slice(&tokens[verb + 1..object]);
+        reordered.extend_from_slice(&tokens[end..]);
+        let mut view = cursor.with_tokens(&reordered);
+        attempt_frame.commit();
+        let node = recognize_return_frame(&mut view, inputs, attempt_frame)?;
+        cursor.require(
+            view.position() == end,
+            "the fronted origin and destination read with the whole object",
+        )?;
+        cursor.advance_to(end)?;
+        return Ok(node);
+    }
     if targeted_card_zone_move_starts(cursor) {
         return recognize_target_card_zone_change_effect(cursor)
             .map(LocalEffectNode::TargetCardZoneChange);

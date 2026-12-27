@@ -47,6 +47,11 @@ pub(in crate::oracle::canonical) enum SelectedPermanentAction {
     /// Each selected permanent moves to its owner's library, and every
     /// library that received one is shuffled (CR 701.24b, 400.3).
     ShuffleIntoOwnerLibrary,
+    /// Each selected permanent moves to the top or the bottom of its owner's
+    /// library (CR 400.3); each owner arranges their own cards (CR 401.4).
+    PutOnOwnerLibrary {
+        bottom: bool,
+    },
     /// Each selected permanent is destroyed (CR 701.8), without
     /// regeneration when the action says so (CR 701.19c).
     Destroy {

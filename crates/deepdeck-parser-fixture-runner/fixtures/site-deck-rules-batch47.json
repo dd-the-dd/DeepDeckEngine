@@ -1,0 +1,384 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "batch47/site-deck-rules",
+  "cases": [
+    {
+      "id": "real-dauthi-voidwalker",
+      "request": {
+        "cardName": "Dauthi Voidwalker",
+        "typeLine": "Creature — Dauthi Rogue",
+        "manaCost": "{B}{B}",
+        "oracleText": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-exile-with-two-time-counters",
+      "request": {
+        "cardName": "Test Hourglass",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If a card would be put into an opponent's graveyard from anywhere, instead exile it with two time counters on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-exiled-card-you-own-with-counter",
+      "request": {
+        "cardName": "Test Recall",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Choose an exiled card you own with a time counter on it. Put it into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-hand-with-counter",
+      "request": {
+        "cardName": "Test Misplaced Counter",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{U}",
+        "oracleText": "If a card would be put into an opponent's graveyard from anywhere, instead put it into its owner's hand with a void counter on it.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "replacement.departure.additional-action"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-beseech-the-mirror",
+      "request": {
+        "cardName": "Beseech the Mirror",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{B}{B}{B}",
+        "oracleText": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-free-cast-power-limit",
+      "request": {
+        "cardName": "Test Mirror Glimpse",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile the top card of your library. You may cast that card without paying its mana cost if that spell's mana value is 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-spell-limit-on-a-window",
+      "request": {
+        "cardName": "Test Late Mirror",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{U}",
+        "oracleText": "Exile the top card of your library. Until end of turn, you may cast that card without paying its mana cost if that spell's mana value is 2 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.permit.window"
+          }
+        ]
+      }
+    },
+    {
+      "id": "real-helm-of-obedience",
+      "request": {
+        "cardName": "Helm of Obedience",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{X}, {T}: Target opponent mills a card, then repeats this process until a creature card or X cards have been put into their graveyard this way, whichever comes first. If one or more creature cards were put into that graveyard this way, sacrifice this artifact and put one of them onto the battlefield under your control. X can't be 0.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-mill-until-land-or-three",
+      "request": {
+        "cardName": "Test Sifting Helm",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Target player mills a card, then repeats this process until a land card or three cards have been put into their graveyard this way, whichever comes first.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-whichever-after-one-stop",
+      "request": {
+        "cardName": "Test Lone Stop",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "{T}: Target player mills a card, then repeats this process until a land card has been put into their graveyard this way, whichever comes first.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.repeat-process.until.whichever"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-terminus-puts-creatures-under-owners-libraries",
+      "request": {
+        "cardName": "Terminus",
+        "typeLine": "Sorcery",
+        "manaCost": "{4}{W}{W}",
+        "oracleText": "Put all creatures on the bottom of their owners' libraries.\nMiracle {W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-put-opponents-nonland-permanents-on-top-of-owners-libraries",
+      "request": {
+        "cardName": "Library Lid Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Put all nonland permanents your opponents control on top of their owners' libraries.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-put-collection-on-a-named-players-library",
+      "request": {
+        "cardName": "Library Lid Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{3}{U}",
+        "oracleText": "Put all creatures on the bottom of target player's library.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "effect.put-on-library.owner-library"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-enlightened-confidant-returns-the-surveilled-card",
+      "request": {
+        "cardName": "Enlightened Confidant",
+        "typeLine": "Creature — Kor Cleric",
+        "manaCost": "{1}{W}",
+        "oracleText": "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-surveil-noncreature-nonland-card-returns-to-hand",
+      "request": {
+        "cardName": "Hindsight Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-optional-move-into-your-hand-restated",
+      "request": {
+        "cardName": "Town Greeter",
+        "typeLine": "Creature — Human Citizen",
+        "manaCost": "{1}{G}",
+        "oracleText": "When this creature enters, mill four cards. You may put a land card from among them into your hand. If you put a Town card into your hand this way, you gain 2 life. (To mill four cards, a player puts the top four cards of their library into their graveyard.)",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-restated-put-with-a-controller-relation",
+      "request": {
+        "cardName": "Hindsight Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}",
+        "oracleText": "Surveil 1. If you put a creature you control into your graveyard this way, you gain 2 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "condition.action-result.active-put.objects"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-agadeems-awakening-fronted-origin-distinct-mana-values",
+      "request": {
+        "cardName": "Agadeem's Awakening // Agadeem, the Undercrypt",
+        "typeLine": "Sorcery // Land",
+        "manaCost": null,
+        "oracleText": null,
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "499c2b20-e83e-40ff-919e-1d134ad50c0a:face-0",
+            "name": "Agadeem's Awakening",
+            "typeLine": "Sorcery",
+            "manaCost": "{X}{B}{B}{B}",
+            "oracleText": "Return from your graveyard to the battlefield any number of target creature cards that each have a different mana value X or less.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          },
+          {
+            "id": "499c2b20-e83e-40ff-919e-1d134ad50c0a:face-1",
+            "name": "Agadeem, the Undercrypt",
+            "typeLine": "Land",
+            "manaCost": "",
+            "oracleText": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.",
+            "power": null,
+            "toughness": null,
+            "loyalty": null
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-fronted-return-to-hand-distinct-mana-value",
+      "request": {
+        "cardName": "Recollection Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return from your graveyard to your hand any number of target artifact cards that each have a different mana value 3 or less.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "sibling-distinct-power-relative-without-fronting",
+      "request": {
+        "cardName": "Recollection Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return up to two target creature cards that each have a different power from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-distinct-toughness-has-no-set-atom",
+      "request": {
+        "cardName": "Recollection Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{2}{B}",
+        "oracleText": "Return up to two target creature cards that each have a different toughness from your graveyard to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "selector.relative-clause.distinct-property"
+          }
+        ]
+      }
+    }
+  ]
+}

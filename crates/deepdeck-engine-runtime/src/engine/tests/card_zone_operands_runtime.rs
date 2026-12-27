@@ -360,3 +360,143 @@ fn a_selection_from_the_milled_cards_puts_exactly_one_matching_card_into_hand() 
     );
     assert_eq!(player.life, life_before + 2);
 }
+
+/// Records who arranges each library; places the last offered card first.
+#[derive(Default)]
+struct ArrangeLastOffered {
+    arrangers: Vec<String>,
+}
+
+impl DecisionProvider for ArrangeLastOffered {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let arranges = request.options.iter().any(|action| {
+            action
+                .decisions
+                .keys()
+                .any(|key| key.starts_with("arrangeLibrary:"))
+        });
+        if arranges {
+            self.arrangers.push(request.player_id.clone());
+            return Ok(request.options.len().saturating_sub(1));
+        }
+        Ok(0)
+    }
+}
+
+#[test]
+fn terminus_puts_each_creature_under_its_owners_library_in_the_owners_order() {
+    // CR 401.4: the cards put on the bottom of a library at once are
+    // arranged by that library's owner, one placement at a time.
+    let rules = parsed_rules(
+        "Sorcery",
+        "Put all creatures on the bottom of their owners' libraries.\nMiracle {W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+    );
+    let rule = rule_of_kind(&rules, "spellAbility");
+    let effects = rule["effects"].clone();
+    assert_eq!(effects[0]["kind"], "moveCards", "{effects:#}");
+    assert_eq!(effects[0]["to"]["position"], "bottom");
+    assert_eq!(effects[0]["order"]["kind"], "ownerArranges");
+    let mut engine = test_engine(2);
+    let source = test_instance("terminus", test_definition("terminus", "Sorcery"), "player-0");
+    for (id, owner) in [("bear-a", 0), ("bear-b", 0), ("bear-c", 1)] {
+        let owner_id = format!("player-{owner}");
+        let creature = test_instance(id, test_definition(id, "Creature"), &owner_id);
+        engine.state.players[owner].battlefield.push(creature);
+    }
+    let land = test_instance("plains", test_definition("plains", "Land"), "player-0");
+    engine.state.players[0].battlefield.push(land);
+    let resident = test_instance("resident", test_definition("resident", "Instant"), "player-0");
+    engine.state.players[0].library.push(resident);
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let mut provider = ArrangeLastOffered::default();
+    execute_effects_at_resolution_start(
+        &mut engine,
+        &effects,
+        &stack_for(&source, &rule),
+        &mut BTreeMap::new(),
+        &mut BTreeMap::new(),
+        &mut provider,
+    )
+    .expect("every creature is put into its owner's library");
+    let library = |player: usize| {
+        engine.state.players[player]
+            .library
+            .iter()
+            .map(|card| card.instance_id.clone())
+            .collect::<Vec<_>>()
+    };
+    // Index 0 is the bottom: the owner placed the last offered card first,
+    // and the card already in the library stays above both.
+    assert_eq!(library(0), ["bear-b", "bear-a", "resident"]);
+    assert_eq!(library(1), ["bear-c"]);
+    assert_eq!(engine.state.players[0].battlefield.len(), 1);
+    // Only player-0 had two cards to arrange; a single card needs no choice.
+    assert_eq!(provider.arrangers, ["player-0"]);
+}
+
+/// Takes the option selecting the most cards (a surveil keeps nothing on top).
+struct SelectMostCards;
+
+impl DecisionProvider for SelectMostCards {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        let size = |action: &LegalAction| {
+            action
+                .decisions
+                .values()
+                .filter_map(Value::as_array)
+                .map(Vec::len)
+                .sum::<usize>()
+        };
+        (0..request.options.len())
+            .max_by_key(|index| size(&request.options[*index]))
+            .ok_or_else(|| EngineError::new(format!("{} offers no option", request.id)))
+    }
+}
+
+#[test]
+fn a_card_put_into_your_graveyard_by_surveil_is_the_one_that_card_returns() {
+    // CR 701.25a, 608.2c: `If you put a NOUN into your graveyard this way`
+    // restates the surveil's graveyard move; `that card` is the one card
+    // surveil 1 looked at.
+    let rules = parsed_rules(
+        "Sorcery",
+        "Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.",
+    );
+    let rule = rule_of_kind(&rules, "spellAbility");
+    for (top, returned) in [("insight", true), ("grizzly", false)] {
+        let mut engine = test_engine(2);
+        let source = test_instance("hindsight", test_definition("hindsight", "Sorcery"), "player-0");
+        let type_line = if returned { "Instant" } else { "Creature" };
+        let card = test_instance(top, test_definition(top, type_line), "player-0");
+        engine.state.players[0].library.push(card);
+        execute_effects_at_resolution_start(
+            &mut engine,
+            &rule["effects"],
+            &stack_for(&source, &rule),
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut SelectMostCards,
+        )
+        .expect("the surveil and its restated result resolve");
+        let in_hand = engine.state.players[0]
+            .hand
+            .iter()
+            .any(|card| card.instance_id == top);
+        let in_graveyard = engine.state.players[0]
+            .graveyard
+            .iter()
+            .any(|card| card.instance_id == top);
+        assert_eq!(in_hand, returned, "{top}: {:#}", rule["effects"]);
+        assert_eq!(in_graveyard, !returned, "{top}");
+    }
+}

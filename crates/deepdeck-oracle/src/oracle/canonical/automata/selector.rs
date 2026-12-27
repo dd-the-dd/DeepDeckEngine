@@ -665,16 +665,16 @@ impl RecognizedObjectQuery {
         match &self.relations.owner {
             None => Ok(self.excluding(self.predicate.clone())),
             Some(owner) => match owner.scope {
-                QuerySubjectScope::AbilityController | QuerySubjectScope::NotAbilityController => {
+                QuerySubjectScope::AbilityController
+                | QuerySubjectScope::NotAbilityController
+                | QuerySubjectScope::Player(_) => {
                     let owned = cursor.require_value(
                         self.owned_predicate.clone(),
                         "an ownership characteristic composed with the query",
                     )?;
                     Ok(self.excluding(owned))
                 }
-                QuerySubjectScope::OpponentOfAbilityController
-                | QuerySubjectScope::EventPlayer
-                | QuerySubjectScope::Player(_) => {
+                QuerySubjectScope::OpponentOfAbilityController | QuerySubjectScope::EventPlayer => {
                     Err(refuse_relation(cursor, owner, RelationVerb::Control))
                 }
             },
@@ -781,16 +781,35 @@ impl RecognizedObjectQuery {
         if let Some(caster) = &self.relations.caster {
             return Err(refuse_relation(cursor, caster, RelationVerb::Control));
         }
+        // An ownership relative to one related player (`target player
+        // owns`) has no collection ownership scope: it stays the `ownedBy`
+        // relation of the objects' predicate (CR 108.3).
+        let related_owner = matches!(
+            self.relations.owner_scope(),
+            Some(QuerySubjectScope::Player(_))
+        );
+        let predicate = if related_owner {
+            cursor.require_value(
+                self.owned_predicate.clone(),
+                "an ownership relation composed with the query",
+            )?
+        } else {
+            self.predicate.clone()
+        };
         Ok(RelatedObjectQueryNode {
             objects: super::ObjectQueryNode {
-                predicate: self.excluding(self.predicate.clone()),
+                predicate: self.excluding(predicate),
                 controller: self
                     .relations
                     .controller_scope()
                     .map(object_controller_scope),
                 exclude_source: false,
             },
-            ownership: self.relations.owner_scope().map(object_ownership_scope),
+            ownership: if related_owner {
+                None
+            } else {
+                self.relations.owner_scope().map(object_ownership_scope)
+            },
         })
     }
 
@@ -1547,6 +1566,39 @@ fn recognize_object_query_frame_from(
                         scope: PostnominalQualifierScope::WholeQuery,
                     });
                     ObjectQueryState::ReadPostnominalQualifier
+                } else if let Some(width) = distinct_property_relative_at(cursor) {
+                    // `that each have a different mana value X or less`: no
+                    // two members share the property (a constraint over the
+                    // chosen set), and a following comparison states the
+                    // same property of every member (CR 202.3).
+                    cursor.enter("selector.relative-clause.distinct-property");
+                    cursor.require(
+                        frame.branch_has_plural_surface.last() == Some(&true),
+                        "a plural head before a distributive `each`",
+                    )?;
+                    cursor.advance_to(cursor.position() + width)?;
+                    let (distinct, property) = recognize_singular_distinct_property(cursor)?;
+                    frame.postnominal_qualifiers.push(PostnominalQualifier {
+                        predicate: SelectorPredicate::Qualifier(
+                            super::ObjectQualifier::DistinctValues(distinct),
+                        ),
+                        scope: PostnominalQualifierScope::WholeQuery,
+                    });
+                    if let Some(property) = property
+                        && comparison_tail_starts(cursor)
+                    {
+                        cursor.enter("selector.relative-clause.distinct-property.comparison");
+                        let predicate = recognize_admitted_property_comparison_tail(
+                            cursor,
+                            property,
+                            context.comparison_admission(),
+                        )?;
+                        frame.postnominal_qualifiers.push(PostnominalQualifier {
+                            predicate,
+                            scope: PostnominalQualifierScope::WholeQuery,
+                        });
+                    }
+                    ObjectQueryState::ReadPostnominalQualifier
                 } else if let Some((width, distributive)) = possessed_property_relative_at(cursor) {
                     // `that has power 2 or less`, `that each have mana value
                     // X or less`, `that each have a basic land type`: a
@@ -1838,11 +1890,22 @@ fn recognize_object_query_frame_from(
                 // is also the `ownedBy` characteristic of the same objects.
                 // Both readings compose here, once; the parent's projection
                 // chooses the one its consumer represents.
-                let owned_predicate = match frame.relations.owner_scope() {
+                let owned_atom = match frame.relations.owner_scope() {
                     Some(
                         scope @ (QuerySubjectScope::AbilityController
                         | QuerySubjectScope::NotAbilityController),
-                    ) => {
+                    ) => Some(SelectorPredicate::OwnedByAbilityController {
+                        negated: scope == QuerySubjectScope::NotAbilityController,
+                    }),
+                    // `all artifacts target player owns` (CR 108.3): the
+                    // ownership relation to one related player.
+                    Some(QuerySubjectScope::Player(player)) => Some(SelectorPredicate::Relation(
+                        super::ObjectRelation::OwnedBy(player),
+                    )),
+                    _ => None,
+                };
+                let owned_predicate = match owned_atom {
+                    Some(atom) => {
                         let mut qualifiers = frame.postnominal_qualifiers.clone();
                         let index = frame
                             .owner_qualifier_index
@@ -1851,9 +1914,7 @@ fn recognize_object_query_frame_from(
                         qualifiers.insert(
                             index,
                             PostnominalQualifier {
-                                predicate: SelectorPredicate::OwnedByAbilityController {
-                                    negated: scope == QuerySubjectScope::NotAbilityController,
-                                },
+                                predicate: atom,
                                 scope: PostnominalQualifierScope::WholeQuery,
                             },
                         );
@@ -1943,9 +2004,10 @@ fn retain_player_relation(
     relation: ReadRelation,
 ) -> MachineResult<()> {
     // A related player (`target opponent`, `its controller`) is read for
-    // control only (CR 108.4); its ownership and casting readings have no
-    // representation yet and fail at their verb.
-    if matches!(relation.scope, QuerySubjectScope::Player(_)) && verb != RelationVerb::Control {
+    // control (CR 108.4) and ownership (CR 108.3: `all artifacts target
+    // player owns`, the `ownedBy` relation to that player); its casting
+    // reading has no representation yet and fails at its verb.
+    if matches!(relation.scope, QuerySubjectScope::Player(_)) && verb == RelationVerb::Cast {
         return Err(refuse_relation(cursor, &relation, RelationVerb::Control));
     }
     let slot = frame.relations.slot_mut(verb);
@@ -3128,7 +3190,7 @@ fn object_ownership_scope(scope: QuerySubjectScope) -> ObjectOwnershipScope {
         }
         QuerySubjectScope::EventPlayer => ObjectOwnershipScope::EventPlayer,
         QuerySubjectScope::Player(_) => {
-            unreachable!("a related player is refused for ownership when its relation is read")
+            unreachable!("a related owner stays the `ownedBy` relation of the predicate")
         }
     }
 }
@@ -3618,6 +3680,64 @@ fn possessed_property_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<(usi
     let property = verb + 1;
     (numeric_property_starts_at(cursor, property) || basic_land_type_phrase_at(cursor, property))
         .then_some((property, distributive))
+}
+
+/// `that|which each have a different` before a singular property: the
+/// width through `different`. Lexical lookahead only.
+fn distinct_property_relative_at(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    ((word(0, "that") || word(0, "which"))
+        && word(1, "each")
+        && word(2, "have")
+        && word(3, "a")
+        && word(4, "different")
+        && (word(5, "name") || numeric_property_starts_at(cursor, 5)))
+    .then_some(5)
+}
+
+/// The singular property after `a different` (`name`, `mana value`,
+/// `power`): the property no two members share, and the numeric property a
+/// following comparison reads. `toughness` has no distinct-value atom.
+fn recognize_singular_distinct_property(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<(super::DistinctProperty, Option<SelectorNumericProperty>)> {
+    let word = |cursor: &OracleTokenCursor<'_>, offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    if word(cursor, 0, "name") {
+        cursor.consume("name")?;
+        return Ok((super::DistinctProperty::Name, None));
+    }
+    if word(cursor, 0, "power") {
+        cursor.consume("power")?;
+        return Ok((super::DistinctProperty::Power, Some(SelectorNumericProperty::Power)));
+    }
+    if word(cursor, 0, "mana") && word(cursor, 1, "value") {
+        cursor.consume_phrase(&["mana", "value"])?;
+        return Ok((
+            super::DistinctProperty::ManaValue,
+            Some(SelectorNumericProperty::ManaValue),
+        ));
+    }
+    Err(cursor.fail("`name`, `power` or `mana value` after `a different`"))
+}
+
+/// The start of a numeric comparison tail (`X or less`, `3 or greater`,
+/// `less than or equal to ...`, `equal to ...`). Lexical lookahead only.
+fn comparison_tail_starts(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek().is_some_and(|raw| {
+        raw.eq_ignore_ascii_case("x")
+            || ["less", "greater", "equal"]
+                .iter()
+                .any(|word| raw.eq_ignore_ascii_case(word))
+            || super::super::parse_number_word(raw).is_some()
+    })
 }
 
 /// `and` before another relative clause of the same head (`that isn't all

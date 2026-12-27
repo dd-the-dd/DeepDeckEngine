@@ -37,6 +37,10 @@ fn parse_companion_keyword(input: &AbilityInput<'_>) -> MachineResult<CanonicalR
             },
             "satisfies": lower(&cursor, requirement)?,
         }),
+        CompanionCondition::DistinctNames { scope } => json!({
+            "kind": "distinctCardNames",
+            "where": lower(&cursor, scope)?,
+        }),
         CompanionCondition::MinimumDeckSizeExtra(count) => json!({
             "kind": "minimumDeckSizeExtra",
             "count": { "kind": "integer", "value": count },

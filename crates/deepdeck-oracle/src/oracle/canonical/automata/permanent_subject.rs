@@ -1251,6 +1251,9 @@ pub(in crate::oracle::canonical) fn action_result_object(
         LocalEffectNode::MillCards(mill) if mill.count == one => {
             Some(result(card(), Some(ActionResultVerb::Milled)))
         }
+        // `Surveil 1` (CR 701.25a): the one card its performer looked at,
+        // in whichever part of the partition they put it.
+        LocalEffectNode::Surveil(surveil) if surveil.count == one => Some(result(card(), None)),
         LocalEffectNode::CardAction(CardActionNode::Reveal(operand)) => {
             singular_card_operand(operand).map(|predicate| {
                 result(

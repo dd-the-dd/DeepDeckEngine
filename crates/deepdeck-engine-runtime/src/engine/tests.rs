@@ -21336,3 +21336,6 @@ mod day_night_runtime;
 
 #[path = "tests/site_card_primitives_b3_runtime.rs"]
 mod site_card_primitives_b3_runtime;
+
+#[path = "tests/site_card_primitives_runtime.rs"]
+mod site_card_primitives_runtime;

@@ -2718,11 +2718,23 @@ impl CardCollectionMemory {
             HiddenCardSourceNode::Created(_) => {
                 return Err(cursor.fail("created cards lowered by their own creation"));
             }
-            HiddenCardSourceNode::Zone { zone, owner } => {
+            // `an exiled card an opponent owns` (CR 406.1): the same public
+            // zone of every player of the population, read as one bound
+            // collection the choice is made from.
+            HiddenCardSourceNode::Zone {
+                zone,
+                owner: CardZoneOwnerNode::Players(players),
+            } => {
                 cursor.require(
-                    !matches!(owner, CardZoneOwnerNode::Players(_)),
-                    "one player's zone to choose from",
+                    matches!(zone, CardZoneName::Graveyard | CardZoneName::Exile),
+                    "a public zone of several players to choose from",
                 )?;
+                (
+                    json!({"kind":zone.ir_name(), "players":lower_player_set_reference(*players)}),
+                    Some(*zone),
+                )
+            }
+            HiddenCardSourceNode::Zone { zone, owner } => {
                 let player = self.zone_owner_player(&cursor, owner, target_decisions)?;
                 (json!({"kind":zone.ir_name(), "player":player}), Some(*zone))
             }
@@ -2755,10 +2767,21 @@ impl CardCollectionMemory {
         }
         let id = fresh("chosenHiddenCards", &mut self.next_selection);
         self.allocated_ids.insert(id.clone());
-        let mut choose = json!({"kind":"chooseCards", "id":id, "player":controller(),
-            "candidates":{"kind":"cards", "zone":zone,
-                "where":lower_card_object_predicate(&choice.predicate)},
-            "minimum":minimum, "maximum":maximum});
+        let filter = lower_card_object_predicate(&choice.predicate);
+        let mut choose = if zone.get("players").is_some() {
+            // Several players' zones: the bound collection of the shared
+            // runtime reader, which binds each card's instance status.
+            let mut from = json!({"kind":"cardsInZone", "zone":zone});
+            if !filter.is_null() {
+                from["where"] = filter;
+            }
+            json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "from":from, "minimum":minimum, "maximum":maximum})
+        } else {
+            json!({"kind":"chooseCards", "id":id, "player":controller(),
+                "candidates":{"kind":"cards", "zone":zone, "where":filter},
+                "minimum":minimum, "maximum":maximum})
+        };
         if choice.random {
             choose["selection"] = json!({"kind":"random"});
         }
@@ -3341,6 +3364,17 @@ impl CardCollectionMemory {
         }
         if let Some(increase) = &permit.cost_increase {
             cast["castCostIncrease"] = lower_cast_cost_increase(cursor, increase)?;
+        }
+        if let Some(limit) = &permit.spell_limit {
+            // `if that spell's mana value is 4 or less` (CR 601.2): only a
+            // resulting spell the limit admits is offered; a land play is
+            // no spell for it to limit.
+            cursor.enter("lower.card-action.resolution-cast.spell-limit");
+            cursor.require(!play_lands, "a limit on a cast spell, not a played land")?;
+            cast["spellWhere"] = cursor.require_value(
+                lower_spell_object_predicate(limit),
+                "a resulting-spell limit the stack filters read",
+            )?;
         }
         if matches!(
             permit.cards,
@@ -3941,6 +3975,10 @@ impl CardCollectionMemory {
                 cursor.require(
                     permit.origin.is_none(),
                     "a stated origin only for a cast while the effect resolves",
+                )?;
+                cursor.require(
+                    permit.spell_limit.is_none(),
+                    "a resulting-spell limit only on a cast while the effect resolves",
                 )?;
                 // A window permission is a player's later choice to cast;
                 // a substituted cost has no runtime on it yet.
