@@ -150,7 +150,7 @@
         "cardName": "Detective's Phoenix",
         "typeLine": "Enchantment Creature — Phoenix",
         "manaCost": "{2}{R}",
-        "oracleText": "Flying, haste\nBestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard. If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast Detective's Phoenix from your graveyard using its bestow ability.",
+        "oracleText": "Bestow—{R}, Collect evidence 6. (To pay this bestow cost, pay {R} and exile cards with total mana value 6 or greater from your graveyard.)\nFlying, haste\nEnchanted creature gets +2/+2 and has flying and haste.\nYou may cast this card from your graveyard using its bestow ability.",
         "layout": "normal",
         "faces": []
       },

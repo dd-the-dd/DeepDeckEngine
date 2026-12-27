@@ -409,7 +409,8 @@ impl GameEngine {
                     // permission applies only during that player's next turn
                     // (CR 500.1); a player who takes no more turns is never
                     // permitted.
-                    let during_next_turn = value_kind(&effect["duration"]) == Some("duringNextTurn");
+                    let during_next_turn =
+                        value_kind(&effect["duration"]) == Some("duringNextTurn");
                     let starts_on_turn = if during_next_turn {
                         match self.next_turn_number_for_player(&player_id) {
                             Some(turn) => Some(turn),

@@ -573,9 +573,9 @@ fn read_condition_atom(
     // set (`inherit_created_tokens`, CR 111.1, 608.2c). Read before the
     // controller's history, whose `you didn't VERB` reads another record.
     if super::created_tokens_condition_starts(cursor) {
-        let produced = context.program.is_some_and(|program| {
-            program.effects.frame.inherited_created_tokens.is_some()
-        });
+        let produced = context
+            .program
+            .is_some_and(|program| program.effects.frame.inherited_created_tokens.is_some());
         return super::recognize_created_tokens_condition_atom(cursor, produced);
     }
     // Compare: the excess damage an earlier damage action of the program

@@ -523,7 +523,9 @@ impl GameEngine {
         let mut total = 0;
         for id in &selected {
             if source_instance_id == Some(id.as_str()) {
-                return Err(EngineError::new("a spell cannot exile itself to pay its cost"));
+                return Err(EngineError::new(
+                    "a spell cannot exile itself to pay its cost",
+                ));
             }
             total += values
                 .iter()

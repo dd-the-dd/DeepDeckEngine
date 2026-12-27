@@ -4075,7 +4075,8 @@ fn recognize_effect_sequence_attempt_scoped(
                             cursor.enter("sequence.reminder-text");
                             skip_balanced_parenthetical(cursor)?;
                         }
-                        if !memory.effects.is_empty() && super::deferred_rounding_sentence_starts(cursor)
+                        if !memory.effects.is_empty()
+                            && super::deferred_rounding_sentence_starts(cursor)
                         {
                             // `Round up each time.` (CR 107.1a): the rounding
                             // every earlier half of the program already read

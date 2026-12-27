@@ -628,7 +628,9 @@ const DEFERRED_ROUNDING_WIDTH: usize = 5;
 
 /// The rounding a `Round up|down each time.` sentence at the start of
 /// `tokens` states, if one does.
-fn deferred_rounding_at(tokens: &[crate::oracle::model::RecognizedEntity]) -> Option<NumericRounding> {
+fn deferred_rounding_at(
+    tokens: &[crate::oracle::model::RecognizedEntity],
+) -> Option<NumericRounding> {
     let words = tokens.get(..DEFERRED_ROUNDING_WIDTH)?;
     let word = |index: usize, expected: &str| words[index].raw.eq_ignore_ascii_case(expected);
     if !(word(0, "round") && word(2, "each") && word(3, "time") && words[4].raw == ".") {

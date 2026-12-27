@@ -673,10 +673,11 @@ pub(in crate::oracle::canonical) fn casting_keyword_named_at(
     lexemes()
         .iter()
         .find(|(_, lexeme)| {
-            lexeme
-                .iter()
-                .enumerate()
-                .all(|(offset, word)| cursor.peek_ahead(offset).is_some_and(|raw| raw.eq_ignore_ascii_case(word)))
+            lexeme.iter().enumerate().all(|(offset, word)| {
+                cursor
+                    .peek_ahead(offset)
+                    .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+            })
         })
         .map(|(definition, lexeme)| (definition.keyword, lexeme.len()))
 }
@@ -868,6 +869,8 @@ fn composite_bestow_reminders(
                     format!("{reminder} {payment}"),
                 ]
             })
+            // The printed card states only how to pay the cost.
+            .chain(std::iter::once(payment.clone()))
             .collect(),
     )
 }

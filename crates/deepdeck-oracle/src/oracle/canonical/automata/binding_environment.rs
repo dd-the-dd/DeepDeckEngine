@@ -402,9 +402,9 @@ fn attachment_host_selector(condition: &super::ConditionNode) -> Option<TargetSe
     match condition {
         super::BooleanConditionNode::Atom(super::ConditionAtom::ObjectSatisfies(node)) => {
             match &node.object {
-                super::ConditionObjectReference::Permanent(PermanentEffectReference::Source(
-                    _,
-                )) => attached_anchor_selector(&node.predicate),
+                super::ConditionObjectReference::Permanent(PermanentEffectReference::Source(_)) => {
+                    attached_anchor_selector(&node.predicate)
+                }
                 _ => None,
             }
         }

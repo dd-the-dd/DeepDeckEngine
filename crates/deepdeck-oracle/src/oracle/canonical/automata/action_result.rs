@@ -1915,8 +1915,7 @@ fn created_tokens_condition_width(cursor: &OracleTokenCursor<'_>) -> Option<(usi
     if word(0).as_deref() != Some("you") {
         return None;
     }
-    let (negated, mut offset) = match (word(1).as_deref(), word(2).as_deref(), word(3).as_deref())
-    {
+    let (negated, mut offset) = match (word(1).as_deref(), word(2).as_deref(), word(3).as_deref()) {
         (Some("created"), _, _) => (false, 2),
         (Some("didn't"), Some("create"), _) => (true, 3),
         (Some("did"), Some("not"), Some("create")) => (true, 4),

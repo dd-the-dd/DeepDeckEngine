@@ -64,7 +64,9 @@ fn engine_with_graveyard(cards: &[(&str, &str)]) -> GameEngine {
 
 #[test]
 fn a_bestow_ability_admits_only_a_collect_evidence_additional_cost() {
-    assert!(bestow_additional_costs_supported(&json!({"kind":"bestow","manaCost":"{1}{G}"})));
+    assert!(bestow_additional_costs_supported(
+        &json!({"kind":"bestow","manaCost":"{1}{G}"})
+    ));
     assert!(bestow_additional_costs_supported(&evidence_bestow(6)));
     assert!(!bestow_additional_costs_supported(&json!({
         "kind": "bestow", "manaCost": "{R}", "costs": [],
@@ -73,14 +75,16 @@ fn a_bestow_ability_admits_only_a_collect_evidence_additional_cost() {
         "kind": "bestow", "manaCost": "{R}", "costs": [{ "kind": "forage" }],
     })));
     assert_eq!(
-        bestow_keyword_exile_cost(&evidence_bestow(6)).and_then(|cost| integer_value(&cost["minimum"])),
+        bestow_keyword_exile_cost(&evidence_bestow(6))
+            .and_then(|cost| integer_value(&cost["minimum"])),
         Some(6)
     );
 }
 
 #[test]
 fn a_bestowed_cast_exiles_the_declared_evidence_and_a_creature_cast_pays_nothing() {
-    let mut engine = engine_with_graveyard(&[("evidence-a", "{2}{R}{R}"), ("evidence-b", "{1}{U}")]);
+    let mut engine =
+        engine_with_graveyard(&[("evidence-a", "{2}{R}{R}"), ("evidence-b", "{1}{U}")]);
     let mut phoenix = definition("phoenix", "Enchantment Creature - Phoenix", "{2}{R}");
     phoenix.rules = vec![json!({
         "kind": "keywordAbility", "source": { "kind": "self" }, "ability": evidence_bestow(6),
@@ -103,7 +107,10 @@ fn a_bestowed_cast_exiles_the_declared_evidence_and_a_creature_cast_pays_nothing
     );
     let paid = BTreeMap::from([
         ("useBestow".to_string(), json!(true)),
-        (BESTOW_EXILE_DECISION.to_string(), json!(["evidence-a", "evidence-b"])),
+        (
+            BESTOW_EXILE_DECISION.to_string(),
+            json!(["evidence-a", "evidence-b"]),
+        ),
     ]);
     engine
         .apply_bestow_keyword_costs("player-0", &phoenix, Some("phoenix"), &paid)

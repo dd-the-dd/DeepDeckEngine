@@ -166,10 +166,9 @@ fn recognize_draw_action_attempt(
             .ok_or_else(|| cursor.fail("the deferred `a number of` determiner"))?;
         cursor.enter("effect.draw-cards.deferred-quantity.cards");
         cursor.consume("cards")?;
-        let count = read_with_unbound_acting_player(cursor, form, |cursor| {
-            opened.close(cursor, None)
-        })
-        .map_err(DrawCardsEffectParseFailure::UnsupportedGrammar)?;
+        let count =
+            read_with_unbound_acting_player(cursor, form, |cursor| opened.close(cursor, None))
+                .map_err(DrawCardsEffectParseFailure::UnsupportedGrammar)?;
         cursor.enter("effect.draw-cards.equal-expression.complete");
         return Ok(DrawCardsEffectNode {
             player: LocalPlayerReference::Controller,

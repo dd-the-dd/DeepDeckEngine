@@ -645,10 +645,12 @@ fn read_line(
     let mut variable_count = None;
     match template.parameter {
         KeywordTemplateParameter::None => {}
-        KeywordTemplateParameter::Count => match read_count_or_variable(cursor, text, template.variable.is_some())? {
-            TemplateCount::Literal(count) => arguments.count = Some(count),
-            TemplateCount::Variable(definition) => variable_count = Some(definition),
-        },
+        KeywordTemplateParameter::Count => {
+            match read_count_or_variable(cursor, text, template.variable.is_some())? {
+                TemplateCount::Literal(count) => arguments.count = Some(count),
+                TemplateCount::Variable(definition) => variable_count = Some(definition),
+            }
+        }
         KeywordTemplateParameter::ManaCost if cursor.peek() == Some("\u{2014}") => {
             arguments.cost = Some(read_cost_sequence(cursor, template, text)?);
         }

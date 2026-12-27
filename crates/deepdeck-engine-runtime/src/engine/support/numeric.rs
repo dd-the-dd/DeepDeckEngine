@@ -47,9 +47,7 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         Some("countAttackingCreatures") => player_reference_supported(&expression["player"]),
         Some("countBoundObjects") => {
             expression["binding"].is_string()
-                && expression
-                    .get("absentIsZero")
-                    .is_none_or(Value::is_boolean)
+                && expression.get("absentIsZero").is_none_or(Value::is_boolean)
         }
         Some("countDecisionCardsMatching") => {
             expression["decisionId"].is_string() && card_filter_supported(&expression["where"])

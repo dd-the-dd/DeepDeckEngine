@@ -830,7 +830,10 @@ fn lower_casting_keyword(
                 }
             }
             let mana = cursor.require_value(mana, "a bestow cost with a mana payment")?;
-            cursor.require(!costs.is_empty(), "a bestow cost sequence with a nonmana payment")?;
+            cursor.require(
+                !costs.is_empty(),
+                "a bestow cost sequence with a nonmana payment",
+            )?;
             json!({ "kind": "bestow", "manaCost": mana, "costs": costs })
         }
         // The runtime owns blitz's haste, dies-draw and delayed sacrifice

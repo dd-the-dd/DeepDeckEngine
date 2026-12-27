@@ -53,6 +53,12 @@ fn has_adventure_predicate_reads_the_linked_adventure_spell_part() {
         DefinitionView::new(&adventurer),
         &predicate,
     ));
-    assert!(!matches_object_predicate(DefinitionView::new(&omen), &predicate));
-    assert!(!matches_object_predicate(DefinitionView::new(&plain), &predicate));
+    assert!(!matches_object_predicate(
+        DefinitionView::new(&omen),
+        &predicate
+    ));
+    assert!(!matches_object_predicate(
+        DefinitionView::new(&plain),
+        &predicate
+    ));
 }

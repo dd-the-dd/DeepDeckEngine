@@ -1,7 +1,7 @@
 //! Declarations a card's targeting and permanent keywords expand into.
 
-use super::super::super::*;
 use super::super::super::keyword_actions;
+use super::super::super::*;
 use declaration_result::DeclarationReadFailure as Failure;
 
 impl GameEngine {
@@ -152,44 +152,45 @@ impl GameEngine {
             // value exile (`Bestow—{R}, Collect evidence 6`) declares each
             // minimal graveyard selection; the card being cast is on the
             // stack by then (CR 601.2a) and is never one of them.
-            let evidence_selections = match keyword_actions::bestow_keyword_exile_cost(bestow_ability) {
-                Some(cost) => {
-                    let Some(minimum) = integer_value(&cost["minimum"]) else {
-                        return Err(Failure::GrammarRejected);
-                    };
-                    let cards = self
-                        .state
-                        .players
-                        .iter()
-                        .find(|player| player.id == controller_id)
-                        .map(|player| {
-                            player
-                                .graveyard
-                                .iter()
-                                .filter(|candidate| {
-                                    casting_source.is_none_or(|source| {
-                                        source.instance_id != candidate.instance_id
-                                    }) && cost.get("where").is_none_or(|filter| {
-                                        matches_card_filter(&candidate.definition, filter)
+            let evidence_selections =
+                match keyword_actions::bestow_keyword_exile_cost(bestow_ability) {
+                    Some(cost) => {
+                        let Some(minimum) = integer_value(&cost["minimum"]) else {
+                            return Err(Failure::GrammarRejected);
+                        };
+                        let cards = self
+                            .state
+                            .players
+                            .iter()
+                            .find(|player| player.id == controller_id)
+                            .map(|player| {
+                                player
+                                    .graveyard
+                                    .iter()
+                                    .filter(|candidate| {
+                                        casting_source.is_none_or(|source| {
+                                            source.instance_id != candidate.instance_id
+                                        }) && cost.get("where").is_none_or(|filter| {
+                                            matches_card_filter(&candidate.definition, filter)
+                                        })
                                     })
-                                })
-                                .map(|candidate| {
-                                    (
-                                        candidate.instance_id.clone(),
-                                        mana_value(&candidate.definition),
-                                    )
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
-                    Some(keyword_actions::minimal_total_mana_value_selections(
-                        &cards,
-                        minimum,
-                        MAX_DECLARATION_OPTIONS,
-                    ))
-                }
-                None => None,
-            };
+                                    .map(|candidate| {
+                                        (
+                                            candidate.instance_id.clone(),
+                                            mana_value(&candidate.definition),
+                                        )
+                                    })
+                                    .collect::<Vec<_>>()
+                            })
+                            .unwrap_or_default();
+                        Some(keyword_actions::minimal_total_mana_value_selections(
+                            &cards,
+                            minimum,
+                            MAX_DECLARATION_OPTIONS,
+                        ))
+                    }
+                    None => None,
+                };
             let candidates = self
                 .target_candidates(
                     controller_id,

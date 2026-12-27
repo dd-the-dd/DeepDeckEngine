@@ -106,7 +106,9 @@ fn lower_keyword_cost_parts_with(
                 && chosen.action == ChosenXAction::Discard
                 && chosen.amount == ChosenObjectsAmount::AnnouncedX
                 && !chosen.exclude_source
-                && chosen.zone.is_none_or(|zone| zone == PaymentOriginZone::Hand) =>
+                && chosen
+                    .zone
+                    .is_none_or(|zone| zone == PaymentOriginZone::Hand) =>
         {
             let PaymentObjectFilter::Cards(filter) = &chosen.filter else {
                 return Err(cursor.fail("cards of the caster's hand a keyword discard pays"));

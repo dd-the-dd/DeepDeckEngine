@@ -24,8 +24,11 @@ pub(in crate::oracle::canonical) fn parse_promoted_flashback(
     cursor.enter("keyword.flashback.cost-support");
     // `Flashback {X}{U}`: the X the spell announces (CR 107.3); the card
     // composition proves the face announces it.
-    let cost =
-        lower_keyword_cost_sequence_with(&cursor, &flashback.costs, KeywordCostX::AnnouncedBySpell)?;
+    let cost = lower_keyword_cost_sequence_with(
+        &cursor,
+        &flashback.costs,
+        KeywordCostX::AnnouncedBySpell,
+    )?;
     cursor.require(
         matches!(
             cost["kind"].as_str(),
