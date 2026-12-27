@@ -28,6 +28,7 @@
 //! semantics (the payer chooses; an unpayable cost counts as not paid).
 use super::super::{MachineResult, OracleTokenCursor};
 use super::source_sacrifice::atomic_action::ActingSubject;
+use crate::oracle::syntax::{NameResolutionFailure, ResolvedNameLink};
 use super::{
     BoundPlayerReference, ConditionContext, ConditionNode, ConditionScope, CostListGrammar,
     CostSequenceNode, DamageRecipientNode, LocalEffectNode, LocalPlayerReference,
@@ -93,6 +94,17 @@ pub(in crate::oracle::canonical) enum UnlessClauseNode {
     },
     /// The guarded actions happen unless the condition holds at resolution.
     Condition(ConditionNode),
+    /// `unless PAYER has SOURCE deal N damage to them` (CR 118.12): the
+    /// payer may choose to have the ability's own source deal `amount`
+    /// damage to them; the guarded actions happen unless that damage
+    /// instruction is actually performed. It is no cost of the resolution
+    /// cost program: the lowering offers the instruction to the payer as
+    /// their own (`offerAction`) and runs the guarded actions when it is
+    /// declined or not performed.
+    CausedDamage {
+        payer: UnlessPayerNode,
+        amount: super::NumericExpression,
+    },
 }
 
 /// One `unless` frame over the actions `first_effect..end_effect` of the
@@ -111,34 +123,39 @@ impl UnlessFrameNode {
             effect_index: binding.effect_index + offset,
             ..binding
         };
+        let shift_payer = |payer: UnlessPayerNode| match payer {
+            UnlessPayerNode::Controller => UnlessPayerNode::Controller,
+            UnlessPayerNode::ControllerOf(binding) => {
+                UnlessPayerNode::ControllerOf(shift_target(binding))
+            }
+            UnlessPayerNode::BoundPlayer(binding) => {
+                UnlessPayerNode::BoundPlayer(PlayerTargetBinding {
+                    effect_index: binding.effect_index + offset,
+                })
+            }
+            UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
+            UnlessPayerNode::Performer => UnlessPayerNode::Performer,
+            UnlessPayerNode::ActingPlayer => UnlessPayerNode::ActingPlayer,
+            UnlessPayerNode::Bound(reference) => {
+                UnlessPayerNode::Bound(shift_bound_player(reference, offset))
+            }
+            UnlessPayerNode::EventStackObjectController => {
+                UnlessPayerNode::EventStackObjectController
+            }
+        };
         let clause = match self.clause {
             UnlessClauseNode::Payment {
                 payer,
                 cost,
                 alternatives,
             } => UnlessClauseNode::Payment {
-                payer: match payer {
-                    UnlessPayerNode::Controller => UnlessPayerNode::Controller,
-                    UnlessPayerNode::ControllerOf(binding) => {
-                        UnlessPayerNode::ControllerOf(shift_target(binding))
-                    }
-                    UnlessPayerNode::BoundPlayer(binding) => {
-                        UnlessPayerNode::BoundPlayer(PlayerTargetBinding {
-                            effect_index: binding.effect_index + offset,
-                        })
-                    }
-                    UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
-                    UnlessPayerNode::Performer => UnlessPayerNode::Performer,
-                    UnlessPayerNode::ActingPlayer => UnlessPayerNode::ActingPlayer,
-                    UnlessPayerNode::Bound(reference) => {
-                        UnlessPayerNode::Bound(shift_bound_player(reference, offset))
-                    }
-                    UnlessPayerNode::EventStackObjectController => {
-                        UnlessPayerNode::EventStackObjectController
-                    }
-                },
+                payer: shift_payer(payer),
                 cost,
                 alternatives,
+            },
+            UnlessClauseNode::CausedDamage { payer, amount } => UnlessClauseNode::CausedDamage {
+                payer: shift_payer(payer),
+                amount,
             },
             condition @ UnlessClauseNode::Condition(_) => condition,
         };
@@ -340,6 +357,18 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
     cursor: &mut OracleTokenCursor<'_>,
     guarded: &UnlessGuardedActions,
 ) -> MachineResult<UnlessClauseNode> {
+    recognize_named_unless_clause(cursor, guarded, &[], None)
+}
+
+/// [`recognize_guarded_unless_clause`] with the card's name links, which a
+/// caused-damage payment reads to name the ability's source (`unless its
+/// controller has Lava Blister deal 6 damage to them`).
+pub(in crate::oracle::canonical) fn recognize_named_unless_clause(
+    cursor: &mut OracleTokenCursor<'_>,
+    guarded: &UnlessGuardedActions,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<UnlessClauseNode> {
     let player = guarded.player;
     let quantified_subject = guarded.quantified_subject;
     let performed_subject = guarded.performed_subject;
@@ -353,17 +382,19 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
     };
     // `you` pays only when a payment action conjugated for it follows; any
     // other clause is a state condition of the one condition language.
+    let payment_starts = |trial: &OracleTokenCursor<'_>, form: ActingSubject| {
+        conjugated_payment_action_starts(trial, form) || caused_damage_payment_starts(trial, form)
+    };
     let you_pay = word(cursor, 0, "you") && {
         let mut trial = cursor.clone();
-        trial.consume("you").is_ok()
-            && conjugated_payment_action_starts(&trial, ActingSubject::CONTROLLER)
+        trial.consume("you").is_ok() && payment_starts(&trial, ActingSubject::CONTROLLER)
     };
     // `that NOUN's controller` (S3's shared performer head) pays only when
     // a payment action conjugated for it follows, like `you`.
     let related_payer = object_related_player_head_length(cursor).is_some_and(|length| {
         let mut trial = cursor.clone();
         trial.advance_to(trial.position() + length).is_ok()
-            && conjugated_payment_action_starts(&trial, ActingSubject::THIRD_SINGULAR)
+            && payment_starts(&trial, ActingSubject::THIRD_SINGULAR)
     });
     // A quantified player of the shared player grammar (`an opponent`, `a
     // player`, `any player`, `each opponent`) followed by a payment
@@ -515,6 +546,16 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
             "an `unless` payer (`you`, `its controller`, a bound `that player`) or a state condition",
         ));
     };
+    if caused_damage_payment_starts(cursor, form) {
+        let amount = recognize_caused_damage_payment(cursor, form, name_links, name_failure)?;
+        cursor.enter("sequence.unless.caused-damage.payer");
+        cursor.require(
+            payer != UnlessPayerNode::QuantifiedPlayer,
+            "one payer of a caused-damage `unless` (each player of a population, CR 101.4; unsupported)",
+        )?;
+        cursor.enter("sequence.unless.complete");
+        return Ok(UnlessClauseNode::CausedDamage { payer, amount });
+    }
     let verb_start = cursor.position();
     // The source is what `another` excludes only when the controller pays
     // and the guarded clause declares no other object (CR 608.2c).
@@ -557,6 +598,66 @@ pub(in crate::oracle::canonical) fn recognize_guarded_unless_clause(
         cost,
         alternatives,
     })
+}
+
+/// Lexical lookahead for a caused-damage payment conjugated for the payer:
+/// `has|have SOURCE deal ... damage` (CR 118.12). The causative verb agrees
+/// with the payer (`its controller has`, `you|they have`).
+fn caused_damage_payment_starts(cursor: &OracleTokenCursor<'_>, form: ActingSubject) -> bool {
+    let causative = if form.agreement == super::VerbAgreement::ThirdPersonSingular {
+        "has"
+    } else {
+        "have"
+    };
+    let word = |offset: usize, expected: &str| {
+        cursor
+            .peek_ahead(offset)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+    };
+    word(0, causative) && (2..8).any(|offset| word(offset, "deal"))
+}
+
+/// `has|have SOURCE deal AMOUNT damage to them` (CR 118.12, 120.3): the
+/// ability's own source deals the amount to the payer, `them`. The source
+/// is the shared damage-source operand and must be the ability's source;
+/// another object (a declared creature, an event object) or a postposed
+/// `equal to` amount has no offered-instruction lowering yet and fails
+/// explicitly. Returns the amount.
+fn recognize_caused_damage_payment(
+    cursor: &mut OracleTokenCursor<'_>,
+    form: ActingSubject,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<super::NumericExpression> {
+    cursor.enter("sequence.unless.caused-damage.causative");
+    let causative = if form.agreement == super::VerbAgreement::ThirdPersonSingular {
+        "has"
+    } else {
+        "have"
+    };
+    cursor.consume(causative)?;
+    cursor.enter("sequence.unless.caused-damage.source");
+    let source = super::recognize_damage_source_operand(cursor, name_links, name_failure, None)?;
+    cursor.require(
+        matches!(
+            source,
+            super::PermanentOperandNode::Reference(super::LocalObjectReference::SourceSelf)
+        ),
+        "the ability's own source as the object the payer has deal the damage",
+    )?;
+    cursor.enter("sequence.unless.caused-damage.verb");
+    cursor.consume("deal")?;
+    cursor.enter("sequence.unless.caused-damage.amount");
+    cursor.require(
+        cursor
+            .peek()
+            .is_some_and(|raw| !raw.eq_ignore_ascii_case("damage")),
+        "an amount before `damage` (a postposed `equal to` amount is unsupported here)",
+    )?;
+    let amount = super::recognize_numeric_expression(cursor, None)?;
+    cursor.enter("sequence.unless.caused-damage.recipient");
+    cursor.consume_phrase(&["damage", "to", "them"])?;
+    Ok(amount)
 }
 
 /// One payment of the payer: payment actions conjugated for it, joined by

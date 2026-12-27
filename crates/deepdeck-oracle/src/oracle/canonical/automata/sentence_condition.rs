@@ -508,6 +508,11 @@ fn read_condition_atom(
     if super::excess_damage_condition_starts(cursor) {
         return super::recognize_excess_damage_condition_atom(cursor);
     }
+    // Compare: the players an earlier damage action of the program dealt
+    // damage to (`If a player is dealt damage this way`, CR 120.3).
+    if super::damaged_player_condition_starts(cursor) {
+        return super::recognize_damaged_player_condition_atom(cursor);
+    }
     // Compare over the cards the source's linked abilities exiled: `a card
     // is exiled with this land`, `three or more cards have been exiled with
     // this artifact` (CR 607.2a).

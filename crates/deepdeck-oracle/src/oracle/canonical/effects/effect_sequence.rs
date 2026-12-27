@@ -5617,11 +5617,8 @@ fn apply_unless_frames(
                 cost,
                 alternatives,
             } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
-            UnlessClauseNode::Payment {
-                payer,
-                cost,
-                alternatives,
-            } => {
+            clause @ (UnlessClauseNode::Payment { payer, .. }
+            | UnlessClauseNode::CausedDamage { payer, .. }) => {
                 cursor.enter("lower.unless.payer");
                 let player = match payer {
                     UnlessPayerNode::Controller => controller(),
@@ -5699,15 +5696,53 @@ fn apply_unless_frames(
                         })?
                     }
                 };
-                cursor.enter("lower.unless.cost");
-                let costs =
-                    unless_payment_lowering::lower_unless_costs(cursor, cost, alternatives)?;
-                unless_payment_lowering::unless_payment_steps(
-                    frame.first_effect,
-                    &player,
-                    costs,
-                    guarded,
-                )
+                match clause {
+                    UnlessClauseNode::Payment {
+                        cost, alternatives, ..
+                    } => {
+                        cursor.enter("lower.unless.cost");
+                        let costs = unless_payment_lowering::lower_unless_costs(
+                            cursor,
+                            cost,
+                            alternatives,
+                        )?;
+                        unless_payment_lowering::unless_payment_steps(
+                            frame.first_effect,
+                            &player,
+                            costs,
+                            guarded,
+                        )
+                    }
+                    // `unless PAYER has SOURCE deal N damage to them` (CR
+                    // 118.12): the damage instruction is offered to the
+                    // payer as their own, so `them` is the offered player
+                    // (`controller` of the offered instruction). The
+                    // guarded actions run when it is declined or not
+                    // actually performed (the shared optional-action
+                    // witness, `offered_action.rs`).
+                    UnlessClauseNode::CausedDamage { amount, .. } => {
+                        cursor.enter("lower.unless.caused-damage.amount");
+                        let amount = lower_numeric_expression(amount).ok_or_else(|| {
+                            EffectSequenceLoweringFailure::UnsupportedSupportLimit(cursor.fail(
+                                "a damage amount with a runtime lowering for the caused damage",
+                            ))
+                        })?;
+                        vec![json!({
+                            "kind": "offerAction",
+                            "players": player,
+                            "action": {
+                                "kind": "dealDamage",
+                                "source": { "kind": "self" },
+                                "amount": amount,
+                                "recipient": controller(),
+                            },
+                            "onDeclined": guarded,
+                        })]
+                    }
+                    UnlessClauseNode::Condition(_) => {
+                        unreachable!("a payer frame is a payment or a caused damage")
+                    }
+                }
             }
             UnlessClauseNode::Condition(condition) => vec![json!({
                 "kind": "conditional",

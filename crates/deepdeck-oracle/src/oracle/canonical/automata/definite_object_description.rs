@@ -149,20 +149,34 @@ fn description_head_at(
         .peek_ahead(offset + 1)
         .and_then(ActionResultVerb::from_word)
     {
-        let nominal = plain_nominal_at(cursor, offset + 2)?;
-        return Some((DescriptionHead::Participle { verb, nominal }, 3));
+        let (nominal, width) = card_nominal_at(cursor, offset + 2)?;
+        return Some((DescriptionHead::Participle { verb, nominal }, 2 + width));
     }
-    let nominal = plain_nominal_at(cursor, offset + 1)?;
+    let (nominal, width) = card_nominal_at(cursor, offset + 1)?;
+    let after = offset + 1 + width;
     if let Some(verb) = cursor
-        .peek_ahead(offset + 2)
+        .peek_ahead(after)
         .and_then(ActionResultVerb::from_word)
-        && word_at(cursor, offset + 3, "this")
-        && word_at(cursor, offset + 4, "way")
+        && word_at(cursor, after + 1, "this")
+        && word_at(cursor, after + 2, "way")
     {
-        return Some((DescriptionHead::ThisWay { verb, nominal }, 5));
+        return Some((DescriptionHead::ThisWay { verb, nominal }, after + 3 - offset));
     }
-    (word_at(cursor, offset + 2, "that") && word_at(cursor, offset + 3, "died"))
-        .then_some((DescriptionHead::Died { nominal }, 4))
+    (word_at(cursor, after, "that") && word_at(cursor, after + 1, "died"))
+        .then_some((DescriptionHead::Died { nominal }, after + 2 - offset))
+}
+
+/// The nominal at `offset` and its width: a plain nominal, or a card type
+/// followed by a plain `card` (`the revealed land card`, CR 205.2a), which
+/// names the same card type. A possessive `card's` belongs to a property
+/// reader and ends no description here.
+fn card_nominal_at(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<(TargetNominal, usize)> {
+    let nominal = plain_nominal_at(cursor, offset)?;
+    let card_follows = matches!(nominal, TargetNominal::CardType(_))
+        && plain_nominal_at(cursor, offset + 1)
+            == Some(TargetNominal::Domain(ObjectKind::Card))
+        && word_at(cursor, offset + 1, "card");
+    Some((nominal, if card_follows { 2 } else { 1 }))
 }
 
 /// Lexical lookahead for a definite description at the cursor.

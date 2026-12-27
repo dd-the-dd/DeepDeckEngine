@@ -714,6 +714,7 @@ impl GameEngine {
         from: usize,
         bindings: &mut BTreeMap<String, RuntimeBinding>,
     ) {
+        self.bind_damaged_players(effect, from, bindings);
         let Some(binding) = effect["bindDealtAs"].as_str() else {
             return;
         };
@@ -729,6 +730,38 @@ impl GameEngine {
         bindings.insert(
             binding.to_string(),
             RuntimeBinding::Integer(i32::try_from(dealt).unwrap_or(i32::MAX)),
+        );
+    }
+
+    /// `bindDamagedPlayersAs`: how many distinct players this action
+    /// actually dealt damage to after prevention (CR 120.3, 615.1, 608.2c
+    /// `a player is dealt damage this way`), from the player damage events
+    /// it recorded; zero when it dealt none to a player.
+    fn bind_damaged_players(
+        &self,
+        effect: &Value,
+        from: usize,
+        bindings: &mut BTreeMap<String, RuntimeBinding>,
+    ) {
+        let Some(binding) = effect["bindDamagedPlayersAs"].as_str() else {
+            return;
+        };
+        let mut damaged = Vec::<&str>::new();
+        for event in self.state.events.iter().skip(from) {
+            if event.kind == "damageDealt"
+                && event.card_instance_id.is_none()
+                && event.detail["amount"]
+                    .as_i64()
+                    .is_some_and(|amount| amount > 0)
+                && let Some(player_id) = event.player_id.as_deref()
+                && !damaged.contains(&player_id)
+            {
+                damaged.push(player_id);
+            }
+        }
+        bindings.insert(
+            binding.to_string(),
+            RuntimeBinding::Integer(i32::try_from(damaged.len()).unwrap_or(i32::MAX)),
         );
     }
 }

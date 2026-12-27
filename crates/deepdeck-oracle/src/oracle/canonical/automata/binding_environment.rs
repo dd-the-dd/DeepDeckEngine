@@ -602,6 +602,20 @@ pub(in crate::oracle::canonical) struct BindingEnvironment {
     /// instead` restates that recipient (CR 608.2c); the program parent
     /// publishes it (`publish_program_antecedents`).
     pub restated_damage_recipient: Option<super::DamageRecipientNode>,
+    /// The one target slot the program's latest damage action declared
+    /// when that slot may be a player (`any target`, `target player or
+    /// planeswalker`, CR 115.4). A preposed `If a player is dealt damage
+    /// this way` proves that slot is a player in the branch it governs, so
+    /// its `they` / `that player` names it (CR 608.2c). The program parent
+    /// publishes it (`publish_program_antecedents`).
+    pub damaged_target: Option<PlayerTargetAntecedent>,
+    /// The amount of the damage the program's latest action deals, when that
+    /// action is a damage action: a replacing sentence's `deals double that
+    /// damage instead` restates it (CR 608.2c). The replaced action is not
+    /// performed, so the restated amount is the same expression evaluated
+    /// when the replacing action resolves. The program parent publishes it
+    /// (`publish_program_antecedents`).
+    pub restated_damage_amount: Option<NumericExpression>,
     /// The latest singular card target a card zone change of the program
     /// declared (`exile target creature card from your graveyard`, CR
     /// 115.1). It is no permanent: only a reader of the card's
@@ -827,6 +841,11 @@ pub(in crate::oracle::canonical) fn publish_program_antecedents(
     environment.result_object = super::permanent_subject::program_action_result(effects);
     environment.declared_target = program_declared_target(effects);
     environment.restated_damage_recipient = restated_damage_recipient(effects);
+    environment.damaged_target = program_damaged_target(effects);
+    environment.restated_damage_amount = match effects.last() {
+        Some(super::LocalEffectNode::DealDamage(damage)) => Some(damage.amount.clone()),
+        _ => None,
+    };
     environment.card_target = program_card_target(effects);
     environment.verbed_targets = super::program_verbed_targets(effects);
     // The targets earlier steps declared come first (CR 601.2c); the keys
@@ -1325,7 +1344,9 @@ fn branch_proven_focus_predicate(
 /// controller is `you`, never `that player`; a population has no single
 /// payer.
 fn unless_payer_antecedent(frame: &super::UnlessFrameNode) -> Option<UnlessPayerAntecedent> {
-    let super::UnlessClauseNode::Payment { payer, .. } = &frame.clause else {
+    let (super::UnlessClauseNode::Payment { payer, .. }
+    | super::UnlessClauseNode::CausedDamage { payer, .. }) = &frame.clause
+    else {
         return None;
     };
     let payer = match payer {
@@ -1819,6 +1840,44 @@ fn restated_damage_recipient(
     }
 }
 
+/// The exactly-one target slot of the program's latest damage action when
+/// its selector may be a player (`BindingEnvironment::damaged_target`). A
+/// latest damage action with any other recipient publishes nothing, so a
+/// damaged-player condition never names an older action's target.
+fn program_damaged_target(effects: &[super::LocalEffectNode]) -> Option<PlayerTargetAntecedent> {
+    let (effect_index, damage) = effects
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, effect)| match effect {
+            super::LocalEffectNode::DealDamage(damage) => Some((index, damage)),
+            _ => None,
+        })?;
+    // A targeted damage source occupies the action's first slot.
+    if matches!(damage.source, super::PermanentOperandNode::Targets(_)) {
+        return None;
+    }
+    let super::DamageRecipientNode::Targets(targets) = &damage.recipient else {
+        return None;
+    };
+    match targets.slots.as_slice() {
+        [slot]
+            if slot.cardinality == super::TargetCardinality::EXACTLY_ONE
+                && (matches!(slot.selector, TargetSelector::Any)
+                    || selector_admits_player(&slot.selector)) =>
+        {
+            Some(PlayerTargetAntecedent {
+                binding: super::TargetBinding {
+                    effect_index,
+                    slot_index: 0,
+                },
+                selector: slot.selector.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
 fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<DeclaredTargetAntecedent> {
     for (effect_index, effect) in effects.iter().enumerate().rev() {
         let targets = match effect {
@@ -2055,6 +2114,22 @@ pub(in crate::oracle::canonical) fn publish_preposed_condition_antecedent(
     cursor: &mut OracleTokenCursor<'_>,
     condition: &super::ConditionNode,
 ) {
+    // `If a player is dealt damage this way, they ...` (CR 608.2c): the
+    // governed branch runs only when the damage action's one declared
+    // target is a player, so `they` / `that player` names that target. A
+    // damage action without such a slot publishes no player, and the
+    // pronoun reader fails explicitly.
+    if super::is_damaged_player_condition(condition) {
+        let mut environment = installed_binding_environment(cursor);
+        if let Some(damaged) = environment.damaged_target.clone() {
+            environment.player_target = Some(PlayerTargetAntecedent {
+                binding: damaged.binding,
+                selector: TargetSelector::Player(super::PlayerPredicate::Any),
+            });
+            cursor.replace_binding_environment(Some(std::sync::Arc::new(environment)));
+        }
+        return;
+    }
     let Some(reference) = preposed_condition_subject(condition) else {
         // Two objects compete: the pronoun names neither, and a reader
         // that finds no other antecedent reports the competition.
@@ -2843,6 +2918,8 @@ impl BindingEnvironment {
             result_object: None,
             declared_target: None,
             restated_damage_recipient: None,
+            damaged_target: None,
+            restated_damage_amount: None,
             card_target: None,
             verbed_targets: Vec::new(),
             unless_payer: None,

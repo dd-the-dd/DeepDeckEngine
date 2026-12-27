@@ -701,6 +701,10 @@ pub(in crate::oracle::canonical) enum ActionResultQuantity {
     /// `the damage dealt this way` (CR 120.3, 608.2c): the total damage the
     /// nearest earlier damage action actually dealt to all its recipients.
     DamageDealt,
+    /// `a player is dealt damage this way` (CR 120.3, 608.2c): the number of
+    /// distinct players the nearest earlier damage action actually dealt
+    /// damage to (prevented damage is not dealt, CR 615.1).
+    DamagedPlayers,
     /// `the result`, `the flip`, `you win` (a clash): a quantity of the
     /// latest random or contested outcome (`keyword_action.rs`), read from
     /// that outcome's definite binding rather than a producer search.
@@ -725,6 +729,9 @@ pub(in crate::oracle::canonical) enum ActionResultField {
     Excess,
     /// `bindDealtAs` records the total damage the action dealt.
     Dealt,
+    /// `bindDamagedPlayersAs` records how many distinct players the action
+    /// dealt damage to.
+    DamagedPlayers,
 }
 
 impl ActionResultField {
@@ -735,6 +742,7 @@ impl ActionResultField {
             Self::Count => "bindCountAs",
             Self::Excess => "bindExcessAs",
             Self::Dealt => "bindDealtAs",
+            Self::DamagedPlayers => "bindDamagedPlayersAs",
         }
     }
 
@@ -745,7 +753,7 @@ impl ActionResultField {
                 "kind": "countObjects",
                 "objects": { "kind": "boundObjects", "binding": binding },
             }),
-            Self::Integer | Self::Count | Self::Excess | Self::Dealt => {
+            Self::Integer | Self::Count | Self::Excess | Self::Dealt | Self::DamagedPlayers => {
                 serde_json::json!({ "kind": "boundValue", "id": binding })
             }
         }
@@ -753,12 +761,13 @@ impl ActionResultField {
 }
 
 impl ActionResultQuantity {
-    pub(in crate::oracle::canonical) const ALL: [Self; 5] = [
+    pub(in crate::oracle::canonical) const ALL: [Self; 6] = [
         Self::LifeLost,
         Self::ObjectCount,
         Self::Amount,
         Self::ExcessDamage,
         Self::DamageDealt,
+        Self::DamagedPlayers,
     ];
 
     pub(in crate::oracle::canonical) const fn ir_name(&self) -> &'static str {
@@ -769,6 +778,7 @@ impl ActionResultQuantity {
             Self::Objects(_) => "objects",
             Self::ExcessDamage => "excessDamage",
             Self::DamageDealt => "damageDealt",
+            Self::DamagedPlayers => "damagedPlayers",
             Self::RandomResult(_) => "randomResult",
             Self::GreatestPerPlayer(_) => "greatestPerPlayer",
         }
@@ -838,6 +848,7 @@ impl ActionResultQuantity {
             (Self::ObjectCount | Self::Amount, "removeCounters") => Some(ActionResultField::Count),
             (Self::ExcessDamage, "dealDamage") => Some(ActionResultField::Excess),
             (Self::DamageDealt, "dealDamage") => Some(ActionResultField::Dealt),
+            (Self::DamagedPlayers, "dealDamage") => Some(ActionResultField::DamagedPlayers),
             _ => None,
         }
     }
@@ -1823,6 +1834,102 @@ pub(in crate::oracle::canonical) fn recognize_excess_damage_condition_atom(
         operator: super::NumericComparisonOperator::GreaterThan,
         right: ConditionNumber::Integer(0),
     }))
+}
+
+/// Lexical lookahead for `a player is|was dealt damage this way` and `one
+/// or more players are|were dealt damage this way`.
+pub(in crate::oracle::canonical) fn damaged_player_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    damaged_player_subject_width(cursor).is_some_and(|width| {
+        let copula = matches!(
+            cursor.peek_ahead(width).map(str::to_ascii_lowercase).as_deref(),
+            Some("is" | "was" | "are" | "were")
+        );
+        copula && word_is(cursor, width + 1, "dealt") && word_is(cursor, width + 2, "damage")
+    })
+}
+
+/// The width of the counted player subject of a damaged-player condition:
+/// `a player` (2) or `one or more players` (4). Any other player noun (`an
+/// opponent`, `target player`) is not this subject: the recorded count does
+/// not test it.
+fn damaged_player_subject_width(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    if word_is(cursor, 0, "a") && word_is(cursor, 1, "player") {
+        return Some(2);
+    }
+    (word_is(cursor, 0, "one")
+        && word_is(cursor, 1, "or")
+        && word_is(cursor, 2, "more")
+        && word_is(cursor, 3, "players"))
+    .then_some(4)
+}
+
+/// `a player is dealt damage this way`, `one or more players were dealt
+/// damage this way` (CR 120.3, 608.2c): the number of distinct players the
+/// nearest earlier damage action of the program actually dealt damage to is
+/// at least one. The program lowering binds that action's
+/// `bindDamagedPlayersAs` or fails; the first action of a program has none.
+/// The governed branch may name the damaged player (`they`) only through the
+/// singular target slot the damage action declared
+/// (`publish_preposed_condition_antecedent`).
+pub(in crate::oracle::canonical) fn recognize_damaged_player_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.damaged-player.subject");
+    let width = damaged_player_subject_width(cursor)
+        .ok_or_else(|| cursor.fail("`a player` or `one or more players`"))?;
+    for _ in 0..width {
+        let raw = cursor.peek().unwrap_or_default().to_owned();
+        cursor.consume(&raw)?;
+    }
+    cursor.enter("condition.damaged-player.verb");
+    let copula = cursor.peek().unwrap_or_default().to_ascii_lowercase();
+    cursor.require(
+        matches!(copula.as_str(), "is" | "was" | "are" | "were"),
+        "`is|was|are|were dealt damage`",
+    )?;
+    let raw = cursor.peek().unwrap_or_default().to_owned();
+    cursor.consume(&raw)?;
+    cursor.consume_phrase(&["dealt", "damage"])?;
+    cursor.enter("condition.damaged-player.scope");
+    cursor.consume_phrase(&["this", "way"])?;
+    cursor.enter("condition.damaged-player.reader");
+    let reader = cursor
+        .binding_environment()
+        .and_then(|environment| environment.effect_index)
+        .filter(|index| *index > 0);
+    let reader = cursor.require_value(
+        reader,
+        "an earlier damage action of this program whose damaged players the condition counts",
+    )?;
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+            reader_effect: reader,
+            quantity: ActionResultQuantity::DamagedPlayers,
+        }),
+        operator: super::NumericComparisonOperator::GreaterThan,
+        right: ConditionNumber::Integer(0),
+    }))
+}
+
+/// Whether `condition` is exactly one damaged-player count
+/// (`recognize_damaged_player_condition_atom`): its governed branch proves
+/// that the damage action's one declared target is a player (CR 608.2c).
+pub(in crate::oracle::canonical) fn is_damaged_player_condition(
+    condition: &super::ConditionNode,
+) -> bool {
+    matches!(
+        condition,
+        super::BooleanConditionNode::Atom(ConditionAtom::Compare(ConditionComparison {
+            left: ConditionNumber::Expression(super::NumericExpression::ActionResultQuantity {
+                quantity: ActionResultQuantity::DamagedPlayers,
+                ..
+            }),
+            ..
+        }))
+    )
 }
 
 /// Words a restated object may use in place of the producer's own words:

@@ -303,3 +303,62 @@ fn a_source_damage_history_threshold_reads_only_its_damage_to_that_player() {
     damage(&mut engine, player_target("player-1"), 4, "vessel", false);
     assert!(holds(&engine), "10 from this source to that player");
 }
+
+#[test]
+fn a_damage_action_records_how_many_players_it_dealt_damage_to() {
+    // `If a player is dealt damage this way, they discard a card.`: the
+    // condition reads the producer's `bindDamagedPlayersAs` count, and the
+    // governed `they` names the damage action's one declared target.
+    let rules = parsed_rules(
+        "Sonic Shrieker",
+        "Creature — Bird Dinosaur",
+        "When this creature enters, it deals 2 damage to any target and you gain 2 life. If a player is dealt damage this way, they discard a card.",
+    );
+    let program = rules[0].to_string();
+    assert!(program.contains("bindDamagedPlayersAs"), "{program}");
+    let mut engine = setup(Vec::new());
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let source = engine.state.players[0].battlefield[0].clone();
+    let effect = serde_json::json!({
+        "kind": "dealDamage",
+        "amount": { "kind": "integer", "value": 2 },
+        "recipient": { "kind": "chosenTarget", "id": "t" },
+        "source": { "kind": "self" },
+        "bindDamagedPlayersAs": "damaged",
+    });
+    assert!(effect_supported(&effect), "{effect}");
+    for (target, expected) in [
+        (player_target("player-1"), 1),
+        (creature_target("bear-a"), 0),
+    ] {
+        let stack = StackObject {
+            id: "stack:nishoba".to_string(),
+            controller: "player-0".to_string(),
+            card: source.clone(),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("triggeredAbility".to_string()),
+            ability_rule: None,
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::from([("t".to_string(), target)]),
+        };
+        let mut bindings = BTreeMap::new();
+        engine
+            .execute_effect(
+                &effect,
+                None,
+                &stack,
+                &mut bindings,
+                &mut BTreeMap::new(),
+                &mut EmeritusDecisionProvider,
+            )
+            .expect("the damage resolves");
+        assert!(
+            matches!(bindings.get("damaged"), Some(RuntimeBinding::Integer(count)) if *count == expected),
+            "{:?}",
+            bindings.get("damaged")
+        );
+    }
+}

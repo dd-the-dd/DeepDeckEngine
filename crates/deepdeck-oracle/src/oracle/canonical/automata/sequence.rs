@@ -4212,7 +4212,12 @@ fn recognize_effect_sequence_attempt_scoped(
                                     && matches!(open.domain, super::IterationDomain::Players(_))
                             }),
                         };
-                        let clause = super::recognize_guarded_unless_clause(cursor, &guarded)?;
+                        let clause = super::recognize_named_unless_clause(
+                            cursor,
+                            &guarded,
+                            name_links,
+                            name_failure,
+                        )?;
                         memory.unless.push(super::UnlessFrameNode {
                             first_effect,
                             end_effect,
