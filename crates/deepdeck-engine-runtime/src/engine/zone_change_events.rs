@@ -386,8 +386,16 @@ fn generic_move_pattern(event: &Value) -> Option<ZoneChangePattern<'_>> {
         _ => return None,
     };
     // The ownership relation reads a card's owner: a card subject carries
-    // it as its own `owner`, so only a permanent subject writes it.
-    if ownership.is_some() && !matches!(subject, SubjectRelation::Permanents { .. }) {
+    // it as its own `owner`, so only a permanent subject writes it, or the
+    // source leaving the battlefield (`this creature is put into your
+    // graveyard from the battlefield`, CR 400.3): its owner against the
+    // controller it last had.
+    let source_departure =
+        matches!(subject, SubjectRelation::Source) && group == ZoneChangeGroup::Departure;
+    if ownership.is_some()
+        && !matches!(subject, SubjectRelation::Permanents { .. })
+        && !source_departure
+    {
         return None;
     }
     Some(ZoneChangePattern {

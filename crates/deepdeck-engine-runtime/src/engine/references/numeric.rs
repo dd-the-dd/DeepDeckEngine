@@ -179,6 +179,14 @@ impl GameEngine {
                                 || event.card_instance_id.as_deref()
                                     != Some(stack_object.card.instance_id.as_str())
                         })
+                        // `it has dealt N damage to that player this turn`
+                        // (CR 120.1): only the records whose damage source
+                        // is the ability's source.
+                        .filter(|event| {
+                            value_kind(&expression["sourceObject"]) != Some("self")
+                                || event.detail["source"].as_str()
+                                    == Some(stack_object.card.instance_id.as_str())
+                        })
                         .filter_map(|event| event.detail[detail_field].as_i64())
                         .filter_map(|value| i32::try_from(value).ok())
                         .fold(0_i32, i32::saturating_add),

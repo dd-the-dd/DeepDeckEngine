@@ -2184,6 +2184,9 @@ fn recognize_referenced_object_atom(
     if word_is(cursor, 0, "it") {
         cursor.consume("it")?;
         let anaphor = resolve_typed_object_anaphor(cursor, context)?;
+        if word_is(cursor, 0, "has") && word_is(cursor, 1, "dealt") {
+            return recognize_source_damage_history(cursor, anaphor.object);
+        }
         if let Some(death) = recognize_referenced_death(cursor, context, anaphor.object)? {
             return Ok(death);
         }
@@ -2227,6 +2230,34 @@ fn recognize_referenced_object_atom(
     let phrase = recognize_object_verb_phrase(cursor, false)?;
     refuse_live_past_possession(cursor, context, object, past_possession)?;
     finish_object_verb_phrase(cursor, context, object, phrase)
+}
+
+/// `it has dealt N or more damage to PLAYER this turn` (CR 120.1, 603.4):
+/// the damage the ability's source dealt to one player this turn, a measure
+/// of that player compared with the shared count threshold. Only the
+/// source's own history is recorded by the damage events it dealt; another
+/// object's history fails explicitly.
+fn recognize_source_damage_history(
+    cursor: &mut OracleTokenCursor<'_>,
+    object: ConditionObjectReference,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.sentence.source-damage-history");
+    cursor.require(
+        object == ConditionObjectReference::SOURCE,
+        "the ability's source as the object that dealt the damage",
+    )?;
+    cursor.consume_phrase(&["has", "dealt"])?;
+    let threshold = recognize_count_threshold(cursor, false)?;
+    cursor.enter("condition.sentence.source-damage-history.recipient");
+    cursor.consume_phrase(&["damage", "to"])?;
+    let subject = recognize_condition_player_subject(cursor)?;
+    cursor.enter("condition.sentence.source-damage-history.period");
+    cursor.consume_phrase(&["this", "turn"])?;
+    Ok(ConditionAtom::Compare(ConditionComparison::measured(
+        subject,
+        PlayerStateMeasure::DamageDealtBySourceThisTurn,
+        threshold,
+    )))
 }
 
 /// `it` and an auxiliary that closes the condition (`it doesn't`, `it

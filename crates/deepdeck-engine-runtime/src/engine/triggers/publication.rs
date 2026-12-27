@@ -403,11 +403,31 @@ impl GameEngine {
             .and_then(Value::as_i64)
             .and_then(|value| i32::try_from(value).ok())
             .unwrap_or(0);
+        // The zone the activated ability's source was in (CR 602.2): a card
+        // activation records it; a permanent's activation records none.
+        let triggering_source_zone = self
+            .state
+            .events
+            .iter()
+            .rev()
+            .find(|event| {
+                event.kind == "activatedAbilityPutOnStack"
+                    && event.detail["stackId"].as_str() == Some(triggering_stack_id)
+            })
+            .map(|event| {
+                event.detail["sourceZone"]
+                    .as_str()
+                    .unwrap_or("battlefield")
+                    .to_string()
+            });
         let observes = |source: &CardInstance, rule: &Value| {
             triggered_event_variants(&rule["event"])
                 .iter()
                 .any(|event| {
-                    player_event_matchers::activation_player_observed(
+                    event["sourceZone"]
+                        .as_str()
+                        .is_none_or(|zone| triggering_source_zone.as_deref() == Some(zone))
+                        && player_event_matchers::activation_player_observed(
                         event,
                         source,
                         activating_player_id,

@@ -56,6 +56,7 @@ fn lower_duration(duration: &EffectDurationNode) -> Value {
         | EffectDurationNode::WhileSourceTapped
         | EffectDurationNode::WhileSourceOnBattlefield
         | EffectDurationNode::WhileAffectedObjectHasCounter(_)
+        | EffectDurationNode::WhileAll(_)
         | EffectDurationNode::Indefinite
         | EffectDurationNode::Perpetual
         | EffectDurationNode::DuringCreatedTurn => {

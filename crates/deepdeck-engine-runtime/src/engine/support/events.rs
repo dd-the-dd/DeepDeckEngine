@@ -219,6 +219,10 @@ pub(in crate::engine) fn triggered_event_supported(event: &Value) -> bool {
                 && event.get("where").is_none_or(card_filter_supported)
                 && event.get("loyaltyOnly").is_none_or(Value::is_boolean)
                 && event.get("abilityClass").is_none_or(Value::is_string)
+                // `an ability of a creature on the battlefield` (CR 602.2).
+                && event
+                    .get("sourceZone")
+                    .is_none_or(|zone| zone.as_str() == Some("battlefield"))
                 && event
                     .get("minimumLoyaltyRemoved")
                     .is_none_or(|value| integer_value(value).is_some_and(|value| value > 0))

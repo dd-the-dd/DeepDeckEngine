@@ -34,6 +34,10 @@ pub(in crate::oracle::canonical) enum SourceEventVerb {
     LeftBattlefield,
     /// `is put into a graveyard from the battlefield` (any permanent type).
     PutIntoGraveyardFromBattlefield,
+    /// `is put into your graveyard from the battlefield` (CR 400.3, 404.1):
+    /// the source left the battlefield for the graveyard of the ability's
+    /// controller, i.e. its owner controlled it (an ownership relation).
+    PutIntoOwnGraveyardFromBattlefield,
     /// `is put into a graveyard from anywhere`.
     PutIntoGraveyardFromAnywhere,
     /// `is put into your graveyard from your library|hand`: the card's own
@@ -76,7 +80,10 @@ impl SourceEventVerb {
     pub(in crate::oracle::canonical) fn is_departure(self) -> bool {
         matches!(
             self,
-            Self::Died | Self::LeftBattlefield | Self::PutIntoGraveyardFromBattlefield
+            Self::Died
+                | Self::LeftBattlefield
+                | Self::PutIntoGraveyardFromBattlefield
+                | Self::PutIntoOwnGraveyardFromBattlefield
         )
     }
 }
@@ -390,12 +397,18 @@ fn recognize_source_event_verb(
             cursor.consume(zone)?;
             return Ok(SourceEventVerb::PutIntoGraveyardFromZone(zone));
         }
+        // `your graveyard from the battlefield`: the departure observer
+        // reads the source's owner against its last controller (CR 400.3).
+        if own && peek_is(cursor, 0, "from") && peek_is(cursor, 1, "the") {
+            cursor.consume_phrase(&["from", "the", "battlefield"])?;
+            return Ok(SourceEventVerb::PutIntoOwnGraveyardFromBattlefield);
+        }
         if token_subject && !own && !peek_is(cursor, 0, "from") {
             return Ok(SourceEventVerb::PutIntoGraveyardFromBattlefield);
         }
         cursor.require(
             !own,
-            "a graveyard (an owner relation from the battlefield has no matcher)",
+            "`from the battlefield`, `from anywhere` or `from your library|hand` after `your graveyard`",
         )?;
         cursor.consume_phrase(&["from", "the", "battlefield"])?;
         return Ok(SourceEventVerb::PutIntoGraveyardFromBattlefield);

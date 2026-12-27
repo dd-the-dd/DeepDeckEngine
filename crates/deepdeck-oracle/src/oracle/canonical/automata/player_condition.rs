@@ -176,6 +176,10 @@ pub(in crate::oracle::canonical) enum PlayerStateMeasure {
     /// more dice this turn`): one count per scry, surveil, die or loyalty
     /// activation (`game_state_condition.rs`).
     ActionsPerformedThisTurn(Vec<super::PerformedPlayerAction>),
+    /// The damage the ability's source dealt to the player this turn (`it
+    /// has dealt 10 or more damage to that player this turn`, CR 120.1):
+    /// the sum of the source's damage records to that player.
+    DamageDealtBySourceThisTurn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

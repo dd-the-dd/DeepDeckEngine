@@ -492,6 +492,65 @@ fn a_labelled_activation_is_observed_by_its_ability_class() {
     }
 }
 
+/// `an ability of an artifact, creature, or land on the battlefield, if it
+/// isn't a mana ability` (Harsh Mentor, CR 602.2): the activation record's
+/// source zone is matched; a card's ability activated from a graveyard is
+/// not an ability of a permanent.
+#[test]
+fn an_activation_observer_with_a_zone_matches_only_battlefield_sources() {
+    let mut engine = test_engine(2);
+    engine.state.players[0].battlefield = vec![parsed_card(
+        "mentor",
+        "player-0",
+        "Harsh Mentor",
+        "Creature — Human Cleric",
+        "Whenever an opponent activates an ability of an artifact, creature, or land on the battlefield, if it isn't a mana ability, this creature deals 2 damage to that player.",
+    )];
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    for (stack_id, source_zone, triggers) in [
+        ("stack:from-graveyard", Some("graveyard"), 0),
+        ("stack:from-battlefield", None, 1),
+    ] {
+        engine.state.stack.push(StackObject {
+            id: stack_id.to_string(),
+            controller: "player-1".to_string(),
+            card: plain_card(&format!("{stack_id}-source"), "player-1", "Creature"),
+            cant_be_countered: false,
+            exile_on_leave_stack: false,
+            ability_kind: Some("activatedAbility".to_string()),
+            ability_rule: Some(json!({"kind": "activatedAbility", "costs": []})),
+            decisions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+        });
+        let mut detail = json!({"objectKind": "activatedAbility", "stackId": stack_id});
+        if let Some(zone) = source_zone {
+            detail["sourceZone"] = json!(zone);
+        }
+        engine.record_event(
+            "activatedAbilityPutOnStack",
+            Some("player-1".to_string()),
+            Some(format!("{stack_id}-source")),
+            detail,
+        );
+        engine.enqueue_nonmana_ability_activated_triggers("player-1", stack_id);
+        assert_eq!(triggers_from(&engine, "mentor"), triggers, "{stack_id}");
+    }
+    // Only the trigger resolves; the recorded activations are fixtures.
+    engine
+        .state
+        .stack
+        .retain(|object| object.card.instance_id == "mentor");
+    let life = engine.state.players[1].life;
+    resolve_stack(&mut engine);
+    assert_eq!(
+        engine.state.players[1].life,
+        life - 2,
+        "2 damage to that player"
+    );
+}
+
 /// The card a discard event discarded (Necropotence, CR 701.9a): the
 /// trigger binds the card the discard put into the graveyard, and `exile
 /// that card from your graveyard` moves exactly that card (CR 400.7), not

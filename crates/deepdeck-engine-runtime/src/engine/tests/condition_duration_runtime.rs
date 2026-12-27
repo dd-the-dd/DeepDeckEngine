@@ -200,6 +200,66 @@ fn a_keyword_grant_lasts_while_its_source_is_controlled() {
     assert!(!has_keyword(&engine, "bear", "flying"));
 }
 
+fn controller_of(engine: &GameEngine, instance_id: &str) -> String {
+    let (player, index) = engine
+        .permanent_position(instance_id)
+        .expect("the permanent is on the battlefield");
+    engine.state.players[player].battlefield[index]
+        .controller
+        .clone()
+}
+
+/// The control change of Helm of Possession (CR 611.2b): `for as long as you
+/// control SOURCE and SOURCE remains tapped` is one conjoined window
+/// (`whileAll`). It never starts unless both states hold, and it ends the
+/// first time either lapses: here control of the still-tapped source.
+#[test]
+fn a_control_change_ends_when_either_conjoined_source_state_lapses() {
+    let rules = parsed_rules(
+        "Probe Helm",
+        "Artifact",
+        "{T}: Gain control of target creature for as long as you control this artifact and this artifact remains tapped.",
+    );
+    let activated = rules[0].clone();
+    assert_eq!(
+        activated["effects"][0]["duration"]["kind"], "whileAll",
+        "{activated:#}"
+    );
+    let setup = |tapped: bool| {
+        let mut engine = test_engine(2);
+        let helm = permanent("helm", "Artifact", "player-0", rules.clone());
+        engine.state.players[0].battlefield = vec![helm.clone()];
+        engine.state.players[1].battlefield =
+            vec![permanent("bear", "Creature - Bear", "player-1", Vec::new())];
+        set_tapped(&mut engine, "helm", tapped);
+        let stack = targeted_stack(&helm, &activated, "bear");
+        resolve(&mut engine, &activated, &stack);
+        engine
+    };
+    let untapped = setup(false);
+    assert_eq!(
+        controller_of(&untapped, "bear"),
+        "player-1",
+        "the window never starts while the source is untapped"
+    );
+    let mut engine = setup(true);
+    assert_eq!(controller_of(&engine, "bear"), "player-0");
+    engine.refresh_control_effects();
+    assert_eq!(
+        controller_of(&engine, "bear"),
+        "player-0",
+        "both states still hold"
+    );
+    let (player, index) = engine.permanent_position("helm").expect("helm");
+    engine.state.players[player].battlefield[index].controller = "player-1".to_string();
+    engine.refresh_control_effects();
+    assert_eq!(
+        controller_of(&engine, "bear"),
+        "player-1",
+        "the change ends when control of the tapped source changes"
+    );
+}
+
 /// One engine with an activated ability parsed from `oracle` on player 0's
 /// `source`, and a 2/2 `bear`; the effect resolves at `step` of turn 3,
 /// player 0's turn.

@@ -1813,14 +1813,16 @@ fn lower_offered_action(
         "an offered instruction without declarations, performed by the offered player",
     )?;
     // An offer keeps the witnesses it was proven with; the witnesses added
-    // for a performer's own instruction (damage, life loss, control, attach,
-    // a modified object) are not offered to other players yet.
+    // for a performer's own instruction (life loss, control, attach, a
+    // modified object) are not offered to other players yet. Damage is: its
+    // witness reads the damage records the offered run dealt (CR 120.1),
+    // whoever controls it, and its recipient `you` is the offered player
+    // (`any opponent may have it deal 4 damage to them`, CR 608.2c).
     if !optional_action_measured(instruction)
         || matches!(
             instruction["kind"].as_str(),
             Some(
-                "dealDamage"
-                    | "loseLife"
+                "loseLife"
                     | "gainControlPermanent"
                     | "attachPermanent"
                     | "modifyPowerToughness"

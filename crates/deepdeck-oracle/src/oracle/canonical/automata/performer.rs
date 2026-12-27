@@ -1507,6 +1507,16 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
             "." if depth == 0 => break,
             raw if depth == 0 && raw.eq_ignore_ascii_case("they") => replace_word(token, "you"),
             raw if depth == 0 && raw.eq_ignore_ascii_case("their") => replace_word(token, "your"),
+            // `PLAYER may have SOURCE deal 4 damage to them`: the objective
+            // of the performer's singular `they` as the damage recipient
+            // (CR 120.1) is the performer, `you` in its person. Any other
+            // `them` may name an object set and stays.
+            raw if depth == 0
+                && raw.eq_ignore_ascii_case("them")
+                && damage_recipient_position(&written, index) =>
+            {
+                replace_word(token, "you")
+            }
             // `Gandalf's owner shuffles him into their library`: the
             // gendered object pronoun of a named character object (Oracle
             // names every player `they`) is the object pronoun `it`, read
@@ -1540,6 +1550,15 @@ pub(in crate::oracle::canonical) fn person_shifted_tokens(
         }
     }
     Ok(tokens)
+}
+
+/// True when the word at `index` is the recipient slot of a damage clause:
+/// it follows `damage to` (`deal 4 damage to them`, `deal damage to them
+/// equal to ...`).
+fn damage_recipient_position(written: &[String], index: usize) -> bool {
+    index >= 2
+        && written[index - 1].eq_ignore_ascii_case("to")
+        && written[index - 2].eq_ignore_ascii_case("damage")
 }
 
 /// True when the `you` at `offset` is the player relation of a declared
