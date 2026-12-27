@@ -423,6 +423,12 @@ pub(in crate::oracle::canonical) enum ConditionNumber {
     /// verb and noun (`a land card was milled this way`, CR 608.2c). Only a
     /// program position binds it; elsewhere it is an explicit failure.
     ActionResultObjects(super::ActionResultReferenceNode),
+    /// The tokens the creation an earlier step of the program wrote created
+    /// (`If you didn't create a token this way`, CR 111.1, 608.2c): none
+    /// when that creation was not performed (a declined or gated
+    /// instruction creates nothing). The program lowering binds the
+    /// creation (`bind_created_token_readers`).
+    CreatedTokens,
 }
 
 /// The object an object condition tests, with its predicate.

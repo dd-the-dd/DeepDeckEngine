@@ -1,6 +1,7 @@
 //! Declarations a card's targeting and permanent keywords expand into.
 
 use super::super::super::*;
+use super::super::super::keyword_actions;
 use declaration_result::DeclarationReadFailure as Failure;
 
 impl GameEngine {
@@ -136,14 +137,59 @@ impl GameEngine {
         &self,
         card: &CardDefinition,
         controller_id: &str,
+        casting_source: Option<&CardInstance>,
         mut assignments: Vec<CastingDeclaration>,
     ) -> Result<Vec<CastingDeclaration>, Failure<E>> {
-        if let Some(bestow_cost) = card.printed_rules().iter().find_map(|rule| {
+        let bestow_ability = card.printed_rules().iter().find_map(|rule| {
             (value_kind(rule) == Some("keywordAbility")
                 && value_kind(&rule["ability"]) == Some("bestow"))
-            .then(|| rule["ability"]["manaCost"].as_str())
-            .flatten()
-        }) {
+            .then_some(&rule["ability"])
+        });
+        if let Some((bestow_cost, bestow_ability)) = bestow_ability
+            .and_then(|ability| ability["manaCost"].as_str().map(|cost| (cost, ability)))
+        {
+            // CR 702.103a, 601.2h: a bestow cost of mana plus a total-mana-
+            // value exile (`Bestow—{R}, Collect evidence 6`) declares each
+            // minimal graveyard selection; the card being cast is on the
+            // stack by then (CR 601.2a) and is never one of them.
+            let evidence_selections = match keyword_actions::bestow_keyword_exile_cost(bestow_ability) {
+                Some(cost) => {
+                    let Some(minimum) = integer_value(&cost["minimum"]) else {
+                        return Err(Failure::GrammarRejected);
+                    };
+                    let cards = self
+                        .state
+                        .players
+                        .iter()
+                        .find(|player| player.id == controller_id)
+                        .map(|player| {
+                            player
+                                .graveyard
+                                .iter()
+                                .filter(|candidate| {
+                                    casting_source.is_none_or(|source| {
+                                        source.instance_id != candidate.instance_id
+                                    }) && cost.get("where").is_none_or(|filter| {
+                                        matches_card_filter(&candidate.definition, filter)
+                                    })
+                                })
+                                .map(|candidate| {
+                                    (
+                                        candidate.instance_id.clone(),
+                                        mana_value(&candidate.definition),
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    Some(keyword_actions::minimal_total_mana_value_selections(
+                        &cards,
+                        minimum,
+                        MAX_DECLARATION_OPTIONS,
+                    ))
+                }
+                None => None,
+            };
             let candidates = self
                 .target_candidates(
                     controller_id,
@@ -173,7 +219,27 @@ impl GameEngine {
                         .targets
                         .insert("enchantTarget".to_string(), target.clone());
                     bestowed.target_order.push("enchantTarget".to_string());
-                    expanded.push(bestowed);
+                    match &evidence_selections {
+                        None => expanded.push(bestowed),
+                        Some(selections) => {
+                            for selection in selections {
+                                let mut paid = bestowed.clone();
+                                paid.decisions.insert(
+                                    keyword_actions::BESTOW_EXILE_DECISION.to_string(),
+                                    Value::Array(
+                                        selection.iter().cloned().map(Value::String).collect(),
+                                    ),
+                                );
+                                expanded.push(paid);
+                                if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if expanded.len() >= MAX_DECLARATION_OPTIONS {
+                        break;
+                    }
                 }
             }
             assignments = expanded;

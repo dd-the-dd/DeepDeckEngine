@@ -4204,6 +4204,10 @@ impl CardCollectionMemory {
                     (None, Some(CardPermissionWindowNode::UntilYourNextUpkeep)) => {
                         json!({"kind":"untilNextUpkeep", "player":controller()})
                     }
+                    // `During your next turn,`: only during that turn (CR 500.1).
+                    (None, Some(CardPermissionWindowNode::DuringYourNextTurn)) => {
+                        json!({"kind":"duringNextTurn", "player":controller()})
+                    }
                     _ => {
                         return Err(cursor.engine_gap(
                             crate::oracle::canonical::engine_gap::EngineGap::PermissionWindow,

@@ -104,6 +104,10 @@ impl GameEngine {
             && permission["expiresAfterTurn"]
                 .as_u64()
                 .is_none_or(|turn| turn >= u64::from(self.state.turn_number))
+            // `During your next turn, ...`: not before that turn begins.
+            && permission["startsOnTurn"]
+                .as_u64()
+                .is_none_or(|turn| turn <= u64::from(self.state.turn_number))
             && self.permission_condition_met(permission, player_id)
             && (permission["duringControllerTurnOnly"].as_bool() != Some(true)
                 || self.state.players[self.state.active_player].id == player_id)
@@ -440,6 +444,18 @@ impl GameEngine {
             } else if let Some((source, modifier)) =
                 self.battlefield_casting_permission(player_id, card, source_zone)
             {
+                // `cast NAME from your graveyard using its bestow ability`
+                // (CR 702.103a): the permission admits only the casts that
+                // use the named keyword's alternative cost.
+                let declarations = match modifier["usingKeyword"].as_str() {
+                    Some("bestow") => declarations
+                        .into_iter()
+                        .filter(|declaration| {
+                            declaration.decisions.get("useBestow") == Some(&Value::Bool(true))
+                        })
+                        .collect(),
+                    _ => declarations,
+                };
                 self.expand_bound_casting_permission_costs(
                     player_id,
                     &source,

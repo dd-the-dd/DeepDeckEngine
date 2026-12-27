@@ -568,6 +568,16 @@ fn read_condition_atom(
     if super::cast_payment_condition_starts(cursor) {
         return super::recognize_cast_payment_condition(cursor);
     }
+    // Compare: the tokens an earlier step's creation created (`If you didn't
+    // create a token this way`), which the program inherits as its object
+    // set (`inherit_created_tokens`, CR 111.1, 608.2c). Read before the
+    // controller's history, whose `you didn't VERB` reads another record.
+    if super::created_tokens_condition_starts(cursor) {
+        let produced = context.program.is_some_and(|program| {
+            program.effects.frame.inherited_created_tokens.is_some()
+        });
+        return super::recognize_created_tokens_condition_atom(cursor, produced);
+    }
     // Compare: the excess damage an earlier damage action of the program
     // dealt (`If excess damage was dealt this way`, CR 120.4a).
     if super::excess_damage_condition_starts(cursor) {

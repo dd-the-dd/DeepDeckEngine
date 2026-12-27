@@ -755,6 +755,102 @@ fn a_next_upkeep_window_ends_when_the_controllers_next_turn_begins() {
     );
 }
 
+#[test]
+fn a_during_next_turn_window_opens_and_closes_with_the_controllers_next_turn() {
+    // `During your next turn, you may play that card.` (CR 500.1).
+    let mut engine = engine(97);
+    let mut land = definition("next-turn-land", "Land");
+    land.power = None;
+    land.toughness = None;
+    engine.state.players[0]
+        .exile
+        .push(instance("next-turn-land", land));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture objects are admitted");
+    let grant = json!({
+        "kind": "grantPermission",
+        "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        "action": {
+            "kind": "play",
+            "card": { "kind": "boundObject", "binding": "picked" },
+            "normalTimingApplies": true,
+            "normalCostsApply": true,
+        },
+        "duration": {
+            "kind": "duringNextTurn",
+            "player": { "kind": "controllerOf", "object": { "kind": "self" } },
+        },
+    });
+    assert!(effect_supported(&grant), "{grant}");
+    let stack = source_stack(&engine);
+    let turn = engine.state.turn_number;
+    let next = engine
+        .next_turn_number_for_player("player-0")
+        .expect("the controller takes another turn");
+    engine
+        .execute_effects(
+            &json!([grant]),
+            &stack,
+            &mut bound("next-turn-land"),
+            &mut BTreeMap::new(),
+            &mut FirstOption,
+        )
+        .expect("the permission is granted");
+    let permission = engine
+        .state
+        .permissions
+        .iter()
+        .find(|permission| permission["cardInstanceId"] == "next-turn-land")
+        .cloned()
+        .expect("a permission names the exiled land");
+    assert_eq!(permission["startsOnTurn"], json!(next));
+    assert_eq!(permission["expiresAfterTurn"], json!(next));
+    assert!(
+        !engine.card_permission_in_scope(&permission, "player-0", None),
+        "not during the turn the permission was granted"
+    );
+    engine.state.turn_number = next;
+    assert!(engine.card_permission_in_scope(&permission, "player-0", None));
+    engine.state.turn_number = next + 1;
+    assert!(!engine.card_permission_in_scope(&permission, "player-0", None));
+    assert!(next > turn);
+}
+
+#[test]
+fn a_bound_object_count_reads_an_absent_binding_as_zero_only_when_stated() {
+    // `If you didn't create a token this way`: an unperformed creation bound
+    // nothing (CR 608.2c).
+    let engine = engine(98);
+    let stack = source_stack(&engine);
+    let stated = json!({
+        "kind": "countBoundObjects", "binding": "createdTokens", "absentIsZero": true,
+    });
+    let unstated = json!({ "kind": "countBoundObjects", "binding": "createdTokens" });
+    assert!(numeric_expression_supported(&stated));
+    assert!(!numeric_expression_supported(
+        &json!({ "kind": "countBoundObjects", "binding": "createdTokens", "absentIsZero": 1 })
+    ));
+    let empty = BTreeMap::new();
+    let decisions = BTreeMap::new();
+    assert_eq!(
+        engine.runtime_numeric_expression(&stated, &stack, &empty, &decisions),
+        Some(0)
+    );
+    assert_eq!(
+        engine.runtime_numeric_expression(&unstated, &stack, &empty, &decisions),
+        None
+    );
+    let created = BTreeMap::from([(
+        "createdTokens".to_string(),
+        RuntimeBinding::Objects(vec!["token-a".to_string(), "token-b".to_string()]),
+    )]);
+    assert_eq!(
+        engine.runtime_numeric_expression(&stated, &stack, &created, &decisions),
+        Some(2)
+    );
+}
+
 fn attacking_move(policy: Value) -> Value {
     json!({
         "kind": "moveCards",

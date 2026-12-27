@@ -116,7 +116,8 @@ fn supports_known_effect(effect: &Value) -> bool {
                 && matches!(
                     value_kind(&effect["duration"]),
                     Some(
-                        "untilEndOfCurrentTurn"
+                        "duringNextTurn"
+                            | "untilEndOfCurrentTurn"
                             | "untilEndOfNextTurn"
                             | "untilNextEndStep"
                             | "untilNextTurn"
@@ -404,7 +405,21 @@ impl GameEngine {
                             None => continue,
                         },
                     };
+                    // `During your next turn, you may play that card`: the
+                    // permission applies only during that player's next turn
+                    // (CR 500.1); a player who takes no more turns is never
+                    // permitted.
+                    let during_next_turn = value_kind(&effect["duration"]) == Some("duringNextTurn");
+                    let starts_on_turn = if during_next_turn {
+                        match self.next_turn_number_for_player(&player_id) {
+                            Some(turn) => Some(turn),
+                            None => continue,
+                        }
+                    } else {
+                        None
+                    };
                     let expires_after_turn = match value_kind(&effect["duration"]) {
+                        Some("duringNextTurn") => starts_on_turn.unwrap_or(self.state.turn_number),
                         Some("untilEndOfNextTurn" | "untilNextEndStep") => self
                             .next_turn_number_for_player(&player_id)
                             .unwrap_or(self.state.turn_number),
@@ -443,6 +458,9 @@ impl GameEngine {
                     }
                     if value_kind(&effect["duration"]) == Some("untilNextEndStep") {
                         permission["expiresAtEndStepOf"] = Value::String(player_id.clone());
+                    }
+                    if let Some(turn) = starts_on_turn {
+                        permission["startsOnTurn"] = Value::from(turn);
                     }
                     // CR 609.4b: mana of any type can be spent to cast it.
                     if effect["action"]["spendManaAsAnyType"].as_bool() == Some(true) {

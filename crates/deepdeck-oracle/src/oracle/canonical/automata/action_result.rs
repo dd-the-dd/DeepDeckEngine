@@ -1903,6 +1903,84 @@ pub(in crate::oracle::canonical) fn recognize_reflexive_result_connector(
     })
 }
 
+/// The width of a restated token creation at the cursor, and whether it is
+/// denied: `you created a|an|one or more token(s) this way`, `you didn't|did
+/// not create a|an|any token(s) this way` (CR 111.1, 608.2c). Lexical only.
+fn created_tokens_condition_width(cursor: &OracleTokenCursor<'_>) -> Option<(usize, bool)> {
+    let word = |offset: usize| {
+        cursor
+            .peek_ahead(offset)
+            .map(|raw| raw.replace('\u{2019}', "'").to_ascii_lowercase())
+    };
+    if word(0).as_deref() != Some("you") {
+        return None;
+    }
+    let (negated, mut offset) = match (word(1).as_deref(), word(2).as_deref(), word(3).as_deref())
+    {
+        (Some("created"), _, _) => (false, 2),
+        (Some("didn't"), Some("create"), _) => (true, 3),
+        (Some("did"), Some("not"), Some("create")) => (true, 4),
+        _ => return None,
+    };
+    match (
+        word(offset).as_deref(),
+        word(offset + 1).as_deref(),
+        word(offset + 2).as_deref(),
+    ) {
+        (Some("a" | "an"), _, _) => offset += 1,
+        (Some("any"), _, _) if negated => offset += 1,
+        (Some("one"), Some("or"), Some("more")) => offset += 3,
+        _ => return None,
+    }
+    if !matches!(word(offset).as_deref(), Some("token" | "tokens")) {
+        return None;
+    }
+    offset += 1;
+    (word(offset).as_deref() == Some("this") && word(offset + 1).as_deref() == Some("way"))
+        .then_some((offset + 2, negated))
+}
+
+/// Lexical lookahead for a restated token creation
+/// (`created_tokens_condition_width`).
+pub(in crate::oracle::canonical) fn created_tokens_condition_starts(
+    cursor: &OracleTokenCursor<'_>,
+) -> bool {
+    created_tokens_condition_width(cursor).is_some()
+}
+
+/// `you created a token this way` / `you didn't create a token this way`
+/// (CR 111.1, 608.2c): whether the creation an earlier step of the program
+/// wrote created any token. A creation that was not performed (a declined
+/// permission, a false gate) created none. `produced` is the parent's proof
+/// that an earlier step of the program created tokens; without it the
+/// restatement names no action and fails here.
+pub(in crate::oracle::canonical) fn recognize_created_tokens_condition_atom(
+    cursor: &mut OracleTokenCursor<'_>,
+    produced: bool,
+) -> MachineResult<ConditionAtom> {
+    cursor.enter("condition.action-result.created-tokens");
+    let (width, negated) = created_tokens_condition_width(cursor).ok_or_else(|| {
+        cursor.fail("`you created a token this way` or `you didn't create a token this way`")
+    })?;
+    cursor.enter("condition.action-result.created-tokens.producer");
+    cursor.require(
+        produced,
+        "an earlier step of this program whose last action created tokens",
+    )?;
+    cursor.advance_to(cursor.position() + width)?;
+    let (operator, value) = if negated {
+        (super::NumericComparisonOperator::Equal, 0)
+    } else {
+        (super::NumericComparisonOperator::GreaterThanOrEqual, 1)
+    };
+    Ok(ConditionAtom::Compare(ConditionComparison {
+        subject: ConditionPlayerSubject::Controller,
+        left: ConditionNumber::CreatedTokens,
+        operator,
+        right: ConditionNumber::Integer(value),
+    }))
+}
+
 /// Lexical lookahead for `excess damage was|is dealt ... this way`.
 pub(in crate::oracle::canonical) fn excess_damage_condition_starts(
     cursor: &OracleTokenCursor<'_>,

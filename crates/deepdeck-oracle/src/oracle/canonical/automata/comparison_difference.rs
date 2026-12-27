@@ -159,7 +159,8 @@ fn comparison_operand(
         ConditionNumber::Player(_)
         | ConditionNumber::GreatestOpponent(_)
         | ConditionNumber::LeastOpponent(_)
-        | ConditionNumber::ActionResultObjects(_) => None,
+        | ConditionNumber::ActionResultObjects(_)
+        | ConditionNumber::CreatedTokens => None,
     }
 }
 

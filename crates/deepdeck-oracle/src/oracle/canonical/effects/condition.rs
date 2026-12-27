@@ -707,6 +707,14 @@ fn lower_condition_number(
             None => lower_action_result_objects(reference),
             Some(characteristic) => lower_action_result_sharing_group(reference, characteristic),
         },
+        // The tokens an earlier creation of the program created, bound by
+        // the program lowering (`bind_created_token_readers`); a creation
+        // that was not performed bound nothing and created no token.
+        ConditionNumber::CreatedTokens => Ok(json!({
+            "kind": "countBoundObjects",
+            "binding": super::CREATED_TOKENS_BINDING,
+            "absentIsZero": true,
+        })),
         ConditionNumber::Player(measure) => Ok(lower_player_measure(measure, player)),
         ConditionNumber::ControllerMeasure(measure) => {
             Ok(lower_player_measure(measure, controller()))
