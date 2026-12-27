@@ -459,7 +459,8 @@ pub(in crate::oracle::canonical) fn event_card_zone(
         return match node.verbs.as_slice() {
             [
                 super::SourceEventVerb::Died
-                | super::SourceEventVerb::PutIntoGraveyardFromBattlefield,
+                | super::SourceEventVerb::PutIntoGraveyardFromBattlefield
+                | super::SourceEventVerb::PutIntoOwnGraveyardFromBattlefield,
             ] => Some(CardZoneName::Graveyard),
             [super::SourceEventVerb::PutIntoExileFromBattlefield] => Some(CardZoneName::Exile),
             _ => None,

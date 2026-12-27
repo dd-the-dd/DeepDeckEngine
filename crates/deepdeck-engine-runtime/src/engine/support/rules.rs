@@ -1,5 +1,25 @@
 use super::super::*;
 
+/// `for as long as you control SOURCE and SOURCE remains tapped | on the
+/// battlefield` (CR 611.2b): the control window and one source-state window,
+/// in that order, conjoined by `whileAll`.
+pub(in crate::engine) fn source_control_conjunction_supported(duration: &Value) -> bool {
+    value_kind(duration) == Some("whileAll")
+        && duration["windows"].as_array().is_some_and(|windows| {
+            matches!(
+                windows
+                    .iter()
+                    .map(value_kind)
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+                [
+                    Some("whileSourceControlled"),
+                    Some("whileSourceTapped" | "whileSourceOnBattlefield")
+                ]
+            )
+        })
+}
+
 pub(in crate::engine) fn move_operation_supported(operation: &Value) -> bool {
     let from_supported = matches!(value_kind(&operation["from"]), Some("graveyard" | "hand"))
         && player_reference_supported(&operation["from"]["player"]);

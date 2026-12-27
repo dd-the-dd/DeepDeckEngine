@@ -344,7 +344,8 @@ fn substitute_measure(
         | PlayerStateMeasure::PlayerCounters(_)
         | PlayerStateMeasure::CardsDrawnThisTurn
         | PlayerStateMeasure::PartySize
-        | PlayerStateMeasure::ActionsPerformedThisTurn(_) => measure.clone(),
+        | PlayerStateMeasure::ActionsPerformedThisTurn(_)
+        | PlayerStateMeasure::DamageDealtBySourceThisTurn => measure.clone(),
     })
 }
 

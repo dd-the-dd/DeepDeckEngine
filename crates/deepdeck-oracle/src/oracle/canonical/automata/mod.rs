@@ -1647,6 +1647,11 @@ pub(super) enum EffectDurationNode {
     /// `for as long as SOURCE remains on the battlefield` (CR 611.2b): ends
     /// when that source object leaves the battlefield.
     WhileSourceOnBattlefield,
+    /// `for as long as STATE and STATE` (CR 611.2b): the conjunction of
+    /// watched windows; it ends the first time any of them stops holding and
+    /// never starts unless all of them hold. Produced only by
+    /// `duration::recognize_source_state_window` (two source states).
+    WhileAll(Vec<EffectDurationNode>),
     /// `for as long as it|that NOUN has a COUNTER counter on it` (CR 611.2b,
     /// 122.1): ends the first time the object the effect changes has no
     /// counter of that kind, or becomes a new object (CR 400.7). The written

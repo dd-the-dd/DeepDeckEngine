@@ -8,6 +8,7 @@ use super::*;
 const DESECRATION_DEMON: &str = "Flying\nAt the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it.";
 const TITHE: &str = "At the beginning of your upkeep, any opponent may discard a card. If no one does, you draw a card.";
 const RAMPAGE: &str = "Destroy all artifacts and enchantments. For each permanent destroyed this way, its controller creates a 3/3 green Centaur creature token.";
+const VEXING_DEVIL: &str = "When this creature enters, any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.";
 const MANA_FLARE: &str = "Whenever a player taps a land for mana, that player adds one mana of any type that land produced.";
 
 /// Accepts (or declines) every offer; any other decision takes its first
@@ -143,6 +144,45 @@ fn an_offered_sacrifice_runs_as_the_taker_and_gates_its_outcome() {
     engine.state.players[0].battlefield = vec![demon.clone()];
     resolve_rule(&mut engine, demon, &rule, BTreeMap::new(), &mut Offer(true));
     assert!(!engine.state.players[0].battlefield[0].tapped);
+}
+
+/// An offered damage instruction (CR 608.2c, 608.2d): the taker's `you`
+/// is the recipient, the source still deals the damage, and the outcome
+/// is the controller's.
+#[test]
+fn an_offered_damage_instruction_damages_the_taker_and_gates_its_outcome() {
+    let rule = parsed_rule("Vexing Devil", "Creature — Devil", VEXING_DEVIL, 0);
+    assert_eq!(rule["effects"][0]["kind"], "offerAction", "{rule:#}");
+    assert_eq!(rule["effects"][0]["action"]["kind"], "dealDamage", "{rule:#}");
+
+    // Taken: the opponent is dealt 4 damage and the devil is sacrificed.
+    let mut engine = test_engine(2);
+    let devil = card(&mut engine, "devil", "Creature — Devil", "player-0");
+    engine.state.players[0].battlefield = vec![devil.clone()];
+    let (controller_life, taker_life) =
+        (engine.state.players[0].life, engine.state.players[1].life);
+    resolve_rule(
+        &mut engine,
+        devil.clone(),
+        &rule,
+        BTreeMap::new(),
+        &mut Offer(true),
+    );
+    assert_eq!(engine.state.players[1].life, taker_life - 4, "the taker");
+    assert_eq!(engine.state.players[0].life, controller_life);
+    assert!(
+        engine.state.players[0].battlefield.is_empty(),
+        "a player did: the devil is sacrificed"
+    );
+
+    // Declined: no damage, and the devil stays.
+    let mut engine = test_engine(2);
+    let devil = card(&mut engine, "devil", "Creature — Devil", "player-0");
+    engine.state.players[0].battlefield = vec![devil.clone()];
+    let taker_life = engine.state.players[1].life;
+    resolve_rule(&mut engine, devil, &rule, BTreeMap::new(), &mut Offer(false));
+    assert_eq!(engine.state.players[1].life, taker_life);
+    assert_eq!(engine.state.players[0].battlefield.len(), 1);
 }
 
 #[test]

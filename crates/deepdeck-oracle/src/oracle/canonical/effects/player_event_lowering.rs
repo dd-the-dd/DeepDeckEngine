@@ -315,7 +315,19 @@ pub(in crate::oracle::canonical) fn lower_ability_activation_event(
             )?;
             let filter = lower_card_object_predicate(predicate);
             cursor.require(!filter.is_null(), "a lowered ability-source predicate")?;
-            json!({"kind": "abilityActivated", "where": filter})
+            let mut lowered = json!({"kind": "abilityActivated", "where": filter});
+            // `of a creature on the battlefield`: the zone the activation
+            // record keeps for the ability's source (CR 602.2).
+            match source.zone {
+                None => {}
+                Some(zone) if zone.ir_name() == "battlefield" => {
+                    lowered["sourceZone"] = json!(zone.ir_name());
+                }
+                Some(_) => {
+                    return Err(cursor.fail("an ability source on the battlefield or in any zone"));
+                }
+            }
+            lowered
         }
     };
     match actor {

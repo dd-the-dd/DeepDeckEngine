@@ -2669,27 +2669,49 @@ fn object_event_records_member_set(node: &super::ObjectEventNode) -> bool {
     }
 }
 
-/// Lexical lookahead for the any-target union anaphor `that permanent or
-/// player` / `that player or permanent` (CR 115.4, 608.2c): its token width
-/// after `that`. It proves no binding.
-fn any_target_union_width(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<usize> {
-    let word = |index: usize| cursor.peek_ahead(offset + index);
+/// The token width of the target union anaphor after `that`: three words,
+/// `NOUN or player` / `player or NOUN`.
+const TARGET_UNION_WIDTH: usize = 3;
+
+/// Lexical lookahead for the target union anaphor `that NOUN or player` /
+/// `that player or NOUN` (`that permanent or player`, `that player or
+/// planeswalker`, `that creature or player`, CR 115.4, 608.2c), `offset`
+/// tokens after the cursor: the registered nominal of its permanent
+/// alternative. It proves no binding.
+fn target_union_nominal(cursor: &OracleTokenCursor<'_>, offset: usize) -> Option<TargetNominal> {
     let is = |index: usize, expected: &str| {
-        word(index).is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
+        cursor
+            .peek_ahead(offset + index)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case(expected))
     };
-    ((is(0, "permanent") && is(1, "or") && is(2, "player"))
-        || (is(0, "player") && is(1, "or") && is(2, "permanent")))
-    .then_some(3)
+    let plain_nominal = |index: usize| {
+        let at = cursor.position() + offset + index;
+        cursor
+            .token_slice(at, at + 1)
+            .first()
+            .filter(|token| token.token_type != "possessiveTypeWord")
+            .and_then(|token| registered_nominal(&token.raw))
+    };
+    if !is(1, "or") {
+        return None;
+    }
+    if is(2, "player") {
+        plain_nominal(0)
+    } else if is(0, "player") {
+        plain_nominal(2)
+    } else {
+        None
+    }
 }
 
-/// Lexical lookahead for `that permanent or player` at the cursor.
+/// Lexical lookahead for `that NOUN or player` at the cursor.
 pub(in crate::oracle::canonical) fn any_target_union_starts(
     cursor: &OracleTokenCursor<'_>,
 ) -> bool {
     cursor
         .peek()
         .is_some_and(|raw| raw.eq_ignore_ascii_case("that"))
-        && any_target_union_width(cursor, 1).is_some()
+        && target_union_nominal(cursor, 1).is_some()
 }
 
 /// True when `selector` admits both a player and a battlefield permanent:
@@ -2712,35 +2734,61 @@ fn selector_admits_permanent_and_player(selector: &TargetSelector) -> bool {
 /// The diagnostic of an any-target union anaphor without its declaration.
 pub(in crate::oracle::canonical) const ANY_TARGET_UNION_MISSING: &str = "a singular target this program declared that may be a permanent or a player (`any target`, `target creature or player`) for `that permanent or player`";
 
-/// The one singular target the program declared whose selector admits a
-/// permanent and a player (`Choose any target. ... deals damage to that
-/// permanent or player`, `deals 2 damage to any target. ... that permanent
-/// or player`, CR 115.4, 608.2c). It is the declared slot itself: the
-/// runtime reads the declared object or player, whichever it is. A target
-/// declared only among permanents or only among players is not named by
-/// the union and keeps the diagnostic.
-pub(in crate::oracle::canonical) fn resolve_any_target_union_antecedent(
+/// True when the union anaphor `that NOUN or player` names `selector`: it
+/// admits a player and a permanent, and `NOUN` names every permanent
+/// alternative (CR 115.4). `permanent` names any such selector, `any target`
+/// included; another nominal names only a union whose object branches it
+/// names (`that player or planeswalker` after `target player or
+/// planeswalker`), never `any target`, which may be a creature or a
+/// planeswalker.
+fn target_union_names_selector(selector: &TargetSelector, nominal: TargetNominal) -> bool {
+    if nominal == TargetNominal::Domain(ObjectKind::Permanent) {
+        return selector_admits_permanent_and_player(selector);
+    }
+    match selector {
+        TargetSelector::Union(branches) => {
+            selector_admits_permanent_and_player(selector)
+                && branches.iter().all(|branch| {
+                    matches!(branch, TargetSelector::Player(_))
+                        || selector_names_nominals(branch, &[nominal])
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The one singular target the program declared that the union anaphor
+/// `that NOUN or player` names (`target_union_names_selector`; `Choose any
+/// target. ... deals damage to that permanent or player`, `deals 2 damage to
+/// any target. ... that permanent or player`, CR 115.4, 608.2c): the latest
+/// declaration that does not guarantee a permanent, else the latest player
+/// target. It is the declared slot itself: the runtime reads the declared
+/// object or player, whichever it is. A target declared only among
+/// permanents or only among players is not named by the union and keeps
+/// the diagnostic.
+fn resolve_target_union_antecedent(
     environment: &BindingEnvironment,
+    nominal: TargetNominal,
 ) -> Result<PermanentEffectReference, &'static str> {
     if let Some(target) = environment
         .declared_target
         .as_ref()
-        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+        .filter(|target| target_union_names_selector(&target.selector, nominal))
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
     if let Some(target) = environment
         .player_target
         .as_ref()
-        .filter(|target| selector_admits_permanent_and_player(&target.selector))
+        .filter(|target| target_union_names_selector(&target.selector, nominal))
     {
         return Ok(PermanentEffectReference::Target(target.binding));
     }
     Err(ANY_TARGET_UNION_MISSING)
 }
 
-/// `that permanent or player` as an operand that may be a player: the
-/// declared any-target slot (`resolve_any_target_union_antecedent`). Only a
+/// `that NOUN or player` as an operand that may be a player: the declared
+/// target slot it names (`resolve_target_union_antecedent`). Only a
 /// consumer that accepts a player as well as a permanent (a damage
 /// recipient, CR 120.1) calls it; a permanent operand never does.
 pub(in crate::oracle::canonical) fn recognize_any_target_union_reference(
@@ -2749,12 +2797,12 @@ pub(in crate::oracle::canonical) fn recognize_any_target_union_reference(
 ) -> MachineResult<PermanentEffectReference> {
     cursor.enter("reference.any-target-anaphor");
     cursor.consume("that")?;
-    let width = any_target_union_width(cursor, 0)
-        .ok_or_else(|| cursor.fail("`permanent or player` after `that`"))?;
+    let nominal = target_union_nominal(cursor, 0)
+        .ok_or_else(|| cursor.fail("`NOUN or player` after `that`"))?;
     cursor.enter("reference.any-target-anaphor.antecedent");
-    let reference = resolve_any_target_union_antecedent(environment)
+    let reference = resolve_target_union_antecedent(environment, nominal)
         .map_err(|expected| cursor.fail(expected))?;
-    cursor.advance_to(cursor.position() + width)?;
+    cursor.advance_to(cursor.position() + TARGET_UNION_WIDTH)?;
     Ok(reference)
 }
 
@@ -3374,6 +3422,28 @@ pub(in crate::oracle::canonical) fn recognize_that_player(
         return recognize_player_target_reference(cursor, target);
     }
     if disjunctive_controller_follows(cursor) {
+        // `deals 3 damage to any target. Then that player or that
+        // permanent's controller may ...`: the declared any-target slot
+        // (CR 115.4), unless a player declared later is nearer (CR 608.2c).
+        if let Some(target) = environment
+            .declared_target
+            .as_ref()
+            .filter(|target| {
+                target.selector == TargetSelector::Any
+                    && environment
+                        .player
+                        .is_none_or(|player| target.binding.effect_index > player.0)
+                    && environment
+                        .unless_payer
+                        .is_none_or(|payer| target.binding.effect_index >= payer.first_effect)
+            })
+            .map(|target| PlayerTargetAntecedent {
+                binding: target.binding,
+                selector: target.selector.clone(),
+            })
+        {
+            return recognize_player_target_reference(cursor, &target);
+        }
         cursor.enter("player-subject.bound.disjunction");
         return Err(cursor.fail(
             "a declared target that may be a player or a permanent for `that player or that NOUN's controller`",
@@ -3601,8 +3671,10 @@ fn disjunctive_controller_follows(cursor: &OracleTokenCursor<'_>) -> bool {
 /// `target opponent`) is named by `that player` alone; a selector that also
 /// admits permanents (`target player or planeswalker`) is named only by the
 /// disjunction `that player or that NOUN's controller` whose nominal names
-/// every permanent branch (CR 109.4). Either is the controller relation of
-/// the declared object: the player itself, or the permanent's controller.
+/// every permanent branch (CR 109.4); `any target` only by `that player or
+/// that permanent's controller` (CR 115.4). Either is the controller
+/// relation of the declared object: the player itself, or the permanent's
+/// controller.
 fn recognize_player_target_reference(
     cursor: &mut OracleTokenCursor<'_>,
     target: &PlayerTargetAntecedent,
@@ -3621,7 +3693,10 @@ fn recognize_player_target_reference(
             cursor.enter("player-subject.complete");
             return Ok(reference);
         }
-        TargetSelector::Union(branches) => branches,
+        TargetSelector::Union(branches) => Some(branches),
+        // `any target` (CR 115.4): a creature, a player, a planeswalker or a
+        // battle; only `permanent` names every permanent alternative.
+        TargetSelector::Any => None,
         _ => {
             return Err(cursor.fail("a declared target that may be a player for `that player`"));
         }
@@ -3637,11 +3712,15 @@ fn recognize_player_target_reference(
         .ok_or_else(|| cursor.fail("a registered card type or object domain nominal"))?;
     cursor.consume("controller")?;
     cursor.enter("player-subject.bound.disjunction.branches");
-    cursor.require(
-        branches.iter().all(|branch| {
+    let named = match branches {
+        Some(branches) => branches.iter().all(|branch| {
             matches!(branch, TargetSelector::Player(_))
                 || selector_names_nominals(branch, &[nominal])
         }),
+        None => nominal == TargetNominal::Domain(ObjectKind::Permanent),
+    };
+    cursor.require(
+        named,
         "a nominal naming every permanent alternative of the declared target",
     )?;
     cursor.enter("player-subject.complete");

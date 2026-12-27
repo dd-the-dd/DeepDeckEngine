@@ -263,6 +263,7 @@ fn recognize_cranked_object(
         )?;
         cursor.consume_phrase(&["this", "contraption"])?;
         return Ok(PlayerEventCardObject {
+            zone: None,
             query: contraption(),
             exclude_source: false,
             selection: PlayerEventCardSelection::Source,
@@ -281,6 +282,7 @@ fn recognize_cranked_object(
         "a Contraption: only a Contraption is assigned to a sprocket and cranked",
     )?;
     Ok(PlayerEventCardObject {
+        zone: None,
         query,
         exclude_source,
         selection: PlayerEventCardSelection::One,

@@ -61,6 +61,8 @@ fn lower_keyword_grant_duration(duration: EffectDurationNode) -> Option<Value> {
         EffectDurationNode::Perpetual => json!({ "kind": "perpetual" }),
         // No keyword grant has a created-turn lifetime so far.
         EffectDurationNode::DuringCreatedTurn => return None,
+        // Only a control change watches a conjunction of windows so far.
+        EffectDurationNode::WhileAll(_) => return None,
     })
 }
 

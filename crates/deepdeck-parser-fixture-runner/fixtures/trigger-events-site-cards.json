@@ -1,0 +1,428 @@
+{
+  "schemaVersion": "deepdeck-parser-fixture/v1",
+  "id": "generic/trigger-events-site-cards",
+  "cases": [
+    {
+      "id": "exact-harsh-mentor-activation-source-on-battlefield",
+      "request": {
+        "cardName": "Harsh Mentor",
+        "typeLine": "Creature — Human Cleric",
+        "manaCost": "{1}{R}",
+        "oracleText": "Whenever an opponent activates an ability of an artifact, creature, or land on the battlefield, if it isn't a mana ability, this creature deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/kind",
+                "equals": "abilityActivated"
+              },
+              {
+                "pointer": "/event/sourceZone",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/opponentOfSourceController",
+                "equals": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-relative-non-mana-ability-of-artifact-on-battlefield",
+      "request": {
+        "cardName": "Test Ward Totem",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever a player activates an ability of an artifact on the battlefield that isn't a mana ability, you gain 1 life.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/sourceZone",
+                "equals": "battlefield"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-intervening-mana-ability-condition-is-not-the-non-mana-restriction",
+      "request": {
+        "cardName": "Test Ward Totem",
+        "typeLine": "Artifact",
+        "manaCost": "{2}",
+        "oracleText": "Whenever an opponent activates an ability of an artifact, creature, or land on the battlefield, if it is a mana ability, this artifact deals 2 damage to that player.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "effect.start"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-zodiac-dragon-source-put-into-your-graveyard-from-battlefield",
+      "request": {
+        "cardName": "Zodiac Dragon",
+        "typeLine": "Creature — Dragon",
+        "manaCost": "{7}{R}{R}",
+        "oracleText": "Flying\nWhen this creature is put into your graveyard from the battlefield, you may return it to your hand.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/from",
+                "equals": "battlefield"
+              },
+              {
+                "pointer": "/event/ownership",
+                "equals": "owned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-source-artifact-into-your-graveyard-draws",
+      "request": {
+        "cardName": "Test Relic",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "When this artifact is put into your graveyard from the battlefield, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "owned"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-into-your-graveyard-from-exile",
+      "request": {
+        "cardName": "Test Relic",
+        "typeLine": "Artifact",
+        "manaCost": "{3}",
+        "oracleText": "When this artifact is put into your graveyard from exile, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "event.source.put-into-graveyard.origin"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-dennick-pious-apparition-cards-put-into-graveyards",
+      "request": {
+        "cardName": "Dennick, Pious Apparition",
+        "typeLine": "Legendary Creature — Spirit Soldier",
+        "manaCost": "",
+        "oracleText": "Flying\nWhenever one or more creature cards are put into graveyards from anywhere, investigate. This ability triggers only once each turn. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/lemma",
+                "equals": "move"
+              },
+              {
+                "pointer": "/event/to",
+                "equals": "graveyard"
+              },
+              {
+                "pointer": "/event/aggregation",
+                "equals": "oneOrMore"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-artifact-cards-put-into-graveyards-draw",
+      "request": {
+        "cardName": "Test Scrapyard",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever one or more artifact cards are put into graveyards from anywhere, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/event/subject/object/kind",
+                "equals": "cards"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-your-graveyards-has-no-owner-reading",
+      "request": {
+        "cardName": "Test Scrapyard",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{U}",
+        "oracleText": "Whenever one or more creature cards are put into your graveyards from anywhere, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "event.object.graveyard-owner"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-vexing-devil-offered-damage-to-the-taker",
+      "request": {
+        "cardName": "Vexing Devil",
+        "typeLine": "Creature — Devil",
+        "manaCost": "{R}",
+        "oracleText": "When this creature enters, any opponent may have it deal 4 damage to them. If a player does, sacrifice this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "offerAction"
+              },
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "",
+                "contains": "onPerformed"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-upkeep-offered-damage-or-draw",
+      "request": {
+        "cardName": "Test Taunting Idol",
+        "typeLine": "Enchantment",
+        "manaCost": "{2}{R}",
+        "oracleText": "At the beginning of your upkeep, any opponent may have this enchantment deal 2 damage to them. If no one does, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/action/kind",
+                "equals": "dealDamage"
+              },
+              {
+                "pointer": "",
+                "contains": "onDeclined"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-offered-life-loss-stays-an-engine-gap",
+      "request": {
+        "cardName": "Test Taunting Idol",
+        "typeLine": "Creature — Devil",
+        "manaCost": "{R}",
+        "oracleText": "When this creature enters, any opponent may lose 4 life. If a player does, sacrifice this creature.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "state": "engine.gap.measured-performance"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-ability-vessel-of-the-all-consuming-source-damage-to-that-player",
+      "request": {
+        "cardName": "Vessel of the All-Consuming",
+        "typeLine": "Enchantment Creature — Ogre Shaman",
+        "manaCost": null,
+        "oracleText": "Whenever this creature deals damage to a player, if it has dealt 10 or more damage to that player this turn, they lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sumEventValuesThisTurn"
+              },
+              {
+                "pointer": "",
+                "contains": "damageDealt"
+              },
+              {
+                "pointer": "",
+                "contains": "triggeringPlayer"
+              },
+              {
+                "pointer": "",
+                "contains": "sourceObject"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unused-combination-combat-damage-history-threshold-draws",
+      "request": {
+        "cardName": "Test Duelist",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever this creature deals combat damage to a player, if it has dealt 5 or more damage to that player this turn, draw a card.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "sumEventValuesThisTurn"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-source-damage-history-without-a-recipient",
+      "request": {
+        "cardName": "Test Duelist",
+        "typeLine": "Creature — Human Warrior",
+        "manaCost": "{2}{R}",
+        "oracleText": "Whenever this creature deals damage to a player, if it has dealt 10 or more damage this turn, they lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure",
+            "state": "condition.sentence.source-damage-history.recipient"
+          }
+        ]
+      }
+    }
+  ]
+}

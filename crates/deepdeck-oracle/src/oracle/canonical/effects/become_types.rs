@@ -60,7 +60,9 @@ fn lower_become_types_duration(duration: Option<&EffectDurationNode>) -> Option<
             | EffectDurationNode::UntilNextTurn { .. }
             | EffectDurationNode::UntilEndOfNextTurn { .. }
             | EffectDurationNode::Indefinite
-            | EffectDurationNode::DuringCreatedTurn,
+            | EffectDurationNode::DuringCreatedTurn
+            // Only a control change watches a conjunction of windows so far.
+            | EffectDurationNode::WhileAll(_),
         ) => None,
     }
 }

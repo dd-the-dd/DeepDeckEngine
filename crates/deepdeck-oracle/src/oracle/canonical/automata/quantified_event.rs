@@ -413,13 +413,21 @@ fn recognize_put_into_destination(
         // `a player's graveyard`: any player's, the owner of the card
         // (CR 400.3), the relation of `a graveyard`.
         let possessive = cursor.peek_ahead(1).unwrap_or_default().to_string();
-        cursor.consume_phrase(&["a", possessive.as_str()])?;
+        cursor.consume_phrase(&["a", possessive.as_str(), "graveyard"])?;
+        GraveyardOwner::Any
+    } else if peek_word(cursor, 0, "graveyards") {
+        // `put into graveyards`: the bare plural names every graveyard,
+        // each card its owner's (CR 400.3), the relation of `a graveyard`.
+        cursor.consume("graveyards")?;
         GraveyardOwner::Any
     } else {
         cursor.consume("a")?;
+        cursor.consume("graveyard")?;
         GraveyardOwner::Any
     };
-    cursor.consume("graveyard")?;
+    if owner != GraveyardOwner::Any {
+        cursor.consume("graveyard")?;
+    }
     cursor.enter("event.object.graveyard-origin");
     if owner == GraveyardOwner::Any && peek_word(cursor, 0, "from") && peek_word(cursor, 1, "the") {
         cursor.consume_phrase(&["from", "the", "battlefield"])?;

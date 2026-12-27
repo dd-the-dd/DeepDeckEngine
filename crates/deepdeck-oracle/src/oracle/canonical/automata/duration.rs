@@ -694,6 +694,15 @@ pub(in crate::oracle::canonical) fn recognize_source_state_duration(
         read_duration_source(cursor, name_links, name_failure)?;
         return Ok(SourceStateDuration::Controlled);
     }
+    read_source_remains_state(cursor, name_links, name_failure)
+}
+
+/// `SOURCE remains (tapped | on the battlefield)` after its introducer.
+fn read_source_remains_state(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
+) -> MachineResult<SourceStateDuration> {
     cursor.enter("duration.while-source.source");
     read_duration_source(cursor, name_links, name_failure)?;
     cursor.enter("duration.while-source.state");
@@ -707,6 +716,61 @@ pub(in crate::oracle::canonical) fn recognize_source_state_duration(
     }
     cursor.consume_phrase(&["on", "the", "battlefield"])?;
     Ok(SourceStateDuration::RemainsOnBattlefield)
+}
+
+/// `for as long as STATE [and STATE]` over the ability's own source (CR
+/// 611.2b): one watched source state, or the conjunction of a control state
+/// and a remains state (`for as long as you control SOURCE and SOURCE
+/// remains tapped`). The conjoined window ends the first time any of its
+/// states stops holding (`EffectDurationNode::WhileAll`). A second state of
+/// the same kind, or a conjunct the shared source-state grammar does not
+/// read, fails here instead of being dropped.
+pub(in crate::oracle::canonical) fn recognize_source_state_window(
+    cursor: &mut OracleTokenCursor<'_>,
+    name_links: &[crate::oracle::syntax::ResolvedNameLink],
+    name_failure: Option<&crate::oracle::syntax::NameResolutionFailure>,
+) -> MachineResult<EffectDurationNode> {
+    let first = recognize_source_state_duration(cursor, name_links, name_failure)?;
+    if first != SourceStateDuration::Controlled || !source_remains_conjunct_follows(cursor) {
+        return Ok(first.effect_duration());
+    }
+    cursor.enter("duration.while-source.conjunction");
+    cursor.consume("and")?;
+    let second = read_source_remains_state(cursor, name_links, name_failure)?;
+    Ok(EffectDurationNode::WhileAll(vec![
+        first.effect_duration(),
+        second.effect_duration(),
+    ]))
+}
+
+/// `and SOURCE remains` at the cursor, with the source written as `this
+/// NOUN` or a name the parent linked to the source. Lexical lookahead only;
+/// the shared source reference proves it.
+fn source_remains_conjunct_follows(cursor: &OracleTokenCursor<'_>) -> bool {
+    if !cursor
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+    {
+        return false;
+    }
+    let start = cursor.position() + 1;
+    let width = if cursor
+        .peek_ahead(1)
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("this"))
+    {
+        Some(2)
+    } else {
+        cursor
+            .source_names()
+            .iter()
+            .find(|link| link.token_start == start)
+            .map(|link| link.token_end.saturating_sub(link.token_start))
+    };
+    width.is_some_and(|width| {
+        cursor
+            .peek_ahead(1 + width)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("remains"))
+    })
 }
 
 impl SourceStateDuration {

@@ -264,9 +264,23 @@ pub(in crate::engine) fn numeric_expression_supported(expression: &Value) -> boo
         }
         Some("sourceCastXValue") => true,
         Some("sumEventValuesThisTurn") => {
-            player_reference_supported(&expression["player"])
-                && expression["eventKind"].as_str() == Some("spellCast")
-                && expression["detailField"].as_str() == Some("manaValue")
+            // The recorded field of each summed event kind: the mana value
+            // of a cast spell, the amount of a damage record (CR 120.1),
+            // optionally only of the damage the ability's source dealt.
+            let summed = match (
+                expression["eventKind"].as_str(),
+                expression["detailField"].as_str(),
+            ) {
+                (Some("spellCast"), Some("manaValue")) => {
+                    expression.get("sourceObject").is_none()
+                }
+                (Some("damageDealt"), Some("amount")) => expression
+                    .get("sourceObject")
+                    .is_none_or(|object| value_kind(object) == Some("self")),
+                _ => false,
+            };
+            summed
+                && player_reference_supported(&expression["player"])
                 && expression
                     .get("excludeSource")
                     .is_none_or(Value::is_boolean)

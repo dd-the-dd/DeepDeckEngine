@@ -91,6 +91,14 @@ fn lower_duration(duration: &EffectDurationNode) -> Option<Value> {
         EffectDurationNode::WhileSourceOnBattlefield => {
             json!({ "kind": "whileSourceOnBattlefield" })
         }
+        // CR 611.2b: every conjoined window, each lowered on its own.
+        EffectDurationNode::WhileAll(windows) => json!({
+            "kind": "whileAll",
+            "windows": windows
+                .iter()
+                .map(lower_duration)
+                .collect::<Option<Vec<_>>>()?,
+        }),
         // A counter on the affected object is watched per object; only the
         // type-change primitives record one watch per object so far.
         EffectDurationNode::WhileAffectedObjectHasCounter(_) => return None,
@@ -2577,6 +2585,21 @@ fn lower_local_effect_sequence_with_collections(
                                 | EffectDurationNode::WhileSourceTapped
                                 | EffectDurationNode::WhileSourceOnBattlefield),
                             ) => lower_duration(duration),
+                            // `for as long as you control SOURCE and SOURCE
+                            // remains tapped` (CR 611.2b): the control state
+                            // and one remains state of the same source.
+                            Some(duration @ EffectDurationNode::WhileAll(windows))
+                                if matches!(
+                                    windows.as_slice(),
+                                    [
+                                        EffectDurationNode::WhileSourceControlled,
+                                        EffectDurationNode::WhileSourceTapped
+                                            | EffectDurationNode::WhileSourceOnBattlefield,
+                                    ]
+                                ) =>
+                            {
+                                lower_duration(duration)
+                            }
                             Some(_) => {
                                 return Err(
                                     EffectSequenceLoweringFailure::UnsupportedSupportLimit(
