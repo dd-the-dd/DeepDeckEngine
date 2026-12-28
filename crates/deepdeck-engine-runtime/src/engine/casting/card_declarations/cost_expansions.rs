@@ -48,10 +48,12 @@ impl GameEngine {
             // An announced X is not looked for: its payment decides.
             let values = match action_selection_frame::stated_number(self, card, "xValue") {
                 Some(x_value) => x_value..=x_value,
+                None if action_selection_frame::lowest_number(self, "xValue") => 0..=0,
                 None => {
                     0..=resolve_budget(controller_id, Some(card))
                         .map_err(Failure::Dependency)?
-                        .min(MAX_DECLARATION_OPTIONS.saturating_sub(1)) as i64
+                        .min(MAX_DECLARATION_OPTIONS.saturating_sub(1))
+                        as i64
                 }
             };
             assignments = values

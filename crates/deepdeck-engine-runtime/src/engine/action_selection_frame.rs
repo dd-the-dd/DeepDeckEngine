@@ -14,10 +14,17 @@ struct Frame {
     /// payment search visits) have other addresses and read nothing.
     engine: usize,
     /// The printed identity of the source, so that the mana abilities of
-    /// other permanents read nothing either.
-    definition_id: String,
+    /// other permanents read nothing either; `None` for any source.
+    definition_id: Option<String>,
+    /// The source object; `None` for any.
+    source: Option<String>,
     selection: ActionSelection,
     first: bool,
+    /// Whether an open number is tried at its lowest value only: the cheapest
+    /// proof, without the search for the highest number the player can pay.
+    lowest: bool,
+    /// Whether that left other numbers untried.
+    untried: std::cell::Cell<bool>,
 }
 
 thread_local! {
@@ -33,16 +40,47 @@ impl ActionSelectionFrame {
         source: &CardInstance,
         selection: &ActionSelection,
         first: bool,
+        lowest: bool,
     ) -> Self {
         FRAME.with(|frame| {
             *frame.borrow_mut() = Some(Frame {
                 engine: std::ptr::from_ref(engine) as usize,
-                definition_id: source.definition.id.clone(),
+                definition_id: Some(source.definition.id.clone()),
+                source: Some(source.instance_id.clone()),
                 selection: selection.clone(),
                 first,
+                lowest,
+                untried: std::cell::Cell::new(false),
             });
         });
         Self
+    }
+
+    /// Stops the generators at the first action, whatever its source: the
+    /// proof that the player has something to do.
+    pub(super) fn enter_any(engine: &GameEngine, lowest: bool) -> Self {
+        FRAME.with(|frame| {
+            *frame.borrow_mut() = Some(Frame {
+                engine: std::ptr::from_ref(engine) as usize,
+                definition_id: None,
+                source: None,
+                selection: ActionSelection::default(),
+                first: true,
+                lowest,
+                untried: std::cell::Cell::new(false),
+            });
+        });
+        Self
+    }
+
+    /// Whether numbers above the lowest were left untried.
+    pub(super) fn untried(&self) -> bool {
+        FRAME.with(|frame| {
+            frame
+                .borrow()
+                .as_ref()
+                .is_some_and(|frame| frame.untried.get())
+        })
     }
 }
 
@@ -61,7 +99,7 @@ fn read<T>(
     FRAME.with(|frame| match frame.borrow().as_ref() {
         Some(frame)
             if frame.engine == std::ptr::from_ref(engine) as usize
-                && definition_id.is_none_or(|id| id == frame.definition_id) =>
+                && definition_id.is_none_or(|id| Some(id) == frame.definition_id.as_deref()) =>
         {
             stated(frame)
         }
@@ -80,6 +118,18 @@ pub(super) fn stated_number(
     })
 }
 
+/// Whether the numbers of `decision_id` are tried without looking for the
+/// highest one the player can pay: the lowest is enough for now.
+pub(super) fn lowest_number(engine: &GameEngine, decision_id: &str) -> bool {
+    read(engine, None, false, |frame| {
+        let lowest = frame.lowest && frame.selection.number(decision_id).is_none();
+        if lowest {
+            frame.untried.set(true);
+        }
+        lowest
+    })
+}
+
 /// The values `minimum..=maximum` of `decision_id` the player left open.
 pub(super) fn open_numbers(
     engine: &GameEngine,
@@ -89,6 +139,7 @@ pub(super) fn open_numbers(
     maximum: i32,
 ) -> std::ops::RangeInclusive<i32> {
     match stated_number(engine, card, decision_id) {
+        None if minimum < maximum && lowest_number(engine, decision_id) => minimum..=minimum,
         None => minimum..=maximum,
         Some(number) => match i32::try_from(number) {
             Ok(number) if (minimum..=maximum).contains(&number) => number..=number,
@@ -96,6 +147,14 @@ pub(super) fn open_numbers(
             _ => maximum.saturating_add(1)..=maximum,
         },
     }
+}
+
+/// Whether this permanent's mana abilities are wanted: another object's are
+/// not, and they never prove that a player has something to do.
+pub(super) fn mana_source_open(engine: &GameEngine, permanent: &CardInstance) -> bool {
+    read(engine, None, true, |frame| {
+        frame.source.as_ref() == Some(&permanent.instance_id)
+    })
 }
 
 /// Whether the player left `modes` open.
@@ -120,6 +179,14 @@ pub(super) fn declaration_open(
 /// Whether `action` answers the statement, so that no other is needed.
 pub(super) fn answered_by(engine: &GameEngine, action: Option<&LegalAction>) -> bool {
     read(engine, None, false, |frame| {
-        frame.first && action.is_some_and(|action| frame.selection.agrees_with(action))
+        frame.first
+            && action.is_some_and(|action| {
+                (frame.definition_id.is_some() || !is_mana_ability(action))
+                    && frame.selection.agrees_with(action)
+            })
     })
+}
+
+pub(super) fn is_mana_ability(action: &LegalAction) -> bool {
+    action.decisions.get("manaAbility") == Some(&Value::Bool(true))
 }

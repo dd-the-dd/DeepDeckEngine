@@ -1076,7 +1076,9 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 Some(Ok(answer)) => request
                     .options
                     .iter()
+                    // Refused to the end, a submission leaves only the pass.
                     .position(|action| match &answer {
+                        ProposedAnswer::Submitted if request.options.len() == 1 => true,
                         ProposedAnswer::Pass => action.kind == ActionKind::PassPriority,
                         ProposedAnswer::Submitted => action.kind != ActionKind::PassPriority,
                         ProposedAnswer::Action(action_id) => action.id == *action_id,

@@ -88,7 +88,8 @@ impl ActionSelection {
     }
 
     /// Whether an action still being built can agree with what is stated:
-    /// only choices it already holds are compared.
+    /// only the numbers, modes and targets it already holds are compared (the
+    /// engine completes the other values as it builds the action).
     pub fn may_agree(
         &self,
         decisions: &BTreeMap<String, Value>,
@@ -96,6 +97,7 @@ impl ActionSelection {
     ) -> bool {
         decisions
             .iter()
+            .filter(|(_, value)| value.is_number())
             .all(|(decision_id, value)| self.allows_decision(decision_id, value))
             && self.targets_agree(decisions, targets)
             && self

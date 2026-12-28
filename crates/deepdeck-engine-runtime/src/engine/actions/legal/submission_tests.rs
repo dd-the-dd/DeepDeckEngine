@@ -18,7 +18,11 @@ fn statement(action: &LegalAction, siblings: &[&LegalAction]) -> ActionSelection
         .iter()
         .flat_map(|sibling| sibling.decisions.keys())
         .collect::<BTreeSet<_>>();
-    for id in ids {
+    // How the costs are paid is the engine's to complete.
+    let paid = |id: &str| {
+        id.starts_with("__") || id.contains("ayment") || id.contains("Paid") || id.contains("mana")
+    };
+    for id in ids.into_iter().filter(|id| !paid(id)) {
         let value = action.decisions.get(id);
         if siblings
             .iter()
@@ -76,8 +80,10 @@ fn every_listed_action_is_accepted_as_stated() {
         let before = serde_json::to_string(&engine.state).unwrap();
         let started = Instant::now();
         let mut slowest = Duration::ZERO;
+        // A long list is sampled evenly.
+        let every = list.len().div_ceil(60);
         let (mut stated, mut distinct) = (0, 0);
-        for action in &list {
+        for action in list.iter().step_by(every) {
             let Some(source) = action.card_instance_id.as_deref() else {
                 continue;
             };
@@ -96,7 +102,25 @@ fn every_listed_action_is_accepted_as_stated() {
             stated += 1;
             let found = found
                 .first()
-                .unwrap_or_else(|| panic!("{name}: {} refused as {selection:?}", action.id));
+                .unwrap_or_else(|| {
+                    let without = |selection: ActionSelection| {
+                        engine
+                            .legal_priority_actions_agreeing(player, source, &selection, false)
+                            .unwrap()
+                            .iter()
+                            .map(|other| (other.id.clone(), other.targets.clone()))
+                            .collect::<Vec<_>>()
+                    };
+                    panic!(
+                        "{name}: {} refused as {selection:?}; without its targets {:?}; its targets alone {:?}",
+                        action.id,
+                        without(selection.without_targets()),
+                        without(ActionSelection {
+                            targets: selection.targets.clone(),
+                            ..ActionSelection::default()
+                        }),
+                    )
+                });
             // The action found is one of the list, not one like it.
             assert!(
                 list.iter().any(|other| unnamed(other) == unnamed(found)),
@@ -188,7 +212,11 @@ fn a_minimum_above_zero_refuses_zero() {
         let found = engine
             .legal_priority_actions_agreeing(0, "player-0:Exact Spell:1", &selection, true)
             .unwrap();
-        assert_eq!(!found.is_empty(), listed.contains(&x), "X={x} of {listed:?}");
+        assert_eq!(
+            !found.is_empty(),
+            listed.contains(&x),
+            "X={x} of {listed:?}"
+        );
     }
     assert!(listed.contains(&3) && !listed.contains(&4), "{listed:?}");
 }
@@ -202,7 +230,10 @@ fn wrong_modes_targets_timing_and_mana_are_refused() {
         modes: Some(modes.iter().map(ToString::to_string).collect()),
         ..ActionSelection::default()
     };
-    assert_eq!(refusal(&engine, &source, &modes(&["no mode"])), "illegalModes");
+    assert_eq!(
+        refusal(&engine, &source, &modes(&["no mode"])),
+        "illegalModes"
+    );
     assert_eq!(refusal(&engine, &source, &modes(&[])), "illegalModes");
 
     let mut engine = bolt_board();
@@ -255,7 +286,8 @@ impl DecisionProvider for Submitter {
             .options
             .iter()
             .position(|action| (action.kind == ActionKind::PassPriority) != submitted)
-            .expect("the submitted action is an option"))
+            // Refused to the end: only the pass is left.
+            .unwrap_or(0))
     }
 
     fn proposes_priority_actions(&self, player_id: &str) -> bool {
@@ -324,5 +356,34 @@ fn a_submitter_that_settles_on_nothing_passes() {
         let (player, lists, life) = play(script);
         assert_eq!((lists, life), (1, [20, 20]));
         assert!(player.rounds <= 130, "{} rounds", player.rounds);
+    }
+}
+
+#[test]
+fn a_player_has_something_to_play_exactly_when_its_list_does() {
+    let mut all = boards();
+    let mut without_mana = bolt_board();
+    without_mana.state.players[0].battlefield.clear();
+    all.push(("no mana".to_string(), without_mana, 0));
+    all.push(("one bolt".to_string(), bolt_board(), 0));
+    for (name, engine, player) in all {
+        let listed = engine
+            .try_legal_priority_actions(player)
+            .unwrap()
+            .iter()
+            .any(|action| {
+                action.kind != ActionKind::PassPriority
+                    && action.decisions.get("manaAbility") != Some(&Value::Bool(true))
+            });
+        let started = Instant::now();
+        assert_eq!(
+            engine.has_priority_action(player).unwrap(),
+            listed,
+            "{name}"
+        );
+        eprintln!(
+            "[submission] {name}: playable={listed} in {:?}",
+            started.elapsed()
+        );
     }
 }

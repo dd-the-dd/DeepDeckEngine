@@ -136,7 +136,15 @@ impl GameEngine {
                         || provider.submits_priority_actions(&player_id)
                         || proposed_above
                             .insert((priority_player, stack_top_identity(&self.state))));
-                let proposed = if asked_to_propose {
+                // A player that submits is asked only when it can act, as
+                // when its actions are listed.
+                let nothing_to_play = asked_to_propose
+                    && provider.submits_priority_actions(&player_id)
+                    && !self.has_priority_action(priority_player)?;
+                let asked_to_propose = asked_to_propose && !nothing_to_play;
+                let proposed = if nothing_to_play {
+                    Some(vec![self.pass_priority_action(priority_player)])
+                } else if asked_to_propose {
                     self.proposed_priority_options(
                         provider,
                         priority_player,

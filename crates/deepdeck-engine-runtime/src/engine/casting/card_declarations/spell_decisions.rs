@@ -39,6 +39,8 @@ impl GameEngine {
         let stated = action_selection_frame::stated_number(self, card, id);
         let budget = if let Some(stated) = stated {
             Some(i32::try_from(stated).unwrap_or(i32::MAX))
+        } else if action_selection_frame::lowest_number(self, id) {
+            Some(i32::MAX)
         } else if paid_by_mana_x
             || (explicit_maximum.is_none()
                 && (id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION))

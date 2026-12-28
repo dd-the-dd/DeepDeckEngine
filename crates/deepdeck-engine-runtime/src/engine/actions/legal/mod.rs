@@ -172,20 +172,27 @@ impl GameEngine {
         let Some(card) = self.known_object(source) else {
             return Ok(Vec::new());
         };
-        let frame = action_selection_frame::ActionSelectionFrame::enter(
-            self,
-            card,
-            selection,
-            first,
-        );
         let agrees = |action: &LegalAction| {
             action.card_instance_id.as_deref() == Some(source) && selection.agrees_with(action)
         };
         let wanted = first.then_some(&agrees as &dyn Fn(&LegalAction) -> bool);
-        let generated = self.legal_priority_actions_in_scope(player_index, Some(source), wanted);
-        drop(frame);
-        let (mut actions, _) = generated?;
-        actions.retain(&agrees);
+        // The first proof is looked for at the lowest numbers, then at all.
+        let mut lowest = first;
+        let mut actions = loop {
+            let frame = action_selection_frame::ActionSelectionFrame::enter(
+                self, card, selection, first, lowest,
+            );
+            let generated =
+                self.legal_priority_actions_in_scope(player_index, Some(source), wanted);
+            let untried = frame.untried();
+            drop(frame);
+            let (mut actions, _) = generated?;
+            actions.retain(&agrees);
+            if !actions.is_empty() || !untried {
+                break actions;
+            }
+            lowest = false;
+        };
         if first {
             actions.truncate(1);
         }
@@ -223,6 +230,38 @@ impl GameEngine {
             }
         }
         Ok(ProposalRefusal::IllegalChoice)
+    }
+
+    /// Whether the player can do anything besides passing and making mana. It
+    /// stops at the first proof.
+    pub(in crate::engine) fn has_priority_action(
+        &self,
+        player_index: usize,
+    ) -> Result<bool, EngineError> {
+        let acts = |action: &LegalAction| {
+            action.kind != ActionKind::PassPriority
+                && !action_selection_frame::is_mana_ability(action)
+        };
+        for lowest in [true, false] {
+            let frame = action_selection_frame::ActionSelectionFrame::enter_any(self, lowest);
+            let generated = self.legal_priority_actions_in_scope(player_index, None, Some(&acts));
+            let untried = frame.untried();
+            drop(frame);
+            let (actions, stopped) = generated?;
+            if actions.iter().any(acts) {
+                return Ok(true);
+            }
+            if stopped {
+                break; // Found, then removed (split second, phasing).
+            }
+            if !untried {
+                return Ok(false);
+            }
+        }
+        Ok(self
+            .try_legal_priority_actions(player_index)?
+            .iter()
+            .any(acts))
     }
 
     fn known_object(&self, source: &str) -> Option<&CardInstance> {
@@ -268,7 +307,7 @@ impl GameEngine {
         wanted: Option<&dyn Fn(&LegalAction) -> bool>,
     ) -> Result<(Vec<LegalAction>, bool), EngineError> {
         #[cfg(test)]
-        if scope.is_none() {
+        if scope.is_none() && wanted.is_none() {
             FULL_LEGAL_PRIORITY_COMPUTATIONS.with(|count| count.set(count.get() + 1));
         }
         let admitted = |card: &CardInstance| scope.is_none_or(|source| card.instance_id == source);
