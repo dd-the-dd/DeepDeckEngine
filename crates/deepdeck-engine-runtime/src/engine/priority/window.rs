@@ -126,17 +126,38 @@ impl GameEngine {
                 );
                 // A player that proposes is asked before anything is listed.
                 // Once the window may be looping it is asked from the list
-                // like any other: loops are detected, offered and replayed by
-                // comparing the options of their iterations.
-                let asked_to_propose = provider.proposes_priority_actions(&player_id)
-                    && !replay_stopped_here
-                    && !provider.answers_from_a_loop()
-                    && action_occurrences.values().all(|count| *count < 2)
-                    && (self.state.stack.is_empty()
-                        || proposed_above
-                            .insert((priority_player, stack_top_identity(&self.state))));
-                let proposed = if asked_to_propose {
+                // like any other. One that submits never is: a loop is told
+                // from its answers alone.
+                let submits = provider.submits_priority_actions(&player_id);
+                let asked_to_propose = submits
+                    || (provider.proposes_priority_actions(&player_id)
+                        && !replay_stopped_here
+                        && !provider.answers_from_a_loop()
+                        && action_occurrences.values().all(|count| *count < 2)
+                        && (self.state.stack.is_empty()
+                            || proposed_above
+                                .insert((priority_player, stack_top_identity(&self.state)))));
+                // A player that submits is asked only when it can act, as
+                // when its actions are listed.
+                // The state stands still until it answers: what is learned
+                // about it now holds for everything it then states.
+                let discovery = self.discovery();
+                let nothing_to_play =
+                    submits && !self.has_priority_action(&discovery, priority_player)?;
+                let asked_to_propose = asked_to_propose && !nothing_to_play;
+                let reused = match provider.reused_priority_action(&self.state, &player_id) {
+                    Some(reused) if submits && !nothing_to_play => {
+                        self.reused_priority_options(&discovery, priority_player, reused)?
+                    }
+                    _ => None,
+                };
+                let proposed = if nothing_to_play {
+                    Some(vec![self.pass_priority_action(priority_player)])
+                } else if reused.is_some() {
+                    reused
+                } else if asked_to_propose {
                     self.proposed_priority_options(
+                        &discovery,
                         provider,
                         priority_player,
                         &decision_id,
@@ -150,7 +171,7 @@ impl GameEngine {
                     Some(options) => options,
                     None => self.try_legal_priority_actions(priority_player)?,
                 };
-                options.retain(|action| !refused_actions.contains(&action.id));
+                options.retain(|action| !super::proposals::is_refused(&refused_actions, action));
                 let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
                 let has_non_mana_action = options.iter().any(|action| {
                     action.kind != ActionKind::PassPriority
@@ -356,10 +377,11 @@ impl GameEngine {
                                 candidate.kind != ActionKind::PassPriority
                                     && candidate.kind != ActionKind::ProposeLoopShortcut
                                     && candidate.id != selected.id
-                                    && !refused_actions.contains(&candidate.id)
+                                    && !super::proposals::is_refused(&refused_actions, candidate)
                             };
                             let has_alternative = self.state.stack.is_empty()
                                 && (request.options.iter().any(is_alternative)
+                                    || (actions_unlisted && submits)
                                     || (actions_unlisted
                                         && self
                                             .try_legal_priority_actions(priority_player)?
@@ -378,6 +400,7 @@ impl GameEngine {
                                     }),
                                 );
                                 provider.forget_last_answer(&player_id);
+                                refused_actions.insert(loop_action_key(&selected));
                                 refused_actions.insert(selected.id);
                                 continue;
                             }

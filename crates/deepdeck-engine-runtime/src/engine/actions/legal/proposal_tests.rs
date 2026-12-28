@@ -167,7 +167,7 @@ impl DecisionProvider for Scripted {
     }
 }
 
-fn bolt_board() -> GameEngine {
+pub(super) fn bolt_board() -> GameEngine {
     let bolt = compiled(
         "Bolt",
         "Instant",
@@ -325,8 +325,8 @@ impl DecisionProvider for Looper {
     }
 }
 
-#[test]
-fn a_loop_of_proposals_is_still_offered_as_a_shortcut() {
+/// Whitemane Lion, free with Aluren, returns itself to its owner's hand.
+pub(super) fn lion_loop_board() -> GameEngine {
     let mut engine = empty_engine();
     engine.state.players[0].battlefield = vec![card_instance(
         "player-0",
@@ -351,6 +351,12 @@ fn a_loop_of_proposals_is_still_offered_as_a_shortcut() {
         1,
     )];
     engine.admit_explicit_test_fixture_objects().unwrap();
+    engine
+}
+
+#[test]
+fn a_loop_of_proposals_is_still_offered_as_a_shortcut() {
+    let mut engine = lion_loop_board();
     let mut looper = Looper::default();
     engine.run_priority_window(&mut looper).unwrap();
     assert!(looper.offered, "{} casts without an offer", looper.casts);
@@ -568,7 +574,7 @@ fn whole_game_proposal_benchmark() {
             .iter()
             .flat_map(|player| player.battlefield.iter().chain(&player.hand))
             .filter(|card| !card.definition.type_line.contains("Token"))
-            .map(|card| card.definition.clone())
+            .map(|card| card.definition.to_definition())
             .collect::<Vec<_>>();
         let cards = kinds.iter().cycle().take(60).cloned().collect::<Vec<_>>();
         for seed in 0..3 {

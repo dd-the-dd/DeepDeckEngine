@@ -1,6 +1,6 @@
 use crate::engine::{
-    CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest, EngineError,
-    GameState, PriorityProposal, PriorityProposalRequest, decision_number_bounds,
+    ActionSelection, CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest,
+    EngineError, GameState, PriorityProposal, PriorityProposalRequest, decision_number_bounds,
     validate_decision_card_instance_ids,
 };
 use crate::history_queue::HistoryStream;
@@ -158,6 +158,10 @@ pub struct AgentCapabilities {
     /// of receiving every legal action.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub priority_proposals: bool,
+    /// The agent also states whole actions (`submit`): the engine checks them
+    /// and never falls back to a list of its actions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub priority_submissions: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -242,16 +246,24 @@ struct AgentReply {
     number_value: Option<i32>,
     #[serde(default)]
     card_instance_ids: Option<Vec<String>>,
-    /// `pass`, `open` (with `cardInstanceId`) or `all`, answering a decision
-    /// whose options are deferred.
+    /// `pass`, `open` or `submit` (both with `cardInstanceId`) or `all`,
+    /// answering a decision whose options are deferred.
     #[serde(default)]
     proposal: Option<String>,
     #[serde(default)]
     card_instance_id: Option<String>,
+    /// What the agent states about the action it opens or submits: an
+    /// `ActionSelection`.
+    #[serde(default)]
+    choices: Option<Value>,
 }
 
 impl AgentReply {
     fn into_priority_proposal(self) -> PriorityProposal {
+        let choices = match self.choices.map(serde_json::from_value).transpose() {
+            Ok(choices) => choices.map(Box::<ActionSelection>::new),
+            Err(_) => return PriorityProposal::Malformed,
+        };
         match (
             self.proposal.as_deref(),
             self.card_instance_id,
@@ -260,7 +272,13 @@ impl AgentReply {
             _ if self.message_type != "decisionSubmitted" => PriorityProposal::Malformed,
             (Some("pass"), _, _) => PriorityProposal::Pass,
             (Some("all"), _, _) => PriorityProposal::All,
-            (Some("open"), Some(source), _) => PriorityProposal::Open(source),
+            (Some("open"), Some(source), _) => match choices {
+                Some(choices) => PriorityProposal::Narrow(source, choices),
+                None => PriorityProposal::Open(source),
+            },
+            (Some("submit"), Some(source), _) => {
+                PriorityProposal::Submit(source, choices.unwrap_or_default())
+            }
             (None, _, Some(action_id)) => PriorityProposal::Choose(action_id),
             _ => PriorityProposal::Malformed,
         }
@@ -277,6 +295,12 @@ struct AgentConnection {
 }
 
 impl AgentConnection {
+    /// Whether the agent states its priority actions instead of reading a list.
+    fn submits(&self) -> bool {
+        let capabilities = &self.manifest.capabilities;
+        capabilities.priority_proposals && capabilities.priority_submissions
+    }
+
     fn request(
         &self,
         message: Value,
@@ -416,6 +440,9 @@ pub struct WebSocketAgent {
     /// The time the agent used on the rounds of one priority decision, by its
     /// id: they share that decision's deadline.
     proposal_time: Option<(String, Duration)>,
+    /// Whether the agent submitted its actions when it was seated: one that
+    /// is disconnected still has no list, and passes.
+    submitted: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -566,7 +593,7 @@ impl WebSocketAgent {
         decision_clock: Option<DecisionClockConfig>,
     ) -> Result<Self, EngineError> {
         let controller_id = controller_id.into();
-        registered_connection(&controller_id)?;
+        let submitted = registered_connection(&controller_id)?.submits();
         let decision_clock = decision_clock.map(DecisionClock::new).transpose()?;
         Ok(Self {
             controller_id,
@@ -579,12 +606,18 @@ impl WebSocketAgent {
             sequence: 0,
             decision_clock,
             proposal_time: None,
+            submitted,
         })
     }
 
     pub fn proposes_priority_actions(&self) -> bool {
         self.connection()
             .is_ok_and(|connection| connection.manifest.capabilities.priority_proposals)
+    }
+
+    pub fn submits_priority_actions(&self) -> bool {
+        self.connection()
+            .map_or(self.submitted, |connection| connection.submits())
     }
 
     fn connection(&self) -> Result<Arc<AgentConnection>, EngineError> {

@@ -35,7 +35,13 @@ impl GameEngine {
         // mana available plus the generic reductions the declaration
         // already announced (`{2} less for each card exiled this way`).
         let paid_by_mana_x = id == "xValue" && card.mana_cost.contains("{X}");
-        let budget = if paid_by_mana_x
+        // An announced number is not looked for: its payment decides.
+        let stated = action_selection_frame::stated_number(self, card, id);
+        let budget = if let Some(stated) = stated {
+            Some(i32::try_from(stated).unwrap_or(i32::MAX))
+        } else if action_selection_frame::lowest_number(self, id) {
+            Some(i32::MAX)
+        } else if paid_by_mana_x
             || (explicit_maximum.is_none()
                 && (id == "xValue" || id == casting_cost::ADDITIONAL_COST_REPETITIONS_DECISION))
         {
@@ -76,7 +82,7 @@ impl GameEngine {
                 (None, Some(budget)) => budget,
                 (None, None) => (MAX_DECLARATION_OPTIONS - 1) as i32,
             };
-            for value in minimum..=maximum {
+            for value in action_selection_frame::open_numbers(self, card, id, minimum, maximum) {
                 let mut expanded = assignment.clone();
                 expanded.decisions.insert(id.clone(), Value::from(value));
                 next.push(expanded);
@@ -138,6 +144,10 @@ impl GameEngine {
             // CR 700.2i: pawprint modes total at most the budget's symbols.
             let selections =
                 within_mode_weight_budget(decision, selections).ok_or(Failure::GrammarRejected)?;
+            let selections = selections
+                .into_iter()
+                .filter(|modes| action_selection_frame::modes_open(self, card, modes))
+                .collect::<Vec<_>>();
             for selection in &selections {
                 let mut expanded = assignment.clone();
                 expanded.decisions.insert(id.clone(), selection.clone());

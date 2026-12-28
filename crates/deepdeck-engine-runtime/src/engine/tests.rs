@@ -5594,7 +5594,7 @@ fn off_battlefield_activation_costs_use_numeric_reductions() {
     );
     engine.state.players[0].battlefield.push(test_instance(
         "channel-source-on-battlefield",
-        source.definition.clone(),
+        source.definition.to_definition(),
         "player-0",
     ));
     engine.state.players[0].hand.push(source);

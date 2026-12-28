@@ -325,7 +325,7 @@ impl GameEngine {
             .collect::<Result<Vec<_>, _>>()?;
         if !keyword_programs::escape_selection_satisfies(
             exile_cost,
-            selected_cards.iter().map(|card| &card.definition),
+            selected_cards.iter().map(|card| &*card.definition),
         ) {
             return Err(EngineError::new(
                 "the selected escape cards do not pay the escape exile cost",

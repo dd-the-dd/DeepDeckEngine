@@ -139,7 +139,7 @@ impl GameEngine {
         if permanent.printed_definition.is_none() {
             permanent.printed_definition = Some(permanent.definition.clone());
         }
-        permanent.definition = face_down_creature_definition(&permanent.definition);
+        permanent.definition = face_down_creature_definition(&permanent.definition).into();
         permanent.flags.insert("faceDown".to_string(), true);
         permanent
             .flags

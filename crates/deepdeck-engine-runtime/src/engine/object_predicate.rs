@@ -13,9 +13,9 @@ use serde_json::Value;
 
 use super::mana::{color_name_to_symbol, parse_mana_symbols};
 use super::{
-    CardDefinition, CardInstance, GameEngine, StackObject, card_color_symbols, has_card_subtype,
-    has_card_type, integer_value, keyword_rule_supported, mana_value, rule_contains_keyword,
-    rule_contains_kind, type_line_contains, value_kind,
+    CardDefinition, CardInstance, GameEngine, SharedCardDefinition, StackObject,
+    card_color_symbols, has_card_subtype, has_card_type, integer_value, keyword_rule_supported,
+    mana_value, rule_contains_keyword, rule_contains_kind, type_line_contains, value_kind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +69,12 @@ impl<'a> DefinitionView<'a> {
 
 impl<'a> From<&'a CardDefinition> for DefinitionView<'a> {
     fn from(definition: &'a CardDefinition) -> Self {
+        Self::new(definition)
+    }
+}
+
+impl<'a> From<&'a SharedCardDefinition> for DefinitionView<'a> {
+    fn from(definition: &'a SharedCardDefinition) -> Self {
         Self::new(definition)
     }
 }

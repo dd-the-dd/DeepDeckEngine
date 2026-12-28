@@ -98,7 +98,7 @@ impl GameEngine {
                 let printed = card.printed_definition.as_ref().unwrap_or(&card.definition);
                 definitions
                     .entry((card.owner.clone(), printed.id.clone()))
-                    .or_insert_with(|| printed.clone());
+                    .or_insert_with(|| printed.to_definition());
             }
             pools.insert(player.id.clone(), pool);
         }
@@ -433,8 +433,8 @@ impl GameEngine {
                 "{owner_id}:position:{}:{}",
                 self.copy_sequence, definition.id
             ),
-            printed_definition: Some(definition.clone()),
-            definition,
+            printed_definition: Some(definition.clone().into()),
+            definition: definition.into(),
             owner: owner_id.to_string(),
             controller: owner_id.to_string(),
             tapped: false,

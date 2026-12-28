@@ -497,8 +497,8 @@ fn a_token_copy_of_a_clone_copies_what_the_clone_copied() {
     // Clone and its copiable values are the bear's.
     let clone_id = {
         let permanent = engine.state.players[0].battlefield.last_mut().unwrap();
-        permanent.printed_definition = Some(clone);
-        permanent.definition = bear;
+        permanent.printed_definition = Some(clone.into());
+        permanent.definition = bear.into();
         permanent.instance_id.clone()
     };
     let token = resolve_token_copy(

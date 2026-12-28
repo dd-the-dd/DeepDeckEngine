@@ -264,7 +264,7 @@ fn double_faced_permanents_stay_face_up_and_face_down_spells_stay_face_down() {
         test_definition("manifested", "Instant"),
         "player-0",
     );
-    manifested.definition = face_down_creature_definition(&manifested.definition);
+    manifested.definition = face_down_creature_definition(&manifested.definition).into();
     manifested.flags.insert("faceDown".to_string(), true);
     engine.state.players[0].battlefield = vec![werewolf, manifested];
     let source = spell_source("face-status", "Instant");

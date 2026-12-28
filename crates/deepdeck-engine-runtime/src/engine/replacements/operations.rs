@@ -256,7 +256,7 @@ impl GameEngine {
                     let copied_card =
                         self.state.players[graveyard_index].graveyard[card_index].clone();
                     card.printed_definition = Some(card.definition.clone());
-                    card.definition = Self::copiable_values(&copied_card);
+                    card.definition = Self::copiable_values(&copied_card).into();
                     card.definition.name = operation["name"]
                         .as_str()
                         .unwrap_or(&card.definition.name)
@@ -347,7 +347,7 @@ impl GameEngine {
                     };
                     let copied = self.state.players[player_index].battlefield[card_index].clone();
                     card.printed_definition = Some(card.definition.clone());
-                    card.definition = Self::copiable_values(&copied);
+                    card.definition = Self::copiable_values(&copied).into();
                     if operation["removeLegendary"].as_bool() == Some(true) {
                         card.definition.type_line = card
                             .definition
@@ -404,7 +404,7 @@ impl GameEngine {
                         .map(Self::copiable_values)
                     {
                         card.printed_definition = Some(card.definition.clone());
-                        card.definition = definition;
+                        card.definition = definition.into();
                         card.definition.is_token = false;
                         card.flags.insert("copiedEquipment".to_string(), true);
                     }

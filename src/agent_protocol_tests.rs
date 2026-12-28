@@ -49,6 +49,7 @@ fn reply(action_id: Option<&str>, cards: Option<&[&str]>) -> AgentReply {
         card_instance_ids: cards.map(|cards| cards.iter().map(|c| c.to_string()).collect()),
         proposal: None,
         card_instance_id: None,
+        choices: None,
     }
 }
 

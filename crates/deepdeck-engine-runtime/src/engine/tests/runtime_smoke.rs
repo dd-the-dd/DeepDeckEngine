@@ -906,7 +906,7 @@ fn scenario_meets_event_filters(engine: &GameEngine, rule: &Value, card: &CardDe
         return false;
     };
     let definition = if object == "smoke-source" {
-        Some(card.clone())
+        Some(card.clone().into())
     } else {
         engine
             .state

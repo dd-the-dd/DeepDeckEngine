@@ -309,6 +309,10 @@ impl<P: DecisionProvider> DecisionProvider for ObservedDecisionProvider<P> {
         !self.recording && self.inner.proposes_priority_actions(player_id)
     }
 
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        !self.recording && self.inner.submits_priority_actions(player_id)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,
@@ -2197,7 +2201,8 @@ mod tests {
                 power: Some("1".to_string()),
                 toughness: Some("1".to_string()),
                 rules: Vec::new(),
-            },
+            }
+            .into(),
             printed_definition: None,
             owner: "player-1".to_string(),
             controller: "player-1".to_string(),

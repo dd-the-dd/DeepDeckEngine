@@ -314,7 +314,7 @@ impl GameEngine {
                 super::quantity_preflight::definition_may_enable_quantity(&card.definition)
                     || card
                         .printed_definition
-                        .as_ref()
+                        .as_deref()
                         .is_some_and(super::quantity_preflight::definition_may_enable_quantity)
             };
         let result = self.with_quantity_preflight(extra_risk, |engine| {

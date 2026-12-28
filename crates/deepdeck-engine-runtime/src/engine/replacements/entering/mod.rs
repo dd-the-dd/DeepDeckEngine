@@ -150,7 +150,7 @@ impl GameEngine {
             // CR 707.2, 111.1: a token entering as a copy is still a token.
             let token = card.definition.is_token;
             card.printed_definition = Some(card.definition.clone());
-            card.definition = copied;
+            card.definition = copied.into();
             card.definition.is_token = token;
         }
         let entering_counter_modifiers = self

@@ -358,7 +358,8 @@ impl GameEngine {
         let sorcery_timing = active_main && self.state.stack.is_empty();
         {
             for permanent in &player.battlefield {
-                if self.player_activations_prohibited(&player.id)
+                if !action_selection_frame::source_open(self, &permanent.instance_id)
+                    || self.player_activations_prohibited(&player.id)
                     || self.activation_prohibited(permanent, false)
                     || (!sorcery_timing
                         && !self.activation_instant_timing_allowed(

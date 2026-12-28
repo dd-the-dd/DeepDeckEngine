@@ -65,7 +65,7 @@ fn instance(
 ) -> CardInstance {
     let mut card = engine.state.players[player].library[0].clone();
     card.instance_id = id.to_string();
-    card.definition = definition;
+    card.definition = definition.into();
     card.printed_definition = None;
     card.flags.clear();
     card.counters.clear();

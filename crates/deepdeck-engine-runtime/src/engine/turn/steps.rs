@@ -95,7 +95,8 @@ impl GameEngine {
             .collect::<Vec<_>>();
         for (instance_id, definition) in definition_restorations {
             if let Some((player_index, card_index)) = self.permanent_position(&instance_id) {
-                self.state.players[player_index].battlefield[card_index].definition = definition;
+                self.state.players[player_index].battlefield[card_index].definition =
+                    definition.into();
             }
         }
         self.state.rule_modifiers.retain(|modifier| {
@@ -502,13 +503,13 @@ impl GameEngine {
                     && let Some(original_definition) =
                         temporary_copy_restorations.get(&permanent.instance_id)
                 {
-                    permanent.definition = original_definition.clone();
+                    permanent.definition = original_definition.clone().into();
                     permanent.printed_definition = None;
                 }
                 if let Some(original_definition) =
                     temporary_creature_restorations.get(&permanent.instance_id)
                 {
-                    permanent.definition = original_definition.clone();
+                    permanent.definition = original_definition.clone().into();
                 }
                 if let Some(original_type_line) = type_line_restorations.get(&permanent.instance_id)
                 {

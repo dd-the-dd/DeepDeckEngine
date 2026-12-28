@@ -52,6 +52,39 @@ impl<'a> LoopShortcutDecisionProvider<'a> {
         self.active.is_some()
     }
 
+    /// Whether `request` is answered inside an iteration of the repeated
+    /// action, by a player that had a choice. One that submits is asked only
+    /// when it has one, whatever its options are now.
+    fn manages(&self, state: &GameState, request: &EngineDecisionRequest) -> bool {
+        self.active.as_ref().is_some_and(|active| {
+            (request.options.len() > 1
+                || (request.kind == DecisionKind::Priority
+                    && self.inner.submits_priority_actions(&request.player_id)))
+                && request.kind != DecisionKind::Chance
+                && !(request.kind == DecisionKind::Priority
+                    && request.player_id == active.player_id
+                    && state.stack.is_empty())
+        })
+    }
+
+    /// The answer reused for `player_id`'s priority decision now, when it
+    /// asked for the same one in every iteration.
+    pub(in crate::engine) fn reused_priority_action(
+        &self,
+        state: &GameState,
+        player_id: &str,
+    ) -> Option<&LegalAction> {
+        let active = self.active.as_ref()?;
+        if player_id == active.player_id && state.stack.is_empty() {
+            return None;
+        }
+        let slot = active.slots.get(active.decision_cursor)?;
+        (slot.player_id == player_id
+            && slot.kind == DecisionKind::Priority
+            && matches!(slot.policy, LoopChoicePolicy::Repeat))
+        .then_some(&slot.selected.action)
+    }
+
     /// Drops the legacy choice reuse: an accepted loop shortcut replays
     /// its own recorded decisions instead.
     pub(in crate::engine) fn end_reused_choices(&mut self) {
@@ -173,14 +206,7 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<usize, EngineError> {
-        let should_manage = self.active.as_ref().is_some_and(|active| {
-            request.options.len() > 1
-                && request.kind != DecisionKind::Chance
-                && !(request.kind == DecisionKind::Priority
-                    && request.player_id == active.player_id
-                    && state.stack.is_empty())
-        });
-        if !should_manage {
+        if !self.manages(state, request) {
             return self.inner.choose(state, request);
         }
 
@@ -278,6 +304,10 @@ impl DecisionProvider for LoopShortcutDecisionProvider<'_> {
 
     fn proposes_priority_actions(&self, player_id: &str) -> bool {
         self.inner.proposes_priority_actions(player_id)
+    }
+
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.submits_priority_actions(player_id)
     }
 
     fn propose_priority_action(

@@ -7,6 +7,7 @@
 //! through which the engine obtains card definitions it does not find in the
 //! game state (named tokens, conjured cards, outside-game dungeons).
 
+mod action_selection;
 pub mod card_source;
 pub mod command_zone_variants;
 mod decision_provider;
@@ -16,6 +17,7 @@ pub mod game_rules;
 pub mod state;
 mod state_queries;
 
+pub use action_selection::{ActionSelection, STAGED_TARGETS};
 pub use card_source::CardDefinitionSource;
 pub use command_zone_variants::{CommandZoneVariants, PlanarDieRolls, VariantDeck};
 pub use decision_provider::{

@@ -944,10 +944,11 @@ impl GameEngine {
             }
         }
         if action.decisions.get("fused").and_then(Value::as_bool) == Some(true) {
-            casting_card.definition =
-                fused_split_definition(&casting_card.definition).ok_or_else(|| {
+            casting_card.definition = fused_split_definition(&casting_card.definition)
+                .ok_or_else(|| {
                     EngineError::new("casting permission fused face is no longer available")
-                })?;
+                })?
+                .into();
         }
         let authorization = action
             .decisions

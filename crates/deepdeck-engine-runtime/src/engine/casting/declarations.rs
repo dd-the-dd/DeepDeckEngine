@@ -407,7 +407,7 @@ impl GameEngine {
                 .graveyard
                 .iter()
                 .find(|card| card.instance_id == *instance_id)
-                .map(|card| &card.definition)
+                .map(|card| &*card.definition)
         });
         if !keyword_programs::escape_selection_satisfies(exile_cost, every_candidate) {
             return Some(Vec::new());

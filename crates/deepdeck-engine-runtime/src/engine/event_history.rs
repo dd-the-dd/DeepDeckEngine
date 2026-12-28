@@ -438,13 +438,13 @@ impl GameEngine {
             return Some(&self.state.players[player_index].battlefield[card_index].definition);
         }
         self.card_outside_battlefield(instance_id)
-            .map(|card| &card.definition)
+            .map(|card| &*card.definition)
             .or_else(|| {
                 self.state
                     .stack
                     .iter()
                     .find(|object| object.card.instance_id == instance_id)
-                    .map(|object| &object.card.definition)
+                    .map(|object| &*object.card.definition)
             })
     }
 
@@ -493,7 +493,7 @@ impl GameEngine {
         let definition = self.event_object_definition(instance_id).or_else(|| {
             resolving
                 .filter(|card| card.instance_id == instance_id)
-                .map(|card| &card.definition)
+                .map(|card| &*card.definition)
         })?;
         Some(matches_card_filter(definition, filter))
     }

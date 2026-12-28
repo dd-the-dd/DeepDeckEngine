@@ -837,7 +837,7 @@ impl GameEngine {
         }
         let Some(cost) = card
             .printed_definition
-            .as_ref()
+            .as_deref()
             .and_then(disturb_cost)
             .cloned()
         else {
@@ -879,7 +879,7 @@ impl GameEngine {
             return definition;
         };
         if super::apply_card_face(&mut casting, 1) {
-            casting.definition
+            casting.definition.into()
         } else {
             definition
         }

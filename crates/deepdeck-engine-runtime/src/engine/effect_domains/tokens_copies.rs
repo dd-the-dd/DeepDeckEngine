@@ -339,7 +339,7 @@ impl GameEngine {
             }));
         }
         self.state.players[object_player_index].battlefield[object_card_index].definition =
-            definition;
+            definition.into();
         self.record_event(
             "permanentBecameCopy",
             Some(stack_object.controller.clone()),
@@ -497,7 +497,7 @@ impl GameEngine {
                 let mut card = CardInstance {
                     instance_id: instance_id.clone(),
                     printed_definition: None,
-                    definition,
+                    definition: definition.into(),
                     owner: player_id.clone(),
                     controller: player_id.clone(),
                     tapped: false,
@@ -744,7 +744,7 @@ impl GameEngine {
                 .push(CardInstance {
                     instance_id: instance_id.clone(),
                     printed_definition: None,
-                    definition,
+                    definition: definition.into(),
                     owner: player_id.clone(),
                     controller: player_id.clone(),
                     tapped: false,
