@@ -319,7 +319,8 @@ use casting::{
 };
 use combat::*;
 pub use decisions::{
-    DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,
+    DecisionProvider, RandomAi, decision_number_bounds, stated_card_name,
+    validate_decision_card_instance_ids,
 };
 pub use deepdeck_engine_state::{
     ActionSelection, EngineError, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
