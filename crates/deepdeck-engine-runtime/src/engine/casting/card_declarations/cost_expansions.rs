@@ -45,10 +45,17 @@ impl GameEngine {
                     })
             });
         if card.mana_cost.contains("{X}") && !has_explicit_x_declaration {
-            let maximum = resolve_budget(controller_id, Some(card))
-                .map_err(Failure::Dependency)?
-                .min(MAX_DECLARATION_OPTIONS.saturating_sub(1));
-            assignments = (0..=maximum)
+            // An announced X is not looked for: its payment decides.
+            let values = match action_selection_frame::stated_number(self, card, "xValue") {
+                Some(x_value) => x_value..=x_value,
+                None => {
+                    0..=resolve_budget(controller_id, Some(card))
+                        .map_err(Failure::Dependency)?
+                        .min(MAX_DECLARATION_OPTIONS.saturating_sub(1)) as i64
+                }
+            };
+            assignments = values
+                .filter(|x_value| *x_value >= 0)
                 .map(|x_value| CastingDeclaration {
                     decisions: BTreeMap::from([("xValue".to_string(), Value::from(x_value))]),
                     targets: BTreeMap::new(),

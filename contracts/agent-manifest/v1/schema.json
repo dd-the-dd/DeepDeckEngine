@@ -280,6 +280,10 @@
         "priorityProposals": {
           "type": "boolean",
           "default": false
+        },
+        "prioritySubmissions": {
+          "type": "boolean",
+          "default": false
         }
       }
     }

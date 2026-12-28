@@ -36,6 +36,7 @@ const COMMANDER_DAMAGE_LIMIT: i32 = 21;
 
 mod ability_signals;
 mod action_result_readers;
+mod action_selection_frame;
 mod activated_rule_execution;
 mod additional_phase;
 mod adventure;
@@ -321,7 +322,7 @@ pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, validate_decision_card_instance_ids,
 };
 pub use deepdeck_engine_state::{
-    EngineError, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
+    ActionSelection, EngineError, PriorityProposal, PriorityProposalRequest, ProposalRefusal,
 };
 use filters::*;
 pub use game_engine::{GameEngine, deck_card_instance};

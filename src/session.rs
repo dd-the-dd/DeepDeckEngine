@@ -821,6 +821,10 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         self.inner.proposes_priority_actions(player_id)
     }
 
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.submits_priority_actions(player_id)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,
@@ -843,6 +847,12 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
                 Ok(PriorityProposal::Open(source)) => {
                     serde_json::json!({"kind": "open", "cardInstanceId": source})
                 }
+                Ok(PriorityProposal::Narrow(source, choices)) => serde_json::json!({
+                    "kind": "open", "cardInstanceId": source, "choices": choices,
+                }),
+                Ok(PriorityProposal::Submit(source, choices)) => serde_json::json!({
+                    "kind": "submit", "cardInstanceId": source, "choices": choices,
+                }),
                 Ok(PriorityProposal::Choose(action_id)) => {
                     serde_json::json!({"kind": "choose", "actionId": action_id})
                 }
@@ -960,6 +970,9 @@ struct ProposalOutcome {
 
 enum ProposedAnswer {
     Pass,
+    /// The action the engine found for the submitted choices: the only
+    /// option besides passing.
+    Submitted,
     Action(String),
 }
 
@@ -1065,6 +1078,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                     .iter()
                     .position(|action| match &answer {
                         ProposedAnswer::Pass => action.kind == ActionKind::PassPriority,
+                        ProposedAnswer::Submitted => action.kind != ActionKind::PassPriority,
                         ProposedAnswer::Action(action_id) => action.id == *action_id,
                     })
                     .ok_or_else(|| {
@@ -1328,6 +1342,12 @@ impl DecisionProvider for InteractiveDecisionProvider {
             .is_some_and(WebSocketAgent::proposes_priority_actions)
     }
 
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        self.agent_clients
+            .get(player_id)
+            .is_some_and(WebSocketAgent::submits_priority_actions)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,
@@ -1342,6 +1362,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         let proposal = agent.propose(observation.as_ref(), state.turn_number, request);
         let answer = match &proposal {
             Ok(PriorityProposal::Pass) => Ok(ProposedAnswer::Pass),
+            Ok(PriorityProposal::Submit(..)) => Ok(ProposedAnswer::Submitted),
             Ok(PriorityProposal::Choose(action_id)) => {
                 Ok(ProposedAnswer::Action(action_id.clone()))
             }
@@ -1351,15 +1372,18 @@ impl DecisionProvider for InteractiveDecisionProvider {
             // random legal action, as after any failed decision.
             Err(error) => Err(error.to_string()),
         };
+        // One that submits has no list to fall back on: the engine completes
+        // the decision from what it was last offered.
+        let submits = WebSocketAgent::submits_priority_actions(agent);
         let failed = answer.is_err();
         self.proposal_outcome = Some(ProposalOutcome {
             decision_id: decision.id.clone(),
             answer,
         });
-        if failed {
-            Ok(PriorityProposal::All)
-        } else {
-            proposal
+        match failed {
+            true if submits => Ok(PriorityProposal::Pass),
+            true => Ok(PriorityProposal::All),
+            false => proposal,
         }
     }
 

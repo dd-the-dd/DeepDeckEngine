@@ -1240,6 +1240,10 @@ impl DecisionProvider for LoopProtocol<'_> {
         self.inner.proposes_priority_actions(player_id)
     }
 
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        self.inner.submits_priority_actions(player_id)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,

@@ -176,7 +176,14 @@ impl GameEngine {
                     declarations = declarations
                         .into_iter()
                         .flat_map(|declaration| {
-                            (0..=maximum).map(move |x_value| {
+                            action_selection_frame::open_numbers(
+                                self,
+                                &permanent.definition,
+                                "xValue",
+                                0,
+                                maximum,
+                            )
+                            .map(move |x_value| {
                                 let mut expanded = declaration.clone();
                                 expanded
                                     .decisions
@@ -323,6 +330,13 @@ impl GameEngine {
                     continue;
                 }
                 for (declaration_index, declaration) in declarations.into_iter().enumerate() {
+                    if !action_selection_frame::declaration_open(
+                        self,
+                        &declaration.decisions,
+                        &declaration.targets,
+                    ) {
+                        continue;
+                    }
                     if !self.activated_nonmana_costs_are_payable(
                         &rule,
                         &player.id,
@@ -683,6 +697,9 @@ impl GameEngine {
                         attacker_id: None,
                         blocker_id: None,
                     });
+                    if action_selection_frame::answered_by(self, actions.last()) {
+                        return Ok(());
+                    }
                 }
             }
         }

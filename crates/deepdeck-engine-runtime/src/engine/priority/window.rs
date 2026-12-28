@@ -133,6 +133,7 @@ impl GameEngine {
                     && !provider.answers_from_a_loop()
                     && action_occurrences.values().all(|count| *count < 2)
                     && (self.state.stack.is_empty()
+                        || provider.submits_priority_actions(&player_id)
                         || proposed_above
                             .insert((priority_player, stack_top_identity(&self.state))));
                 let proposed = if asked_to_propose {
@@ -360,6 +361,8 @@ impl GameEngine {
                             };
                             let has_alternative = self.state.stack.is_empty()
                                 && (request.options.iter().any(is_alternative)
+                                    || (actions_unlisted
+                                        && provider.submits_priority_actions(&player_id))
                                     || (actions_unlisted
                                         && self
                                             .try_legal_priority_actions(priority_player)?

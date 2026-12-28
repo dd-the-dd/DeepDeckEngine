@@ -1,14 +1,21 @@
-use crate::{DecisionChoice, EngineDecisionRequest, EngineError, GameState};
+use crate::{ActionSelection, DecisionChoice, EngineDecisionRequest, EngineError, GameState};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// A player's answer to a priority decision whose options were not listed.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PriorityProposal {
     /// Passes priority.
     Pass,
     /// Asks for the legal actions of one source object.
     Open(String),
+    /// Asks for the legal actions of one source object that agree with the
+    /// choices stated.
+    Narrow(String, Box<ActionSelection>),
+    /// Plays one source object with the choices stated. The engine checks
+    /// them against the rules and applies the action; what is left open (how
+    /// the mana is paid) is completed as in the list.
+    Submit(String, Box<ActionSelection>),
     /// Chooses an action the current round offers, by id.
     Choose(String),
     /// Asks for every legal action, as for a player that does not propose.
@@ -21,6 +28,14 @@ pub enum PriorityProposal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProposalRefusal {
     NoLegalAction,
+    /// The source can be played, but not with the number announced.
+    IllegalNumber,
+    /// Not with the modes stated.
+    IllegalModes,
+    /// Not with the targets stated.
+    IllegalTargets,
+    /// Not with the other choices stated.
+    IllegalChoice,
     ActionNotOffered,
     Malformed,
 }
@@ -29,6 +44,10 @@ impl ProposalRefusal {
     pub fn name(self) -> &'static str {
         match self {
             Self::NoLegalAction => "noLegalAction",
+            Self::IllegalNumber => "illegalNumber",
+            Self::IllegalModes => "illegalModes",
+            Self::IllegalTargets => "illegalTargets",
+            Self::IllegalChoice => "illegalChoice",
             Self::ActionNotOffered => "actionNotOffered",
             Self::Malformed => "malformedProposal",
         }
@@ -153,8 +172,16 @@ pub trait DecisionProvider {
         false
     }
 
+    /// Whether a proposing player states whole actions (`Submit`): the engine
+    /// then never lists its actions as a fallback, and passes for it once its
+    /// proposals are used up.
+    fn submits_priority_actions(&self, _player_id: &str) -> bool {
+        false
+    }
+
     /// One round of a priority decision without a full list. After `Pass`,
-    /// or `Choose` with an offered action, the engine calls `choose` with the
+    /// `Choose` with an offered action, or a legal `Submit` (whose action is
+    /// then the only option besides the pass), the engine calls `choose` with the
     /// same decision id and options for the record: it must return that same
     /// answer. After `All`, or too many refusals, it calls `choose` with every
     /// legal action.
@@ -244,6 +271,10 @@ impl<T: DecisionProvider + ?Sized> DecisionProvider for &mut T {
 
     fn proposes_priority_actions(&self, player_id: &str) -> bool {
         (**self).proposes_priority_actions(player_id)
+    }
+
+    fn submits_priority_actions(&self, player_id: &str) -> bool {
+        (**self).submits_priority_actions(player_id)
     }
 
     fn propose_priority_action(

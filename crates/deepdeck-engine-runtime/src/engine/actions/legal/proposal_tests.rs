@@ -167,7 +167,7 @@ impl DecisionProvider for Scripted {
     }
 }
 
-fn bolt_board() -> GameEngine {
+pub(super) fn bolt_board() -> GameEngine {
     let bolt = compiled(
         "Bolt",
         "Instant",

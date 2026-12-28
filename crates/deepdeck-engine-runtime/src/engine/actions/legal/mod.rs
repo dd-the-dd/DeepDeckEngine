@@ -12,6 +12,9 @@ mod perf_tests;
 #[cfg(test)]
 #[path = "proposal_tests.rs"]
 mod proposal_tests;
+#[cfg(test)]
+#[path = "submission_tests.rs"]
+mod submission_tests;
 
 use super::super::*;
 
@@ -152,6 +155,80 @@ impl GameEngine {
         Ok(self
             .legal_priority_actions_in_scope(player_index, Some(source), None)?
             .0)
+    }
+
+    /// The legal priority actions of `source` that agree with what the player
+    /// stated about them, without building the others. With `first`, only the
+    /// first one: the proof that the statement is legal. Each action is named
+    /// after the statement, which chose it, not after its place in a list.
+    pub(in crate::engine) fn legal_priority_actions_agreeing(
+        &self,
+        player_index: usize,
+        source: &str,
+        selection: &ActionSelection,
+        first: bool,
+    ) -> Result<Vec<LegalAction>, EngineError> {
+        // Unknown and hidden objects alike have no action.
+        let Some(card) = self.known_object(source) else {
+            return Ok(Vec::new());
+        };
+        let frame = action_selection_frame::ActionSelectionFrame::enter(
+            self,
+            card,
+            selection,
+            first,
+        );
+        let agrees = |action: &LegalAction| {
+            action.card_instance_id.as_deref() == Some(source) && selection.agrees_with(action)
+        };
+        let wanted = first.then_some(&agrees as &dyn Fn(&LegalAction) -> bool);
+        let generated = self.legal_priority_actions_in_scope(player_index, Some(source), wanted);
+        drop(frame);
+        let (mut actions, _) = generated?;
+        actions.retain(&agrees);
+        if first {
+            actions.truncate(1);
+        }
+        if !selection.is_empty() {
+            let statement = selection.digest();
+            for action in &mut actions {
+                action.id = format!("{}~{statement:016x}", action.id);
+            }
+        }
+        Ok(actions)
+    }
+
+    /// Why no action of `source` agrees with `selection`: the first statement
+    /// without which one would.
+    pub(in crate::engine) fn selection_refusal(
+        &self,
+        player_index: usize,
+        source: &str,
+        selection: &ActionSelection,
+    ) -> Result<ProposalRefusal, EngineError> {
+        let playable = |selection: &ActionSelection| {
+            self.legal_priority_actions_agreeing(player_index, source, selection, true)
+                .map(|actions| !actions.is_empty())
+        };
+        if selection.is_empty() || !playable(&ActionSelection::default())? {
+            return Ok(ProposalRefusal::NoLegalAction);
+        }
+        for (refusal, relaxed) in [
+            (ProposalRefusal::IllegalTargets, selection.without_targets()),
+            (ProposalRefusal::IllegalNumber, selection.without_numbers()),
+            (ProposalRefusal::IllegalModes, selection.without_modes()),
+        ] {
+            if relaxed != *selection && playable(&relaxed)? {
+                return Ok(refusal);
+            }
+        }
+        Ok(ProposalRefusal::IllegalChoice)
+    }
+
+    fn known_object(&self, source: &str) -> Option<&CardInstance> {
+        self.permanent_position(source)
+            .map(|(player, card)| &self.state.players[player].battlefield[card])
+            .or_else(|| self.card_outside_battlefield(source))
     }
 
     /// The legal priority actions of `player_index`, unless one satisfying

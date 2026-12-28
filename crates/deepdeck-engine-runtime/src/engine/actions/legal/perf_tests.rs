@@ -2052,14 +2052,12 @@ fn a_granted_mana_ability_keeps_the_payment_search_bounded() {
     );
 }
 
-/// Times the priority player's legal actions in recorded game states. Runs
-/// only with `DEEPDECK_PERF_STATES` naming a directory of JSON files
-/// `{"state": GameState, "player": index}` (cards a view hides removed):
-/// prints each state's action digest, so two builds can be compared.
-#[test]
-fn legal_priority_recorded_states() {
+/// The recorded game states of `DEEPDECK_PERF_STATES`, a directory of JSON
+/// files `{"state": GameState, "player": index}` (cards a view hides
+/// removed), with the index of their priority player.
+pub(super) fn recorded_states() -> Vec<(String, GameEngine, usize)> {
     let Some(directory) = std::env::var_os("DEEPDECK_PERF_STATES") else {
-        return;
+        return Vec::new();
     };
     let mut files = std::fs::read_dir(directory)
         .unwrap()
@@ -2070,14 +2068,26 @@ fn legal_priority_recorded_states() {
         })
         .collect::<Vec<_>>();
     files.sort();
-    for file in files {
-        let name = file.file_stem().unwrap().to_string_lossy().into_owned();
-        let mut record: Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let player = record["player"].as_u64().unwrap() as usize;
-        let mut engine = empty_engine();
-        engine.state = serde_json::from_value(record["state"].take())
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
+    files
+        .into_iter()
+        .map(|file| {
+            let name = file.file_stem().unwrap().to_string_lossy().into_owned();
+            let mut record: Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            let player = record["player"].as_u64().unwrap() as usize;
+            let mut engine = empty_engine();
+            engine.state = serde_json::from_value(record["state"].take())
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            (name, engine, player)
+        })
+        .collect()
+}
+
+/// Times the priority player's legal actions in the recorded game states:
+/// prints each state's action digest, so two builds can be compared.
+#[test]
+fn legal_priority_recorded_states() {
+    for (name, engine, player) in recorded_states() {
         let started = Instant::now();
         let outcome = engine.try_legal_priority_actions(player);
         let elapsed = started.elapsed().as_secs_f64() * 1000.0;

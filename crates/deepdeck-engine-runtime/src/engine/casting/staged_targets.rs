@@ -20,7 +20,7 @@
 use super::super::*;
 
 /// The decision marking the target slots a cast action stages.
-pub(in crate::engine) const STAGED_TARGETS: &str = "stagedTargets";
+pub(in crate::engine) use deepdeck_engine_state::STAGED_TARGETS;
 
 /// The largest literal target count still enumerated in legal actions.
 const LITERAL_ENUMERATED_TARGETS: i32 = 2;

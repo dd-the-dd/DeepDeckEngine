@@ -245,6 +245,13 @@ impl GameEngine {
             for (declaration_index, (mut declaration, route_permission, is_miracle)) in
                 prepared_declarations.into_iter().enumerate()
             {
+                if !action_selection_frame::declaration_open(
+                    self,
+                    &declaration.decisions,
+                    &declaration.targets,
+                ) {
+                    continue;
+                }
                 let permission = route_permission.as_ref();
                 let unconditional_instant_timing = unconditional_instant_timing || is_miracle;
                 if *source_zone == "hand"
@@ -920,6 +927,9 @@ impl GameEngine {
                     attacker_id: None,
                     blocker_id: None,
                 });
+                if action_selection_frame::answered_by(self, actions.last()) {
+                    return Ok(());
+                }
             }
         }
         Ok(())
