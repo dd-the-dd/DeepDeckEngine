@@ -7,8 +7,8 @@ pub(in crate::engine) fn card_instance(
 ) -> CardInstance {
     let mut card = CardInstance {
         instance_id: format!("{player_id}:{}:{index}", definition.id),
-        definition: definition.clone(),
-        printed_definition: Some(definition.clone()),
+        definition: definition.clone().into(),
+        printed_definition: Some(definition.clone().into()),
         owner: player_id.to_string(),
         controller: player_id.to_string(),
         tapped: false,
@@ -198,6 +198,6 @@ pub(in crate::engine) fn apply_split_face(card: &mut CardInstance, face_index: u
     let Some(definition) = split_face_definitions(&printed).into_iter().nth(face_index) else {
         return false;
     };
-    card.definition = definition;
+    card.definition = definition.into();
     true
 }

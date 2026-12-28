@@ -34,6 +34,19 @@ impl ActionSelection {
         *self == Self::default()
     }
 
+    /// What tells `action` apart before its costs are paid: its ability, its
+    /// X and its targets. Several actions may agree with it.
+    pub fn restating(action: &LegalAction) -> Self {
+        Self {
+            decisions: ["abilityRuleIndex", "xValue"]
+                .into_iter()
+                .filter_map(|id| Some((id.to_string(), action.decisions.get(id)?.clone())))
+                .collect(),
+            targets: action.targets.clone(),
+            ..Self::default()
+        }
+    }
+
     /// A number that names this statement, the same in every process.
     pub fn digest(&self) -> u64 {
         // FNV-1a over the canonical JSON: the maps are ordered.

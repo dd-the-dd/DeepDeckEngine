@@ -97,6 +97,8 @@ pub(in crate::engine) struct RecordedStep {
     option_identities: BTreeSet<String>,
     /// The source object of a recorded priority action.
     source: Option<String>,
+    /// What tells the chosen action apart among those of its source.
+    statement: ActionSelection,
     /// The source objects of the decision's non-mana options.
     option_sources: Vec<String>,
 }
@@ -261,7 +263,7 @@ impl LoopOffer {
         }
     }
 
-    fn only_passes(&self) -> bool {
+    pub(in crate::engine) fn only_passes(&self) -> bool {
         !self
             .body
             .iter()
@@ -287,6 +289,7 @@ pub(in crate::engine) enum ReplayPriorityExpectation {
     Recorded {
         pass: bool,
         source: Option<String>,
+        statement: Box<ActionSelection>,
         key: String,
         /// The source objects of the recorded decision's non-mana options.
         option_sources: Vec<String>,
@@ -708,6 +711,7 @@ impl<'a> LoopProtocol<'a> {
                 ReplayPriorityExpectation::Recorded {
                     pass: !step.is_nonpass_priority_action_of(player_id),
                     source: step.source.clone(),
+                    statement: Box::new(step.statement.clone()),
                     key: key.clone(),
                     option_sources: step.option_sources.clone(),
                 }
@@ -791,6 +795,7 @@ impl<'a> LoopProtocol<'a> {
             step.label.clone_from(&answer.label);
             step.action_id.clone_from(&answer.id);
             step.source.clone_from(&answer.card_instance_id);
+            step.statement = ActionSelection::restating(answer);
         }
     }
 
@@ -865,14 +870,26 @@ impl<'a> LoopProtocol<'a> {
         self.offer.is_some()
     }
 
+    /// The answer a repeated action's iteration reuses for `player_id`'s
+    /// priority decision now.
+    pub(in crate::engine) fn reused_priority_action(
+        &self,
+        state: &GameState,
+        player_id: &str,
+    ) -> Option<&LegalAction> {
+        self.inner.reused_priority_action(state, player_id)
+    }
+
     /// Starts replaying the offer's body for `iterations` cycles from the
-    /// current checkpoint of its looping player.
+    /// current checkpoint of its looping player. `unlisted` holds the option
+    /// identities of the players whose recorded decisions were not listed.
     pub(in crate::engine) fn start_replay(
         &mut self,
         state: &GameState,
         offer: LoopOffer,
         iterations: usize,
         breakpoints: &BTreeMap<String, BTreeSet<LoopBreakpoint>>,
+        unlisted: &BTreeMap<String, BTreeSet<String>>,
         rng_peek: u64,
         negotiation: Value,
     ) {
@@ -909,7 +926,9 @@ impl<'a> LoopProtocol<'a> {
                     baseline_actions: body
                         .iter()
                         .filter(|step| &step.player_id == player_id)
-                        .flat_map(|step| step.option_identities.iter().cloned())
+                        .flat_map(|step| &step.option_identities)
+                        .chain(unlisted.get(player_id).into_iter().flatten())
+                        .cloned()
                         .collect(),
                     life: player.life,
                     graveyard: player
@@ -1120,6 +1139,7 @@ impl<'a> LoopProtocol<'a> {
             action_id: chosen.map(|action| action.id.clone()).unwrap_or_default(),
             option_identities: option_identities(request),
             source: chosen.and_then(|action| action.card_instance_id.clone()),
+            statement: chosen.map(ActionSelection::restating).unwrap_or_default(),
             option_sources: option_sources(request),
         });
     }

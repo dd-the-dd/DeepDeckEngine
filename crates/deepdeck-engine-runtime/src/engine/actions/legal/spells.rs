@@ -29,7 +29,7 @@ impl GameEngine {
                     .enumerate()
                     .map(|(face_index, definition)| {
                         let mut casting_card = (*card).clone();
-                        casting_card.definition = definition;
+                        casting_card.definition = definition.into();
                         (casting_card, *source_zone, Some(face_index), false)
                     })
                     .collect::<Vec<_>>();
@@ -37,7 +37,7 @@ impl GameEngine {
                     && let Some(definition) = fused_split_definition(&card.definition)
                 {
                     let mut casting_card = (*card).clone();
-                    casting_card.definition = definition;
+                    casting_card.definition = definition.into();
                     sources.push((casting_card, *source_zone, None, true));
                 }
                 sources

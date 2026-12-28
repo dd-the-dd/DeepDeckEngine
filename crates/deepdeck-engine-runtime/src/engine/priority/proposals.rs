@@ -22,13 +22,52 @@ const MAX_REFUSED_PROPOSALS: usize = 3;
 /// time already bounds them; this ends a player that never settles.
 const MAX_SUBMISSION_ROUNDS: usize = 64;
 
+/// Whether `action` is one this decision no longer offers. The id of a
+/// submitted action carries its statement: stated otherwise, it is the same.
+pub(in crate::engine) fn is_refused(refused: &BTreeSet<String>, action: &LegalAction) -> bool {
+    !refused.is_empty()
+        && (refused.contains(&action.id) || refused.contains(&loop_action_key(action)))
+}
+
 impl GameEngine {
+    /// The options of a priority decision answered as in the last iteration
+    /// of a repeated action: `reused`, if it is still legal, and passing.
+    pub(super) fn reused_priority_options(
+        &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
+        player_index: usize,
+        reused: &LegalAction,
+    ) -> Result<Option<Vec<LegalAction>>, EngineError> {
+        let pass = self.pass_priority_action(player_index);
+        let Some(source) = reused
+            .card_instance_id
+            .as_deref()
+            .filter(|_| reused.kind != ActionKind::PassPriority)
+        else {
+            return Ok(Some(vec![pass]));
+        };
+        let mut options = self.discovered_actions_agreeing(
+            discovery,
+            player_index,
+            source,
+            &ActionSelection::restating(reused),
+            false,
+        )?;
+        options.retain(|action| action.kind == reused.kind && action.label == reused.label);
+        if options.is_empty() {
+            return Ok(None);
+        }
+        options.push(pass);
+        Ok(Some(options))
+    }
+
     /// The options of the priority decision `decision_id` as the player's
     /// proposals settled it: the pass option, and the actions of the source it
     /// opened last. `None` when the full list must be asked instead.
     /// `refused` holds the actions this decision no longer offers.
     pub(super) fn proposed_priority_options(
         &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
         provider: &mut dyn DecisionProvider,
         player_index: usize,
         decision_id: &str,
@@ -74,8 +113,8 @@ impl GameEngine {
                 }
                 PriorityProposal::Open(source) => {
                     let mut options =
-                        self.legal_priority_actions_of_source(player_index, &source)?;
-                    options.retain(|action| !refused.contains(&action.id));
+                        self.discovered_actions_of_source(discovery, player_index, &source)?;
+                    options.retain(|action| !is_refused(refused, action));
                     // The same answer for an unknown object, one the player
                     // may not see and one without a legal action, so that a
                     // proposal reveals nothing hidden.
@@ -87,15 +126,21 @@ impl GameEngine {
                     refusal
                 }
                 PriorityProposal::Narrow(source, selection) => {
-                    let mut options = self.legal_priority_actions_agreeing(
+                    let mut options = self.discovered_actions_agreeing(
+                        discovery,
                         player_index,
                         &source,
                         &selection,
                         false,
                     )?;
-                    options.retain(|action| !refused.contains(&action.id));
+                    options.retain(|action| !is_refused(refused, action));
                     let refusal = if options.is_empty() {
-                        Some(self.selection_refusal(player_index, &source, &selection)?)
+                        Some(self.selection_refusal(
+                            discovery,
+                            player_index,
+                            &source,
+                            &selection,
+                        )?)
                     } else {
                         None
                     };
@@ -105,20 +150,22 @@ impl GameEngine {
                     refusal
                 }
                 PriorityProposal::Submit(source, selection) => {
-                    let mut options = self.legal_priority_actions_agreeing(
+                    let mut options = self.discovered_actions_agreeing(
+                        discovery,
                         player_index,
                         &source,
                         &selection,
-                        true,
+                        refused.is_empty(),
                     )?;
-                    options.retain(|action| !refused.contains(&action.id));
+                    options.retain(|action| !is_refused(refused, action));
+                    options.truncate(1);
                     if !options.is_empty() {
                         options.push(pass);
                         return Ok(Some(options));
                     }
                     opened = None;
                     decision.options = vec![pass.clone()];
-                    Some(self.selection_refusal(player_index, &source, &selection)?)
+                    Some(self.selection_refusal(discovery, player_index, &source, &selection)?)
                 }
                 PriorityProposal::Malformed => Some(ProposalRefusal::Malformed),
             };

@@ -1813,7 +1813,8 @@ impl GameEngine {
         let instance_id = action.card_instance_id.as_deref()?;
         let source = self.card_outside_battlefield(instance_id)?;
         let definition =
-            adventure::casting_definition(&action.decisions, source.definition.clone()).ok()?;
+            adventure::casting_definition(&action.decisions, source.definition.to_definition())
+                .ok()?;
         let definition =
             self.transformed_casting_definition(&action.decisions, Some(instance_id), definition);
         self.checked_casting_mana_costs(

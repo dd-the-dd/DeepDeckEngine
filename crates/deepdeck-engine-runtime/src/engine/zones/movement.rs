@@ -378,7 +378,7 @@ impl GameEngine {
             };
             if let Some((player_index, card_index)) = self.permanent_position(target_id) {
                 self.state.players[player_index].battlefield[card_index].definition =
-                    original_definition;
+                    original_definition.into();
             }
         }
         self.state.rule_modifiers.retain(|modifier| {

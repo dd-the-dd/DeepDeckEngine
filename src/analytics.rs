@@ -2201,7 +2201,8 @@ mod tests {
                 power: Some("1".to_string()),
                 toughness: Some("1".to_string()),
                 rules: Vec::new(),
-            },
+            }
+            .into(),
             printed_definition: None,
             owner: "player-1".to_string(),
             controller: "player-1".to_string(),

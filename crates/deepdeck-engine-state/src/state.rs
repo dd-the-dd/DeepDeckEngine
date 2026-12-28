@@ -376,13 +376,77 @@ pub struct GameOutcome {
     pub turn_number: u32,
 }
 
+/// The card an object is, shared by every copy of that object. A copy of the
+/// game (each projected mana world, each replayed option) copies every
+/// object, while almost no copy changes a card's text: the text is copied
+/// only when one of its holders changes it.
+#[derive(Clone, Debug)]
+pub struct SharedCardDefinition(std::sync::Arc<CardDefinition>);
+
+impl SharedCardDefinition {
+    /// The definition itself, for a caller that needs to own it.
+    pub fn to_definition(&self) -> CardDefinition {
+        CardDefinition::clone(&self.0)
+    }
+}
+
+impl From<CardDefinition> for SharedCardDefinition {
+    fn from(definition: CardDefinition) -> Self {
+        Self(std::sync::Arc::new(definition))
+    }
+}
+
+impl From<SharedCardDefinition> for CardDefinition {
+    fn from(shared: SharedCardDefinition) -> Self {
+        std::sync::Arc::unwrap_or_clone(shared.0)
+    }
+}
+
+impl std::ops::Deref for SharedCardDefinition {
+    type Target = CardDefinition;
+
+    fn deref(&self) -> &CardDefinition {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for SharedCardDefinition {
+    fn deref_mut(&mut self) -> &mut CardDefinition {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+impl PartialEq for SharedCardDefinition {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
+
+impl PartialEq<CardDefinition> for SharedCardDefinition {
+    fn eq(&self, other: &CardDefinition) -> bool {
+        *self.0 == *other
+    }
+}
+
+impl Serialize for SharedCardDefinition {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SharedCardDefinition {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        CardDefinition::deserialize(deserializer).map(Self::from)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardInstance {
     pub instance_id: String,
-    pub definition: CardDefinition,
+    pub definition: SharedCardDefinition,
     #[serde(skip)]
-    pub printed_definition: Option<CardDefinition>,
+    pub printed_definition: Option<SharedCardDefinition>,
     pub owner: String,
     pub controller: String,
     #[serde(default)]

@@ -237,11 +237,33 @@ impl GameEngine {
             return Ok(());
         }
         let rng_peek = self.rng_peek();
+        // What is new to a player is told from the options its recorded
+        // decisions had. One that submits had none: its options now.
+        let mut unlisted = BTreeMap::new();
+        for index in 0..self.state.players.len() {
+            let player_id = &self.state.players[index].id;
+            let watches =
+                breakpoints
+                    .get(player_id)
+                    .is_some_and(|breakpoints: &BTreeSet<LoopBreakpoint>| {
+                        breakpoints.contains(&LoopBreakpoint::NewLegalAction)
+                    })
+                    || (*player_id == looper && offer.only_passes());
+            if watches && protocol.submits_priority_actions(player_id) {
+                let identities = self
+                    .try_legal_priority_actions(index)?
+                    .iter()
+                    .filter_map(loop_option_identity)
+                    .collect::<BTreeSet<_>>();
+                unlisted.insert(player_id.clone(), identities);
+            }
+        }
         protocol.start_replay(
             &self.state,
             offer,
             usize::try_from(accepted).unwrap_or(0),
             &breakpoints,
+            &unlisted,
             rng_peek,
             negotiation,
         );

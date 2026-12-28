@@ -110,7 +110,7 @@ impl GameEngine {
                     .filter(|(_, definition)| is_land(definition))
                     .map(|(face_index, definition)| {
                         let mut land_card = (*card).clone();
-                        land_card.definition = definition;
+                        land_card.definition = definition.into();
                         (land_card, *source_zone, Some(face_index))
                     })
                     .collect::<Vec<_>>()
@@ -428,7 +428,7 @@ impl GameEngine {
             permanent.flags.get("faceDown") == Some(&true)
                 && permanent
                     .printed_definition
-                    .as_ref()
+                    .as_deref()
                     .is_some_and(is_creature)
                 // An instruction's face-down permanent turns up only by morph
                 // or disguise (CR 702.37e, 702.168d; `face_status.rs`).

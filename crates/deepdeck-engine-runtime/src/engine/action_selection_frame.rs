@@ -90,6 +90,24 @@ impl Drop for ActionSelectionFrame {
     }
 }
 
+/// How a cost is paid is no part of what the player stated: while one is
+/// held, no statement is read, so that a payment found for one statement
+/// holds for any other in the same state.
+pub(super) struct NoStatement(Option<Frame>);
+
+impl NoStatement {
+    pub(super) fn enter() -> Self {
+        Self(FRAME.with(|frame| frame.borrow_mut().take()))
+    }
+}
+
+impl Drop for NoStatement {
+    fn drop(&mut self) {
+        let suspended = self.0.take();
+        FRAME.with(|frame| *frame.borrow_mut() = suspended);
+    }
+}
+
 fn read<T>(
     engine: &GameEngine,
     definition_id: Option<&str>,
@@ -157,6 +175,17 @@ pub(super) fn mana_source_open(engine: &GameEngine, permanent: &CardInstance) ->
     })
 }
 
+/// Whether the actions of this object are wanted: any object's, unless the
+/// statement names its source.
+pub(super) fn source_open(engine: &GameEngine, instance_id: &str) -> bool {
+    read(engine, None, true, |frame| {
+        frame
+            .source
+            .as_deref()
+            .is_none_or(|source| source == instance_id)
+    })
+}
+
 /// Whether the player left `modes` open.
 pub(super) fn modes_open(engine: &GameEngine, card: &CardDefinition, modes: &Value) -> bool {
     read(engine, Some(&card.id), true, |frame| {
@@ -181,8 +210,11 @@ pub(super) fn answered_by(engine: &GameEngine, action: Option<&LegalAction>) -> 
     read(engine, None, false, |frame| {
         frame.first
             && action.is_some_and(|action| {
-                (frame.definition_id.is_some() || !is_mana_ability(action))
-                    && frame.selection.agrees_with(action)
+                // Another object with the same name proves nothing.
+                frame.source.as_ref().map_or_else(
+                    || !is_mana_ability(action),
+                    |source| action.card_instance_id.as_ref() == Some(source),
+                ) && frame.selection.agrees_with(action)
             })
     })
 }

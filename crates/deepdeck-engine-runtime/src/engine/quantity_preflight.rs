@@ -163,7 +163,7 @@ fn card_risk(card: &CardInstance) -> bool {
         || definition_may_enable_quantity(&card.definition)
         || card
             .printed_definition
-            .as_ref()
+            .as_deref()
             .is_some_and(definition_may_enable_quantity)
 }
 

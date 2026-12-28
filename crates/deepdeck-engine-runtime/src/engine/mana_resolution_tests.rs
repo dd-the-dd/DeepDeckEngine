@@ -220,7 +220,8 @@ fn immediate_mana_followup_failure_restores_cost_production_and_prior_effects() 
              "effects":[add(json!({"kind":"fixedMana","symbol":"G",
                 "amount":{"kind":"decisionResult","decisionId":"missingInFollowup"}}))]}]});
     assert!(rule_is_executable(&rule));
-    e.state.players[0].battlefield[0].definition = definition("executor", "Artifact", vec![rule]);
+    e.state.players[0].battlefield[0].definition =
+        definition("executor", "Artifact", vec![rule]).into();
     let activation = super::super::CanonicalManaAbilityActivation {
         controller_id: "player-0".into(),
         source_definition_id: "executor".into(),
@@ -254,7 +255,8 @@ fn immediate_mana_followup_failure_restores_cost_production_and_prior_effects() 
         vec![json!({"kind":"manaAbility","source":{"kind":"self"},
           "costs":[{"kind":"tap","object":{"kind":"self"}}],
           "effects":[add(json!({"kind":"chooseColor","amount":1}))]})],
-    );
+    )
+    .into();
     let action = e
         .legal_priority_actions(0)
         .into_iter()

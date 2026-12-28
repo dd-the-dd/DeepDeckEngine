@@ -126,7 +126,7 @@ impl GameEngine {
         }
         let mut definition = source
             .as_ref()
-            .map(|card| card.definition.clone())
+            .map(|card| card.definition.to_definition())
             .unwrap_or(CardDefinition {
                 id: "activated-declaration".to_string(),
                 name: "Activated declaration".to_string(),

@@ -32,7 +32,7 @@ impl GameEngine {
         flags.insert("isSpellCopy".to_string(), true);
         let mut copy = CardInstance {
             instance_id: copy_id.clone(),
-            definition: spell_definition,
+            definition: spell_definition.into(),
             printed_definition: None,
             owner: source.controller.clone(),
             controller: source.controller.clone(),

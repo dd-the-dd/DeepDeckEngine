@@ -1071,7 +1071,15 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 .proposal_outcome
                 .take()
                 .filter(|outcome| outcome.decision_id == request.id)
-                .map(|outcome| outcome.answer);
+                .map(|outcome| outcome.answer)
+                // A shortcut offered since then is the agent's to accept.
+                .filter(|answer| {
+                    answer.is_err()
+                        || request
+                            .options
+                            .iter()
+                            .all(|action| action.kind != ActionKind::ProposeLoopShortcut)
+                });
             let chosen = match proposed {
                 Some(Ok(answer)) => request
                     .options

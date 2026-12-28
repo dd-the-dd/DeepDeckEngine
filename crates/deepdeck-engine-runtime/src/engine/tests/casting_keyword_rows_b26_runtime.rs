@@ -694,7 +694,7 @@ fn excess_damage_split_precedes_damage_replacement() {
             "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead.",
         );
         let mut tripler = permanent("tripler", "Enchantment", "player-0");
-        tripler.definition = card("tripler", "Enchantment", "{3}{R}{R}{R}", rules);
+        tripler.definition = card("tripler", "Enchantment", "{3}{R}{R}{R}", rules).into();
         tripler
     };
     let engine = resolve_excess_blast("2", vec![tripler]);

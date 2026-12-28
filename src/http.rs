@@ -269,7 +269,8 @@ fn hidden_card(instance: &mut crate::engine::CardInstance, zone: &str, index: us
         power: None,
         toughness: None,
         rules: Vec::new(),
-    };
+    }
+    .into();
     instance.printed_definition = None;
     instance.tapped = false;
     instance.summoning_sick = false;
@@ -3197,7 +3198,8 @@ mod tests {
                 power: None,
                 toughness: None,
                 rules: vec![json!({ "kind": "spellAbility" })],
-            },
+            }
+            .into(),
             printed_definition: None,
             owner: owner.to_string(),
             controller: owner.to_string(),

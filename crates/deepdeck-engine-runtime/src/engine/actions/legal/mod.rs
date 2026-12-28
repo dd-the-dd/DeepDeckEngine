@@ -133,12 +133,19 @@ pub(in crate::engine) fn full_legal_priority_computations() -> usize {
 }
 
 impl GameEngine {
+    /// What discovery learns about the current state (how each cost is paid):
+    /// the questions of one priority decision share it, as the state does not
+    /// change between them.
+    pub(in crate::engine) fn discovery(&self) -> mana_discovery_session::ManaDiscoverySession<'_> {
+        mana_discovery_session::ManaDiscoverySession::new(self)
+    }
+
     pub(in crate::engine) fn try_legal_priority_actions(
         &self,
         player_index: usize,
     ) -> Result<Vec<LegalAction>, EngineError> {
         Ok(self
-            .legal_priority_actions_in_scope(player_index, None, None)?
+            .legal_priority_actions_in_scope(&self.discovery(), player_index, None, None)?
             .0)
     }
 
@@ -152,8 +159,22 @@ impl GameEngine {
         player_index: usize,
         source: &str,
     ) -> Result<Vec<LegalAction>, EngineError> {
+        self.discovered_actions_of_source(&self.discovery(), player_index, source)
+    }
+
+    /// `legal_priority_actions_of_source` with a shared discovery.
+    pub(in crate::engine) fn discovered_actions_of_source(
+        &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
+        player_index: usize,
+        source: &str,
+    ) -> Result<Vec<LegalAction>, EngineError> {
+        let _frame = self.known_object(source).map(|card| {
+            let open = ActionSelection::default();
+            action_selection_frame::ActionSelectionFrame::enter(self, card, &open, false, false)
+        });
         Ok(self
-            .legal_priority_actions_in_scope(player_index, Some(source), None)?
+            .legal_priority_actions_in_scope(discovery, player_index, Some(source), None)?
             .0)
     }
 
@@ -163,6 +184,18 @@ impl GameEngine {
     /// after the statement, which chose it, not after its place in a list.
     pub(in crate::engine) fn legal_priority_actions_agreeing(
         &self,
+        player_index: usize,
+        source: &str,
+        selection: &ActionSelection,
+        first: bool,
+    ) -> Result<Vec<LegalAction>, EngineError> {
+        self.discovered_actions_agreeing(&self.discovery(), player_index, source, selection, first)
+    }
+
+    /// `legal_priority_actions_agreeing` with a shared discovery.
+    pub(in crate::engine) fn discovered_actions_agreeing(
+        &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
         player_index: usize,
         source: &str,
         selection: &ActionSelection,
@@ -183,7 +216,7 @@ impl GameEngine {
                 self, card, selection, first, lowest,
             );
             let generated =
-                self.legal_priority_actions_in_scope(player_index, Some(source), wanted);
+                self.legal_priority_actions_in_scope(discovery, player_index, Some(source), wanted);
             let untried = frame.untried();
             drop(frame);
             let (mut actions, _) = generated?;
@@ -209,12 +242,13 @@ impl GameEngine {
     /// without which one would.
     pub(in crate::engine) fn selection_refusal(
         &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
         player_index: usize,
         source: &str,
         selection: &ActionSelection,
     ) -> Result<ProposalRefusal, EngineError> {
         let playable = |selection: &ActionSelection| {
-            self.legal_priority_actions_agreeing(player_index, source, selection, true)
+            self.discovered_actions_agreeing(discovery, player_index, source, selection, true)
                 .map(|actions| !actions.is_empty())
         };
         if selection.is_empty() || !playable(&ActionSelection::default())? {
@@ -236,6 +270,7 @@ impl GameEngine {
     /// stops at the first proof.
     pub(in crate::engine) fn has_priority_action(
         &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
         player_index: usize,
     ) -> Result<bool, EngineError> {
         let acts = |action: &LegalAction| {
@@ -244,7 +279,8 @@ impl GameEngine {
         };
         for lowest in [true, false] {
             let frame = action_selection_frame::ActionSelectionFrame::enter_any(self, lowest);
-            let generated = self.legal_priority_actions_in_scope(player_index, None, Some(&acts));
+            let generated =
+                self.legal_priority_actions_in_scope(discovery, player_index, None, Some(&acts));
             let untried = frame.untried();
             drop(frame);
             let (actions, stopped) = generated?;
@@ -279,7 +315,7 @@ impl GameEngine {
         player_index: usize,
         wanted: &dyn Fn(&LegalAction) -> bool,
     ) -> Result<(Vec<LegalAction>, bool), EngineError> {
-        self.legal_priority_actions_in_scope(player_index, None, Some(wanted))
+        self.legal_priority_actions_in_scope(&self.discovery(), player_index, None, Some(wanted))
     }
 
     /// The pass option of `player_index`'s priority decision.
@@ -302,6 +338,7 @@ impl GameEngine {
 
     fn legal_priority_actions_in_scope(
         &self,
+        session: &mana_discovery_session::ManaDiscoverySession<'_>,
         player_index: usize,
         scope: Option<&str>,
         wanted: Option<&dyn Fn(&LegalAction) -> bool>,
@@ -323,9 +360,6 @@ impl GameEngine {
         let _target_candidate_frame = targeting::TargetCandidateFrame::enter(self);
         let _static_modifier_frame = statics::StaticModifierFrame::enter(self);
         let mut profile = LegalPriorityProfile::from_env();
-        let session = profile.time("mana_discovery_session", || {
-            mana_discovery_session::ManaDiscoverySession::new(self)
-        });
         let started = Instant::now();
         let player = &self.state.players[player_index];
         let mut actions = Vec::new();
@@ -401,10 +435,10 @@ impl GameEngine {
         let found =
             |actions: &[LegalAction]| wanted.is_some_and(|wanted| actions.iter().any(wanted));
         profile.time("push_companion_actions", || {
-            self.push_companion_actions(&session, player_index, player, active_main, &mut actions)
+            self.push_companion_actions(session, player_index, player, active_main, &mut actions)
         })?;
         profile.time("push_planar_die_actions", || {
-            self.push_planar_die_actions(&session, player_index, player, &mut actions)
+            self.push_planar_die_actions(session, player_index, player, &mut actions)
         })?;
         profile.time("push_land_play_actions", || {
             self.push_land_play_actions(
@@ -429,7 +463,7 @@ impl GameEngine {
         }
         profile.time("push_spell_cast_actions", || {
             self.push_spell_cast_actions(
-                &session,
+                session,
                 player_index,
                 player,
                 active_main,
@@ -455,35 +489,35 @@ impl GameEngine {
             || -> Result<(), EngineError> {
                 if !self.spell_casting_prohibited(&player.id) {
                     self.push_prototype_cast_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
                         &mut actions,
                     )?;
                     self.push_face_down_cast_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
                         &mut actions,
                     )?;
                     self.push_blitz_cast_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
                         &mut actions,
                     )?;
                     self.push_dash_cast_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
                         &mut actions,
                     )?;
                     self.push_warp_cast_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
@@ -494,9 +528,9 @@ impl GameEngine {
                     if self.player_activations_prohibited(&player.id) {
                         continue;
                     }
-                    self.push_foretell_actions(&session, player_index, player, card, &mut actions)?;
+                    self.push_foretell_actions(session, player_index, player, card, &mut actions)?;
                     self.push_suspend_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
@@ -504,16 +538,16 @@ impl GameEngine {
                         &mut actions,
                     )?;
                     self.push_plot_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         active_main,
                         card,
                         &mut actions,
                     )?;
-                    self.push_cycling_actions(&session, player_index, player, card, &mut actions)?;
+                    self.push_cycling_actions(session, player_index, player, card, &mut actions)?;
                     self.push_typed_cycling_actions(
-                        &session,
+                        session,
                         player_index,
                         player,
                         card,
@@ -535,7 +569,7 @@ impl GameEngine {
         }
         profile.time("push_off_battlefield_activation_actions", || {
             self.push_off_battlefield_activation_actions(
-                &session,
+                session,
                 player_index,
                 player,
                 &mut actions,
@@ -553,11 +587,11 @@ impl GameEngine {
         }
         if battlefield_scope {
             profile.time("push_equip_actions", || {
-                self.push_equip_actions(&session, player_index, player, active_main, &mut actions)
+                self.push_equip_actions(session, player_index, player, active_main, &mut actions)
             })?;
             profile.time("push_room_unlock_actions", || {
                 self.push_room_unlock_actions(
-                    &session,
+                    session,
                     player_index,
                     player,
                     active_main,
@@ -568,17 +602,17 @@ impl GameEngine {
                 self.push_splinter_twin_actions(player, &mut actions)
             })?;
             profile.time("push_dragon_throne_actions", || {
-                self.push_dragon_throne_actions(&session, player_index, player, &mut actions)
+                self.push_dragon_throne_actions(session, player_index, player, &mut actions)
             })?;
             profile.time("push_turn_face_up_actions", || {
-                self.push_turn_face_up_actions(&session, player_index, player, &mut actions)
+                self.push_turn_face_up_actions(session, player_index, player, &mut actions)
             })?;
             let mana_actions = profile.time("mana_activation_actions", || {
                 session.mana_activation_actions(player_index)
             })?;
             actions.extend(mana_actions);
             profile.time("push_permanent_activation_actions", || {
-                self.push_permanent_activation_actions(&session, player_index, player, &mut actions)
+                self.push_permanent_activation_actions(session, player_index, player, &mut actions)
             })?;
         }
         if found(&actions) {

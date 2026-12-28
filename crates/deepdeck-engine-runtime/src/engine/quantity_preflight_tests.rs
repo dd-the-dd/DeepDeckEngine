@@ -227,7 +227,7 @@ fn printed_faces_snapshots_and_inline_ability_payloads_are_conservative_candidat
     let mut engine = engine();
     let mut saved = definition("saved", "Enchantment");
     saved.rules = vec![source_rule()];
-    engine.state.players[0].battlefield[0].printed_definition = Some(saved.clone());
+    engine.state.players[0].battlefield[0].printed_definition = Some(saved.clone().into());
     assert!(engine.quantity_known_sources_may_enable());
     engine.state.players[0].battlefield[0].printed_definition = None;
     assert!(!engine.quantity_known_sources_may_enable());

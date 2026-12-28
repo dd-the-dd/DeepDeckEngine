@@ -488,7 +488,8 @@ impl GameEngine {
                                     entering_card.definition = face_down_entry_definition(
                                         &entering_card.definition,
                                         &effect["to"],
-                                    );
+                                    )
+                                    .into();
                                 }
                                 policy.destination_replacement(&entering_card.definition)
                             });
@@ -744,7 +745,8 @@ impl GameEngine {
                                     card.printed_definition = Some(card.definition.clone());
                                 }
                                 card.definition =
-                                    face_down_entry_definition(&card.definition, &effect["to"]);
+                                    face_down_entry_definition(&card.definition, &effect["to"])
+                                        .into();
                                 card.flags.insert("faceDown".to_string(), true);
                             }
                             let added_types = effect["to"]["addTypes"]

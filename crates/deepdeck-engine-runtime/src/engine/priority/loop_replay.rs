@@ -44,6 +44,8 @@ pub(in crate::engine) struct ReplayOptionCache {
     /// Decisions (by player and option digest) where the player is known to
     /// have a non-mana action, so it is asked.
     asked: HashSet<(usize, u64)>,
+    /// Whether a player that submits could act, by player and option digest.
+    acts: HashMap<(usize, u64), bool>,
     /// How long checking one source object's actions took last time.
     source_costs: HashMap<String, Duration>,
 }
@@ -52,6 +54,7 @@ impl ReplayOptionCache {
     pub(in crate::engine) fn clear(&mut self) {
         self.summaries.clear();
         self.asked.clear();
+        self.acts.clear();
         self.source_costs.clear();
     }
 }
@@ -226,6 +229,24 @@ impl GameEngine {
         Ok(false)
     }
 
+    /// Whether a player that submits is asked now (`has_priority_action`).
+    fn replay_player_acts(
+        &self,
+        cache: &mut ReplayOptionCache,
+        player_index: usize,
+    ) -> Result<bool, EngineError> {
+        let key = (player_index, self.replay_option_digest(player_index));
+        if let Some(acts) = cache.acts.get(&key) {
+            return Ok(*acts);
+        }
+        let acts = self.has_priority_action(&self.discovery(), player_index)?;
+        if cache.acts.len() >= MAX_CACHED_OPTION_SUMMARIES {
+            cache.acts.clear();
+        }
+        cache.acts.insert(key, acts);
+        Ok(acts)
+    }
+
     /// Answers `player_index`'s priority decision from the replayed loop
     /// body, or tells the window to build the decision as usual: the replay
     /// stopped (or stops) here, or the decision differs from the body and
@@ -239,6 +260,7 @@ impl GameEngine {
     ) -> Result<ReplayedPriority, EngineError> {
         let player_id = self.state.players[player_index].id.clone();
         let requires_explicit_pass = protocol.requests_explicit_priority_pass(&player_id);
+        let submits = protocol.submits_priority_actions(&player_id);
         // Whether the window would ask the player (see `should_prompt`), and
         // whether its decision has more than one option.
         let asked = |summary: &ReplayOptionSummary| {
@@ -247,6 +269,13 @@ impl GameEngine {
         };
         let (action, branching) = match protocol.priority_expectation(&self.state, &player_id) {
             ReplayPriorityExpectation::Ends => return Ok(ReplayedPriority::AskAsUsual),
+            ReplayPriorityExpectation::Unrecorded if submits => {
+                return Ok(if self.replay_player_acts(cache, player_index)? {
+                    ReplayedPriority::AskAsUsual
+                } else {
+                    ReplayedPriority::Answered(self.pass_priority_action(player_index))
+                });
+            }
             ReplayPriorityExpectation::Unrecorded => {
                 // Stops at the first option that would make the player asked.
                 let asking = |action: &LegalAction| {
@@ -264,6 +293,12 @@ impl GameEngine {
                 return Ok(ReplayedPriority::Answered(
                     self.pass_priority_action(player_index),
                 ));
+            }
+            ReplayPriorityExpectation::Recorded { pass: true, .. } if submits => {
+                if !self.replay_player_acts(cache, player_index)? {
+                    return Ok(ReplayedPriority::AskAsUsual);
+                }
+                (self.pass_priority_action(player_index), true)
             }
             ReplayPriorityExpectation::Recorded {
                 pass: true,
@@ -297,13 +332,14 @@ impl GameEngine {
                 pass: false,
                 key,
                 source,
+                statement,
                 ..
             } => {
                 let Some(source) = source else {
                     return Ok(ReplayedPriority::AskAsUsual);
                 };
                 let mut matches = self
-                    .legal_priority_actions_of_source(player_index, &source)?
+                    .legal_priority_actions_agreeing(player_index, &source, &statement, false)?
                     .into_iter()
                     .filter(|action| loop_action_key(action) == key);
                 let (Some(action), None) = (matches.next(), matches.next()) else {

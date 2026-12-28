@@ -148,7 +148,7 @@ impl GameEngine {
         // CR 702.37e: a nonmana morph cost is paid instead of mana.
         let face_up_cost = self.state.players[controller_index].battlefield[card_index]
             .printed_definition
-            .as_ref()
+            .as_deref()
             .and_then(Self::face_up_cost_program);
         let tapped_sources = match face_up_cost {
             Some(cost) => {

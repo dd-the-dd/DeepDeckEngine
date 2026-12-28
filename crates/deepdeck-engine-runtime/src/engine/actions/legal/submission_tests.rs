@@ -5,7 +5,7 @@
 use super::super::super::*;
 use super::full_legal_priority_computations;
 use super::perf_tests::*;
-use super::proposal_tests::bolt_board;
+use super::proposal_tests::{bolt_board, lion_loop_board};
 
 /// What a player says of a listed action: everything that tells it from the
 /// other actions of its source, and nothing about its payment.
@@ -73,6 +73,7 @@ fn boards() -> Vec<(String, GameEngine, usize)> {
 
 #[test]
 fn every_listed_action_is_accepted_as_stated() {
+    let mut refused = Vec::new();
     for (name, engine, player) in boards() {
         let started = Instant::now();
         let list = engine.try_legal_priority_actions(player).unwrap();
@@ -94,40 +95,26 @@ fn every_listed_action_is_accepted_as_stated() {
                 })
                 .collect::<Vec<_>>();
             let selection = statement(action, &siblings);
+            let agreeing = |first: bool| {
+                engine
+                    .legal_priority_actions_agreeing(player, source, &selection, first)
+                    .unwrap()
+            };
             let one = Instant::now();
-            let found = engine
-                .legal_priority_actions_agreeing(player, source, &selection, true)
-                .unwrap();
+            let found = agreeing(true);
             slowest = slowest.max(one.elapsed());
             stated += 1;
-            let found = found
-                .first()
-                .unwrap_or_else(|| {
-                    let without = |selection: ActionSelection| {
-                        engine
-                            .legal_priority_actions_agreeing(player, source, &selection, false)
-                            .unwrap()
-                            .iter()
-                            .map(|other| (other.id.clone(), other.targets.clone()))
-                            .collect::<Vec<_>>()
-                    };
-                    panic!(
-                        "{name}: {} refused as {selection:?}; without its targets {:?}; its targets alone {:?}",
-                        action.id,
-                        without(selection.without_targets()),
-                        without(ActionSelection {
-                            targets: selection.targets.clone(),
-                            ..ActionSelection::default()
-                        }),
-                    )
-                });
-            // The action found is one of the list, not one like it.
-            assert!(
-                list.iter().any(|other| unnamed(other) == unnamed(found)),
-                "{name}: {} is not listed",
-                found.id
-            );
-            distinct += usize::from(unnamed(found) == unnamed(action));
+            match found.first() {
+                // The action found is one of the list, not one like it.
+                Some(found) if list.iter().any(|other| unnamed(other) == unnamed(found)) => {
+                    distinct += usize::from(unnamed(found) == unnamed(action));
+                }
+                found => refused.push(format!(
+                    "{name}: {} stated as {selection:?} gives {found:?}; without stopping at the first {:?}; listed as {action:?}",
+                    action.id,
+                    agreeing(false),
+                )),
+            }
         }
         assert_eq!(before, serde_json::to_string(&engine.state).unwrap());
         eprintln!(
@@ -136,6 +123,12 @@ fn every_listed_action_is_accepted_as_stated() {
             started.elapsed(),
         );
     }
+    assert!(
+        refused.is_empty(),
+        "{} refused:\n{}",
+        refused.len(),
+        refused.join("\n")
+    );
 }
 
 /// `modal_board`'s first modal spell with an X, and one of its actions.
@@ -155,7 +148,7 @@ fn refusal(engine: &GameEngine, source: &str, selection: &ActionSelection) -> &'
         .unwrap();
     assert!(found.is_empty(), "{selection:?} is accepted");
     engine
-        .selection_refusal(0, source, selection)
+        .selection_refusal(&engine.discovery(), 0, source, selection)
         .unwrap()
         .name()
 }
@@ -377,7 +370,9 @@ fn a_player_has_something_to_play_exactly_when_its_list_does() {
             });
         let started = Instant::now();
         assert_eq!(
-            engine.has_priority_action(player).unwrap(),
+            engine
+                .has_priority_action(&engine.discovery(), player)
+                .unwrap(),
             listed,
             "{name}"
         );
@@ -385,5 +380,155 @@ fn a_player_has_something_to_play_exactly_when_its_list_does() {
             "[submission] {name}: playable={listed} in {:?}",
             started.elapsed()
         );
+    }
+}
+
+/// Casts one free creature again and again by submitting it, until the engine
+/// offers to shortcut the loop; it then repeats it, or goes on by hand.
+#[derive(Default)]
+struct SubmittingLooper {
+    accepts: bool,
+    /// Whether the other player keeps the breakpoints it is offered.
+    watches: bool,
+    submitted: bool,
+    offers: usize,
+    casts: usize,
+}
+
+const LION: &str = "player-0:Whitemane Lion:1";
+
+impl DecisionProvider for SubmittingLooper {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        if request.kind != DecisionKind::Priority {
+            // The first choice of breakpoints keeps them all, the last none.
+            let keeps_none = !self.watches && request.id.starts_with("loop-shortcut:breakpoints:");
+            return Ok(if keeps_none {
+                request.options.len() - 1
+            } else {
+                0
+            });
+        }
+        let submitted = std::mem::take(&mut self.submitted);
+        let offer = request
+            .options
+            .iter()
+            .position(|action| action.kind == ActionKind::ProposeLoopShortcut);
+        self.offers += usize::from(offer.is_some());
+        let pass = |action: &LegalAction| action.kind == ActionKind::PassPriority;
+        let index = match offer.filter(|_| self.accepts) {
+            Some(offer) => offer,
+            None => request
+                .options
+                .iter()
+                .position(|action| pass(action) != (submitted && offer.is_none()))
+                .unwrap_or(0),
+        };
+        self.casts += usize::from(submitted && offer.is_none());
+        Ok(index)
+    }
+
+    /// The iterations of a shortcut, and the legacy repetition count.
+    fn choose_number(
+        &mut self,
+        _state: &GameState,
+        _request: &EngineDecisionRequest,
+    ) -> Result<i32, EngineError> {
+        Ok(5)
+    }
+
+    fn proposes_priority_actions(&self, _player_id: &str) -> bool {
+        true
+    }
+
+    fn submits_priority_actions(&self, _player_id: &str) -> bool {
+        true
+    }
+
+    fn propose_priority_action(
+        &mut self,
+        state: &GameState,
+        request: &PriorityProposalRequest<'_>,
+    ) -> Result<PriorityProposal, EngineError> {
+        self.submitted = request.decision.player_id == "player-0"
+            && state.stack.is_empty()
+            && (self.offers == 0 || (self.accepts && self.offers < 2));
+        Ok(if self.submitted {
+            PriorityProposal::Submit(LION.to_string(), Box::default())
+        } else {
+            PriorityProposal::Pass
+        })
+    }
+}
+
+#[test]
+fn a_loop_of_submissions_is_offered_and_replayed_without_a_list() {
+    for (accepts, watches) in [(false, false), (true, false), (true, true)] {
+        let mut engine = lion_loop_board();
+        let mut looper = SubmittingLooper {
+            accepts,
+            watches,
+            ..SubmittingLooper::default()
+        };
+        let before = full_legal_priority_computations();
+        engine.run_priority_window(&mut looper).unwrap();
+        assert!(looper.offers > 0, "{} casts without an offer", looper.casts);
+        assert!(looper.casts <= 4 + 2, "{} casts", looper.casts);
+        // Only a player that asks to be stopped by a new option needs its
+        // options: once when it accepts, to know which are new.
+        let listed = full_legal_priority_computations() - before;
+        assert!(
+            listed == 0 || (watches && listed <= looper.offers),
+            "{listed} full lists, accepts {accepts}, watches {watches}"
+        );
+        let performed = engine
+            .state
+            .events
+            .iter()
+            .find(|event| event.kind == "loopShortcutCompleted")
+            .map(|event| event.detail["performedIterations"].clone());
+        assert_eq!(performed, accepts.then(|| json!(5)));
+    }
+}
+
+/// Prints, for each recorded state, how long it takes to know whether the
+/// player can act, and to look at each of its cards once: castable, or one of
+/// its abilities activatable, at its lowest numbers.
+#[test]
+#[ignore = "a measurement on recorded states (DEEPDECK_PERF_STATES)"]
+fn proof_cost_per_source() {
+    for (name, engine, player) in recorded_states() {
+        let started = Instant::now();
+        let acts = engine
+            .has_priority_action(&engine.discovery(), player)
+            .unwrap();
+        eprintln!("[proof] {name}: can act={acts} in {:?}", started.elapsed());
+        let seat = &engine.state.players[player];
+        let discovery = engine.discovery();
+        let pass = Instant::now();
+        for card in seat.hand.iter().chain(&seat.battlefield) {
+            let worlds = mana_postcost_ordered::projected_mana_worlds();
+            let started = Instant::now();
+            let found = engine
+                .discovered_actions_agreeing(
+                    &discovery,
+                    player,
+                    &card.instance_id,
+                    &ActionSelection::default(),
+                    true,
+                )
+                .unwrap();
+            eprintln!(
+                "[proof] {name}: {} playable={} in {:?}, {} mana worlds",
+                card.definition.name,
+                !found.is_empty(),
+                started.elapsed(),
+                mana_postcost_ordered::projected_mana_worlds() - worlds
+            );
+        }
+        eprintln!("[proof] {name}: every card in {:?}", pass.elapsed());
     }
 }

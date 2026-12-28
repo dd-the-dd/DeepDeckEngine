@@ -16,7 +16,10 @@ impl GameEngine {
             .players
             .iter()
             .flat_map(|candidate_player| candidate_player.battlefield.iter())
-            .filter(|permanent| !permanent.flags.get("phasedOut").copied().unwrap_or(false))
+            .filter(|permanent| {
+                action_selection_frame::source_open(self, &permanent.instance_id)
+                    && !permanent.flags.get("phasedOut").copied().unwrap_or(false)
+            })
             .filter(|permanent| {
                 permanent.controller == player.id
                     || self.effective_rules(permanent).iter().any(|rule| {

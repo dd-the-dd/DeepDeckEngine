@@ -593,8 +593,8 @@ impl GameEngine {
             )
             .unwrap_or(None);
             let restored = &mut self.state.players[player_index].battlefield[card_index];
-            restored.definition = original_definition;
-            restored.printed_definition = original_printed_definition;
+            restored.definition = original_definition.into();
+            restored.printed_definition = original_printed_definition.map(Into::into);
         }
         self.state.rule_modifiers.retain(|modifier| {
             value_kind(modifier) != Some("copyWhileSourceOnBattlefield")
