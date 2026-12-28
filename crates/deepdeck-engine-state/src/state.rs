@@ -376,12 +376,16 @@ pub struct GameOutcome {
     pub turn_number: u32,
 }
 
-/// The card an object is, shared by every copy of that object. A copy of the
-/// game (each projected mana world, each replayed option) copies every
-/// object, while almost no copy changes a card's text: the text is copied
-/// only when one of its holders changes it.
-#[derive(Clone, Debug)]
-pub struct SharedCardDefinition(std::sync::Arc<CardDefinition>);
+/// A value several game states hold together: copying a state only counts one
+/// more holder, and changing it here leaves the other holders as they are.
+#[derive(Clone, Debug, Default)]
+pub struct Shared<T>(std::sync::Arc<T>);
+
+/// A card's definition, shared by the copies of a game.
+pub type SharedCardDefinition = Shared<CardDefinition>;
+
+/// A recorded event, shared by the copies of a game: the log only grows.
+pub type SharedGameEvent = Shared<GameEvent>;
 
 impl SharedCardDefinition {
     /// The definition itself, for a caller that needs to own it.
@@ -390,9 +394,9 @@ impl SharedCardDefinition {
     }
 }
 
-impl From<CardDefinition> for SharedCardDefinition {
-    fn from(definition: CardDefinition) -> Self {
-        Self(std::sync::Arc::new(definition))
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Self(std::sync::Arc::new(value))
     }
 }
 
@@ -402,21 +406,21 @@ impl From<SharedCardDefinition> for CardDefinition {
     }
 }
 
-impl std::ops::Deref for SharedCardDefinition {
-    type Target = CardDefinition;
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
 
-    fn deref(&self) -> &CardDefinition {
+    fn deref(&self) -> &T {
         &self.0
     }
 }
 
-impl std::ops::DerefMut for SharedCardDefinition {
-    fn deref_mut(&mut self) -> &mut CardDefinition {
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
         std::sync::Arc::make_mut(&mut self.0)
     }
 }
 
-impl PartialEq for SharedCardDefinition {
+impl<T: PartialEq> PartialEq for Shared<T> {
     fn eq(&self, other: &Self) -> bool {
         std::sync::Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
     }
@@ -428,15 +432,15 @@ impl PartialEq<CardDefinition> for SharedCardDefinition {
     }
 }
 
-impl Serialize for SharedCardDefinition {
+impl<T: Serialize> Serialize for Shared<T> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.serialize(serializer)
     }
 }
 
-impl<'de> Deserialize<'de> for SharedCardDefinition {
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Shared<T> {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        CardDefinition::deserialize(deserializer).map(Self::from)
+        T::deserialize(deserializer).map(Self::from)
     }
 }
 
@@ -665,7 +669,7 @@ pub struct GameState {
     pub permissions: Vec<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rule_modifiers: Vec<Value>,
-    pub events: Vec<GameEvent>,
+    pub events: Vec<SharedGameEvent>,
     pub unsupported_rules: Vec<UnsupportedRule>,
     pub outcome: Option<GameOutcome>,
     /// For each battlefield permanent, by instance id: the current power and

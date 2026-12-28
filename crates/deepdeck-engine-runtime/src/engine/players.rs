@@ -48,7 +48,7 @@ impl GameEngine {
         card_instance_id: Option<String>,
         detail: Value,
     ) {
-        self.state.events.push(GameEvent {
+        let event = GameEvent {
             sequence: self.state.events.len() + 1,
             turn_number: self.state.turn_number,
             step: self.state.step.clone(),
@@ -56,7 +56,8 @@ impl GameEngine {
             player_id,
             card_instance_id,
             detail,
-        });
+        };
+        self.state.events.push(event.into());
     }
 
     pub(super) fn eliminate_players(&mut self, reason: GameEndReason, losers: Vec<String>) {

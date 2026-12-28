@@ -313,6 +313,10 @@ impl<P: DecisionProvider> DecisionProvider for ObservedDecisionProvider<P> {
         !self.recording && self.inner.submits_priority_actions(player_id)
     }
 
+    fn told_playable_cards(&self, player_id: &str) -> bool {
+        !self.recording && self.inner.told_playable_cards(player_id)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,
@@ -2110,15 +2114,18 @@ mod tests {
             combat: CombatState::default(),
             permissions: Vec::new(),
             rule_modifiers: Vec::new(),
-            events: vec![crate::engine::GameEvent {
-                sequence: 1,
-                turn_number: 17,
-                step: GameStep::Cleanup,
-                kind: "playerLost".to_string(),
-                player_id: Some("player-1".to_string()),
-                card_instance_id: None,
-                detail: json!({}),
-            }],
+            events: vec![
+                crate::engine::GameEvent {
+                    sequence: 1,
+                    turn_number: 17,
+                    step: GameStep::Cleanup,
+                    kind: "playerLost".to_string(),
+                    player_id: Some("player-1".to_string()),
+                    card_instance_id: None,
+                    detail: json!({}),
+                }
+                .into(),
+            ],
             unsupported_rules: Vec::new(),
             outcome: Some(crate::engine::GameOutcome {
                 winner: Some("player-0".to_string()),

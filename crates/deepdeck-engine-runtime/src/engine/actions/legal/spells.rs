@@ -232,6 +232,14 @@ impl GameEngine {
                     }),
                 );
             }
+            // A cost paid without mana (Force of Will's exiled card) is known
+            // at once; the payments of a mana cost have to be searched.
+            if action_selection_frame::any_way_proves(self) {
+                prepared_declarations.sort_by_key(|(declaration, _, _)| {
+                    casting_cost::CastingMode::of(&declaration.decisions).base
+                        != casting_cost::CastingBase::Waived
+                });
+            }
             // A modal spell's declarations (Eldrazi Confluence: 774) mostly
             // differ only in targets. The cost query reads the decisions, the
             // caller's adjustments and this card; the payment query reads its

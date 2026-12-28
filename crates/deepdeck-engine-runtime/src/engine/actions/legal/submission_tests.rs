@@ -43,7 +43,7 @@ fn unnamed(action: &LegalAction) -> LegalAction {
     }
 }
 
-fn boards() -> Vec<(String, GameEngine, usize)> {
+pub(super) fn boards() -> Vec<(String, GameEngine, usize)> {
     let mut boards = vec![
         ("modal", modal_board()),
         ("land", land_board()),

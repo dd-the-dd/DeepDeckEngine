@@ -59,6 +59,7 @@ fn view_with_face_down_exile(grant_viewer: Option<&str>) -> (GameSessionView, St
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: None,
+            playable_cards: None,
             error: None,
             match_state: None,
         },
@@ -332,6 +333,8 @@ fn submit_action(
                 card_instance_ids: None,
                 card_name: None,
                 decision_id: decision.id.clone(),
+                open: None,
+                close: false,
                 number_value: None,
                 revision: view.revision,
             },
@@ -487,6 +490,8 @@ fn a_searched_hand_and_library_are_shown_to_the_searcher_until_the_search_resolv
                         card_instance_ids: Some(candidate_card_instance_ids.clone()),
                         card_name: None,
                         decision_id: decision.id.clone(),
+                        open: None,
+                        close: false,
                         number_value: None,
                         revision: view.revision,
                     },
@@ -658,6 +663,8 @@ fn submit_bauble_selection(
                 card_instance_ids: Some(card_instance_ids),
                 card_name: None,
                 decision_id: decision.id.clone(),
+                open: None,
+                close: false,
                 number_value: None,
                 revision: view.revision,
             },
@@ -774,6 +781,172 @@ fn a_legacy_game_starts_from_a_position() {
                 view.state.players[0].hand.len(),
                 0,
                 "Surgical is on the stack"
+            );
+        })
+        .expect("test worker starts")
+        .join()
+        .expect("test worker passes");
+}
+
+/// A seat told only its playable cards: one yes per card, the rest asked step
+/// by step once a card is opened, and nothing of it shown to the others.
+#[test]
+fn a_seat_told_its_playable_cards_opens_one_and_announces_x() {
+    thread::Builder::new()
+        .stack_size(HTTP_CONNECTION_STACK_SIZE)
+        .spawn(|| {
+            let mut blaze = oracle_definition(
+                "blaze",
+                "Blaze",
+                "Sorcery",
+                "Blaze deals X damage to any target.",
+            );
+            blaze.mana_cost = "{X}{R}".to_string();
+            let mut titan = oracle_definition("titan", "Titan", "Sorcery", "You gain 1 life.");
+            titan.mana_cost = "{9}".to_string();
+            let mountain = oracle_definition(
+                "mountain",
+                "Mountain",
+                "Basic Land — Mountain",
+                "({T}: Add {R}.)",
+            );
+            let deck = |id: &str| crate::engine::PlayerDeck {
+                cards: vec![
+                    blaze.clone(),
+                    titan.clone(),
+                    mountain.clone(),
+                    mountain.clone(),
+                    mountain.clone(),
+                    mountain.clone(),
+                ],
+                id: id.to_string(),
+                name: id.to_string(),
+                starting_life: 20,
+            };
+            let request: CreateGameSessionRequest = serde_json::from_value(json!({
+                "setup": {
+                    "openingHandSize": 7,
+                    "players": [deck("one"), deck("two")],
+                    "startingPlayer": 0,
+                },
+                "seed": 4_242,
+                "gameMode": "free",
+                "bestOf": 1,
+                "humanPlayerIds": ["one", "two"],
+                "playableCardPlayerIds": ["one"],
+                "maxTurns": 20,
+                "waitTimeoutMs": 30_000,
+                "position": {
+                    "turnNumber": 3,
+                    "activePlayerId": "one",
+                    "step": "precombatMain",
+                    "players": [
+                        {
+                            "playerId": "one",
+                            "life": 20,
+                            "hand": [{ "definitionId": "blaze" }, { "definitionId": "titan" }],
+                            "battlefield": [
+                                { "definitionId": "mountain" },
+                                { "definitionId": "mountain" },
+                                { "definitionId": "mountain" },
+                            ],
+                            "library": [{ "definitionId": "mountain" }],
+                        },
+                        {
+                            "playerId": "two",
+                            "life": 20,
+                            "library": [{ "definitionId": "mountain" }],
+                        },
+                    ],
+                },
+            }))
+            .expect("a session request from a position");
+            let manager = GameSessionManager::new();
+            let told = manager.create(request).expect("the session starts");
+            let blaze = told.state.players[0].hand[0].instance_id.clone();
+            let answer = |view: &GameSessionView, fields: serde_json::Value| {
+                let mut submission = json!({
+                    "decisionId": view.decision.as_ref().expect("a decision").id,
+                    "revision": view.revision,
+                });
+                submission
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(fields.as_object().unwrap().clone());
+                let submission: SubmitGameSessionAction =
+                    serde_json::from_value(submission).expect("a submission");
+                manager.submit(&view.session_id, submission)
+            };
+            let casts = |view: &GameSessionView| {
+                view.decision
+                    .as_ref()
+                    .unwrap()
+                    .options
+                    .iter()
+                    .filter(|action| action.kind == crate::engine::ActionKind::CastSpell)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+
+            let cards = told.playable_cards.clone().expect("the playable cards");
+            let named = cards
+                .cards
+                .iter()
+                .filter(|card| !card.mana_only)
+                .map(|card| (card.card_instance_id.as_str(), card.cast_cost.as_deref()))
+                .collect::<Vec<_>>();
+            assert_eq!(named, [(blaze.as_str(), Some("{X}{R}"))]);
+            assert_eq!(cards.cards.len(), 4, "and three Mountains, for mana only");
+            assert_eq!(cards.opened, None);
+            assert_eq!(casts(&told), []);
+            assert!(
+                super::project_session_view(told.clone(), "two")
+                    .playable_cards
+                    .is_none()
+            );
+
+            let opened = answer(&told, json!({ "open": { "cardInstanceId": blaze } })).unwrap();
+            let shown = opened
+                .playable_cards
+                .clone()
+                .unwrap()
+                .opened
+                .expect("opened");
+            assert_eq!(shown.card_instance_id, blaze);
+            assert_eq!(shown.numbers.len(), 1);
+            assert_eq!(shown.numbers[0].decision_id, "xValue");
+            assert_eq!(shown.numbers[0].minimum, Some(0));
+
+            let x = |value: i32| {
+                json!({ "open": {
+                    "cardInstanceId": blaze,
+                    "choices": { "decisions": { "xValue": value } },
+                } })
+            };
+            let refused = answer(&opened, x(7)).unwrap();
+            let after = refused.playable_cards.clone().unwrap();
+            assert_eq!(after.refusal, Some("illegalNumber"));
+            assert_eq!(after.opened.expect("still open").card_instance_id, blaze);
+
+            let closed = answer(&refused, json!({ "close": true })).unwrap();
+            let after = closed.playable_cards.clone().unwrap();
+            assert_eq!((after.opened, after.refusal), (None, None));
+            assert_eq!(after.cards, cards.cards);
+            assert_eq!(casts(&closed), []);
+            assert_eq!(closed.state.players[0], told.state.players[0]);
+
+            let announced = answer(&closed, x(2)).unwrap();
+            let offered = casts(&announced);
+            assert_eq!(offered.len(), 2, "one per player it can target");
+            assert!(offered.iter().all(|cast| cast.decisions["xValue"] == 2));
+            assert!(answer(&announced, json!({ "actionId": "nothing" })).is_err());
+            let cast = answer(&announced, json!({ "actionId": offered[0].id })).unwrap();
+            assert_eq!(cast.state.stack.len(), 1);
+            assert!(
+                cast.state.players[0]
+                    .hand
+                    .iter()
+                    .all(|card| card.instance_id != blaze)
             );
         })
         .expect("test worker starts")

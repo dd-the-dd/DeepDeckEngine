@@ -211,7 +211,10 @@ impl GameEngine {
                 Some(x_value) => {
                     usize::try_from(x_value).map_or(1..=0, |value| value.max(1)..=value)
                 }
-                None if action_selection_frame::lowest_number(self, "xValue") => 1..=1,
+                None if action_selection_frame::lowest_number(self, "xValue") => {
+                    action_selection_frame::leave_untried(self, "xValue", 1, None);
+                    1..=1
+                }
                 None => 1..=resolve_budget(controller_id, None).map_err(Failure::Dependency)?,
             };
             declarations = declarations

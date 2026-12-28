@@ -12,6 +12,12 @@
 //! action found proves it, and it is applied. A list is never its fallback:
 //! unless it asks for one, it passes once its proposals are used up.
 
+//!
+//! A player told its playable cards (`DecisionProvider::told_playable_cards`)
+//! is a submitting player that takes its time: it may open, put back and
+//! open again as often as it likes, an opened card asks one thing at a time,
+//! and a refused choice leaves what it had opened as it was.
+
 use super::super::*;
 
 /// Proposals asked in one priority decision before its actions are listed.
@@ -27,6 +33,14 @@ const MAX_SUBMISSION_ROUNDS: usize = 64;
 pub(in crate::engine) fn is_refused(refused: &BTreeSet<String>, action: &LegalAction) -> bool {
     !refused.is_empty()
         && (refused.contains(&action.id) || refused.contains(&loop_action_key(action)))
+}
+
+fn opened_at(card_instance_id: String) -> OpenedCard {
+    OpenedCard {
+        card_instance_id,
+        choices: ActionSelection::default(),
+        numbers: Vec::new(),
+    }
 }
 
 impl GameEngine {
@@ -79,8 +93,16 @@ impl GameEngine {
         player_index: usize,
         decision_id: &str,
         refused: &BTreeSet<String>,
+        playable: &[PlayableCard],
+        sourceless: &[LegalAction],
     ) -> Result<Option<Vec<LegalAction>>, EngineError> {
         let pass = self.pass_priority_action(player_index);
+        // Offered whatever is opened: a die to roll, a loop to shorten.
+        let unopened = || {
+            let mut options = sourceless.to_vec();
+            options.push(pass.clone());
+            options
+        };
         let mut decision = EngineDecisionRequest {
             id: decision_id.to_string(),
             kind: DecisionKind::Priority,
@@ -88,13 +110,16 @@ impl GameEngine {
             source_card: None,
             source_card_instance_id: None,
             choice: None,
-            options: vec![pass.clone()],
+            options: unopened(),
         };
-        let mut opened = None::<String>;
+        let mut opened = None::<OpenedCard>;
+        let told = provider.told_playable_cards(&decision.player_id);
         let mut refusal = None;
         let mut refusals = 0;
         let submits = provider.submits_priority_actions(&decision.player_id);
-        let (rounds, refusals_allowed) = if submits {
+        let (rounds, refusals_allowed) = if told {
+            (usize::MAX, usize::MAX)
+        } else if submits {
             (MAX_SUBMISSION_ROUNDS, MAX_SUBMISSION_ROUNDS)
         } else {
             (MAX_PROPOSAL_ROUNDS, MAX_REFUSED_PROPOSALS)
@@ -105,13 +130,45 @@ impl GameEngine {
                 &PriorityProposalRequest {
                     decision: &decision,
                     round,
-                    opened_card_instance_id: opened.as_deref(),
+                    opened_card_instance_id: opened
+                        .as_ref()
+                        .map(|opened| opened.card_instance_id.as_str()),
+                    playable,
+                    opened: opened.as_ref(),
                     refusal,
                 },
             )?;
             refusal = match proposal {
                 PriorityProposal::Pass => return Ok(Some(decision.options)),
                 PriorityProposal::All => return Ok(None),
+                PriorityProposal::Close => {
+                    opened = None;
+                    decision.options = unopened();
+                    None
+                }
+                PriorityProposal::Open(source) if told => {
+                    let choices = ActionSelection::default();
+                    self.open_card(
+                        discovery,
+                        player_index,
+                        source,
+                        choices,
+                        refused,
+                        &mut opened,
+                        &mut decision,
+                        &unopened(),
+                    )?
+                }
+                PriorityProposal::Narrow(source, choices) if told => self.open_card(
+                    discovery,
+                    player_index,
+                    source,
+                    *choices,
+                    refused,
+                    &mut opened,
+                    &mut decision,
+                    &unopened(),
+                )?,
                 PriorityProposal::Choose(action_id) => {
                     if decision.options.iter().any(|action| action.id == action_id) {
                         return Ok(Some(decision.options));
@@ -126,7 +183,7 @@ impl GameEngine {
                     // may not see and one without a legal action, so that a
                     // proposal reveals nothing hidden.
                     let refusal = options.is_empty().then_some(ProposalRefusal::NoLegalAction);
-                    opened = refusal.is_none().then_some(source);
+                    opened = refusal.is_none().then(|| opened_at(source));
                     // Passing stays possible, last as in the full list.
                     options.push(pass.clone());
                     decision.options = options;
@@ -151,7 +208,7 @@ impl GameEngine {
                     } else {
                         None
                     };
-                    opened = refusal.is_none().then_some(source);
+                    opened = refusal.is_none().then(|| opened_at(source));
                     options.push(pass.clone());
                     decision.options = options;
                     refusal
@@ -182,5 +239,38 @@ impl GameEngine {
             }
         }
         Ok(submits.then(|| vec![pass]))
+    }
+
+    /// Opens `source` with the `choices` made so far: `decision` then offers
+    /// what it asks next. Refused, nothing changes: a number the rules do not
+    /// allow is asked again beside the choices already made.
+    #[allow(clippy::too_many_arguments)]
+    fn open_card(
+        &self,
+        discovery: &mana_discovery_session::ManaDiscoverySession<'_>,
+        player_index: usize,
+        source: String,
+        choices: ActionSelection,
+        refused: &BTreeSet<String>,
+        opened: &mut Option<OpenedCard>,
+        decision: &mut EngineDecisionRequest,
+        unopened: &[LegalAction],
+    ) -> Result<Option<ProposalRefusal>, EngineError> {
+        let (mut options, numbers) =
+            self.opened_choices(discovery, player_index, &source, &choices)?;
+        options.retain(|action| !is_refused(refused, action));
+        if options.is_empty() {
+            return self
+                .selection_refusal(discovery, player_index, &source, &choices)
+                .map(Some);
+        }
+        options.extend_from_slice(unopened);
+        decision.options = options;
+        *opened = Some(OpenedCard {
+            card_instance_id: source,
+            choices,
+            numbers,
+        });
+        Ok(None)
     }
 }
