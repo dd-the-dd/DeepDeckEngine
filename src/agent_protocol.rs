@@ -295,6 +295,12 @@ struct AgentConnection {
 }
 
 impl AgentConnection {
+    /// Whether the agent states its priority actions instead of reading a list.
+    fn submits(&self) -> bool {
+        let capabilities = &self.manifest.capabilities;
+        capabilities.priority_proposals && capabilities.priority_submissions
+    }
+
     fn request(
         &self,
         message: Value,
@@ -434,6 +440,9 @@ pub struct WebSocketAgent {
     /// The time the agent used on the rounds of one priority decision, by its
     /// id: they share that decision's deadline.
     proposal_time: Option<(String, Duration)>,
+    /// Whether the agent submitted its actions when it was seated: one that
+    /// is disconnected still has no list, and passes.
+    submitted: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -584,7 +593,7 @@ impl WebSocketAgent {
         decision_clock: Option<DecisionClockConfig>,
     ) -> Result<Self, EngineError> {
         let controller_id = controller_id.into();
-        registered_connection(&controller_id)?;
+        let submitted = registered_connection(&controller_id)?.submits();
         let decision_clock = decision_clock.map(DecisionClock::new).transpose()?;
         Ok(Self {
             controller_id,
@@ -597,6 +606,7 @@ impl WebSocketAgent {
             sequence: 0,
             decision_clock,
             proposal_time: None,
+            submitted,
         })
     }
 
@@ -606,10 +616,8 @@ impl WebSocketAgent {
     }
 
     pub fn submits_priority_actions(&self) -> bool {
-        self.connection().is_ok_and(|connection| {
-            let capabilities = &connection.manifest.capabilities;
-            capabilities.priority_proposals && capabilities.priority_submissions
-        })
+        self.connection()
+            .map_or(self.submitted, |connection| connection.submits())
     }
 
     fn connection(&self) -> Result<Arc<AgentConnection>, EngineError> {
