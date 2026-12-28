@@ -333,6 +333,7 @@ impl GameEngine {
                 key,
                 source,
                 statement,
+                action_id,
                 ..
             } => {
                 let Some(source) = source else {
@@ -342,11 +343,12 @@ impl GameEngine {
                     .legal_priority_actions_agreeing(player_index, &source, &statement, false)?
                     .into_iter()
                     .filter(|action| loop_action_key(action) == key);
-                let (Some(action), None) = (matches.next(), matches.next()) else {
+                let (Some(mut action), None) = (matches.next(), matches.next()) else {
                     // No longer legal (or ambiguous): the usual path finds the
                     // same and stops with a divergence.
                     return Ok(ReplayedPriority::AskAsUsual);
                 };
+                action.id = action_id;
                 (action, true)
             }
         };

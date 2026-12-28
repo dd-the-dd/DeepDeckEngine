@@ -290,6 +290,8 @@ pub(in crate::engine) enum ReplayPriorityExpectation {
         pass: bool,
         source: Option<String>,
         statement: Box<ActionSelection>,
+        /// The id it was played with: its repeats are counted under it.
+        action_id: String,
         key: String,
         /// The source objects of the recorded decision's non-mana options.
         option_sources: Vec<String>,
@@ -712,6 +714,7 @@ impl<'a> LoopProtocol<'a> {
                     pass: !step.is_nonpass_priority_action_of(player_id),
                     source: step.source.clone(),
                     statement: Box::new(step.statement.clone()),
+                    action_id: step.action_id.clone(),
                     key: key.clone(),
                     option_sources: step.option_sources.clone(),
                 }

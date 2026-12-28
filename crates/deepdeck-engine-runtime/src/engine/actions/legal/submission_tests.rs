@@ -498,7 +498,6 @@ fn a_loop_of_submissions_is_offered_and_replayed_without_a_list() {
 /// player can act, and to look at each of its cards once: castable, or one of
 /// its abilities activatable, at its lowest numbers.
 #[test]
-#[ignore = "a measurement on recorded states (DEEPDECK_PERF_STATES)"]
 fn proof_cost_per_source() {
     for (name, engine, player) in recorded_states() {
         let started = Instant::now();

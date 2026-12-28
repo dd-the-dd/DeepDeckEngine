@@ -54,6 +54,13 @@ impl GameEngine {
             false,
         )?;
         options.retain(|action| action.kind == reused.kind && action.label == reused.label);
+        // Restated, it is still the action whose repeats are counted.
+        let key = loop_action_key(reused);
+        for action in &mut options {
+            if loop_action_key(action) == key {
+                action.id.clone_from(&reused.id);
+            }
+        }
         if options.is_empty() {
             return Ok(None);
         }
