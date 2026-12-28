@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use super::{
     ActionKind, CardInstance, DecisionKind, DecisionProvider, EngineDecisionRequest, EngineError,
-    GameEngine, LegalAction, StackObject, TargetRef, matches_stack_item_filter,
+    GameEngine, LegalAction, StackObject, TargetRef, matches_stack_item_filter, resolution_records,
     stack_object_is_spell, target_candidates_supported, triggered_event_variants,
     triggered_rule_supported, value_kind,
 };
