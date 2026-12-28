@@ -77,3 +77,22 @@ fn a_card_selection_answer_naming_no_offered_option_or_card_is_rejected() {
     // An option id is not a card id.
     assert!(agent_card_selection(&selection(), reply(None, Some(&["pick-wurm"]))).is_err());
 }
+
+#[test]
+fn an_agent_picks_an_offered_card_name_or_states_one() {
+    let mut asked = selection();
+    asked.choice = Some(DecisionChoice::CardNameSelection {
+        decision_id: "book:offered".to_string(),
+        suggestions: vec!["Seen Card".to_string()],
+        prompt: "Choose a card name.".to_string(),
+    });
+    let mut seen = option("name:0", &[]);
+    seen.decisions = BTreeMap::from([("book:offered".to_string(), json!(["Seen Card"]))]);
+    asked.options = vec![seen];
+    let answer = |id: &str| agent_card_name(&asked, reply(Some(id), None));
+    assert_eq!(answer("name:0").unwrap(), "Seen Card");
+    assert_eq!(answer("cardName:seen card").unwrap(), "Seen Card");
+    // This decision takes one of the offered names only (a spellbook).
+    assert!(answer("cardName:Another Card").is_err());
+    assert!(answer("name:1").is_err());
+}

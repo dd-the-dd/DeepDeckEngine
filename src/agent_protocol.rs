@@ -1,10 +1,12 @@
 use crate::engine::{
     ActionSelection, CardDefinition, DecisionChoice, DecisionProvider, EngineDecisionRequest,
     EngineError, GameState, PriorityProposal, PriorityProposalRequest, decision_number_bounds,
-    validate_decision_card_instance_ids,
+    stated_card_name, validate_decision_card_instance_ids,
 };
 use crate::history_queue::HistoryStream;
 use crate::observation_delta::merge_patch;
+use deepdeck_card_catalog::{CatalogCardIdentity, ordinary_card_identity};
+use deepdeck_card_compiler::compile_named_card_definition;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -718,8 +720,14 @@ impl WebSocketAgent {
         }
         let (connection, observation) = self.prepare(state)?;
         let update = self.observation_update(&connection, &observation);
-        let decision = serde_json::to_value(&agent_request)
+        let mut decision = serde_json::to_value(&agent_request)
             .map_err(|error| EngineError::new(format!("could not serialize decision: {error}")))?;
+        if matches!(
+            request.choice,
+            Some(DecisionChoice::CardNameSelection { .. })
+        ) {
+            decision["statedCardNames"] = Value::Bool(true);
+        }
         let already_used = self.proposal_time_of(&request.id);
         self.exchange(
             &connection,
@@ -905,6 +913,20 @@ impl DecisionProvider for WebSocketAgent {
         }
         agent_card_selection(request, reply)
     }
+
+    fn choose_card_name(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<String, EngineError> {
+        let reply = self.decide(state, request)?;
+        if reply.message_type != "decisionSubmitted" {
+            return Err(EngineError::new(
+                "agent returned an unexpected response type",
+            ));
+        }
+        agent_card_name(request, reply)
+    }
 }
 
 /// The `decisionResolved` message: the decision, the option applied (none
@@ -921,6 +943,49 @@ fn decision_resolved_message(
         "actionId": action_id,
         "fallbackReason": fallback_reason,
     })
+}
+
+/// What an agent's `actionId` starts with when it states a card name that
+/// may not be among the options (`cardName:Lightning Bolt`), answering a
+/// decision sent with `statedCardNames`.
+const STATED_CARD_NAME: &str = "cardName:";
+
+/// The card name an agent's reply answers a card-name decision with: the one
+/// it states, checked like a human player's, or the one of the option its
+/// `actionId` names.
+fn agent_card_name(
+    request: &EngineDecisionRequest,
+    reply: AgentReply,
+) -> Result<String, EngineError> {
+    let action_id = reply
+        .action_id
+        .ok_or_else(|| EngineError::new("agent omitted actionId"))?;
+    if let Some(stated) = action_id.strip_prefix(STATED_CARD_NAME) {
+        return stated_card_name(request, stated, catalog_card);
+    }
+    let Some(DecisionChoice::CardNameSelection { decision_id, .. }) = request.choice.as_ref()
+    else {
+        return Err(EngineError::new("decision is not a card-name selection"));
+    };
+    request
+        .options
+        .iter()
+        .find(|action| action.id == action_id)
+        .and_then(|action| action.decisions.get(decision_id))
+        .and_then(|names| names.get(0))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| EngineError::new(format!("agent returned illegal action {action_id}")))
+}
+
+/// The card the catalog has under this name; an error without a catalog of
+/// ordinary cards.
+pub(crate) fn catalog_card(name: &str) -> Result<Option<CardDefinition>, String> {
+    match ordinary_card_identity(name) {
+        CatalogCardIdentity::Known => compile_named_card_definition(name),
+        CatalogCardIdentity::Unknown => Ok(None),
+        CatalogCardIdentity::Unavailable => Err("no catalog of ordinary cards".to_string()),
+    }
 }
 
 /// The cards an agent's reply selects for a card selection or ordering:

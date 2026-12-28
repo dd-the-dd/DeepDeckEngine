@@ -857,7 +857,7 @@ impl GameEngine {
         if offered.is_empty() {
             return Ok(None);
         }
-        let choice_id = format!("{decision_id}:offered");
+        let choice_id = format!("{decision_id}{}", decisions::OFFERED_ONLY);
         let options = offered
             .iter()
             .enumerate()
