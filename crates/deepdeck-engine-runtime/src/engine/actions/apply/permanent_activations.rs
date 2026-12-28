@@ -821,6 +821,12 @@ impl GameEngine {
                 costs.iter().any(|cost| value_kind(cost) == Some("payLoyalty"))
             }),
         });
+        // CR 602.2b: the targets and modes announced with the ability are public.
+        resolution_records::add_announced_choices(
+            &mut activation_detail,
+            &stack_targets,
+            &action.decisions,
+        );
         // CR 702.122b, 702.171c: the creatures that crewed or saddled it.
         if let Some(record) = self.keyword_cost_tapped_record(action, &rule) {
             activation_detail["keywordCostTapped"] = record;
