@@ -383,6 +383,7 @@ impl GameEngine {
                     &choice.decisions,
                 );
                 let mut committed_targets = BTreeMap::new();
+                let mut detail = serde_json::json!({ "stackId": stack_id, "targets": {} });
                 if let Some(pending) = self
                     .state
                     .stack
@@ -395,15 +396,17 @@ impl GameEngine {
                         .insert("triggerTargetsCommitted".to_string(), Value::Bool(true));
                     pending.targets = choice.targets;
                     committed_targets = pending.targets.clone();
+                    resolution_records::add_announced_choices(
+                        &mut detail,
+                        &committed_targets,
+                        &pending.decisions,
+                    );
                 }
                 self.record_event(
                     "triggeredAbilityTargetsChosen",
                     Some(stack_object.controller.clone()),
                     Some(stack_object.card.instance_id.clone()),
-                    serde_json::json!({
-                        "stackId": stack_id,
-                        "targets": committed_targets,
-                    }),
+                    detail,
                 );
                 self.publish_committed_crime(&stack_id, &committed_targets);
                 self.enqueue_targeting_triggers(&stack_id, &committed_targets)?;

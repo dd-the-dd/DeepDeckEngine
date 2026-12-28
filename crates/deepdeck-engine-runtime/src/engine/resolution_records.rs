@@ -282,6 +282,22 @@ pub(super) fn ability_digest(rule: &Value) -> Value {
     Value::from(format!("{hash:016x}"))
 }
 
+/// Adds the targets and modes a player announced for an ability to the detail
+/// of its event. They are public (CR 601.2b-c, 602.2b, 603.3c-d), so a game
+/// log can name them after the ability has left the stack.
+pub(super) fn add_announced_choices(
+    detail: &mut Value,
+    targets: &BTreeMap<String, TargetRef>,
+    decisions: &BTreeMap<String, Value>,
+) {
+    if !targets.is_empty() {
+        detail["targets"] = json!(targets);
+    }
+    if let Some(modes) = decisions.get("chosenModes") {
+        detail["modes"] = modes.clone();
+    }
+}
+
 /// The digest of the rule a stack object resolves, `null` for a spell.
 pub(super) fn stack_ability_digest(stack_object: &StackObject) -> Value {
     stack_object
