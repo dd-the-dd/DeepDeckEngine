@@ -1,5 +1,5 @@
 use crate::agent_protocol::{
-    DecisionClockConfig, WebSocketAgent, is_registered_agent_controller,
+    DecisionClockConfig, WebSocketAgent, catalog_card, is_registered_agent_controller,
     validate_registered_agent_assignment,
 };
 use crate::analytics::{
@@ -11,7 +11,7 @@ use crate::engine::{
     DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition,
     GameSetup, GameState, LegalAction, OpenedCard, PlayableCard, PlayerDeck, PriorityProposal,
     PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds, deck_card_instance,
-    validate_decision_card_instance_ids,
+    stated_card_name, validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -1386,6 +1386,31 @@ impl DecisionProvider for InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
+        if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
+            let failure =
+                match agent.choose_card_name(&project_ai_state(state.clone(), request), request) {
+                    Ok(name) => {
+                        agent.report_resolution(&request.id, None, None);
+                        return Ok(name);
+                    }
+                    Err(error) if Self::agent_clock_expired(&error) => return Err(error),
+                    Err(error) => error.to_string(),
+                };
+            eprintln!(
+                "external agent failed card-name decision {}; using deterministic random fallback: {}",
+                request.id, failure
+            );
+            let seed = self.player_seed(&request.player_id);
+            let name = self
+                .ai_clients
+                .entry(request.player_id.clone())
+                .or_insert_with(|| RandomAi::seeded(seed))
+                .choose_card_name(state, request)?;
+            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+                agent.report_resolution(&request.id, None, Some(&failure));
+            }
+            return Ok(name);
+        }
         if !self.human_player_ids.contains(&request.player_id) {
             let option = self.choose(state, request)?;
             let action = request.options.get(option).ok_or_else(|| {
@@ -2654,14 +2679,8 @@ impl GameSessionManager {
                                 decision.id
                             ))
                         })?;
-                if card_name.is_empty()
-                    || card_name.chars().count() > 256
-                    || card_name.chars().any(char::is_control)
-                {
-                    return Err(GameSessionError::new(
-                        "cardName must contain 1 to 256 printable characters",
-                    ));
-                }
+                stated_card_name(decision, card_name, catalog_card)
+                    .map_err(|error| GameSessionError::new(error.to_string()))?;
                 if submission.number_value.is_some() {
                     return Err(GameSessionError::new(
                         "a session choice cannot contain both numberValue and cardName",
