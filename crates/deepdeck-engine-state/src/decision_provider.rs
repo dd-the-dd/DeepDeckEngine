@@ -35,7 +35,8 @@ pub struct PlayableCard {
     /// It only makes mana now.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mana_only: bool,
-    /// What casting it costs, every tax and reduction applied (CR 601.2f).
+    /// What casting it costs, every tax and reduction applied (CR 601.2f);
+    /// an X, not announced yet, stays written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cast_cost: Option<String>,
 }

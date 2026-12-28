@@ -52,7 +52,8 @@ impl GameEngine {
     }
 
     /// What the cast `proof` shows possible costs in mana, whether or not the
-    /// proof pays an alternative cost instead.
+    /// proof pays an alternative cost instead. X is not announced yet: it
+    /// stays in the cost, beside what the rest costs.
     fn ordinary_cast_cost(&self, mut proof: LegalAction) -> Option<String> {
         if proof.decisions.get("useAlternativeCost") == Some(&Value::Bool(true)) {
             proof
@@ -62,7 +63,16 @@ impl GameEngine {
                 .decisions
                 .insert("useAlternativeCost".to_string(), Value::Bool(false));
         }
-        self.offered_cast_cost(&proof)
+        let cost = self.offered_cast_cost(&proof)?;
+        let (_, definition) = self.offered_casting_definition(&proof)?;
+        let unannounced = definition.mana_cost.matches("{X}").collect::<String>();
+        // Nothing but X is left to pay.
+        let rest = if unannounced.is_empty() || cost != "{0}" {
+            cost.as_str()
+        } else {
+            ""
+        };
+        Some(format!("{unannounced}{rest}"))
     }
 
     /// The objects an action of the player can come from, each once.
