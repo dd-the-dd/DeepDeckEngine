@@ -21345,6 +21345,8 @@ mod ordinal_types_partitive_runtime;
 #[path = "tests/static_permissions_batch48_runtime.rs"]
 mod static_permissions_batch48_runtime;
 
+#[path = "tests/offered_unless_payment_runtime.rs"]
+mod offered_unless_payment_runtime;
 #[path = "tests/owned_exile_count_runtime.rs"]
 mod owned_exile_count_runtime;
 #[path = "tests/parsed_card_support.rs"]

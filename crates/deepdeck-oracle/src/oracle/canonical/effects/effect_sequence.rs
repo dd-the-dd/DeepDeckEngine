@@ -5704,6 +5704,19 @@ fn apply_unless_frames(
                 cost,
                 alternatives,
             } => lower_distributed_unless_payment(cursor, sequence, frame, cost, alternatives)?,
+            UnlessClauseNode::Payment {
+                payer: UnlessPayerNode::AnyOf(population),
+                cost,
+                ..
+            } => {
+                cursor.enter("lower.unless.cost");
+                let cost = lower_unless_cost(cursor, cost)?;
+                vec![unless_payment_lowering::offered_unless_payment(
+                    *population,
+                    cost,
+                    guarded,
+                )]
+            }
             clause @ (UnlessClauseNode::Payment { payer, .. }
             | UnlessClauseNode::CausedDamage { payer, .. }) => {
                 cursor.enter("lower.unless.payer");
@@ -5746,6 +5759,13 @@ fn apply_unless_frames(
                     }
                     UnlessPayerNode::QuantifiedPlayer => {
                         unreachable!("the distributed payer is lowered above")
+                    }
+                    // Its payment is lowered above.
+                    UnlessPayerNode::AnyOf(_) => {
+                        cursor.enter("lower.unless.payer.any-of");
+                        return Err(EffectSequenceLoweringFailure::UnsupportedSupportLimit(
+                            cursor.fail("one payer of a caused-damage `unless`"),
+                        ));
                     }
                     UnlessPayerNode::ActingPlayer => {
                         unless_payment_lowering::acting_unless_payer(cursor, &guarded)?

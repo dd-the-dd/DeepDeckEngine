@@ -2,7 +2,9 @@
 //!
 //! ```text
 //! UnlessClause := "unless" (Payer CostSequence | Condition)
-//! Payer        := "you" | "they" | PERFORMER | QUANTIFIED-PLAYER (refused)
+//! Payer        := "you" | "they" | PERFORMER | INDEFINITE-PLAYER
+//!               | "each" (`player` | `opponent`) (refused)
+//! INDEFINITE-PLAYER := ("a" | "any") "player" | ("an" | "any") "opponent"
 //! PERFORMER    := the shared performer subject (`its controller`, `that
 //!                 NOUN's controller`, `that player`, ...), bound by the
 //!                 guarded actions or by the triggering event
@@ -33,10 +35,10 @@ use super::{
     CostSequenceNode, DamageRecipientNode, LocalEffectNode, LocalPlayerReference,
     ObjectPlayerRelation, ObjectSubjectAntecedent, PaymentActionNode, PaymentObjectFilter,
     PaymentObjectsNode, PerformerContext, PerformerNode, PermanentEffectReference, PlayerBinding,
-    PlayerEffectSubject, PlayerQuantifier, PlayerTargetBinding, ResolutionCostNode, TargetBinding,
-    TargetListNode, TargetSelector, TypedObservedEventObject, conjugated_payment_action_starts,
-    extend_scaled_mana_payment, object_related_player_head_length,
-    project_resolution_cost_sequence, quantified_player_head,
+    PlayerEffectSubject, PlayerPopulation, PlayerQuantifier, PlayerTargetBinding,
+    ResolutionCostNode, TargetBinding, TargetListNode, TargetSelector, TypedObservedEventObject,
+    conjugated_payment_action_starts, extend_scaled_mana_payment,
+    object_related_player_head_length, project_resolution_cost_sequence, quantified_player_head,
     recognize_boolean_condition_list_before_separator, recognize_condition_atom,
     recognize_conjugated_cost_sequence, recognize_gapped_alternative_payment, recognize_performer,
 };
@@ -79,6 +81,10 @@ pub(in crate::oracle::canonical) enum UnlessPayerNode {
     /// ability unless its controller pays {2}`, CR 110.2, 603.2): the
     /// controller of that event stack object.
     EventStackObjectController,
+    /// `any player`, `an opponent`: any one member of the population may pay
+    /// (CR 118.12). Each is asked in APNAP order (CR 101.4) until one pays;
+    /// the guarded actions happen when nobody does.
+    AnyOf(PlayerPopulation),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,6 +140,7 @@ impl UnlessFrameNode {
                 })
             }
             UnlessPayerNode::QuantifiedPlayer => UnlessPayerNode::QuantifiedPlayer,
+            UnlessPayerNode::AnyOf(population) => UnlessPayerNode::AnyOf(population),
             UnlessPayerNode::Performer => UnlessPayerNode::Performer,
             UnlessPayerNode::ActingPlayer => UnlessPayerNode::ActingPlayer,
             UnlessPayerNode::Bound(reference) => {
@@ -529,18 +536,17 @@ pub(in crate::oracle::canonical) fn recognize_named_unless_clause(
             UnlessPayerNode::QuantifiedPlayer,
             ActingSubject::THIRD_PLURAL,
         )
-    } else if let Some((quantifier, _)) = quantified_payer {
-        // Several possible payers are polled in APNAP order (CR 101.4); the
-        // frame lowers exactly one payer.
+    } else if let Some((quantifier, population)) = quantified_payer {
         cursor.enter("sequence.unless.payer.indefinite-player");
-        return Err(cursor.fail(match quantifier {
-            PlayerQuantifier::Every => {
-                "one payer (each player of a population pays or suffers the action, CR 101.4; unsupported)"
-            }
-            PlayerQuantifier::Some | PlayerQuantifier::None => {
-                "one payer (an indefinite or `any` player payer polls players in APNAP order, CR 101.4; unsupported)"
-            }
-        }));
+        cursor.require(
+            quantifier == PlayerQuantifier::Some,
+            "one payer (each player of a population pays or suffers the action, CR 101.4; unsupported)",
+        )?;
+        cursor.advance_to(cursor.position() + 2)?;
+        (
+            UnlessPayerNode::AnyOf(population),
+            ActingSubject::THIRD_SINGULAR,
+        )
     } else {
         return Err(cursor.fail(
             "an `unless` payer (`you`, `its controller`, a bound `that player`) or a state condition",
@@ -591,6 +597,14 @@ pub(in crate::oracle::canonical) fn recognize_named_unless_clause(
             )?,
             None => recognize_unless_payment(cursor, payer, form, source_is_other_antecedent)?,
         });
+    }
+    if matches!(payer, UnlessPayerNode::AnyOf(_)) {
+        // The offer to a population holds one instruction.
+        cursor.enter("sequence.unless.payer.indefinite-player.payment");
+        cursor.require(
+            alternatives.is_empty(),
+            "one payment offered to several players (alternative payments are unsupported)",
+        )?;
     }
     cursor.enter("sequence.unless.complete");
     Ok(UnlessClauseNode::Payment {

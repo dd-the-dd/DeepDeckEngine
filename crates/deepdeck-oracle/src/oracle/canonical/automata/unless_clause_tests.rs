@@ -181,18 +181,13 @@ fn a_parent_without_shared_lowering_keeps_rejecting_unless() {
 fn unsupported_payers_scopes_and_costs_fail_at_their_own_state() {
     for (text, state) in [
         (
-            "sacrifice this enchantment unless any player pays {3}.",
+            "sacrifice this enchantment unless each opponent pays {3}.",
             "sequence.unless.payer.indefinite-player",
         ),
-        // An indefinite payer with a payment is a payer clause, refused at
-        // the payer, never read as a state condition.
+        // One payment is offered to several players, never a choice of two.
         (
-            "sacrifice this enchantment unless an opponent pays {1}.",
-            "sequence.unless.payer.indefinite-player",
-        ),
-        (
-            "sacrifice this enchantment unless a player sacrifices a creature.",
-            "sequence.unless.payer.indefinite-player",
+            "sacrifice this enchantment unless any player pays {3} or discards a card.",
+            "sequence.unless.payer.indefinite-player.payment",
         ),
         // `its` needs a target declared by the guarded action: the shared
         // performer grammar names the missing antecedent.

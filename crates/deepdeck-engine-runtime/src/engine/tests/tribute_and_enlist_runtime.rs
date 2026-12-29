@@ -1,6 +1,6 @@
 //! Runtime proofs of tribute (CR 702.104) and enlist (CR 702.154), from the
 //! rules real Oracle text parses to.
-use super::parsed_card_support::{Wanted, parsed_rules, permanent, put_permanent};
+use super::parsed_card_support::{Asked, Wanted, parsed_rules, permanent, put_permanent};
 use super::*;
 
 fn snake_of_the_golden_grove() -> CardInstance {
@@ -12,24 +12,6 @@ fn snake_of_the_golden_grove() -> CardInstance {
         "Tribute 3 (As this creature enters, an opponent of your choice may put three +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, you gain 4 life.",
     );
     test_instance("snake", definition, "player-0")
-}
-
-/// Answers every request with the option at the wanted index and keeps who
-/// was asked.
-struct Asked {
-    answers: Vec<usize>,
-    players: Vec<String>,
-}
-
-impl DecisionProvider for Asked {
-    fn choose(
-        &mut self,
-        _state: &GameState,
-        request: &EngineDecisionRequest,
-    ) -> Result<usize, EngineError> {
-        self.players.push(request.player_id.clone());
-        Ok(self.answers.remove(0))
-    }
 }
 
 fn tribute_condition_holds(engine: &GameEngine, card: &CardInstance) -> bool {

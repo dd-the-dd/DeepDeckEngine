@@ -74,6 +74,24 @@ impl DecisionProvider for Wanted {
     }
 }
 
+/// Answers every request with the option at the wanted index and keeps who
+/// was asked.
+pub(super) struct Asked {
+    pub(super) answers: Vec<usize>,
+    pub(super) players: Vec<String>,
+}
+
+impl DecisionProvider for Asked {
+    fn choose(
+        &mut self,
+        _state: &GameState,
+        request: &EngineDecisionRequest,
+    ) -> Result<usize, EngineError> {
+        self.players.push(request.player_id.clone());
+        Ok(self.answers.remove(0))
+    }
+}
+
 pub(super) fn stack_for(card: CardInstance, ability_kind: &str) -> StackObject {
     StackObject {
         id: format!("stack:{}", card.instance_id),
@@ -111,4 +129,24 @@ pub(super) fn permanent<'a>(engine: &'a GameEngine, id: &str) -> Option<&'a Card
         .iter()
         .flat_map(|player| player.battlefield.iter())
         .find(|card| card.instance_id == id)
+}
+
+/// Runs the effects of a parsed rule as an object `card` put on the stack.
+pub(super) fn run_effects(
+    engine: &mut GameEngine,
+    rule: &Value,
+    card: CardInstance,
+    provider: &mut dyn DecisionProvider,
+) {
+    let kind = value_kind(rule).expect("a rule kind").to_string();
+    let stack_object = stack_for(card, &kind);
+    engine
+        .execute_effects(
+            &rule["effects"],
+            &stack_object,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            provider,
+        )
+        .expect("the parsed effects run");
 }
