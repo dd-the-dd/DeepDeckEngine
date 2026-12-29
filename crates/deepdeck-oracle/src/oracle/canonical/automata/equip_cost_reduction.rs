@@ -14,6 +14,8 @@
 //!
 //! The target is chosen before the cost is determined (CR 601.2c, 601.2f), so
 //! the creature's counters, colors and power are those it has then.
+use crate::oracle::counter_name::CounterName;
+
 use super::super::{MachineResult, OracleTokenCursor};
 use super::{
     ActivationCostReductionNode, recognize_activation_cost_reduction, recognize_counter_name,
