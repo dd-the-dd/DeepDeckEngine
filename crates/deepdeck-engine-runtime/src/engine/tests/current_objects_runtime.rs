@@ -87,17 +87,20 @@ fn cast(engine: &GameEngine, id: &str, target: &str) -> Option<LegalAction> {
     })
 }
 
-/// `p-0` deals combat damage to the second player.
-fn attack(engine: &mut GameEngine) {
-    let attacks = BTreeMap::from([(
-        "p-0".to_string(),
-        AttackAssignment {
-            defender: TargetRef::Player {
-                player_id: "player-1".to_string(),
-            },
-            defending_player_id: "player-1".to_string(),
-        },
-    )]);
+/// The attackers deal combat damage to the second player.
+fn attack(engine: &mut GameEngine, attackers: &[&str]) {
+    let attacks = attackers
+        .iter()
+        .map(|attacker| {
+            let assignment = AttackAssignment {
+                defender: TargetRef::Player {
+                    player_id: "player-1".to_string(),
+                },
+                defending_player_id: "player-1".to_string(),
+            };
+            (attacker.to_string(), assignment)
+        })
+        .collect::<BTreeMap<_, _>>();
     engine
         .resolve_combat_damage(&attacks, &BTreeMap::new(), &BTreeMap::new())
         .expect("combat damage is dealt");
@@ -118,11 +121,37 @@ fn whenever_a_player_loses_life_sees_combat_damage() {
     for (oracle, expected) in [("", [22, 18]), ("Infect", [20, 20])] {
         let attacker = compiled("Attacker", "Creature — Test", "{1}{G}", oracle);
         let mut engine = board(vec![attacker, blood()], vec![], 0);
-        attack(&mut engine);
+        attack(&mut engine, &["p-0"]);
         assert_eq!(engine.state.stack.len(), usize::from(expected[1] < 20));
         resolve_stack(&mut engine);
         assert_eq!(life(&engine), expected, "{oracle}");
     }
+}
+
+/// Simultaneous combat damage (CR 510.2) is one loss of its total, also when
+/// lifelink records come between the two creatures' damage.
+#[test]
+fn combat_damage_of_several_creatures_is_one_loss_of_life() {
+    let attacker = compiled("Attacker", "Creature — Test", "{1}{G}", "Lifelink");
+    let watcher = compiled(
+        "Watcher",
+        "Enchantment",
+        "{B}",
+        "Whenever you lose life for the first time each turn, you gain 1 life.",
+    );
+    let mut engine = board(vec![attacker.clone(), attacker, blood()], vec![], 0);
+    engine.state.players[1].battlefield = vec![test_instance("watcher", watcher, "player-1")];
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    attack(&mut engine, &["p-0", "p-1"]);
+    let amounts = engine
+        .state
+        .stack
+        .iter()
+        .map(|object| object.decisions["lifeLostAmount"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(amounts, [json!(4), json!(4)]);
+    resolve_stack(&mut engine);
+    assert_eq!(life(&engine), [28, 17]);
 }
 
 #[test]
@@ -188,7 +217,7 @@ fn damage_to_an_opponent_increases_speed_once_each_turn() {
         .counters
         .insert(state_condition_atoms::SPEED_COUNTER.to_string(), 1);
     for _ in 0..2 {
-        attack(&mut engine);
+        attack(&mut engine, &["p-0"]);
         resolve_stack(&mut engine);
         assert_eq!(
             engine.state.players[0].counters[state_condition_atoms::SPEED_COUNTER],

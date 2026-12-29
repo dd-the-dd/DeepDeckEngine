@@ -27,6 +27,9 @@ pub(super) struct EventBatchState {
     /// Damage each recipient was dealt in an open event, by recipient key:
     /// the total an `is dealt N or more damage` trigger reads (CR 603.2c).
     recipient_damage: Vec<(u64, String, i64)>,
+    /// The life each player lost to damage in an open event: one loss of the
+    /// total, published when that event ends.
+    pending_life_loss: Vec<PendingLifeLoss>,
     /// The open combat damage step: one simultaneous damage event (CR
     /// 510.2), read only by dealt-damage records.
     combat_damage: Option<u64>,
@@ -35,6 +38,16 @@ pub(super) struct EventBatchState {
     prevention_riders: Vec<super::prevention_rider::QueuedPreventionRider>,
     /// How many additional effects are being performed within one another.
     pub(super) prevention_rider_depth: usize,
+}
+
+/// The life one player lost to the damage of one simultaneous event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PendingLifeLoss {
+    batch: u64,
+    pub player_id: String,
+    pub amount: i32,
+    /// The log position of the event's first damage to the player.
+    pub first_record: usize,
 }
 
 /// One event per child position of a player iteration, reused by every player.
@@ -253,6 +266,39 @@ impl EventBatchState {
             .collect()
     }
 
+    /// Adds life `player_id` lost to one damage of `batch` to its total.
+    pub(super) fn defer_life_loss(
+        &mut self,
+        batch: u64,
+        player_id: &str,
+        amount: i32,
+        first_record: usize,
+    ) {
+        if let Some(pending) = self
+            .pending_life_loss
+            .iter_mut()
+            .find(|pending| pending.batch == batch && pending.player_id == player_id)
+        {
+            pending.amount = pending.amount.saturating_add(amount);
+            return;
+        }
+        self.pending_life_loss.push(PendingLifeLoss {
+            batch,
+            player_id: player_id.to_string(),
+            amount,
+            first_record,
+        });
+    }
+
+    /// The deferred losses of `batch`, in first-damage order.
+    pub(super) fn take_life_losses(&mut self, batch: u64) -> Vec<PendingLifeLoss> {
+        let (taken, kept) = std::mem::take(&mut self.pending_life_loss)
+            .into_iter()
+            .partition(|pending| pending.batch == batch);
+        self.pending_life_loss = kept;
+        taken
+    }
+
     fn allocate(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -304,6 +350,7 @@ impl GameEngine {
             self.event_batches
                 .recipient_damage
                 .retain(|(batch, _, _)| *batch != ended);
+            self.flush_life_loss_batch(ended);
         }
     }
 
@@ -318,6 +365,7 @@ impl GameEngine {
             self.event_batches
                 .recipient_damage
                 .retain(|(batch, _, _)| *batch != ended);
+            self.flush_life_loss_batch(ended);
         }
     }
 
@@ -352,6 +400,9 @@ impl GameEngine {
             self.event_batches
                 .recipient_damage
                 .retain(|(batch, _, _)| !plan.ids.contains(batch));
+            for ended in plan.ids {
+                self.flush_life_loss_batch(ended);
+            }
         }
     }
 

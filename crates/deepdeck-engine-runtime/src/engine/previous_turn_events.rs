@@ -46,6 +46,10 @@ struct LoggedPlayerEvent {
 /// The decision naming the cards one published discard action discarded.
 pub(super) const DISCARDED_CARD_IDS: &str = "discardedCardIds";
 
+/// The log position where a loss of life made of several simultaneous damage
+/// records begins: every record from there on is the same occurrence.
+pub(super) const LIFE_LOSS_FIRST_RECORD: &str = "lifeLossFirstRecord";
+
 const LOGGED_PLAYER_EVENTS: [LoggedPlayerEvent; 4] = [
     LoggedPlayerEvent {
         kind: "lifeGained",
@@ -193,6 +197,13 @@ impl GameEngine {
                     break;
                 }
                 run_start -= 1;
+            }
+            if kind == "lifeLost"
+                && let Some(first) = decisions
+                    .get(LIFE_LOSS_FIRST_RECORD)
+                    .and_then(Value::as_u64)
+            {
+                run_start = run_start.min(first as usize);
             }
             if records.iter().any(|index| *index < run_start) {
                 return true;

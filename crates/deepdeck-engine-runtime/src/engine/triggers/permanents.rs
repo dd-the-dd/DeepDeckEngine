@@ -570,7 +570,12 @@ impl GameEngine {
         self.enqueue_graveyard_life_gained_triggers(player_id, amount);
     }
 
-    pub(in crate::engine) fn enqueue_life_lost_triggers(&mut self, player_id: &str, amount: i32) {
+    pub(in crate::engine) fn enqueue_life_lost_triggers(
+        &mut self,
+        player_id: &str,
+        amount: i32,
+        first_record: Option<usize>,
+    ) {
         let sources = self
             .state
             .players
@@ -608,17 +613,20 @@ impl GameEngine {
                 .cloned()
                 .collect::<Vec<_>>();
             for rule in matching_rules {
-                self.put_triggered_ability_on_stack_with_decisions(
-                    &source,
-                    rule,
-                    BTreeMap::from([
-                        (
-                            "triggeringPlayerId".to_string(),
-                            Value::String(player_id.to_string()),
-                        ),
-                        ("lifeLostAmount".to_string(), Value::from(amount)),
-                    ]),
-                );
+                let mut decisions = BTreeMap::from([
+                    (
+                        "triggeringPlayerId".to_string(),
+                        Value::String(player_id.to_string()),
+                    ),
+                    ("lifeLostAmount".to_string(), Value::from(amount)),
+                ]);
+                if let Some(first) = first_record {
+                    decisions.insert(
+                        previous_turn_events::LIFE_LOSS_FIRST_RECORD.to_string(),
+                        Value::from(first),
+                    );
+                }
+                self.put_triggered_ability_on_stack_with_decisions(&source, rule, decisions);
                 if self.check_quantity_failure().is_err() {
                     return;
                 }

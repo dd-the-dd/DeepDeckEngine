@@ -869,7 +869,7 @@ impl GameEngine {
                         json!({ "amount": amount, "source": source_id, "cause": "cost" }),
                     );
                     if amount > 0 {
-                        self.enqueue_life_lost_triggers(&player_id, amount);
+                        self.enqueue_life_lost_triggers(&player_id, amount, None);
                     }
                     if finalize_life {
                         self.check_life_totals();
