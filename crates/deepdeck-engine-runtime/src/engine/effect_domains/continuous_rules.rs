@@ -624,6 +624,7 @@ impl GameEngine {
                 if let Some(rider) = effect.get("rider") {
                     shield["rider"] = rider.clone();
                     shield["riderSourceId"] = json!(stack_object.card.instance_id);
+                    shield["riderSourceCard"] = json!(stack_object.card);
                     shield["riderControllerId"] = json!(stack_object.controller);
                 }
                 self.state.rule_modifiers.push(shield);

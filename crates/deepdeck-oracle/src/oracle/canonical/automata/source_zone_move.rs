@@ -33,6 +33,50 @@ pub(in crate::oracle::canonical) fn source_card_origin_follows(
     false
 }
 
+/// `discard a card. If you discard a creature card this way, return it from
+/// your graveyard to the battlefield`: a pronoun moved from the graveyard
+/// after an instruction or a payment that put one object there names that
+/// object, not the source (CR 608.2c). This frame moves only the source, so
+/// it refuses the pronoun instead of moving another card.
+fn require_source_pronoun(
+    cursor: &OracleTokenCursor<'_>,
+    pronoun: bool,
+    context: &EffectRecognitionContext,
+) -> MachineResult<()> {
+    let put_into_graveyard = |result: &super::ActionResultObject| {
+        matches!(
+            result.verb,
+            Some(
+                super::ActionResultVerb::Discarded
+                    | super::ActionResultVerb::Milled
+                    | super::ActionResultVerb::Sacrificed
+            )
+        )
+    };
+    let environment = cursor.binding_environment();
+    let nearer = [
+        context.frame.prior_step_result.as_ref(),
+        environment.and_then(|environment| environment.result_object.as_ref()),
+        environment.and_then(|environment| environment.frame.prior_step_result.as_ref()),
+    ]
+    .into_iter()
+    .flatten()
+    .any(put_into_graveyard);
+    cursor.require(
+        !(pronoun && nearer),
+        "the source card; the pronoun names the card an earlier action put into the graveyard",
+    )
+}
+
+/// The object after the verb is written as a bare singular pronoun.
+fn pronoun_object_follows_verb(cursor: &OracleTokenCursor<'_>) -> bool {
+    cursor.peek_ahead(1).is_some_and(|raw| {
+        ["it", "him", "her"]
+            .iter()
+            .any(|pronoun| raw.eq_ignore_ascii_case(pronoun))
+    })
+}
+
 /// Recognizes one source-object zone move. A caller composes exile and return
 /// as two effects, so an intervening zone-change event remains observable.
 pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
@@ -42,6 +86,7 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
     context: &EffectRecognitionContext,
 ) -> MachineResult<MoveSourceEffectNode> {
     cursor.enter("effect.move-source.action");
+    let pronoun = pronoun_object_follows_verb(cursor);
     match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
         Some("exile") => {
             crate::oracle::canonical::automata::consume_lemma(
@@ -120,6 +165,8 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 cursor.consume("from")?;
                 cursor.consume("your")?;
                 cursor.consume("graveyard")?;
+                cursor.enter("effect.move-source.return.origin.antecedent");
+                require_source_pronoun(cursor, pronoun, context)?;
                 Some(SourceZone::Graveyard)
             } else {
                 None
@@ -364,6 +411,8 @@ pub(in crate::oracle::canonical) fn recognize_source_zone_move_effect(
                 }
                 Some("graveyard") => {
                     cursor.consume("graveyard")?;
+                    cursor.enter("effect.move-source.put.origin.antecedent");
+                    require_source_pronoun(cursor, pronoun, context)?;
                     SourceZone::Graveyard
                 }
                 _ => return Err(cursor.fail("`hand` or `graveyard` after `from your`")),

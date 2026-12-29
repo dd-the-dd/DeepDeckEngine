@@ -42,7 +42,7 @@
       }
     },
     {
-      "id": "aether-rift",
+      "id": "known-gap-aether-rift-returns-the-discarded-card",
       "request": {
         "cardName": "Aether Rift",
         "typeLine": "Enchantment",
@@ -52,30 +52,54 @@
         "faces": []
       },
       "expect": {
-        "outcome": "success",
-        "cardStatus": "canonical",
-        "abilities": [
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
           {
-            "index": 0,
-            "status": "canonical",
-            "ruleAssertions": [
-              {
-                "pointer": "",
-                "contains": "\"offerAction\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"onDeclined\""
-              },
-              {
-                "pointer": "",
-                "contains": "\"payCost\""
-              },
-              {
-                "pointer": "",
-                "contains": "eachPlayer"
-              }
-            ]
+            "abilityIndex": 0,
+            "state": "effect.move-source.return.origin.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-put-the-discarded-land-onto-the-battlefield",
+      "request": {
+        "cardName": "Silvan Reveler",
+        "typeLine": "Creature \u2014 Elf Druid",
+        "manaCost": "{1}{G}{U}",
+        "oracleText": "When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.move-source.put.origin.antecedent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "known-gap-return-the-card-discarded-as-a-cost",
+      "request": {
+        "cardName": "Paid Discard Probe",
+        "typeLine": "Enchantment",
+        "manaCost": "{1}{R}",
+        "oracleText": "At the beginning of your upkeep, you may discard a card. If you do, return it from your graveyard to the battlefield.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "abilityIndex": 0,
+            "state": "effect.move-source.return.origin.antecedent"
           }
         ]
       }

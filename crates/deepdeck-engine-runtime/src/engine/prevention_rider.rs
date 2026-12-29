@@ -136,6 +136,9 @@ impl GameEngine {
                     .find(|card| card.instance_id == source_id)
             })
             .cloned()
+            // A copy of a spell or a token ceased to exist (CR 111.7,
+            // 707.10a): its last known information (CR 608.2h).
+            .or_else(|| serde_json::from_value(shield["riderSourceCard"].clone()).ok())
             .ok_or_else(|| EngineError::new("a prevention shield has lost its source object"))?;
         if let Some(controller) = shield["riderControllerId"].as_str() {
             card.controller = controller.to_string();

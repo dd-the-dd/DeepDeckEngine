@@ -255,3 +255,40 @@ fn a_next_time_shield_deals_the_prevented_damage_to_the_sources_controller() {
     hit(&mut engine);
     assert_eq!(lives(&engine), vec![before[0] - 3, before[1] - 3]);
 }
+
+#[test]
+fn a_shield_outlives_the_spell_copy_that_created_it() {
+    let rules = parsed_rules(
+        "Rider Reversal",
+        "Instant",
+        "{1}{W}{W}",
+        "The next time a source of your choice would deal damage to you this turn, prevent that damage. You gain life equal to the damage prevented this way.",
+    );
+    let mut engine = engine_with("Creature — Spirit", PHANTOM);
+    // The copy is in no zone once it resolved (CR 707.10a).
+    let copy = test_instance("copy", test_definition("copy", "Instant"), "player-0");
+    let mut wanted = Wanted {
+        values: vec!["first"],
+        requests: 0,
+    };
+    engine
+        .execute_effects(
+            &rules[0]["effects"],
+            &stack_for(copy, "spellAbility"),
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut wanted,
+        )
+        .expect("the shield is created");
+    let life = engine.state.players[0].life;
+    engine
+        .deal_damage(
+            TargetRef::Player {
+                player_id: "player-0".to_string(),
+            },
+            3,
+            "first",
+        )
+        .expect("the damage event resolves");
+    assert_eq!(engine.state.players[0].life, life + 3);
+}
