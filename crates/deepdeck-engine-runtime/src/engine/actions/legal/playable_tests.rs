@@ -125,7 +125,7 @@ fn a_projection_derived_from_its_parent_is_the_direct_one() {
     let mut derived = 0;
     for (_, engine, player) in &boards {
         derived += mana_postcost_ordered::check_derived_projections(|| {
-            engine.playable_cards(&engine.discovery(), *player).unwrap();
+            engine.try_legal_priority_actions(*player).unwrap();
         });
     }
     assert!(derived > 0);

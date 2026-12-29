@@ -132,6 +132,14 @@ impl NoStatement {
     pub(super) fn enter() -> Self {
         Self(FRAME.with(|frame| frame.borrow_mut().take()))
     }
+
+    /// Whether the statement put aside only asks for a proof that some action
+    /// of `engine` exists (`ActionSelectionFrame::any_way`).
+    pub(super) fn any_way_proves(&self, engine: &GameEngine) -> bool {
+        self.0.as_ref().is_some_and(|frame| {
+            frame.engine == std::ptr::from_ref(engine) as usize && frame.first && frame.any_way
+        })
+    }
 }
 
 impl Drop for NoStatement {
