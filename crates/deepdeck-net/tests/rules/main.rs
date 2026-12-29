@@ -14,6 +14,7 @@ mod life_this_turn;
 mod mana_condition;
 mod may_put_from_hand;
 mod relaxed_count;
+mod size;
 mod stack_target;
 mod static_conditions;
 mod suspend;
