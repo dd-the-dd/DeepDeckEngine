@@ -452,18 +452,23 @@ fn acquired_limit_identity_separates_sites_grantors_and_survives_control_change(
 }
 
 #[test]
-fn outer_rule_condition_cap_precedes_printed_boolean_filtering() {
+fn outer_rule_conditions_are_read_with_effective_characteristics() {
     let mut e = engine("Artifact");
     let holder = e.state.players[0].battlefield[1].clone();
     e.state.rule_modifiers.push(json!({"kind":"temporarySubtype","cardInstanceId":holder.instance_id,"subtype":"Ally","expiresAfterTurn":e.state.turn_number}));
     e.state.players[0].battlefield[0].definition.rules[0]["condition"] =
         json!({"kind":"controlsPermanent","where":{"kind":"subtypeContains","value":"Ally"}});
-    let error = e.admitted_mana_programs(&holder).unwrap_err();
-    assert!(
-        error.message().contains("outer static-rule condition"),
-        "{}",
-        error.message()
+    assert_eq!(
+        e.admitted_mana_programs(&holder).unwrap().len(),
+        1,
+        "the holder is an Ally this turn, so the condition holds"
     );
+    let ally = e.state.rule_modifiers.pop().unwrap();
+    assert!(
+        e.admitted_mana_programs(&holder).unwrap().is_empty(),
+        "no Ally: the grant does not apply"
+    );
+    e.state.rule_modifiers.push(ally);
     e.state.players[0].battlefield[0].definition.rules[0]["condition"] =
         json!({"kind":"compare","left":0,"operator":">","right":1});
     assert!(
@@ -479,11 +484,11 @@ fn outer_rule_condition_cap_precedes_printed_boolean_filtering() {
         .definition
         .rules
         .push(transform.take());
+    assert_eq!(e.admitted_mana_programs(&holder).unwrap().len(), 1);
+    e.state.rule_modifiers.pop();
     assert!(
-        e.admitted_mana_programs(&holder)
-            .unwrap_err()
-            .message()
-            .contains("outer static-rule condition")
+        e.admitted_mana_programs(&holder).unwrap().is_empty(),
+        "a type change whose condition reads its own effect never starts (CR 613.8b)"
     );
 }
 
@@ -530,18 +535,14 @@ fn ordinary_granted_targeted_mana_producer_is_not_counterfactual_absence() {
     );
     e.state.players[0].battlefield[0].definition.rules[0]["condition"] =
         json!({"kind":"controlsPermanent","where":{"kind":"subtypeContains","value":"Ally"}});
-    let error = match super::mana_projection_context::ManaProjectionContext::new(&e) {
-        Ok(_) => panic!(
-            "unproved outer condition must not hide the ordinary producer before capability validation"
-        ),
-        Err(error) => error.into_engine_error(),
-    };
     assert!(
-        error
-            .message()
-            .contains("outer static-rule condition context"),
-        "{}",
-        error.message()
+        super::mana_projection_context::ManaProjectionContext::new(&e).is_ok(),
+        "no Ally: the ordinary producer is genuinely absent"
+    );
+    e.state.rule_modifiers.push(json!({"kind":"temporarySubtype","cardInstanceId":holder.instance_id,"subtype":"Ally","expiresAfterTurn":e.state.turn_number}));
+    assert!(
+        super::mana_projection_context::ManaProjectionContext::new(&e).is_err(),
+        "an effective Ally: the ordinary producer is there and must not be hidden"
     );
 }
 

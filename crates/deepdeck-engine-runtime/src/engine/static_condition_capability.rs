@@ -17,6 +17,22 @@ pub(super) fn condition_is_closed_without_characteristic_reads(
                 && condition_supported(condition)
         }
         Some("sourceOnBattlefield" | "sourceFlagSet") => condition_supported(condition),
+        // Whose turn it is, its phase or step, and the tapped status are no
+        // characteristics (CR 109.3).
+        Some(
+            "duringControllerTurn"
+            | "notYourTurn"
+            | "duringControllerMainPhase"
+            | "duringSteps"
+            | "isTapped",
+        ) => condition_supported(condition),
+        // `as long as this has a loyalty counter on it`: counters on the
+        // source are no characteristic either (CR 109.3, 122.1).
+        Some("objectMatchesFilter") => {
+            value_kind(&condition["object"]) == Some("self")
+                && value_kind(&condition["where"]) == Some("hasCounter")
+                && condition_supported(condition)
+        }
         Some("and" | "or") => condition["operands"].as_array().is_some_and(|operands| {
             !operands.is_empty()
                 && operands.iter().all(|operand| {
@@ -28,4 +44,22 @@ pub(super) fn condition_is_closed_without_characteristic_reads(
         }
         _ => false,
     }
+}
+
+/// Whether no payment out of fixed-output producers can change the answer of
+/// a static condition. Such a payment only taps permanents and sacrifices
+/// some of its producers: the turn and its step stay what they are, and so
+/// do the counters on a source that is still there.
+pub(super) fn condition_is_fixed_during_payment(condition: &Value) -> bool {
+    fn fixed(condition: &Value) -> bool {
+        match value_kind(condition) {
+            Some("isTapped" | "sourceFlagSet") => false,
+            Some("and" | "or") => condition["operands"]
+                .as_array()
+                .is_some_and(|operands| operands.iter().all(fixed)),
+            Some("not") => fixed(&condition["operand"]),
+            _ => true,
+        }
+    }
+    condition_is_closed_without_characteristic_reads(condition, 0) && fixed(condition)
 }
