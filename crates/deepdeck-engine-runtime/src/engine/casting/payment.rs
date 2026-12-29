@@ -572,7 +572,12 @@ impl GameEngine {
                         self.state.players[player_index].id
                     )));
                 }
-                self.state.players[player_index].life -= life_paid;
+                self.pay_life(
+                    player_index,
+                    life_paid,
+                    action.card_instance_id.as_deref(),
+                    "phyrexianMana",
+                );
                 self.record_event(
                     "lifePaid",
                     Some(self.state.players[player_index].id.clone()),
@@ -587,8 +592,8 @@ impl GameEngine {
                     self.state.players[player_index].id
                 )));
             }
-            self.state.players[player_index].life -= life_paid;
             let source_id = activation["sourceId"].as_str().map(ToOwned::to_owned);
+            self.pay_life(player_index, life_paid, source_id.as_deref(), "manaAbility");
             let source = source_id
                 .as_ref()
                 .and_then(|source_id| self.permanent_position(source_id))

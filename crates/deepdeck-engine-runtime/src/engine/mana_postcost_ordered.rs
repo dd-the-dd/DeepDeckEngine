@@ -2064,7 +2064,12 @@ impl GameEngine {
             self.state.players[player_index].mana_pool.remove(index);
         }
         if phyrexian_life > 0 {
-            self.state.players[player_index].life -= phyrexian_life;
+            self.pay_life(
+                player_index,
+                phyrexian_life,
+                action.card_instance_id.as_deref(),
+                "phyrexianMana",
+            );
             self.record_event(
                 "lifePaid",
                 Some(action.player_id.clone()),
