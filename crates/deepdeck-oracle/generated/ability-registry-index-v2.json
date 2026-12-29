@@ -596,6 +596,81 @@
                                     }
                     },
                     {
+                        "canonicalId":  "assist",
+                        "category":  "keywordAbility",
+                        "rulesReferences":  [
+                                                {
+                                                    "document":  "ComprehensiveRules",
+                                                    "version":  "2026-11-06",
+                                                    "section":  "702.132",
+                                                    "sourceUrl":  "https://magic.wizards.com/en/rules"
+                                                }
+                                            ],
+                        "rulesText":  {
+                                          "version":  "2026-11-06",
+                                          "clauses":  [
+                                                          {
+                                                              "clauseId":  "assist.cr-702-132a",
+                                                              "text":  "Assist is a static ability that modifies the rules of paying for the spell with assist (see rules 601.2g-h). If the total cost to cast a spell with assist includes a generic mana component, before you activate mana abilities while casting it, you may choose another player. That player has a chance to activate mana abilities. Once that player chooses not to activate any more mana abilities, you have a chance to activate mana abilities. Before you begin to pay the total cost of the spell, the player you chose may pay for any amount of the generic mana in the spell’s total cost.",
+                                                              "sourceSection":  "702.132a",
+                                                              "usage":  "documentationOnly"
+                                                          }
+                                                      ]
+                                      },
+                        "grammar":  [
+                                        {
+                                            "templateId":  "assist.keyword-ability",
+                                            "role":  "primary"
+                                        },
+                                        {
+                                            "templateId":  "assist.reminder",
+                                            "role":  "reminder"
+                                        }
+                                    ],
+                        "semantics":  {
+                                          "kind":  "primitiveExpansion",
+                                          "primitiveSteps":  [
+                                                                 {
+                                                                     "order":  1,
+                                                                     "primitive":  "chooseAssistingPlayer",
+                                                                     "inputs":  [
+                                                                                    "otherPlayers"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "assistingPlayer"
+                                                                                 ]
+                                                                 },
+                                                                 {
+                                                                     "order":  2,
+                                                                     "primitive":  "payGenericManaByPlayer",
+                                                                     "inputs":  [
+                                                                                    "assistingPlayer"
+                                                                                ],
+                                                                     "outputs":  [
+                                                                                     "unpaidGenericMana"
+                                                                                 ]
+                                                                 }
+                                                             ],
+                                          "intrinsicHooks":  [
+                                                                 "casting.totalCostPayment"
+                                                             ],
+                                          "signal":  {
+                                                         "policy":  "never",
+                                                         "cardinality":  "none",
+                                                         "zeroQuantity":  "notApplicable",
+                                                         "resultBindings":  [
+
+                                                                            ]
+                                                     }
+                                      },
+                        "support":  {
+                                        "lexical":  "supportedNative",
+                                        "parser":  "supportedNative",
+                                        "runtime":  "supportedNative",
+                                        "notes":  "The assisting player answers while the spell is cast. “Assist kicker” (All-Star Kicker) is unsupported."
+                                    }
+                    },
+                    {
                         "canonicalId":  "awaken",
                         "category":  "keywordAbility",
                         "rulesReferences":  [

@@ -186,11 +186,22 @@ impl GameEngine {
             return Err(EngineError::new("mana can't be spent to cast this spell"));
         }
         self.validate_teamwork_payment(action, &source_definition)?;
+        // CR 702.132a: the assisting player pays before the caster does.
+        let assist = self.settle_assist(action, &source_definition, provider)?;
+        let (action, help) = match &assist {
+            Some((settled, help)) => (settled, help.as_ref()),
+            None => (action, None),
+        };
         let first_payment_event = self.state.events.len();
+        if let Some(help) = help {
+            self.pay_assist(help, provider)?;
+        }
         let mut tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         let mut mana_provenance = BTreeMap::new();
         self.record_cast_mana_provenance(first_payment_event, action, &mut mana_provenance);
         tapped_sources.extend(self.apply_teamwork_costs(action, &source_definition)?);
+        let assisted = help.map(|help| with_assist_receipt(action, help));
+        let action = assisted.as_ref().unwrap_or(action);
         let life_payment = action
             .decisions
             .get("castingLifePayment")

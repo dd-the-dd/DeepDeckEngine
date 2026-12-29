@@ -617,6 +617,12 @@ impl GameEngine {
                     &declaration.decisions,
                     mana_costs,
                 );
+                // Assist pays generic mana of the cost itself, not colored mana
+                // the caster may pay with any type.
+                let generic_cost = mana_costs
+                    .iter()
+                    .map(|cost| mana_cost_generic_amount(cost).max(0))
+                    .sum::<i32>();
                 if spend_mana_as_any_type
                     && !mana_spending_policy::cast_prohibits_mana(&card.definition)
                 {
@@ -733,9 +739,27 @@ impl GameEngine {
                         paid
                     }
                 };
-                let Some((payment, convoke_sources)) = paid else {
-                    continue;
+                let assisted = if waterbend_amount == 0 {
+                    self.assisted_payments(
+                        session,
+                        &CastManaBill {
+                            player_index,
+                            card: &card.definition,
+                            mana_costs: &mana_costs,
+                            reserved: &reserved,
+                            payment_zone,
+                            convoke_count,
+                        },
+                        generic_cost.saturating_sub(improvise_count as i32),
+                    )?
+                } else {
+                    Vec::new()
                 };
+                let pays_alone = paid.is_some();
+                if !pays_alone && assisted.is_empty() {
+                    continue;
+                }
+                let (payment, convoke_sources) = paid.unwrap_or_default();
                 let selected_modes = declaration
                     .decisions
                     .values()
@@ -923,7 +947,7 @@ impl GameEngine {
                 payment_sources.extend(waterbend_sources);
                 payment_sources.extend(improvise_sources);
                 payment_sources.extend(convoke_sources);
-                actions.push(LegalAction {
+                let action = LegalAction {
                     id: format!(
                         "cast:{source_zone}:{}:{}:{declaration_index}",
                         card.instance_id,
@@ -945,7 +969,15 @@ impl GameEngine {
                     target_order: declaration.target_order,
                     attacker_id: None,
                     blocker_id: None,
-                });
+                };
+                let assisted = assisted
+                    .iter()
+                    .map(|plan| self.assisted_cast(&action, &mana_costs, plan))
+                    .collect::<Vec<_>>();
+                if pays_alone {
+                    actions.push(action);
+                }
+                actions.extend(assisted);
                 if action_selection_frame::answered_by(self, actions.last()) {
                     return Ok(());
                 }

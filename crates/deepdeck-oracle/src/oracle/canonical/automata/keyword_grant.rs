@@ -83,6 +83,7 @@ pub(in crate::oracle::canonical) fn parameterless_keyword_from_oracle_word(
     raw: &str,
 ) -> Option<GrantedKeyword> {
     Some(match raw.to_ascii_lowercase().as_str() {
+        "assist" => GrantedKeyword::Assist,
         "banding" => GrantedKeyword::Banding,
         "cascade" => GrantedKeyword::Cascade,
         "changeling" => GrantedKeyword::Changeling,

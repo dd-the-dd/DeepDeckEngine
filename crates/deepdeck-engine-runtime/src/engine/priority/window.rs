@@ -659,6 +659,7 @@ impl GameEngine {
                 .get("useAlternativePlayerCounterCost")
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
+            || action.decisions.contains_key("assistPlayerId")
             || action.decisions.contains_key("staticCastingSacrifice")
             || action.decisions.contains_key("staticCastingCounterRemoval")
             || action

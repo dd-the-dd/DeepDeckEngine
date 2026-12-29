@@ -53,6 +53,13 @@
                                     ]
                     },
                     {
+                        "canonicalId":  "assist",
+                        "category":  "keywordAbility",
+                        "lexemes":  [
+                                        "Assist"
+                                    ]
+                    },
+                    {
                         "canonicalId":  "awaken",
                         "category":  "keywordAbility",
                         "lexemes":  [

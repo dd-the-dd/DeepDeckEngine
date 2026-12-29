@@ -32134,7 +32134,7 @@
 
                                     ],
                         "category":  "keywordAbility",
-                        "classificationNotes":  "Official keywordAbility surface synchronized for documentation and future integration. No parser or runtime behavior is implied.",
+                        "classificationNotes":  "A total-cost payment method: another player may pay generic mana of the spell.",
                         "rulesReferences":  [
                                                 {
                                                     "document":  "ComprehensiveRules",
@@ -32161,15 +32161,40 @@
                                                      "bindings":  [
 
                                                                   ],
-                                                     "reminderTextPolicy":  "none"
+                                                     "reminderTextPolicy":  "separateValidationGrammar"
                                                  }
                                              ],
                         "reminderGrammarTemplates":  [
+                                                         {
+                                                             "templateId":  "assist.reminder",
+                                                             "tokenGrammar":  "ANOTHER_PLAYER PAY_UP_TO MANA_AMOUNT OF_SPELL_COST",
+                                                             "bindings":  [
 
+                                                                          ]
+                                                         }
                                                      ],
                         "semantic":  {
                                          "primitiveDecomposition":  [
-
+                                                                        {
+                                                                            "order":  1,
+                                                                            "primitive":  "chooseAssistingPlayer",
+                                                                            "inputs":  [
+                                                                                           "otherPlayers"
+                                                                                       ],
+                                                                            "outputs":  [
+                                                                                            "assistingPlayer"
+                                                                                        ]
+                                                                        },
+                                                                        {
+                                                                            "order":  2,
+                                                                            "primitive":  "payGenericManaByPlayer",
+                                                                            "inputs":  [
+                                                                                           "assistingPlayer"
+                                                                                       ],
+                                                                            "outputs":  [
+                                                                                            "unpaidGenericMana"
+                                                                                        ]
+                                                                        }
                                                                     ],
                                          "namedActionPerformed":  {
                                                                       "policy":  "never",
@@ -32180,23 +32205,35 @@
                                                                                          ]
                                                                   },
                                          "intrinsicHooks":  [
-
+                                                                "casting.totalCostPayment"
                                                             ]
                                      },
                         "support":  {
-                                        "lexical":  "unsupported",
-                                        "parser":  "unsupported",
-                                        "runtime":  "unsupported",
-                                        "notes":  "Documentary registry entry only. Token recognition, primitive lowering, contract executability, and runtime behavior require independent proof."
+                                        "lexical":  "supportedNative",
+                                        "parser":  "supportedNative",
+                                        "runtime":  "supportedNative",
+                                        "notes":  "The assisting player answers while the spell is cast. “Assist kicker” (All-Star Kicker) is unsupported."
                                     },
                         "representativeCards":  [
-
+                                                    {
+                                                        "name":  "Charging Binox",
+                                                        "oracleLookup":  "name:Charging Binox"
+                                                    },
+                                                    {
+                                                        "name":  "Huddle Up",
+                                                        "oracleLookup":  "name:Huddle Up"
+                                                    }
                                                 ],
                         "provenance":  [
                                            {
                                                "kind":  "officialRules",
                                                "locator":  "CR 702.132 via the checked-in official ability snapshot v2",
                                                "asOf":  "2026-11-06"
+                                           },
+                                           {
+                                               "kind":  "localOracleCorpus",
+                                               "locator":  "src/oracle/canonical/automata/keyword_grant/reminder.rs and simple keyword registry",
+                                               "asOf":  "2026-12-29"
                                            }
                                        ]
                     },
