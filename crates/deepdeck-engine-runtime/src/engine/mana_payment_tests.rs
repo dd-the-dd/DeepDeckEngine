@@ -49,7 +49,15 @@ fn zero_cost_and_invalid_cost_do_not_query_sources() {
         Err::<Vec<ManaChoice>, _>(UnsupportedSource("must not be reached".into()))
     };
     let zero = e
-        .try_plan_mana_payment(0, &[], &BTreeSet::new(), None, None, None, &mut resolve)
+        .try_plan_mana_payment(
+            0,
+            &[],
+            &CostReservations::new(),
+            None,
+            None,
+            None,
+            &mut resolve,
+        )
         .expect("zero cost is not unsupported")
         .expect("empty payment exists");
     assert!(zero.activations.is_empty());
@@ -59,7 +67,7 @@ fn zero_cost_and_invalid_cost_do_not_query_sources() {
         .try_plan_mana_payment(
             0,
             &["{DefinitelyNotMana}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -86,7 +94,7 @@ fn later_source_error_is_preserved_even_after_an_ordinary_candidate() {
         .try_plan_mana_payment(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -115,7 +123,7 @@ fn excluded_or_unavailable_sources_are_not_queried() {
         .try_plan_mana_payment(
             0,
             &["{G}".into()],
-            &BTreeSet::from([first]),
+            &CostReservations::from([first]),
             None,
             None,
             None,
@@ -136,7 +144,7 @@ fn supported_payment_keeps_exact_source_symbols_and_impossible_is_not_error() {
         .try_plan_mana_payment(
             0,
             &["{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -164,7 +172,7 @@ fn supported_payment_keeps_exact_source_symbols_and_impossible_is_not_error() {
         .try_plan_mana_payment(
             0,
             &["{U}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,

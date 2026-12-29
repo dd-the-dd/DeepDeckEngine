@@ -474,7 +474,12 @@ impl GameEngine {
                         0,
                     )?
                 };
-                let mut reserved = Self::casting_reserved_permanents(&declaration.decisions);
+                let mut reserved = self.casting_reservations(
+                    &card.definition,
+                    &player_id,
+                    &declaration.decisions,
+                    &declaration.targets,
+                );
                 let waterbend_amount = self
                     .casting_waterbend_amount(&card.definition, &declaration.decisions)
                     .max(0) as usize;

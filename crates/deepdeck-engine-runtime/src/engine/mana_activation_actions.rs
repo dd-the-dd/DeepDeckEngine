@@ -18,7 +18,7 @@ impl GameEngine {
         };
         let mut payment = |player_index: usize,
                            costs: &[String],
-                           excluded: &BTreeSet<String>,
+                           excluded: &CostReservations,
                            spending: Option<&CardDefinition>,
                            ability_source: Option<&CardDefinition>| {
             Ok::<_, std::convert::Infallible>(self.payment_for_mana_costs_with_context(
@@ -198,7 +198,7 @@ impl GameEngine {
         P: FnMut(
             usize,
             &[String],
-            &BTreeSet<String>,
+            &CostReservations,
             Option<&CardDefinition>,
             Option<&CardDefinition>,
         ) -> Result<Option<ManaPayment>, E>,
@@ -295,15 +295,17 @@ impl GameEngine {
                     }) {
                         continue;
                     }
-                    let mut excluded_sources = sacrifice_target_ids
-                        .iter()
-                        .filter_map(|target_id| declaration.targets.get(target_id))
-                        .filter_map(|target| match target {
-                            TargetRef::Permanent { instance_id } => Some(instance_id.clone()),
-                            _ => None,
-                        })
-                        .collect::<BTreeSet<_>>();
-                    if has_tap_cost || sacrifices_source {
+                    // A mana ability without a mana cost has nothing to keep
+                    // its costs' permanents from.
+                    let mut excluded_sources = match rule.filter(|_| !mana_costs.is_empty()) {
+                        Some(rule) => self.cost_reservations(Self::activation_reserved_costs(
+                            rule,
+                            Some(permanent),
+                            &declaration.targets,
+                        )),
+                        None => CostReservations::new(),
+                    };
+                    if has_tap_cost {
                         excluded_sources.insert(permanent.instance_id.clone());
                     }
                     let Some(payment) = resolve_payment(

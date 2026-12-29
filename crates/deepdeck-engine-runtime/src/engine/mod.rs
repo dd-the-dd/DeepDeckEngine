@@ -128,6 +128,7 @@ use mana_postcost_ordered::OrderedManaState;
 mod card_reference_stats;
 mod card_selection;
 mod color_set_query;
+mod cost_reservations;
 mod entry_observation;
 mod equip_cost;
 mod evasion_exception;
@@ -337,6 +338,7 @@ use casting::{
     payment_deferred_key, spell_grant_origin_admits, spell_grant_origin_supported,
 };
 use combat::*;
+use cost_reservations::CostReservations;
 pub use decisions::{
     DecisionProvider, RandomAi, decision_number_bounds, stated_card_name,
     validate_decision_card_instance_ids,

@@ -232,7 +232,7 @@ fn a_permitted_cast_is_paid_with_off_color_mana() {
         .try_plan_mana_payment(
             0,
             &["{1}{W}{U}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -247,7 +247,7 @@ fn a_permitted_cast_is_paid_with_off_color_mana() {
         .try_plan_mana_payment(
             0,
             &[rewritten],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -285,7 +285,7 @@ fn a_non_black_x_payment_is_refused() {
         .try_plan_mana_payment(
             0,
             &["{3}{B}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
@@ -294,7 +294,15 @@ fn a_non_black_x_payment_is_refused() {
         .expect("infallible");
     assert!(unrestricted.is_some(), "green mana pays an unrestricted X");
     let restricted = e
-        .try_plan_mana_payment(0, &costs, &BTreeSet::new(), None, None, None, &mut resolve)
+        .try_plan_mana_payment(
+            0,
+            &costs,
+            &CostReservations::new(),
+            None,
+            None,
+            None,
+            &mut resolve,
+        )
         .expect("infallible");
     assert!(restricted.is_none(), "green mana cannot pay a black X");
 }
@@ -385,7 +393,7 @@ fn a_graveyard_origin_restriction_pays_only_casts_from_your_graveyard() {
         e.try_plan_mana_payment(
             0,
             &["{1}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(&spell),
             None,
             zone,
@@ -537,7 +545,7 @@ fn a_spent_mana_rider_protects_only_the_matching_spell_it_pays_for() {
         e.try_plan_mana_payment(
             0,
             &["{1}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(spell),
             None,
             Some("hand"),
@@ -610,7 +618,7 @@ fn a_spent_mana_rider_grants_keywords_only_to_the_matching_spell() {
         e.try_plan_mana_payment(
             0,
             &["{1}".to_string()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             Some(spell),
             None,
             Some("hand"),

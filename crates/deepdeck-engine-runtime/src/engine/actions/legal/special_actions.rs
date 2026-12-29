@@ -34,7 +34,7 @@ impl GameEngine {
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &[mana_cost.to_string()],
-                    &BTreeSet::new(),
+                    &CostReservations::new(),
                     None,
                 )?
                 else {
@@ -181,7 +181,7 @@ impl GameEngine {
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &["{2}".to_string()],
-                    &BTreeSet::new(),
+                    &CostReservations::new(),
                     None,
                 )?
                 else {
@@ -249,7 +249,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 &[mana_cost.to_string()],
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {
@@ -310,7 +310,7 @@ impl GameEngine {
                 let Some(payment) = session.payment_for_mana_costs(
                     player_index,
                     &[mana_cost.to_string()],
-                    &BTreeSet::new(),
+                    &CostReservations::new(),
                     None,
                 )?
                 else {
@@ -379,7 +379,7 @@ impl GameEngine {
                     let Some(payment) = session.payment_for_mana_costs(
                         player_index,
                         std::slice::from_ref(&mana_cost),
-                        &BTreeSet::new(),
+                        &CostReservations::new(),
                         None,
                     )?
                     else {
@@ -473,7 +473,7 @@ impl GameEngine {
             let Some(payment) = session.payment_for_mana_costs(
                 player_index,
                 std::slice::from_ref(&mana_cost),
-                &BTreeSet::new(),
+                &CostReservations::new(),
                 None,
             )?
             else {

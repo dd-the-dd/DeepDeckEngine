@@ -22,6 +22,7 @@ pub(in crate::engine) use graveyard_exile_payment::{
     DELVE_CARDS, declared_delve_payment, declared_payment_count, has_delve, payment_count_key,
     payment_deferred_key,
 };
+pub(in crate::engine) use keyword_costs::HARMONIZE_TAP_DECISION;
 pub(in crate::engine) use staged_targets::{STAGED_TARGETS, TargetStaging};
 
 #[derive(Clone, Debug)]

@@ -227,7 +227,7 @@ fn real_world_planner_backtracks_to_query_before_sacrifice_and_receipt_replays_t
         .try_checked_payment_for_mana_costs_with_context(
             0,
             &["{R}{R}{G}".into()],
-            &BTreeSet::new(),
+            &CostReservations::new(),
             None,
             None,
             None,
