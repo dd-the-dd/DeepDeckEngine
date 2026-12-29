@@ -53,6 +53,18 @@ pub struct CardDefinition {
     pub rules: Vec<Value>,
 }
 
+/// The number of counters a printed loyalty (CR 306.5b) or defense (CR 310.4b)
+/// states: a number, or the `X` chosen as the card was cast. Anything else is
+/// not a printed value the rules can read.
+pub fn printed_counter_value(printed: &str) -> Option<Value> {
+    let printed = printed.trim();
+    if printed.eq_ignore_ascii_case("X") {
+        return Some(serde_json::json!({ "kind": "printedX" }));
+    }
+    let value = printed.parse::<i32>().ok()?;
+    Some(serde_json::json!({ "kind": "integer", "value": value }))
+}
+
 /// The `rulesMarker` that carries a card's color identity (CR 903.4) as card
 /// data. Every deck path builds it here so its shape stays the same.
 pub fn color_identity_marker<S: AsRef<str>>(colors: impl IntoIterator<Item = S>) -> Value {
