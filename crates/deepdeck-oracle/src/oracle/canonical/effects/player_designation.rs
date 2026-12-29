@@ -72,6 +72,9 @@ pub(in crate::oracle::canonical) fn lower_player_prohibition(
     let duration = match prohibition.duration {
         PlayerProhibitionDuration::ThisTurn => json!({ "kind": "untilEndOfCurrentTurn" }),
         PlayerProhibitionDuration::RestOfGame => json!({ "kind": "restOfGame" }),
+        PlayerProhibitionDuration::UntilControllerNextTurn => {
+            json!({ "kind": "untilNextTurn", "player": controller() })
+        }
     };
     let mut restriction = json!({
         "kind": "restrictPlayerActions",

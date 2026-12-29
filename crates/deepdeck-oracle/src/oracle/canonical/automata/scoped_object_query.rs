@@ -232,6 +232,16 @@ fn card_count_predicate_supported(predicate: &ObjectPredicate) -> bool {
         | ObjectPredicate::Color(_)
         | ObjectPredicate::Supertype(_)
         | ObjectPredicate::Relation(ObjectRelation::Named(_) | ObjectRelation::ChosenName) => true,
+        // `with the same name as that spell` while a spell's cost is being
+        // determined (CR 601.2f): each card's printed characteristic is
+        // compared with the costed spell's.
+        ObjectPredicate::Relation(ObjectRelation::Related(related))
+            if matches!(related.kind, super::ObjectRelationKind::Shares(_))
+                && related.anchor
+                    == super::RelationAnchor::Described(super::DescribedObject::CostedSpell) =>
+        {
+            true
+        }
         ObjectPredicate::Relation(
             ObjectRelation::DealtDamageToPlayerThisTurn { .. }
             | ObjectRelation::Targets(_)

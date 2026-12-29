@@ -326,6 +326,9 @@ pub(in crate::oracle::canonical) enum PlayerProhibitionDuration {
     ThisTurn,
     /// `for the rest of the game` (CR 611.2a).
     RestOfGame,
+    /// A preposed `until your next turn` (CR 611.2a): ends as the ability
+    /// controller's next turn begins.
+    UntilControllerNextTurn,
 }
 
 /// Counters a player gets: the canonical counter name and the amount.
@@ -1532,6 +1535,15 @@ pub(in crate::oracle::canonical) fn recognize_player_prohibition_fragment(
                 "no second duration after a sentence-level preposed duration",
             )?;
             PlayerProhibitionDuration::ThisTurn
+        }
+        Some(super::EffectDurationNode::UntilNextTurn {
+            player: super::LocalPlayerReference::Controller,
+        }) => {
+            cursor.require(
+                !rest_of_game && !this_turn,
+                "no second duration after a sentence-level preposed duration",
+            )?;
+            PlayerProhibitionDuration::UntilControllerNextTurn
         }
         Some(_) => {
             return Err(cursor.fail(

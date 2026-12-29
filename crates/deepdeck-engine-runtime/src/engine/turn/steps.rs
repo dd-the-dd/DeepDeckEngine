@@ -121,6 +121,7 @@ impl GameEngine {
                             | "temporaryActivationProhibition"
                             | "lifeTotalCannotChange"
                             | "preventPlayerDamage"
+                            | "playerActionRestriction"
                     )
                 ) && modifier["expiresAtTurnStart"].as_str()
                     == Some(active_player_id.as_str()))

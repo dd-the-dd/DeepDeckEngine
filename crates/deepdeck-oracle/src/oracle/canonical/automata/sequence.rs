@@ -3030,11 +3030,14 @@ fn recognize_effect_sequence_attempt_scoped(
                         LocalEffectNode::PlayerAction(super::PlayerActionNode {
                             action: super::SingularPlayerAction::Prohibition(prohibition),
                             ..
-                        }) => {
-                            *duration == super::EffectDurationNode::UntilEndOfCurrentTurn
+                        }) => (*duration == super::EffectDurationNode::UntilEndOfCurrentTurn
+                            && prohibition.duration == super::PlayerProhibitionDuration::ThisTurn)
+                            || (*duration
+                                == super::EffectDurationNode::UntilNextTurn {
+                                    player: super::LocalPlayerReference::Controller,
+                                }
                                 && prohibition.duration
-                                    == super::PlayerProhibitionDuration::ThisTurn
-                        }
+                                    == super::PlayerProhibitionDuration::UntilControllerNextTurn),
                         LocalEffectNode::ControlChange(super::ControlChangeEffectNode {
                             change:
                                 super::ControlChange::Gain {
