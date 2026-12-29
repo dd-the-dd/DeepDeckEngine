@@ -1,0 +1,849 @@
+//! Port of `win_share.py`: the win share of a position, one signed scale for every line (`win-share-v1`).
+//!
+//! The clock and its deadline are the reader's `Clock`, reached through the reader (`e.deadline.set(..)`): the movers and
+//! the potential look at it on their own (`tick`).
+
+use crate::deck::deck_lines::{Potential, TURNS};
+use crate::search::landmarks::Landmarks;
+use crate::search::mover::Mover;
+use crate::search::seat::Seat;
+use crate::search::step::{MarkingKey, Moved, Step, bits, marking_key};
+use deepdeck_net::kinds::{power_of, toughness_left};
+use deepdeck_net::pynum::{first_max, pymax, pymin, round_to};
+use deepdeck_net::stop::{Stop, raise};
+use deepdeck_net::zones::{STEPS, phase_place, sorcery_window};
+use deepdeck_net::{Expr, Live, Map, Marking, Op, Set, Sym, Transition, sym};
+use rustc_hash::FxHashMap;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+pub const MODEL: &str = "win-share-v1";
+/// `STEPS.index("declareAttackers")`
+pub const ATTACKS: i64 = step_index("declareAttackers");
+/// `STEPS.index("draw")`
+pub const DRAWS: i64 = step_index("draw");
+pub const BLOCK_SETS: i64 = 256;
+pub const VARIANTS: usize = 6;
+pub const WALK: usize = 3 * STEPS.len();
+pub const EPS: f64 = 1e-9;
+pub const LATER: f64 = 0.001;
+pub const OPEN: f64 = 1.0 - 10.0 * LATER;
+pub const ATTACK: &str = "attack";
+pub const MAIN: &str = "main";
+pub const BLOCKED: &str = "blocked";
+pub const NATURAL: i64 = 2;
+pub const MEMO: usize = 20_000;
+
+/// `NO_LANDMARKS`
+pub fn no_landmarks() -> Landmarks {
+    Landmarks::default()
+}
+
+const fn step_index(name: &str) -> i64 {
+    let name = name.as_bytes();
+    let mut i = 0;
+    while i < STEPS.len() {
+        let step = STEPS[i].as_bytes();
+        let mut same = step.len() == name.len();
+        let mut j = 0;
+        while same && j < name.len() {
+            same = step[j] == name[j];
+            j += 1;
+        }
+        if same {
+            return i as i64;
+        }
+        i += 1;
+    }
+    panic!("no such step")
+}
+
+/// `win_share.py:110`
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Answer {
+    pub side: Sym,
+    pub window: Sym,
+    pub transitions: Vec<Sym>,
+    pub label: Sym,
+    pub hidden: Option<Sym>,
+}
+
+/// `win_share.py:123`
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Event {
+    pub side: Sym,
+    pub what: Sym,
+    pub label: Sym,
+    pub steps: Vec<Step>,
+    pub answer: Option<Answer>,
+}
+
+impl Event {
+    pub fn to_dict(&self) -> Map<Sym, Sym> {
+        [("side", self.side), ("what", self.what), ("move", self.label)].into_iter().map(|(k, v)| (Sym::new(k), v)).collect()
+    }
+}
+
+/// `win_share.py:137`
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    pub value: f64,
+    pub events: Vec<Event>,
+    pub bounded: bool,
+    pub taken: f64,
+}
+
+impl Reading {
+    pub fn used(&self, answer: &Answer) -> bool {
+        self.events.iter().any(|e| e.answer.as_ref() == Some(answer))
+    }
+    pub fn line(&self) -> Vec<Map<Sym, Sym>> {
+        self.events.iter().map(Event::to_dict).collect()
+    }
+}
+
+/// `_Out`: (the value for the attacker of the combat being read, the line, bounded, the share the reader's player took).
+pub type Out = (f64, Vec<Event>, bool, f64);
+/// `_root_key`: what a value reads of the root.
+pub type RootKey = Vec<u64>;
+
+pub fn put_off(value: f64, turns: i64) -> f64 {
+    if value.abs() > OPEN + EPS { value * (1.0 - LATER * turns as f64) } else { value }
+}
+
+/// What tells a reading to stop.
+pub struct Clock {
+    /// `time.perf_counter`
+    now: Rc<dyn Fn() -> f64>,
+    pub deadline: Cell<Option<f64>>,
+    pub halted: RefCell<Option<Rc<dyn Fn() -> bool>>>,
+}
+
+impl Clock {
+    pub fn now(&self) -> f64 {
+        (self.now)()
+    }
+    pub fn late(&self) -> bool {
+        let Some(deadline) = self.deadline.get() else { return false };
+        if self.now() >= deadline {
+            return true;
+        }
+        let halted = self.halted.borrow().clone();
+        halted.is_some_and(|halted| halted())
+    }
+    /// Ends the reading (`Stop::OutOfTime`) once it is late.
+    pub fn check(&self) {
+        if self.late() {
+            raise(Stop::OutOfTime);
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct TurnKey {
+    attacker: Sym,
+    marking: MarkingKey,
+    root: RootKey,
+    depth: i64,
+    script: Vec<Answer>,
+    settled: bool,
+    /// The block sets it was read with, when they cut something.
+    width: Option<i64>,
+}
+
+/// `win_share.py:164`
+pub struct WinShare {
+    pub s: Rc<Seat>,
+    pub potential: Option<Rc<Potential>>,
+    pub net: Rc<Live>,
+    pub player: Sym,
+    pub opponent: Sym,
+    pub divides: Cell<bool>,
+    pub routes: Map<Sym, Vec<(Sym, Expr)>>,
+    pub drawn: Map<Sym, Set<Sym>>,
+    pub shares: Map<Sym, Map<Sym, Vec<Arc<Transition>>>>,
+    pub legends: Vec<Arc<Transition>>,
+    pub block_sets: Cell<i64>,
+    pub readings: Cell<i64>,
+    pub hits: Cell<i64>,
+    clock: Rc<Clock>,
+    /// By the step each needs (None: any), with their order.
+    pub in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>>,
+    pub seats: RefCell<Map<Sym, Rc<Seat>>>,
+    turns: RefCell<FxHashMap<TurnKey, Out>>,
+    steps: RefCell<FxHashMap<MarkingKey, Option<Rc<(Step, Marking)>>>>,
+    leaves: RefCell<FxHashMap<(MarkingKey, RootKey), (f64, f64)>>,
+}
+
+impl std::ops::Deref for WinShare {
+    type Target = Clock;
+    fn deref(&self) -> &Clock {
+        &self.clock
+    }
+}
+
+/// The first answer of `side` at `window`, and the script without it.
+fn answer_at(script: &[Answer], side: Sym, window: &str) -> Option<(Answer, Vec<Answer>)> {
+    let at = script.iter().position(|a| a.side == side && a.window == *window)?;
+    let mut rest = script.to_vec();
+    let answer = rest.remove(at);
+    Some((answer, rest))
+}
+
+fn first_event(event: Event, events: Vec<Event>) -> Vec<Event> {
+    std::iter::once(event).chain(events).collect()
+}
+
+impl WinShare {
+    pub fn new(search: Rc<Seat>, potential: Option<Rc<Potential>>, clock: Rc<dyn Fn() -> f64>) -> Self {
+        let net = search.net.clone();
+        let listed = || net.transitions.values();
+        let players = &net.players;
+        let routes = players.iter()
+            .map(|q| {
+                let bounds = listed().filter(|t| t.is("lose") && t.side == Some(*q)).flat_map(|t| &t.guards)
+                    .filter(|g| g.op == Op::Ge).map(|g| (g.place, g.rhs)).collect();
+                (*q, bounds)
+            })
+            .collect();
+        let drawn = players.iter()
+            .map(|q| {
+                (*q, listed().filter(|t| t.is("draw") && t.side == Some(*q)).flat_map(|t| &t.outputs).map(|(p, _)| *p).collect())
+            })
+            .collect();
+        let mut shares: Map<Sym, Map<Sym, Vec<Arc<Transition>>>> = players.iter().map(|q| (*q, Map::default())).collect();
+        for t in listed().filter(|t| t.is("assign") && t.told("lethal").truthy()) {
+            if let Some(side) = t.side {
+                shares.entry(side).or_default().entry(Sym::from(t.told("attacker").py_str())).or_default().push(t.clone());
+            }
+        }
+        let legends = listed().filter(|t| t.told("legend").truthy() && !t.urgent).cloned().collect();
+        let mut in_step: Map<Option<Sym>, Vec<(usize, Arc<Transition>)>> = Map::default();
+        let mut order = 0;
+        for kind in ["look", "draw", "pass"] {
+            for t in listed().filter(|t| t.is(kind) && !t.urgent && (kind != "look" || t.told("keeps").truthy())) {
+                let step = t.inputs.iter().chain(&t.reads)
+                    .find(|(p, w)| p.starts_with("phase:") && w.constant().unwrap_or(0.0) > 0.0).map(|(p, _)| *p);
+                in_step.entry(step).or_default().push((order, t.clone()));
+                order += 1;
+            }
+        }
+        Self {
+            potential,
+            player: search.player,
+            opponent: search.opponent,
+            divides: Cell::new(false),
+            routes,
+            drawn,
+            shares,
+            legends,
+            block_sets: Cell::new(BLOCK_SETS),
+            readings: Cell::new(0),
+            hits: Cell::new(0),
+            clock: Rc::new(Clock { now: clock, deadline: Cell::new(None), halted: RefCell::default() }),
+            in_step,
+            seats: RefCell::new(Map::from_iter([(search.player, search.clone())])),
+            turns: RefCell::default(),
+            steps: RefCell::default(),
+            leaves: RefCell::default(),
+            s: search,
+            net,
+        }
+    }
+
+    /// `self.check`, as a value.
+    pub fn tick(&self) -> Rc<dyn Fn()> {
+        let clock = self.clock.clone();
+        Rc::new(move || clock.check())
+    }
+
+    // -- the two seats
+
+    pub fn seat(&self, player: Sym) -> Rc<Seat> {
+        if let Some(found) = self.seats.borrow().get(&player) {
+            return found.clone();
+        }
+        let made = Rc::new(Seat::new(self.net.clone(), player, self.s.them.clone(), self.s.me.clone(), Some(self.s.classes.clone())));
+        self.seats.borrow_mut().insert(player, made.clone());
+        made
+    }
+
+    pub fn replies(&self, side: Sym) -> Rc<Mover> {
+        let mover = self.seat(self.other(side)).reply_mover().clone();
+        *mover.tick.borrow_mut() = Some(self.tick());
+        mover
+    }
+
+    pub fn other(&self, player: Sym) -> Sym {
+        if player == self.player { self.opponent } else { self.player }
+    }
+
+    // -- the scale
+
+    pub fn taken(&self, root: &Marking, marking: &Marking, loser: Sym) -> f64 {
+        if marking.at(sym!("Lost:{loser}")) >= 1.0 {
+            return 1.0;
+        }
+        let mut best = 0.0;
+        for (place, bound) in &self.routes[&loser] {
+            let gap = bound.value(root) - root.at(*place);
+            if gap <= 0.0 {
+                continue;
+            }
+            let left = bound.value(marking) - marking.at(*place);
+            best = pymax(best, pymin(1.0, (gap - left) / gap));
+        }
+        best
+    }
+
+    pub fn result(&self, marking: &Marking, player: Sym) -> Option<f64> {
+        let lost = |q: Sym| {
+            marking.at(sym!("Lost:{q}")) >= 1.0
+                || self.net.players.iter().any(|o| *o != q && marking.at(sym!("Victory:{o}")) >= 1.0)
+        };
+        match (lost(player), lost(self.other(player))) {
+            (true, true) => Some(0.0),
+            (true, false) => Some(-1.0),
+            (false, true) => Some(1.0),
+            (false, false) => None,
+        }
+    }
+
+    pub fn signed(&self, root: &Marking, marking: &Marking, player: Sym) -> f64 {
+        if let Some(over) = self.result(marking, player) {
+            return over;
+        }
+        let ahead = self.side_share(root, marking, player) - self.side_share(root, marking, self.other(player));
+        pymax(-OPEN, pymin(OPEN, ahead))
+    }
+
+    pub fn legend_kept(&self, root: &Marking, marking: &Marking) -> Marking {
+        let mut marking = marking.clone();
+        for player in &self.net.players {
+            let owed = sym!("owed:legend:{player}");
+            while marking.at(owed) >= 1.0 {
+                let left = self.legends.iter().filter(|t| t.side == Some(*player)).filter_map(|t| {
+                    let after = self.net.settle(&self.net.try_fire(&marking, t)?);
+                    Some((self.signed(root, &after, *player), t.id, after))
+                });
+                let Some((_, _, after)) = first_max(left, |x| (x.0, x.1)) else { break };
+                marking = after;
+            }
+        }
+        marking
+    }
+
+    pub fn side_share(&self, root: &Marking, marking: &Marking, player: Sym) -> f64 {
+        let dealt = self.taken(root, marking, self.other(player));
+        match &self.potential {
+            None => dealt,
+            Some(potential) => 1.0 - (1.0 - dealt) * (1.0 - potential.share(marking, root, player)),
+        }
+    }
+
+    pub fn standing(&self, root: &Marking, player: Option<Sym>) -> f64 {
+        self.signed(root, root, player.unwrap_or(self.player))
+    }
+
+    /// (the position once the turn is over, nobody acting; the root its shares count from).
+    pub fn stable(&self, marking: &Marking, root: &Marking) -> (Marking, Marking) {
+        let mut current = self.legend_kept(root, marking);
+        let mut root = root.clone();
+        let turn = self.where_(&current).0;
+        for _ in 0..WALK {
+            if self.result(&current, self.player).is_some() || self.where_(&current).0 != turn {
+                break;
+            }
+            let Some(stepped) = self.advanced(&current) else { break };
+            self.rebase(&mut root, &current, stepped.0, &stepped.1);
+            current = stepped.1.clone();
+        }
+        (current, root)
+    }
+
+    pub fn leaf(&self, root: &Marking, marking: &Marking, player: Sym, events: &[Event], bounded: bool) -> Out {
+        let key = (marking_key(marking), self.root_key(root));
+        let found = self.leaves.borrow().get(&key).copied();
+        let (value, taken) = found.unwrap_or_else(|| {
+            let (end, start) = self.stable(marking, root);
+            // (Python clears a full table before it values the end; nothing in between reads the table)
+            let found = (self.signed(&start, &end, self.player), self.taken(&start, &end, self.opponent));
+            let mut leaves = self.leaves.borrow_mut();
+            if leaves.len() >= MEMO {
+                leaves.clear();
+            }
+            leaves.insert(key, found);
+            found
+        });
+        (if player == self.player { value } else { -value }, events.to_vec(), bounded, taken)
+    }
+
+    pub fn over(&self, root: &Marking, marking: &Marking, player: Sym) -> Option<Out> {
+        let value = self.result(marking, player)?;
+        Some((value, vec![], false, self.taken(root, marking, self.opponent)))
+    }
+
+    pub fn root_key(&self, root: &Marking) -> RootKey {
+        let mut out = Vec::new();
+        for q in &self.net.players {
+            let library = sym!("lib:{q}");
+            for (place, bound) in &self.routes[q] {
+                out.extend([bits(bound.value(root)), bits(root.at(*place)), bits(root.at(library))]);
+            }
+        }
+        out
+    }
+
+    // -- the evaluator
+
+    pub fn value(&self, marking: &Marking, root: Option<&Marking>) -> f64 {
+        self.read(marking, root, &[], false).value
+    }
+
+    pub fn win_probability(&self, marking: &Marking, root: &Marking) -> f64 {
+        (1.0 + self.value(marking, Some(root))) / 2.0
+    }
+
+    pub fn read(&self, marking: &Marking, root: Option<&Marking>, script: &[Answer], settled: bool) -> Reading {
+        self.readings.set(self.readings.get() + 1);
+        let current = self.net.settle(marking);
+        let current = self.legend_kept(root.unwrap_or(&current), &current);
+        let start = root.unwrap_or(&current);
+        if let Some(over) = self.result(&current, self.player) {
+            return Reading { value: over, events: vec![], bounded: false, taken: self.taken(start, &current, self.opponent) };
+        }
+        let attacker = self.where_(&current).0.unwrap_or(self.player);
+        let (value, events, bounded, taken) = self.turn(attacker, &current, start, 2, script, settled);
+        Reading { value: if attacker == self.player { value } else { -value } + 0.0, events, bounded, taken }
+    }
+
+    // -- the walk through a turn
+
+    /// `where`: (the active player, the index of its step); (None, -1) with no phase token.
+    pub fn where_(&self, marking: &Marking) -> (Option<Sym>, i64) {
+        for player in &self.net.players {
+            for (index, step) in STEPS.iter().enumerate() {
+                if marking.at(phase_place(player, step)) >= 1.0 {
+                    return (Some(*player), index as i64);
+                }
+            }
+        }
+        (None, -1)
+    }
+
+    pub fn advance(&self, marking: &Marking) -> Option<(Step, Marking)> {
+        self.advanced(marking).map(|stepped| (*stepped).clone())
+    }
+
+    /// `advance`, shared with the table.
+    pub fn advanced(&self, marking: &Marking) -> Option<Rc<(Step, Marking)>> {
+        self.check();
+        let key = marking_key(marking);
+        if let Some(found) = self.steps.borrow().get(&key) {
+            return found.clone();
+        }
+        let mut ready: Vec<&(usize, Arc<Transition>)> = self.in_step.get(&None).into_iter().flatten().collect();
+        ready.extend(marking.iter().filter(|(_, v)| *v > 0.0).filter_map(|(p, _)| self.in_step.get(&Some(p))).flatten());
+        ready.sort_by_key(|(order, _)| *order);
+        let found = ready.into_iter().find_map(|(_, step)| {
+            let after = self.net.settle(&self.net.try_fire(marking, step)?);
+            Some(Rc::new((Step::new(step.id), Self::unnamed(marking, step, after))))
+        });
+        let mut steps = self.steps.borrow_mut();
+        if steps.len() >= MEMO {
+            steps.clear();
+        }
+        steps.insert(key, found.clone());
+        found
+    }
+
+    fn unnamed(before: &Marking, step: &Transition, after: Marking) -> Marking {
+        let Some(card) = step.card.filter(|_| step.is("draw")) else { return after };
+        let side = step.side.map_or("None", Sym::as_str);
+        let mut out = after;
+        let (hand, library) = (sym!("hand:{side}:{card}"), sym!("lib:{side}:{card}"));
+        if out.at(hand) > before.at(hand) {
+            out.add(hand, -1.0);
+            if before.at(library) > out.at(library) {
+                out.add(library, 1.0);
+            }
+        } else if step.told("exiles").truthy() {
+            for zone in ["playable", "playableNext"] {
+                let place = sym!("{zone}:{side}:{card}");
+                if out.at(place) > before.at(place) {
+                    out.add(place, -1.0);
+                    out.add(sym!("{zone}:{side}"), 1.0);
+                }
+            }
+            out.add(library, 1.0);
+        }
+        out.compact()
+    }
+
+    /// (the position once combat is over, the root its shares count from).
+    pub fn fight(&self, attacker: Sym, marking: &Marking, root: &Marking) -> (Marking, Marking) {
+        let mut marking = marking.clone();
+        if self.divides.get() {
+            for kind in self.shares[&attacker].keys() {
+                let mut ways = self.divisions(attacker, *kind, &marking);
+                if ways.len() == 1 {
+                    marking = ways.remove(0);
+                } else if !ways.is_empty() {
+                    let ends: Vec<(f64, Marking)> = ways.into_iter()
+                        .map(|way| {
+                            let (end, start) = self.fought(attacker, &way, root);
+                            (self.signed(&start, &end, attacker), way)
+                        })
+                        .collect();
+                    if let Some((_, best)) = first_max(ends, |x| x.0) {
+                        marking = best;
+                    }
+                }
+            }
+        }
+        self.fought(attacker, &marking, root)
+    }
+
+    fn divisions(&self, attacker: Sym, kind: Sym, marking: &Marking) -> Vec<Marking> {
+        let net = &self.net;
+        if marking.at(sym!("helped:{attacker}:{kind}")) < 1.0 || marking.at(sym!("split:{attacker}:{kind}")) > 0.0 {
+            return vec![];
+        }
+        let shares: Vec<&Arc<Transition>> = self.shares[&attacker][&kind].iter().filter(|t| net.enabled(marking, t)).collect();
+        let info = &net.kinds[&(attacker, kind)];
+        let q = self.other(attacker);
+        let blocked = sym!("blockedKind:{attacker}:{kind}");
+        let copies = if marking.has(blocked) { marking.at(blocked) } else { 1.0 };
+        let power = power_of(attacker, kind, info).value(marking) * pymax(1.0, copies);
+        let needs: Vec<f64> = shares.iter()
+            .map(|t| {
+                let blocker = Sym::from(t.told("blocker").py_str());
+                let left = if info.keywords.has("deathtouch") {
+                    1.0
+                } else {
+                    toughness_left(q, blocker, &net.kinds[&(q, blocker)]).value(marking)
+                };
+                pymax(1.0, left)
+            })
+            .collect();
+        let mut out = Vec::new();
+        self.give(&shares, &needs, marking, 0, power, false, &mut out);
+        out
+    }
+
+    fn give(&self, shares: &[&Arc<Transition>], needs: &[f64], current: &Marking, first: usize, left: f64, given: bool,
+            out: &mut Vec<Marking>) {
+        self.check();
+        for i in first..shares.len() {
+            if needs[i] <= left {
+                if let Some(after) = self.net.try_fire(current, shares[i]) {
+                    self.give(shares, needs, &after, i, left - needs[i], true, out);
+                }
+            }
+        }
+        if given && !shares.iter().zip(needs).any(|(t, need)| *need <= left && self.net.enabled(current, t)) {
+            out.push(self.net.settle(current));
+        }
+    }
+
+    pub fn fought(&self, attacker: Sym, marking: &Marking, root: &Marking) -> (Marking, Marking) {
+        let end = phase_place(&attacker, "endCombat");
+        let (mut current, mut root) = (marking.clone(), root.clone());
+        for _ in 0..STEPS.len() {
+            if self.result(&current, attacker).is_some() || self.where_(&current).0 != Some(attacker) {
+                break;
+            }
+            let ending = current.at(end) >= 1.0;
+            let Some(stepped) = self.advanced(&current) else { break };
+            self.rebase(&mut root, &current, stepped.0, &stepped.1);
+            current = stepped.1.clone();
+            if ending {
+                break;
+            }
+        }
+        (current, root)
+    }
+
+    /// `rebased`, in place: a card the turn draws is no damage.
+    fn rebase(&self, root: &mut Marking, before: &Marking, step: Step, after: &Marking) {
+        let t = self.net.transitions.need(step.transition);
+        let Some(side) = t.side.filter(|_| t.is("draw")) else { return };
+        let own = self.where_(before) == (Some(side), DRAWS);
+        for (place, bound) in self.routes.get(&side).into_iter().flatten() {
+            let grown = after.at(*place) - before.at(*place);
+            if grown > 0.0 && self.drawn[&side].contains(place) && (own || Self::outlasts(after, *place, *bound)) {
+                root.add(*place, grown);
+            }
+        }
+    }
+
+    pub fn rebased(&self, root: &Marking, before: &Marking, stepped: (&Step, &Marking)) -> Marking {
+        let mut root = root.clone();
+        self.rebase(&mut root, before, *stepped.0, stepped.1);
+        root
+    }
+
+    pub fn outlasts(marking: &Marking, place: Sym, bound: Expr) -> bool {
+        bound.value(marking) - marking.at(place) >= TURNS as f64
+    }
+
+    pub fn invested(&self, start: &Marking, before: &Marking, after: &Marking) -> Marking {
+        let mut moved = start.clone();
+        for (place, bound) in self.routes.get(&self.player).into_iter().flatten() {
+            let held = pymin(start.at(*place), before.at(*place));
+            let forgiven = !self.drawn[&self.player].contains(place) || Self::outlasts(after, *place, *bound);
+            moved.set(*place, held + if forgiven { pymax(0.0, after.at(*place) - before.at(*place)) } else { 0.0 });
+        }
+        moved
+    }
+
+    pub fn label(&self, steps: &[Step]) -> Sym {
+        let shown: Vec<Step> =
+            steps.iter().filter(|s| !self.net.transitions.need(s.transition).is("pass")).copied().collect();
+        self.s.label(&shown)
+    }
+
+    /// `self.label(steps) or other`.
+    fn named(&self, steps: &[Step], other: &str) -> Sym {
+        let label = self.label(steps);
+        if label.is_empty() { Sym::new(other) } else { label }
+    }
+
+    pub fn warm(&self) {
+        for player in [self.player, self.opponent] {
+            self.replies(player);
+        }
+    }
+
+    pub fn turn(&self, attacker: Sym, marking: &Marking, root: &Marking, depth: i64, script: &[Answer], settled: bool) -> Out {
+        let mut script = script.to_vec();
+        if depth == 1 {
+            script.retain(|a| (a.window != *ATTACK) == (a.side == attacker));
+        }
+        let mut key = TurnKey {
+            attacker,
+            marking: marking_key(marking),
+            root: self.root_key(root),
+            depth,
+            script,
+            settled,
+            width: None,
+        };
+        // what no cap cut is the value at any width
+        for width in [None, Some(self.block_sets.get())] {
+            key.width = width;
+            if let Some(out) = self.turns.borrow().get(&key) {
+                self.hits.set(self.hits.get() + 1);
+                return out.clone();
+            }
+        }
+        let out = self.played(attacker, marking, root, depth, &key.script, settled);
+        let mut turns = self.turns.borrow_mut();
+        if turns.len() >= MEMO {
+            turns.clear();
+        }
+        key.width = out.2.then(|| self.block_sets.get());
+        turns.insert(key, out.clone());
+        out
+    }
+
+    pub fn played(&self, attacker: Sym, marking: &Marking, root: &Marking, depth: i64, script: &[Answer], settled: bool) -> Out {
+        let seat = self.seat(attacker);
+        let (mut current, mut root, mut settled) = (marking.clone(), root.clone(), settled);
+        for _ in 0..WALK {
+            if self.result(&current, attacker).is_some() {
+                break;
+            }
+            let (owner, index) = self.where_(&current);
+            if owner.is_none() || owner == Some(attacker) && index >= ATTACKS {
+                break;
+            }
+            if owner == Some(attacker) && current.at(sorcery_window(&attacker)) >= 1.0 {
+                if let Some((answer, rest)) = answer_at(script, attacker, MAIN) {
+                    return self.answered(&answer, &current, true, &|m| self.turn(attacker, m, &root, depth, &rest, false));
+                }
+            }
+            let Some(stepped) = self.advanced(&current) else { break };
+            self.rebase(&mut root, &current, stepped.0, &stepped.1);
+            current = stepped.1.clone();
+            settled = false;
+        }
+        if let Some(over) = self.over(&root, &current, attacker) {
+            return over;
+        }
+        let (owner, index) = self.where_(&current);
+        if owner != Some(attacker) {
+            return self.leaf(&root, &current, attacker, &[], true);
+        }
+        let mut options: Vec<Moved> = Vec::new();
+        if index == ATTACKS {
+            let passing = self.net.transitions.get(sym!("pass:{attacker}:declareAttackers"));
+            if let Some(after) = passing.and_then(|passing| self.net.try_fire(&current, &passing)) {
+                options.push((vec![], self.net.settle(&after)));
+            }
+            if let Some(everything) = if settled { None } else { seat.all_out_attack(&current) } {
+                let key = marking_key(&everything.1);
+                if options.iter().all(|(_, m)| marking_key(m) != key) {
+                    options.push(everything);
+                }
+            }
+        }
+        if options.is_empty() {
+            options.push((vec![], current));
+        }
+        let mut best: Option<Out> = None;
+        for (steps, declared) in options {
+            let (value, mut events, bounded, taken) =
+                self.declared(attacker, &declared, &root, depth, script, settled && index > ATTACKS);
+            if index == ATTACKS {
+                let label = self.named(&steps, "no attack");
+                events = first_event(Event { side: attacker, what: "attack".into(), label, steps, answer: None }, events);
+            }
+            if best.as_ref().is_none_or(|best| value > best.0 + EPS) {
+                best = Some((value, events, bounded, taken));
+            }
+        }
+        best.expect("one option at least")
+    }
+
+    pub fn declared(&self, attacker: Sym, marking: &Marking, root: &Marking, depth: i64, script: &[Answer], blocked: bool) -> Out {
+        if let Some((answer, rest)) = answer_at(script, self.other(attacker), ATTACK) {
+            return self.answered(&answer, marking, false, &|m| self.declared(attacker, m, root, depth, &rest, blocked));
+        }
+        self.blocks(attacker, marking, root, depth, script, blocked)
+    }
+
+    pub fn answered(&self, answer: &Answer, marking: &Marking, maximise: bool, then: &dyn Fn(&Marking) -> Out) -> Out {
+        let ways = self.ways(answer, marking);
+        if ways.is_empty() {
+            return then(marking);
+        }
+        let cut = ways.len() >= VARIANTS;
+        let mut best: Option<Out> = None;
+        for (steps, child) in ways {
+            let (value, events, bounded, taken) = then(&child);
+            let better = best.as_ref()
+                .is_none_or(|best| if maximise { value > best.0 + EPS } else { value < best.0 - EPS });
+            if better {
+                let label = self.named(&steps, &answer.label);
+                let made = Event { side: answer.side, what: "answer".into(), label, steps, answer: Some(answer.clone()) };
+                best = Some((value, first_event(made, events), bounded, taken));
+            }
+        }
+        let (value, events, bounded, taken) = best.expect("one way at least");
+        (value, events, bounded || cut, taken)
+    }
+
+    pub fn ways(&self, answer: &Answer, marking: &Marking) -> Vec<Moved> {
+        self.check();
+        let mover = self.replies(answer.side);
+        let mut tried = marking.clone();
+        if let Some(hidden) = answer.hidden {
+            tried.add(hidden, 1.0);
+        }
+        let choices: Vec<Arc<Transition>> = answer.transitions.iter().filter_map(|t| self.net.transitions.get(*t)).collect();
+        let mut seen: rustc_hash::FxHashSet<MarkingKey> = rustc_hash::FxHashSet::from_iter([marking_key(&tried)]);
+        let mut out: Vec<Moved> = Vec::new();
+        for (steps, mut child) in mover.moves(&tried, Some(&choices), false, None, false, true) {
+            if !self.net.waiting(&child).is_empty() {
+                child = self.net.resolve_held(&child);
+            }
+            if !seen.insert(marking_key(&child)) {
+                continue;
+            }
+            out.push((steps, child));
+            if out.len() >= VARIANTS {
+                break;
+            }
+        }
+        out
+    }
+
+    pub fn blocks(&self, attacker: Sym, marking: &Marking, root: &Marking, depth: i64, script: &[Answer], blocked: bool) -> Out {
+        if let Some(over) = self.over(root, marking, attacker) {
+            return over;
+        }
+        let seat = self.seat(attacker);
+        let defender = seat.opponent;
+        let width = self.block_sets.get();
+        let sets = if blocked { Some(vec![]) } else { seat.every_block_set(marking, &seat.blocks, Some(width)) };
+        let bounded = sets.is_none();
+        let sets = sets.unwrap_or_else(|| {
+            // too many to play out: the best-first order's first ones (it orders, the net values)
+            if width <= NATURAL {
+                return seat.natural_block_sets(marking, &no_landmarks(), &seat.blocks);
+            }
+            let mut sets: Vec<Moved> = Vec::new();
+            let mut walk = seat.best_walk(marking);
+            while (sets.len() as i64) < width {
+                let Some(found) = seat.next_best_block_set(&mut walk) else { break };
+                self.check();
+                sets.push(found);
+            }
+            sets
+        });
+        let blocks = !sets.is_empty();
+        let mut candidates: Vec<Moved> = vec![(vec![], marking.clone())];
+        candidates.extend(sets);
+        if !seat.must_block.is_empty() {
+            // a declaration that leaves a block requirement unmet is not legal (CR 509.1c)
+            let legal = |c: &Moved| seat.must_block.iter().all(|g| g.holds(&c.1));
+            if candidates.iter().any(legal) {
+                candidates.retain(legal);
+            }
+        }
+        // what the attacker does once they are declared: the defender does not know of it when it blocks
+        let trick = answer_at(script, attacker, BLOCKED);
+        let script = trick.as_ref().map_or(script, |(_, rest)| rest);
+        type Key = (f64, f64, (f64, f64, f64, f64));
+        let mut best: Option<(Out, Key)> = None;
+        let mut chosen: (Vec<Event>, Marking) = (vec![], marking.clone());
+        for (steps, child) in candidates {
+            let (end, start) = self.fight(attacker, &child, root);
+            let (value, events, cut, taken) = self.after(attacker, &end, &start, depth, script);
+            // the least for the attacker; among equals, what the defender has left and has coming, then the most material
+            let least = round_to(value, 9);
+            if best.as_ref().is_some_and(|(_, key)| least > key.0) {
+                continue;
+            }
+            let worth = seat.block_value(marking, &end);
+            let key: Key = (least, -round_to(self.signed(&start, &end, defender), 9), (-worth.0, -worth.1, -worth.2, -worth.3));
+            if best.as_ref().is_none_or(|(_, held)| key < *held) {
+                let block: Vec<Event> = if blocks {
+                    let label = self.named(&steps, "no block");
+                    vec![Event { side: defender, what: "block".into(), label, steps, answer: None }]
+                } else {
+                    vec![]
+                };
+                let line = block.iter().cloned().chain(events).collect();
+                best = Some(((value, line, cut, taken), key));
+                chosen = (block, child);
+            }
+        }
+        let (mut best, _) = best.expect("no block is a declaration");
+        if let Some((trick, _)) = &trick {
+            for (steps, child) in self.ways(trick, &chosen.1) {
+                let (end, start) = self.fight(attacker, &child, root);
+                let (value, events, cut, taken) = self.after(attacker, &end, &start, depth, script);
+                if value > best.0 + EPS {
+                    let label = self.named(&steps, &trick.label);
+                    let made = Event { side: attacker, what: "answer".into(), label, steps, answer: Some(trick.clone()) };
+                    best = (value, chosen.0.iter().cloned().chain([made]).chain(events).collect(), cut, taken);
+                }
+            }
+        }
+        (best.0, best.1, best.2 || bounded, best.3)
+    }
+
+    pub fn after(&self, attacker: Sym, marking: &Marking, root: &Marking, depth: i64, script: &[Answer]) -> Out {
+        if let Some(over) = self.over(root, marking, attacker) {
+            return over;
+        }
+        if depth > 1 {
+            let (value, events, bounded, taken) = self.turn(self.other(attacker), marking, root, depth - 1, script, false);
+            return (put_off(-value, 1), events, bounded, taken);
+        }
+        self.leaf(root, marking, attacker, &[], false)
+    }
+}
