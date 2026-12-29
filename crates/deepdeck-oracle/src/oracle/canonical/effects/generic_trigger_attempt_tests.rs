@@ -172,9 +172,9 @@ fn player_event_and_trigger_limit_near_misses_stay_explicit() {
         panic!("opponent attack must not widen to the controller event")
     };
     assert_eq!(failure.state, "trigger.program.player-event-support");
-    // Only `once each turn` is a represented trigger limit.
+    // Only a count is a represented trigger limit, never a condition.
     let GenericTriggerProgramAttempt::FailedCommitted(failure) = program(
-        "Whenever you gain life, draw a card. This ability triggers only twice each turn.",
+        "Whenever you gain life, draw a card. This ability triggers only if you control a land.",
         "Creature",
     ) else {
         panic!("an unrepresented trigger limit must not be dropped")

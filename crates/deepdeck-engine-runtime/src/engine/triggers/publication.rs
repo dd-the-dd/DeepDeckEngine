@@ -110,6 +110,17 @@ impl GameEngine {
         self.runtime_condition_value(condition, &pending, &bindings, &decisions)
     }
 
+    /// The object `instance_id` names now (CR 400.7), or its bare id when it
+    /// left the battlefield or is untracked.
+    fn object_incarnation(&self, instance_id: &str) -> String {
+        self.permanent_position(instance_id)
+            .map(|(player, card)| &self.state.players[player].battlefield[card])
+            .and_then(Self::tracked_zone_identity)
+            .filter(|identity| !identity.is_empty())
+            .unwrap_or(instance_id)
+            .to_string()
+    }
+
     pub(in crate::engine) fn publish_triggered_ability(
         &mut self,
         source: &CardInstance,
@@ -152,15 +163,33 @@ impl GameEngine {
         let source_incarnation = Self::tracked_zone_identity(source)
             .filter(|identity| !identity.is_empty())
             .map(str::to_owned);
+        // CR 113.2c: each effect granting the ability gives an instance of its
+        // own, with its own limit.
+        let trigger_limit_grantor = trigger_limit_id
+            .and(rule["grantedByInstanceId"].as_str())
+            .map(|grantor| self.object_incarnation(grantor));
+        let trigger_limit_count = match trigger_limit_kind {
+            Some("timesEachTurn") => rule["triggerLimit"]["count"]
+                .as_u64()
+                .and_then(|count| usize::try_from(count).ok())
+                .unwrap_or(1),
+            _ => 1,
+        };
         if trigger_limit_id.is_some_and(|limit_id| {
-            self.state.events.iter().any(|event| {
+            let earlier = self.state.events.iter().filter(|event| {
                 (trigger_limit_kind == Some("oncePerGameObject")
                     || event.turn_number == self.state.turn_number)
                     && event.kind == "triggeredAbilityPutOnStack"
                     && event.card_instance_id.as_deref() == Some(source.instance_id.as_str())
                     && event.detail["triggerLimitId"].as_str() == Some(limit_id)
                     && event.detail["sourceIncarnation"].as_str() == source_incarnation.as_deref()
-            })
+                    && event.detail["triggerLimitGrantor"].as_str()
+                        == trigger_limit_grantor.as_deref()
+                    // One event that triggers an additional time (CR 603.2d)
+                    // is one use of the limit.
+                    && event.detail["additionalTrigger"].as_bool() != Some(true)
+            });
+            earlier.take(trigger_limit_count).count() == trigger_limit_count
         }) {
             return trigger_multiplicity::TriggerPublicationOutcome::Suppressed;
         }
@@ -248,6 +277,9 @@ impl GameEngine {
             });
             if let Some(incarnation) = &source_incarnation {
                 detail["sourceIncarnation"] = json!(incarnation);
+            }
+            if let Some(grantor) = &trigger_limit_grantor {
+                detail["triggerLimitGrantor"] = json!(grantor);
             }
             self.record_event(
                 "triggeredAbilityPutOnStack",

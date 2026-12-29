@@ -309,12 +309,20 @@ impl GameEngine {
                         let type_line = &self.state.players[player_index].battlefield[card_index]
                             .definition
                             .type_line;
+                        // Neither goes on a permanent protected from it (CR
+                        // 702.16d).
                         let attachable = type_line_contains(type_line, "Aura")
                             || (type_line_contains(type_line, "Equipment")
                                 && recipient_is_creature)
                             || (type_line_contains(type_line, "Fortification")
                                 && recipient_is_land);
-                        if attachment_id == instance_id || !attachable {
+                        if attachment_id == instance_id
+                            || !attachable
+                            || self.protection_unattaches(
+                                &self.state.players[recipient_player].battlefield[recipient_index],
+                                &self.state.players[player_index].battlefield[card_index],
+                            )
+                        {
                             continue;
                         }
                         let previous_host = self.state.players[player_index].battlefield

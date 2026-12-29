@@ -1439,13 +1439,14 @@ impl TurnTree {
         if q == self.moi { v } else { -v }
     }
 
-    /// The legend rule leaves a choice: who controls them keeps the copy worth the most to it.
+    /// The legend rule leaves a choice: who controls them keeps the copy worth the most to it. So does a sacrifice owed.
     fn garde(&self, root: &Marking, m: &Marking) -> Marking {
-        if self.legendes {
+        let m = if self.legendes {
             self.e.legend_kept(root, m)
         } else {
             m.clone()
-        }
+        };
+        self.e.given_up(root, &m)
     }
 
     /// Where the shares count from: the life each paid and the cards it drew are its own doing, not a progress of the
