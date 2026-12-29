@@ -223,14 +223,12 @@ fn connect_agent(agent_id: &str, asked: Record) {
 fn play(owner: &str, agent_id: &str) -> (Vec<Asked>, GameSessionView, Vec<Value>) {
     let asked = Record::default();
     connect_agent(agent_id, Arc::clone(&asked));
+    let players = [PERSON, AGENT].map(
+        |player| json!({ "id": player, "name": player, "startingLife": 20, "cards": deck(player) }),
+    );
     let request: CreateGameSessionRequest = serde_json::from_value(json!({
         "setup": {
-            "players": [PERSON, AGENT].map(|player| json!({
-                "id": player,
-                "name": player,
-                "startingLife": 20,
-                "cards": deck(player),
-            })),
+            "players": players,
             "openingHandSize": 0,
             "startingPlayer": 0,
         },
