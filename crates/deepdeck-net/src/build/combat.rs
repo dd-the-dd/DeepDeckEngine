@@ -1,7 +1,7 @@
 //! Port of `petri_build_combat.py`: what cards add to combat and damage.
 
 use super::combat_moves::{dies, gains_life, to_graveyard};
-use super::core::{Builder, card_of, counters_entered_with};
+use super::core::{Builder, EachDestroyed, card_of, counters_entered_with};
 use super::tools::{none_in, one, parts, some_in, tag, terms_of, text_of, tok, who};
 use crate::cards::card_fields::is_digits;
 use crate::cards::graph::other;

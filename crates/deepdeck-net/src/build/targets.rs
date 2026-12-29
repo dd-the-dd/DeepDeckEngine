@@ -10,7 +10,7 @@ use super::tools::{
 };
 use crate::cards::cast_profile::walk;
 use crate::cards::readers::{
-    self, Swap, castable_from_exile, counted_value, flicker, is_type, mana_value, mentions_x, node_at, number, permanent_types,
+    self, Swap, castable_from_exile, counted_value, counters_put_before, flicker, is_type, mana_value, mentions_x, node_at, number, permanent_types,
     shrink, target_controllers, target_decision, target_pump, walk_effects,
 };
 use crate::kinds::{
@@ -1293,7 +1293,7 @@ impl Builder {
             self.said("target:itself");
             return None;
         } else {
-            for ((q, kind), of) in &self.net.kinds {
+            for ((q, kind), of) in self.net.kinds.iter() {
                 if allowed.contains(q) && (UNKNOWN_KINDS.contains(&kind.as_str()) || !accepted.truthy()
                     || self.kind_accepts(Some(&self.definition_of(*q, *kind, of)), of, accepted))
                 {

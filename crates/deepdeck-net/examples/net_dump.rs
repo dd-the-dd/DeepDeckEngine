@@ -19,7 +19,7 @@ use deepdeck_net::net::NAMING;
 use deepdeck_net::prune::Pruned;
 use deepdeck_net::pynum;
 use deepdeck_net::pyrandom::Random;
-use deepdeck_net::relax::{Capped, HResult, Relaxation};
+use deepdeck_net::relax::{HResult, Relaxation};
 use deepdeck_net::stop::Breath;
 use deepdeck_net::{Ir, Kind, Live, Map, Marking, PetriNet, Sym, expr, sym};
 use std::sync::Arc;
@@ -312,11 +312,8 @@ fn read(found: &HResult) -> Ir {
         ("h", Ir::from(found.h)), ("hmax", found.hmax.into()), ("actions", found.actions.into()), ("passes", found.passes.into()),
         ("plan", Ir::list(found.plan.iter().map(|(id, n)| row([Ir::Str(*id), (*n).into()])))),
         ("cards", names(found.relevant_cards.iter().copied())), ("layers", found.layers.into()), ("jumps", found.jumps.into()),
-        ("capped", match found.capped {
-            None => "",
-            Some(Capped::Layers) => "layers",
-            Some(Capped::Extrapolation) => "extrapolation",
-        }.into()),
+        // Python's words are the names of the variants
+        ("capped", found.capped.map_or(String::new(), |why| format!("{why:?}").to_lowercase()).as_str().into()),
     ])
 }
 

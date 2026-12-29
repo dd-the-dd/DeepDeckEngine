@@ -327,7 +327,7 @@ impl Builder {
             vec![side, other(side)]
         }
     }
-    fn family(&mut self, key: impl Into<Sym>) {
+    pub fn family(&mut self, key: impl Into<Sym>) {
         count(&mut self.net.families, key);
     }
     /// A place that is not conserved.

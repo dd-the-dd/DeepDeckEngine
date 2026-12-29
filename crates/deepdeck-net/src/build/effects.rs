@@ -4,7 +4,7 @@
 //! keywords an ability grants, and the variants of an effect on a target player.
 
 use crate::build::combat_moves::shielded;
-use crate::build::core::{Builder, TARGET_POWER, creatures};
+use crate::build::core::{Builder, EachDestroyed, TARGET_POWER, creatures};
 use crate::build::tools::{Entry, effect_at, one, path_of, rule_at, text_of, text_or, tok};
 use crate::cards::graph::other;
 use crate::cards::readers::{
@@ -19,7 +19,7 @@ use crate::expr::{Term, carried_const};
 use crate::kinds::{ANIMATED, granted, is_combat_keyword, protection_choices, register_kind};
 use crate::net::{APPROX_PREFIX, BIG_GUARD};
 use crate::zones::{BATTLEFIELD_ZONES, engine_step};
-use crate::{Arcs, Expr, Ir, Set, Sym, Transition, constant, ir, least, lin, sym, tokens};
+use crate::{Arcs, Expr, Ir, Map, Set, Sym, Transition, constant, ir, least, lin, sym, tokens};
 
 /// Effects on a targeted creature the net plays (`expand_targets`).
 const TARGET_EFFECTS: [&str; 8] = [
