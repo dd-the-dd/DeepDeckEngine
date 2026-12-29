@@ -333,12 +333,19 @@ impl Decision {
     pub fn is(&self, kind: &str) -> bool {
         self.kind() == *kind
     }
-    /// The kind, and what the choice is made of: `resolutionChoice.cardSelection`.
+    /// What is asked, by the words of the Engine's id and none of its numbers: `resolutionChoice.searchedCards`.
     pub fn asks(&self) -> String {
-        match self.choice().kind() {
-            "" => self.kind().to_string(),
-            choice => format!("{}.{choice}", self.kind()),
+        let mut out = self.kind().to_string();
+        let mut told: Vec<&str> = vec!["stack", "resolution"];
+        for part in self.request_id.as_str().split(':') {
+            let word = part.trim_end_matches(|c: char| c.is_ascii_digit());
+            let letters = !word.is_empty() && word.chars().all(|c| c.is_ascii_alphabetic());
+            if letters && part != self.player_id.as_str() && !told.contains(&word) {
+                told.push(word);
+                out = format!("{out}.{word}");
+            }
         }
+        out
     }
     /// Whether legal actions exist that `actions` does not show.
     pub fn deferred(&self) -> bool {
