@@ -240,8 +240,8 @@ fn transforming(front_type: &str, front: Value) -> CardDefinition {
     definition
 }
 
-/// The result of starting a game with this card in the first player's deck.
-fn start(card: CardDefinition) -> Result<(), String> {
+/// A game started with this card in the first player's deck.
+fn game_with(card: CardDefinition) -> Result<GameEngine, String> {
     let mut cards = (0..7)
         .map(|index| test_definition(&format!("card-{index}"), "Instant"))
         .collect::<Vec<_>>();
@@ -255,9 +255,11 @@ fn start(card: CardDefinition) -> Result<(), String> {
         ],
     }))
     .expect("a valid setup");
-    GameEngine::new(setup, 1)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    GameEngine::new(setup, 1).map_err(|error| error.to_string())
+}
+
+fn start(card: CardDefinition) -> Result<(), String> {
+    game_with(card).map(|_| ())
 }
 
 fn printed(type_line: &str, power: Option<&str>, toughness: Option<&str>) -> CardDefinition {
@@ -314,4 +316,162 @@ fn a_game_accepts_every_value_a_card_can_print() {
         let type_line = card.type_line.clone();
         assert_eq!(start(card), Ok(()), "{type_line}");
     }
+}
+
+fn named(name: &str, mut card: CardDefinition) -> CardDefinition {
+    card.name = name.to_string();
+    card
+}
+
+/// The card as the game holds it once started.
+fn held(card: CardDefinition) -> CardInstance {
+    let id = card.id.clone();
+    let engine = game_with(card).expect("the game starts");
+    let player = &engine.state.players[0];
+    player
+        .library
+        .iter()
+        .chain(&player.hand)
+        .find(|card| card.definition.id == id)
+        .expect("the card is in the deck")
+        .clone()
+}
+
+fn stats(card: &CardInstance) -> (Option<&str>, Option<&str>) {
+    (
+        card.definition.power.as_deref(),
+        card.definition.toughness.as_deref(),
+    )
+}
+
+/// A two-faced card whose caller states no printed value.
+fn two_faced(layout: &str, faces: [(&str, &str); 2]) -> CardDefinition {
+    let mut definition = named(faces[0].0, test_definition("probe", faces[0].1));
+    let faces = faces.map(|(name, type_line)| {
+        json!({ "name": name, "typeLine": type_line, "manaCost": "{0}", "rules": [] })
+    });
+    definition.rules = vec![json!({ "kind": "rulesMarker", layout: faces })];
+    definition
+}
+
+#[test]
+fn a_known_planeswalker_enters_with_its_printed_loyalty_whatever_the_caller_states() {
+    let rule = spell_rule(
+        "Sorcery",
+        "Return target planeswalker card from your graveyard to the battlefield.",
+    );
+    // Its loyalty is stated by nobody, then stated wrongly.
+    for card in [printed(WALKER, None, None), walker("probe", four())] {
+        let mut engine = test_engine(2);
+        let karn = held(named("Karn, the Great Creator", card)).definition;
+        engine.state.players[0]
+            .graveyard
+            .push(test_instance("karn", (*karn).clone(), "player-0"));
+        resolve(
+            &mut engine,
+            &rule,
+            TargetRef::Card {
+                instance_id: "karn".to_string(),
+            },
+        );
+        assert_eq!(loyalties(&engine), [5]);
+    }
+}
+
+#[test]
+fn a_known_creature_has_its_printed_power_and_toughness() {
+    for (name, power, toughness) in [
+        ("Grizzly Bears", "2", "2"),
+        ("Tarmogoyf", "*", "1+*"),
+        ("Ornithopter", "0", "2"),
+    ] {
+        for stated in [None, Some("9")] {
+            let card = held(named(name, printed("Creature", stated, stated)));
+            let printed = card.printed_definition.as_ref().expect("a printed card");
+            assert_eq!(printed.power.as_deref(), Some(power), "{name}");
+            assert_eq!(printed.toughness.as_deref(), Some(toughness), "{name}");
+        }
+    }
+}
+
+#[test]
+fn every_face_of_a_known_card_has_its_printed_values() {
+    let modal = two_faced(
+        "splitFaces",
+        [
+            ("Valki, God of Lies", "Legendary Creature \u{2014} God"),
+            (
+                "Tibalt, Cosmic Impostor",
+                "Legendary Planeswalker \u{2014} Tibalt",
+            ),
+        ],
+    );
+    let card = held(modal);
+    let faces = &card.definition.printed_rules()[0]["splitFaces"];
+    assert_eq!(faces[0]["power"], "2");
+    assert_eq!(faces[0]["toughness"], "1");
+    assert_eq!(faces[1]["loyalty"], "5");
+
+    let transforming = two_faced(
+        "transformFaces",
+        [
+            (
+                "Nicol Bolas, the Ravager",
+                "Legendary Creature \u{2014} Elder Dragon",
+            ),
+            (
+                "Nicol Bolas, the Arisen",
+                "Legendary Planeswalker \u{2014} Bolas",
+            ),
+        ],
+    );
+    let mut card = held(transforming);
+    assert_eq!(stats(&card), (Some("4"), Some("4")));
+    assert!(apply_card_face(&mut card, 1));
+    assert_eq!(stats(&card), (None, None));
+    assert!(
+        card.definition
+            .printed_rules()
+            .iter()
+            .any(|rule| rule["startingLoyalty"]["value"] == 7)
+    );
+
+    let battle = two_faced(
+        "transformFaces",
+        [
+            ("Invasion of Zendikar", "Battle \u{2014} Siege"),
+            ("Awakened Skyclave", "Creature \u{2014} Elemental"),
+        ],
+    );
+    let mut card = held(battle);
+    assert!(
+        card.definition
+            .printed_rules()
+            .iter()
+            .any(|rule| rule["startingDefense"]["value"] == 3)
+    );
+    assert!(apply_card_face(&mut card, 1));
+    assert_eq!(stats(&card), (Some("4"), Some("4")));
+}
+
+#[test]
+fn a_card_the_engine_cannot_identify_keeps_what_the_caller_states() {
+    // A custom card, six cards of one name, and a token named like a card.
+    let mut token = named("Grizzly Bears", printed("Creature", Some("9"), Some("9")));
+    token.is_token = true;
+    for card in [
+        named("Homemade Bears", printed("Creature", Some("9"), Some("9"))),
+        named(
+            "Garbage Elemental",
+            printed("Creature", Some("9"), Some("9")),
+        ),
+        token,
+    ] {
+        let mut kept = card.clone();
+        deepdeck_engine_state::restore_printed_values(&mut kept);
+        assert_eq!(kept, card);
+    }
+    let unknown = named("Homemade Bears", printed("Creature", None, None));
+    let error = start(unknown).expect_err("nobody states its values");
+    assert!(error.contains("no power and toughness"), "{error}");
 }
