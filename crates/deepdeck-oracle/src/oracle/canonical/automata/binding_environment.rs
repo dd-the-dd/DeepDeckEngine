@@ -420,7 +420,7 @@ fn attachment_host_selector(condition: &super::ConditionNode) -> Option<TargetSe
 /// intersection) names.
 fn attached_anchor_selector(predicate: &ObjectPredicate) -> Option<TargetSelector> {
     match predicate {
-        ObjectPredicate::Related(related)
+        ObjectPredicate::Relation(super::ObjectRelation::Related(related))
             if related.kind == super::ObjectRelationKind::AttachedTo =>
         {
             match &related.anchor {

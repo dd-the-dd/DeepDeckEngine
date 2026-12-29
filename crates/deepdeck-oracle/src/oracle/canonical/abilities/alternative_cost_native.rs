@@ -821,7 +821,11 @@ fn lower_casting_keyword(
                         action @ KeywordActionPaymentNode::CollectEvidence {
                             amount: NumericAtom::Integer(_),
                         },
-                    ) => costs.push(lower_keyword_action_activation_cost(action)),
+                    ) => costs.push(
+                        super::keyword_action_cost_native::lower_keyword_action_activation_cost(
+                            action,
+                        ),
+                    ),
                     _ => {
                         return Err(cursor.fail(
                             "a bestow cost of one mana payment and literal collect evidence",

@@ -670,6 +670,7 @@ impl GameEngine {
                 minimum: 1,
                 maximum: 1,
                 prompt: "Choose a source".to_string(),
+                set_constraints: Vec::new(),
             },
             candidates.iter().map(|id| vec![id.clone()]).collect(),
             decisions,

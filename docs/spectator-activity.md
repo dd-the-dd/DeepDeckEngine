@@ -17,3 +17,6 @@ A frame is recorded after its decision is answered, so `frames[-1].decision`
 names the last decision made, never the pending one. `elapsedMs` is measured
 by the Engine; `startedAtUnixMs` stays the same for as long as the phase
 lasts. Clients must accept a response without `activity` (older Engines).
+
+With a cursor, one answer holds at most 128 frames and about 4 MB of them,
+but always one when there is any; `hasMore` says that more are waiting.

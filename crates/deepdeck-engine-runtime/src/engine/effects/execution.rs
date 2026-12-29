@@ -646,6 +646,7 @@ impl GameEngine {
                 minimum: count,
                 maximum: count,
                 prompt: format!("Choose exactly {count} cards to exile."),
+                set_constraints: Vec::new(),
             },
             values,
             decisions,

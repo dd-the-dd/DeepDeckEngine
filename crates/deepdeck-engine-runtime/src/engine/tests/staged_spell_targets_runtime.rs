@@ -535,8 +535,14 @@ fn aggregate_escape_cards_are_chosen_while_paying() {
                 chosen.iter().copied().collect::<BTreeSet<_>>()
             );
         } else {
+            // The decision states its condition, and refuses with it.
             let error = result.expect_err("two card types do not pay");
-            assert!(error.to_string().contains("condition"), "{error}");
+            assert!(
+                error
+                    .to_string()
+                    .contains("at least 3 different values of cardType"),
+                "{error}"
+            );
             assert!(engine.state.players[0].exile.is_empty());
             assert_eq!(engine.state.players[0].mana_pool.len(), 1);
         }

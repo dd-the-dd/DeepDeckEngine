@@ -107,6 +107,7 @@ impl GameEngine {
                     minimum: 1,
                     maximum: 1,
                     prompt: "Choose your Ring-bearer".to_string(),
+                    set_constraints: Vec::new(),
                 },
                 values,
                 &mut local_decisions,
