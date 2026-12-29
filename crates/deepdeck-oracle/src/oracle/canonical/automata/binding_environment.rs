@@ -1967,7 +1967,12 @@ fn program_declared_target(effects: &[super::LocalEffectNode]) -> Option<Declare
     for (effect_index, effect) in effects.iter().enumerate().rev() {
         let targets = match effect {
             super::LocalEffectNode::CounterSpell(node) if !node.event_spell => Some(&node.target),
-            super::LocalEffectNode::CopyStackObject(node) if !node.event_spell => {
+            // A copy of an already bound spell declares nothing and leaves
+            // that spell on the stack (CR 707.10): its declaration stays the
+            // antecedent. A bound counter removes it and ends the search.
+            super::LocalEffectNode::CopyStackObject(node)
+                if !node.event_spell && node.bound.is_none() =>
+            {
                 Some(&node.target)
             }
             // A targeted damage source occupies the action's first slot.

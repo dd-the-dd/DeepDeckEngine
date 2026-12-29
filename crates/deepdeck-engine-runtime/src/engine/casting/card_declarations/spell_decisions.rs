@@ -350,6 +350,7 @@ impl GameEngine {
         let minimum =
             integer_value(&decision["minimumPerTarget"]).ok_or(Failure::GrammarRejected)?;
         let mut next = Vec::new();
+        let mut undivided = Vec::new();
         for assignment in assignments {
             let target_count = assignment
                 .decisions
@@ -358,6 +359,17 @@ impl GameEngine {
                 .as_array()
                 .ok_or(Failure::GrammarRejected)?
                 .len();
+            // CR 601.2c-d: an optional slot (`up to two`, `any number of`)
+            // may be declared empty; nothing is then divided. These
+            // declarations follow every one that has a target.
+            if target_count == 0 {
+                let mut expanded = assignment;
+                expanded
+                    .decisions
+                    .insert(id.clone(), Value::Array(Vec::new()));
+                undivided.push(expanded);
+                continue;
+            }
             let quantity = self
                 .numeric_expression_with_source_and_decisions(
                     &decision["quantity"],
@@ -383,6 +395,8 @@ impl GameEngine {
                 break;
             }
         }
+        next.extend(undivided);
+        next.truncate(MAX_DECLARATION_OPTIONS);
         Ok(next)
     }
 

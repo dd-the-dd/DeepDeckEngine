@@ -3408,6 +3408,26 @@ fn lower_local_effect_sequence_with_collections(
                     &target_bindings,
                     context,
                 )?;
+                let amount = match &damage.recipient {
+                    DamageRecipientNode::Divided(DividedDamageNode {
+                        replacement: Some(replacement),
+                        ..
+                    }) => {
+                        let replacing = lower_sequence_bound_amount(
+                            cursor,
+                            &replacement.amount,
+                            sequence,
+                            &target_bindings,
+                            context,
+                        )?;
+                        super::damage::replaced_divided_amount(
+                            replacement.threshold,
+                            amount,
+                            replacing,
+                        )
+                    }
+                    _ => amount,
+                };
                 let base_id = default_damage_target_id(damage)
                     .ok_or_else(|| cursor.fail("a divided damage target slot"))?;
                 let ordinal = used_target_base_ids

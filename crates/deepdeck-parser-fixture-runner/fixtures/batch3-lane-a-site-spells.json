@@ -640,6 +640,315 @@
           }
         ]
       }
+    },
+    {
+      "id": "exact-shatterskull-smashing",
+      "request": {
+        "cardName": "Shatterskull Smashing // Shatterskull, the Hammer Pass",
+        "typeLine": "Sorcery // Land",
+        "manaCost": "{X}{R}{R}",
+        "layout": "modal_dfc",
+        "faces": [
+          {
+            "id": "front",
+            "name": "Shatterskull Smashing",
+            "typeLine": "Sorcery",
+            "manaCost": "{X}{R}{R}",
+            "oracleText": "Shatterskull Smashing deals X damage divided as you choose among up to two target creatures and/or planeswalkers. If X is 6 or more, Shatterskull Smashing deals twice X damage divided as you choose among them instead."
+          },
+          {
+            "id": "back",
+            "name": "Shatterskull, the Hammer Pass",
+            "typeLine": "Land",
+            "manaCost": "",
+            "oracleText": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}."
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "divided-amount-replaced-at-a-threshold-on-x",
+      "request": {
+        "cardName": "Shatterskull Smashing",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}{R}",
+        "oracleText": "Shatterskull Smashing deals X damage divided as you choose among up to two target creatures and/or planeswalkers. If X is 6 or more, Shatterskull Smashing deals twice X damage divided as you choose among them instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/declaration/decisions/1/quantity/kind",
+                "equals": "conditionalValue"
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity/condition/right/value",
+                "equals": 6
+              },
+              {
+                "pointer": "/declaration/decisions/1/quantity/ifTrue/kind",
+                "equals": "multiply"
+              },
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "dealDividedDamage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-divided-amount-under-a-changing-condition",
+      "request": {
+        "cardName": "Division Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{X}{R}{R}",
+        "oracleText": "Division Probe deals X damage divided as you choose among up to two target creatures. If you have 5 or less life, Division Probe deals twice X damage divided as you choose among them instead.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-consult-the-star-charts",
+      "request": {
+        "cardName": "Consult the Star Charts",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nLook at the top X cards of your library, where X is the number of lands you control. Put one of those cards into your hand. If this spell was kicked, put two of those cards into your hand instead. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical"
+      }
+    },
+    {
+      "id": "near-miss-replaced-choice-goes-elsewhere",
+      "request": {
+        "cardName": "Look Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Look at the top four cards of your library. Put one of those cards into your hand. If you control a Wizard, put two of those cards onto the battlefield instead. Put the rest on the bottom of your library in a random order.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-firemind-s-foresight",
+      "request": {
+        "cardName": "Firemind's Foresight",
+        "typeLine": "Instant",
+        "manaCost": "{5}{U}{R}",
+        "oracleText": "Search your library for an instant card with mana value 3, reveal it, and put it into your hand. Then repeat this process for instant cards with mana values 2 and 1. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/4/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/8/kind",
+                "equals": "chooseCards"
+              },
+              {
+                "pointer": "/effects/12/kind",
+                "equals": "shuffleZone"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-process-repeated-for-other-cards",
+      "request": {
+        "cardName": "Search Probe",
+        "typeLine": "Instant",
+        "manaCost": "{5}{U}{R}",
+        "oracleText": "Search your library for an instant card with mana value 3, reveal it, and put it into your hand. Then repeat this process for sorcery cards with mana values 2 and 1. Then shuffle.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-split-decision",
+      "request": {
+        "cardName": "Split Decision",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Will of the council — Choose target instant or sorcery spell. Starting with you, each player votes for denial or duplication. If denial gets more votes, counter the spell. If duplication gets more votes or the vote is tied, copy the spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "/effects/0/kind",
+                "equals": "vote"
+              },
+              {
+                "pointer": "/effects/0/turnOrder/startingWith/kind",
+                "equals": "controllerOf"
+              },
+              {
+                "pointer": "/effects/1/condition/kind",
+                "equals": "or"
+              },
+              {
+                "pointer": "/effects/1/then/0/kind",
+                "equals": "copyStackItem"
+              },
+              {
+                "pointer": "/effects/1/then/0/mayChooseNewTargets",
+                "equals": true
+              },
+              {
+                "pointer": "/effects/2/then/0/kind",
+                "equals": "counterSpell"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-vote-outcomes-that-may-both-happen",
+      "request": {
+        "cardName": "Vote Probe",
+        "typeLine": "Instant",
+        "manaCost": "{1}{U}",
+        "oracleText": "Will of the council — Choose target instant or sorcery spell. Starting with you, each player votes for denial or duplication. If denial gets more votes, counter the spell. If denial gets more votes, copy the spell. You may choose new targets for the copy.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-total-controller-exiles",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Exile cards from the top of your library until that player has exiled cards with total mana value 20 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-total-another-player-is-named",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Target opponent draws a card. Exile cards from the top of your library until that player has exiled cards with total mana value 20 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
+    },
+    {
+      "id": "near-miss-exile-total-you-is-not-the-exiling-opponent",
+      "request": {
+        "cardName": "Exile Probe",
+        "typeLine": "Sorcery",
+        "manaCost": "{1}{U}{U}",
+        "oracleText": "Each opponent exiles cards from the top of their library until you have exiled cards with total mana value 20 or greater.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "failure",
+        "cardStatus": "unsupported",
+        "diagnostics": [
+          {
+            "code": "oracle_machine_failure"
+          }
+        ]
+      }
     }
   ]
 }

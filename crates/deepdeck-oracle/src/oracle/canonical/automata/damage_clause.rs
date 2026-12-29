@@ -197,6 +197,9 @@ pub(in crate::oracle::canonical) enum DamageDivision {
 pub(in crate::oracle::canonical) struct DividedDamageNode {
     pub targets: super::TargetListNode,
     pub division: DamageDivision,
+    /// `If X is N or more, ... divided ... among them instead`
+    /// (`divided_amount_rider.rs`).
+    pub replacement: Option<super::DividedAmountReplacement>,
 }
 
 /// True when the amount of the effect frame is followed by `damage
@@ -304,7 +307,11 @@ pub(in crate::oracle::canonical) fn recognize_divided_damage_arguments(
     }
     Ok(DamageEffectArguments {
         amount,
-        recipient: super::DamageRecipientNode::Divided(DividedDamageNode { targets, division }),
+        recipient: super::DamageRecipientNode::Divided(DividedDamageNode {
+            targets,
+            division,
+            replacement: None,
+        }),
     })
 }
 

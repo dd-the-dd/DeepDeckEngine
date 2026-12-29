@@ -3908,6 +3908,21 @@ fn recognize_effect_sequence_attempt_scoped(
                                 cursor.consume(".")?;
                             }
                         }
+                        if super::divided_amount_rider_starts(cursor) {
+                            // CR 601.2d, 608.2c: the sentence replaces the
+                            // amount the sentence just closed divides.
+                            attempt_frame.commit();
+                            super::recognize_divided_amount_rider(
+                                cursor,
+                                memory.effects.last_mut(),
+                                name_links,
+                                name_failure,
+                            )?;
+                            cursor.enter("sequence.divided-amount-rider.terminator");
+                            if cursor.peek() == Some(".") {
+                                cursor.consume(".")?;
+                            }
+                        }
                         if super::damage_prevention_rider_starts(cursor) {
                             // CR 615.12: the sentence makes the damage the
                             // sentence just closed dealt unpreventable.

@@ -8,6 +8,10 @@
 //!   members the ability's controller controls (CR 109.4);
 //! - demonstrate copies the spell for its caster and one opponent, or not at
 //!   all (CR 702.144a);
+//! - a divided amount doubles at its threshold, and an optional divided
+//!   slot may be declared empty (CR 601.2c-d);
+//! - a replaced number of chosen cards, a restated search and a vote on a
+//!   declared spell perform exactly the written program (CR 608.2c, 701.38);
 //! - the total mana value of the other spells cast this turn is read from
 //!   the cast records, whose X is the announced one (CR 202.3e).
 use super::*;
@@ -270,4 +274,193 @@ fn the_total_mana_value_of_other_cast_spells_reads_the_cast_records() {
     assert!(!super::super::event_history::event_history_supported(
         &drawn
     ));
+}
+
+#[test]
+fn the_divided_total_doubles_once_the_announced_x_reaches_the_threshold() {
+    let rules = parsed_rules(
+        "Division Probe",
+        "Sorcery",
+        "{X}",
+        "Division Probe deals X damage divided as you choose among up to two target creatures and/or planeswalkers. If X is 6 or more, Division Probe deals twice X damage divided as you choose among them instead.",
+    );
+    let quantity = &rules[0]["declaration"]["decisions"][1]["quantity"];
+    let engine = test_engine(2);
+    for (x, total) in [(0, 0), (1, 1), (5, 5), (6, 12), (7, 14)] {
+        let decisions = BTreeMap::from([("xValue".to_string(), json!(x))]);
+        assert_eq!(
+            engine.numeric_expression_with_source_and_decisions(
+                quantity, "player-0", None, &decisions
+            ),
+            Some(total),
+            "X = {x}"
+        );
+    }
+}
+
+#[test]
+fn a_divided_spell_may_be_cast_without_a_target() {
+    let rules = parsed_rules(
+        "Division Probe",
+        "Sorcery",
+        "{0}",
+        "Division Probe deals 3 damage divided as you choose among up to two target creatures.",
+    );
+    let mut engine = test_engine(2);
+    engine.state.step = GameStep::PrecombatMain;
+    engine.state.players[1].battlefield = ["first-bear", "second-bear"]
+        .into_iter()
+        .map(|id| test_instance(id, test_definition(id, "Creature"), "player-1"))
+        .collect();
+    let mut spell = test_definition("division-probe", "Sorcery");
+    spell.rules = rules;
+    spell.mana_cost = "{0}".to_string();
+    engine.state.players[0]
+        .hand
+        .push(test_instance("division-probe", spell, "player-0"));
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture admission");
+    let casts = engine
+        .legal_priority_actions(0)
+        .into_iter()
+        .filter(|action| {
+            action.kind == ActionKind::CastSpell
+                && action.card_instance_id.as_deref() == Some("division-probe")
+        })
+        .collect::<Vec<_>>();
+    let with = |count: usize| {
+        casts
+            .iter()
+            .filter(|action| action.targets.len() == count)
+            .count()
+    };
+    // No target, all 3 to one creature, or 3 divided between both.
+    assert_eq!(with(0), 1);
+    assert_eq!(with(1), 2);
+    assert!(with(2) >= 2);
+}
+
+#[test]
+fn a_kicked_choice_takes_two_cards_and_leaves_one_remainder() {
+    let rules = parsed_rules(
+        "Look Probe",
+        "Instant",
+        "{1}{U}",
+        "Kicker {1}{U}\nLook at the top four cards of your library. Put one of those cards into your hand. If this spell was kicked, put two of those cards into your hand instead. Put the rest on the bottom of your library in a random order.",
+    );
+    let spell = rules
+        .iter()
+        .find(|rule| rule["kind"] == "spellAbility")
+        .expect("the spell ability");
+    for (kicked, taken) in [(false, 1), (true, 2)] {
+        let mut engine = test_engine(2);
+        let library = engine.state.players[0].library.len();
+        let hand = engine.state.players[0].hand.len();
+        let looked = engine.state.players[0]
+            .library
+            .iter()
+            .rev()
+            .take(4)
+            .map(|card| card.instance_id.clone())
+            .collect::<Vec<_>>();
+        let stack = resolving("look-probe", "Instant");
+        execute_effects_at_resolution_start(
+            &mut engine,
+            &spell["effects"],
+            &stack,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::from([("kicked".to_string(), json!(kicked))]),
+            &mut PickOption { last: false },
+        )
+        .unwrap_or_else(|error| panic!("the look resolves: {}", error.message()));
+        let player = &engine.state.players[0];
+        assert_eq!(player.hand.len(), hand + taken, "kicked: {kicked}");
+        assert_eq!(player.library.len(), library - taken, "kicked: {kicked}");
+        // The remainder is the bottom of the library.
+        let bottom = &player.library[..4 - taken];
+        assert!(bottom.iter().all(|card| looked.contains(&card.instance_id)));
+    }
+}
+
+#[test]
+fn a_restated_search_finds_one_card_of_each_value_and_shuffles_once() {
+    let rules = parsed_rules(
+        "Search Probe",
+        "Instant",
+        "{5}{U}{R}",
+        "Search your library for an instant card with mana value 3, reveal it, and put it into your hand. Then repeat this process for instant cards with mana values 2 and 1. Then shuffle.",
+    );
+    let mut engine = test_engine(2);
+    let costs = ["{3}", "{2}", "{1}", "{4}"];
+    for (index, card) in engine.state.players[0].library.iter_mut().enumerate() {
+        card.definition.type_line = "Sorcery".to_string();
+        if let Some(cost) = costs.get(index) {
+            card.definition.type_line = "Instant".to_string();
+            card.definition.mana_cost = cost.to_string();
+        }
+    }
+    let hand = engine.state.players[0].hand.len();
+    execute(
+        &mut engine,
+        &rules[0]["effects"],
+        &resolving("search-probe", "Instant"),
+        true,
+    );
+    let mut found = engine.state.players[0].hand[hand..]
+        .iter()
+        .map(|card| card.definition.mana_cost.clone())
+        .collect::<Vec<_>>();
+    found.sort();
+    assert_eq!(found, vec!["{1}", "{2}", "{3}"]);
+}
+
+#[test]
+fn a_vote_counters_or_copies_the_spell_declared_before_it() {
+    let rules = parsed_rules(
+        "Vote Probe",
+        "Instant",
+        "{1}{U}",
+        "Will of the council \u{2014} Choose target instant or sorcery spell. Starting with you, each player votes for denial or duplication. If denial gets more votes, counter the spell. If duplication gets more votes or the vote is tied, copy the spell. You may choose new targets for the copy.",
+    );
+    let target_id = rules[0]["declaration"]["decisions"][0]["id"]
+        .as_str()
+        .expect("one declared spell")
+        .to_string();
+    // Every voter picks the first option (denial), then the last one.
+    for (last, on_stack) in [(false, 0), (true, 2)] {
+        let mut engine = test_engine(2);
+        let mut voted_on = resolving("voted-on", "Sorcery");
+        voted_on.controller = "player-1".to_string();
+        voted_on.card = test_instance(
+            "voted-on",
+            test_definition("voted-on", "Sorcery"),
+            "player-1",
+        );
+        engine.state.stack.push(voted_on);
+        let mut source = resolving("vote-probe", "Instant");
+        source.targets.insert(
+            target_id.clone(),
+            TargetRef::StackObject {
+                stack_id: "stack:voted-on".to_string(),
+            },
+        );
+        execute(&mut engine, &rules[0]["effects"], &source, last);
+        assert_eq!(engine.state.stack.len(), on_stack, "last option: {last}");
+        assert_eq!(
+            engine.state.players[1].graveyard.len(),
+            usize::from(!last),
+            "last option: {last}"
+        );
+        assert_eq!(
+            engine
+                .state
+                .stack
+                .iter()
+                .filter(|object| object.controller == "player-0")
+                .count(),
+            usize::from(last),
+            "the voting spell's controller controls the copy"
+        );
+    }
 }
