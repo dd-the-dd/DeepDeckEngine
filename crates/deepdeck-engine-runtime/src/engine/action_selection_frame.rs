@@ -23,9 +23,16 @@ struct Frame {
     /// Whether an open number is tried at its lowest value only: the cheapest
     /// proof, without the search for the highest number the player can pay.
     lowest: bool,
-    /// Whether that left other numbers untried.
-    untried: std::cell::Cell<bool>,
+    /// The numbers that left others untried.
+    untried: std::cell::RefCell<UntriedNumbers>,
+    /// Whether mana abilities are wanted.
+    mana: bool,
+    /// Whether only the existence of an action matters, not which is found.
+    any_way: bool,
 }
+
+/// By decision, the lowest value and the highest one the card itself allows.
+pub(super) type UntriedNumbers = BTreeMap<String, (i64, Option<i64>)>;
 
 thread_local! {
     static FRAME: std::cell::RefCell<Option<Frame>> = const { std::cell::RefCell::new(None) };
@@ -45,12 +52,14 @@ impl ActionSelectionFrame {
         FRAME.with(|frame| {
             *frame.borrow_mut() = Some(Frame {
                 engine: std::ptr::from_ref(engine) as usize,
+                any_way: false,
                 definition_id: Some(source.definition.id.clone()),
                 source: Some(source.instance_id.clone()),
                 selection: selection.clone(),
                 first,
                 lowest,
-                untried: std::cell::Cell::new(false),
+                untried: std::cell::RefCell::default(),
+                mana: true,
             });
         });
         Self
@@ -62,24 +71,48 @@ impl ActionSelectionFrame {
         FRAME.with(|frame| {
             *frame.borrow_mut() = Some(Frame {
                 engine: std::ptr::from_ref(engine) as usize,
+                any_way: true,
                 definition_id: None,
                 source: None,
                 selection: ActionSelection::default(),
                 first: true,
                 lowest,
-                untried: std::cell::Cell::new(false),
+                untried: std::cell::RefCell::default(),
+                mana: true,
             });
         });
         Self
     }
 
-    /// Whether numbers above the lowest were left untried.
-    pub(super) fn untried(&self) -> bool {
+    /// Leaves mana abilities out: the source must do something else.
+    pub(super) fn without_mana(self) -> Self {
+        FRAME.with(|frame| {
+            if let Some(frame) = frame.borrow_mut().as_mut() {
+                frame.mana = false;
+            }
+        });
+        self
+    }
+
+    /// The action found only proves that there is one: the generators may try
+    /// the ways that are the least work to check first.
+    pub(super) fn any_way(self) -> Self {
+        FRAME.with(|frame| {
+            if let Some(frame) = frame.borrow_mut().as_mut() {
+                frame.any_way = true;
+            }
+        });
+        self
+    }
+
+    /// The numbers of which only the lowest was tried.
+    pub(super) fn untried(&self) -> UntriedNumbers {
         FRAME.with(|frame| {
             frame
                 .borrow()
                 .as_ref()
-                .is_some_and(|frame| frame.untried.get())
+                .map(|frame| frame.untried.borrow().clone())
+                .unwrap_or_default()
         })
     }
 }
@@ -140,12 +173,24 @@ pub(super) fn stated_number(
 /// highest one the player can pay: the lowest is enough for now.
 pub(super) fn lowest_number(engine: &GameEngine, decision_id: &str) -> bool {
     read(engine, None, false, |frame| {
-        let lowest = frame.lowest && frame.selection.number(decision_id).is_none();
-        if lowest {
-            frame.untried.set(true);
-        }
-        lowest
+        frame.lowest && frame.selection.number(decision_id).is_none()
     })
+}
+
+/// Records that `decision_id` was tried at `lowest` only.
+pub(super) fn leave_untried(
+    engine: &GameEngine,
+    decision_id: &str,
+    lowest: i64,
+    highest: Option<i64>,
+) {
+    read(engine, None, (), |frame| {
+        frame
+            .untried
+            .borrow_mut()
+            .entry(decision_id.to_string())
+            .or_insert((lowest, highest));
+    });
 }
 
 /// The values `minimum..=maximum` of `decision_id` the player left open.
@@ -157,7 +202,11 @@ pub(super) fn open_numbers(
     maximum: i32,
 ) -> std::ops::RangeInclusive<i32> {
     match stated_number(engine, card, decision_id) {
-        None if minimum < maximum && lowest_number(engine, decision_id) => minimum..=minimum,
+        None if minimum < maximum && lowest_number(engine, decision_id) => {
+            let highest = (maximum != i32::MAX).then_some(i64::from(maximum));
+            leave_untried(engine, decision_id, i64::from(minimum), highest);
+            minimum..=minimum
+        }
         None => minimum..=maximum,
         Some(number) => match i32::try_from(number) {
             Ok(number) if (minimum..=maximum).contains(&number) => number..=number,
@@ -171,7 +220,7 @@ pub(super) fn open_numbers(
 /// not, and they never prove that a player has something to do.
 pub(super) fn mana_source_open(engine: &GameEngine, permanent: &CardInstance) -> bool {
     read(engine, None, true, |frame| {
-        frame.source.as_ref() == Some(&permanent.instance_id)
+        frame.mana && frame.source.as_ref() == Some(&permanent.instance_id)
     })
 }
 
@@ -205,10 +254,16 @@ pub(super) fn declaration_open(
     })
 }
 
+/// Whether the first action found is only a proof, whichever it is.
+pub(super) fn any_way_proves(engine: &GameEngine) -> bool {
+    read(engine, None, false, |frame| frame.first && frame.any_way)
+}
+
 /// Whether `action` answers the statement, so that no other is needed.
 pub(super) fn answered_by(engine: &GameEngine, action: Option<&LegalAction>) -> bool {
     read(engine, None, false, |frame| {
         frame.first
+            && action.is_some_and(|action| frame.mana || !is_mana_ability(action))
             && action.is_some_and(|action| {
                 // Another object with the same name proves nothing.
                 frame.source.as_ref().map_or_else(

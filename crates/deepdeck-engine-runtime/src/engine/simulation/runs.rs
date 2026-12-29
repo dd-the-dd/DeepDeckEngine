@@ -7,7 +7,7 @@ pub struct TracedGameRun {
     pub status: GameStatus,
     pub outcome: Option<GameOutcome>,
     pub decisions: Vec<ClientDecisionTrace>,
-    pub events: Vec<GameEvent>,
+    pub events: Vec<SharedGameEvent>,
     pub final_state: GameState,
     pub findings: Vec<SimulationAuditFinding>,
 }

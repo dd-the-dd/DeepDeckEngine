@@ -481,7 +481,7 @@ fn empty_in_fixture(
 
 /// Changes a snapshot cannot see: a permanent that left and returned (a
 /// blink keeps its instance id), life lost and gained back.
-fn observe_events(observed: &mut Observed, events: &[GameEvent]) {
+fn observe_events(observed: &mut Observed, events: &[SharedGameEvent]) {
     for event in events {
         let id = event.card_instance_id.clone().unwrap_or_default();
         match event.kind.as_str() {
@@ -1053,7 +1053,7 @@ fn fire_event(
 
 /// Observations from the events of one stack object's resolution, with the
 /// state-based actions that follow it.
-fn observe_window(events: &[GameEvent], stack_id: &str) -> Option<Observed> {
+fn observe_window(events: &[SharedGameEvent], stack_id: &str) -> Option<Observed> {
     let start = events.iter().position(|event| {
         event.kind == "stackObjectStartedResolving" && event.detail["stackId"] == stack_id
     })?;

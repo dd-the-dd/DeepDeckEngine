@@ -3,12 +3,16 @@
 mod activations;
 mod hand_casts;
 mod permanent_activations;
+mod playable;
 mod special_actions;
 mod spells;
 
 #[cfg(test)]
 #[path = "perf_tests.rs"]
 mod perf_tests;
+#[cfg(test)]
+#[path = "playable_tests.rs"]
+mod playable_tests;
 #[cfg(test)]
 #[path = "proposal_tests.rs"]
 mod proposal_tests;
@@ -221,7 +225,7 @@ impl GameEngine {
             drop(frame);
             let (mut actions, _) = generated?;
             actions.retain(&agrees);
-            if !actions.is_empty() || !untried {
+            if !actions.is_empty() || untried.is_empty() {
                 break actions;
             }
             lowest = false;
@@ -290,7 +294,7 @@ impl GameEngine {
             if stopped {
                 break; // Found, then removed (split second, phasing).
             }
-            if !untried {
+            if untried.is_empty() {
                 return Ok(false);
             }
         }

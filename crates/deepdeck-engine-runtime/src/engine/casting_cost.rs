@@ -1810,13 +1810,7 @@ impl GameEngine {
         if action.kind != ActionKind::CastSpell {
             return None;
         }
-        let instance_id = action.card_instance_id.as_deref()?;
-        let source = self.card_outside_battlefield(instance_id)?;
-        let definition =
-            adventure::casting_definition(&action.decisions, source.definition.to_definition())
-                .ok()?;
-        let definition =
-            self.transformed_casting_definition(&action.decisions, Some(instance_id), definition);
+        let (source, definition) = self.offered_casting_definition(action)?;
         self.checked_casting_mana_costs(
             &definition,
             &action.player_id,
@@ -1825,5 +1819,21 @@ impl GameEngine {
         )
         .ok()
         .map(|components| combined_mana_cost(&components))
+    }
+
+    /// The card an offered cast is made from, with the characteristics it is
+    /// cast with.
+    pub(super) fn offered_casting_definition(
+        &self,
+        action: &LegalAction,
+    ) -> Option<(&CardInstance, CardDefinition)> {
+        let instance_id = action.card_instance_id.as_deref()?;
+        let source = self.card_outside_battlefield(instance_id)?;
+        let definition =
+            adventure::casting_definition(&action.decisions, source.definition.to_definition())
+                .ok()?;
+        let definition =
+            self.transformed_casting_definition(&action.decisions, Some(instance_id), definition);
+        Some((source, definition))
     }
 }

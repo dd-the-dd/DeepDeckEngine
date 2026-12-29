@@ -138,7 +138,7 @@ fn compile(name: &str, type_line: &str, oracle_text: &str, ability: usize) -> Va
     rule
 }
 
-fn events<'a>(engine: &'a GameEngine, kind: &'a str) -> impl Iterator<Item = &'a GameEvent> {
+fn events<'a>(engine: &'a GameEngine, kind: &'a str) -> impl Iterator<Item = &'a SharedGameEvent> {
     engine
         .state
         .events

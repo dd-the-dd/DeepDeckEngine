@@ -1,13 +1,13 @@
 use serde_json::json;
 
-use super::super::{GameEvent, GameStep};
+use super::super::{GameEvent, GameStep, SharedGameEvent};
 use super::{
     RANDOM_DISCARD_EVENT_KIND, RandomDiscardContractError, RandomDiscardProvenance,
     correlate_random_discard, random_discard_event_detail, random_selection_event_detail,
     validate_random_discard_contract,
 };
 
-fn event(player: &str, detail: serde_json::Value) -> GameEvent {
+fn event(player: &str, detail: serde_json::Value) -> SharedGameEvent {
     GameEvent {
         sequence: 1,
         turn_number: 2,
@@ -17,6 +17,7 @@ fn event(player: &str, detail: serde_json::Value) -> GameEvent {
         card_instance_id: Some("source".to_string()),
         detail,
     }
+    .into()
 }
 
 #[test]

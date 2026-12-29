@@ -7,11 +7,11 @@ use crate::analytics::{
     build_game_analytics_report,
 };
 use crate::engine::{
-    ActionKind, CalculatedPermanentStats, DecisionChoice, DecisionKind, DecisionProvider,
-    EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition, GameSetup, GameState,
-    LegalAction, PlayerDeck, PriorityProposal, PriorityProposalRequest, RandomAi,
-    decision_number_bounds, deck_card_instance, stated_card_name,
-    validate_decision_card_instance_ids,
+    ActionKind, ActionSelection, CalculatedPermanentStats, DecisionChoice, DecisionKind,
+    DecisionProvider, EngineDecisionRequest, EngineError, GameEngine, GameMode, GamePosition,
+    GameSetup, GameState, LegalAction, OpenedCard, PlayableCard, PlayerDeck, PriorityProposal,
+    PriorityProposalRequest, ProposalRefusal, RandomAi, decision_number_bounds, deck_card_instance,
+    stated_card_name, validate_decision_card_instance_ids,
 };
 use crate::game_rules::{
     LEGACY_MAXIMUM_SIDEBOARD_SIZE, LEGACY_MINIMUM_DECK_SIZE, TRAINING2_FREE_MULLIGANS,
@@ -253,6 +253,12 @@ pub struct CreateGameSessionRequest {
     pub start_with_sideboarding: bool,
     #[serde(default)]
     pub hold_priority_player_ids: Vec<String>,
+    /// Human seats whose priority decisions name the cards they can use now
+    /// (`playableCards` in the view) in place of every way to use them. The
+    /// seat opens a card (`open` in its answer) to be offered that card's
+    /// actions, and puts it back with `close`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playable_card_player_ids: Vec<String>,
     #[serde(default)]
     pub mulligan_enabled: bool,
     #[serde(default)]
@@ -334,18 +340,46 @@ pub(crate) fn resolve_session_best_of(
     Ok(best_of)
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubmitGameSessionAction {
     pub revision: u64,
     pub decision_id: String,
+    /// Empty when the seat opens or puts back a card.
+    #[serde(default)]
     pub action_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<OpenCard>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub close: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number_value: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_instance_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_name: Option<String>,
+}
+
+/// A card a seat opens, with the choices it already made for it.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenCard {
+    pub card_instance_id: String,
+    #[serde(default, skip_serializing_if = "ActionSelection::is_empty")]
+    pub choices: ActionSelection,
+}
+
+/// What a seat told its playable cards can use, and the card it opened, whose
+/// actions are the pending decision's options.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayableCardsView {
+    pub cards: Vec<PlayableCard>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opened: Option<OpenedCard>,
+    /// Why the last answer was refused; what was opened still is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -382,6 +416,10 @@ pub struct GameSessionView {
     pub chosen_values: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<EngineDecisionRequest>,
+    /// Set when the pending decision is a priority decision of a seat of
+    /// `playableCardPlayerIds`. Only that seat sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playable_cards: Option<PlayableCardsView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -423,6 +461,8 @@ impl std::error::Error for GameSessionError {}
 #[derive(Clone)]
 struct SessionChoice {
     action_id: String,
+    open: Option<OpenCard>,
+    close: bool,
     card_instance_ids: Option<Vec<String>>,
     decision_id: String,
     number_value: Option<i32>,
@@ -570,7 +610,12 @@ impl SharedSession {
         self.view.lock().expect("session view lock").match_state = Some(match_state);
     }
 
-    fn publish_decision(&self, state: &GameState, decision: &EngineDecisionRequest) {
+    fn publish_decision(
+        &self,
+        state: &GameState,
+        decision: &EngineDecisionRequest,
+        playable_cards: Option<PlayableCardsView>,
+    ) {
         // The view a person answers from is still the Engine's work: their
         // time starts once it is published.
         self.set_activity(SessionActivity::computing());
@@ -591,6 +636,7 @@ impl SharedSession {
         view.cast_costs = GameEngine::offered_cast_costs(state, decision);
         view.target_prompts = GameEngine::offered_target_prompts(state, decision);
         view.decision = Some(decision.clone());
+        view.playable_cards = playable_cards;
         view.error = recovery_error;
         self.set_activity(SessionActivity::awaiting(&decision.player_id));
         self.changed.notify_all();
@@ -619,6 +665,7 @@ impl SharedSession {
         view.cast_costs = BTreeMap::new();
         view.target_prompts = BTreeMap::new();
         view.decision = None;
+        view.playable_cards = None;
         view.error = error.or(recovery_error);
         self.set_activity(SessionActivity::finished());
         self.changed.notify_all();
@@ -826,6 +873,10 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
         self.inner.submits_priority_actions(player_id)
     }
 
+    fn told_playable_cards(&self, player_id: &str) -> bool {
+        self.inner.told_playable_cards(player_id)
+    }
+
     fn propose_priority_action(
         &mut self,
         state: &GameState,
@@ -857,6 +908,7 @@ impl<P: DecisionProvider> DecisionProvider for HistoryDecisionProvider<P> {
                 Ok(PriorityProposal::Choose(action_id)) => {
                     serde_json::json!({"kind": "choose", "actionId": action_id})
                 }
+                Ok(PriorityProposal::Close) => serde_json::json!({"kind": "close"}),
                 Ok(PriorityProposal::All) => serde_json::json!({"kind": "all"}),
                 Ok(PriorityProposal::Malformed) => serde_json::json!({"kind": "malformed"}),
                 Err(error) => serde_json::json!({"kind": "error", "error": error.to_string()}),
@@ -948,6 +1000,7 @@ struct InteractiveDecisionProvider {
     choices: mpsc::Receiver<SessionChoice>,
     hold_priority_player_ids: Arc<Mutex<BTreeSet<String>>>,
     human_player_ids: BTreeSet<String>,
+    playable_card_player_ids: BTreeSet<String>,
     combat_declaration_revision_player_ids: BTreeSet<String>,
     remote_ai_clients: BTreeMap<String, RemoteAi>,
     shared: Arc<SharedSession>,
@@ -961,7 +1014,7 @@ struct InteractiveDecisionProvider {
     proposal_outcome: Option<ProposalOutcome>,
 }
 
-/// How an agent's proposals for a priority decision ended, kept until the
+/// How a player's proposals for a priority decision ended, kept until the
 /// engine records that decision through `choose`.
 struct ProposalOutcome {
     decision_id: String,
@@ -998,6 +1051,15 @@ impl InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<SessionChoice, EngineError> {
+        self.receive_human_answer(state, request, None)
+    }
+
+    fn receive_human_answer(
+        &mut self,
+        state: &GameState,
+        request: &EngineDecisionRequest,
+        playable_cards: Option<PlayableCardsView>,
+    ) -> Result<SessionChoice, EngineError> {
         if self.exploration_from == Some(self.consumed_choices) {
             self.imposing_chance = true;
         }
@@ -1013,7 +1075,7 @@ impl InteractiveDecisionProvider {
         let choice = if let Some(ReplayEntry::Choice(choice)) = self.replay.pop_front() {
             choice
         } else if let Some(timeout) = self.human_decision_timeout {
-            self.shared.publish_decision(state, request);
+            self.shared.publish_decision(state, request, playable_cards);
             self.choices
                 .recv_timeout(timeout)
                 .map_err(|error| match error {
@@ -1027,7 +1089,7 @@ impl InteractiveDecisionProvider {
                     }
                 })?
         } else {
-            self.shared.publish_decision(state, request);
+            self.shared.publish_decision(state, request, playable_cards);
             self.choices
                 .recv()
                 .map_err(|_| EngineError::new("interactive session action channel closed"))?
@@ -1139,15 +1201,22 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 .choose(state, request);
         }
 
-        let choice = self.receive_human_choice(state, request)?;
+        let action_id = match self.proposal_outcome.take() {
+            // It answered while it was told its playable cards.
+            Some(ProposalOutcome {
+                decision_id,
+                answer: Ok(ProposedAnswer::Action(action_id)),
+            }) if decision_id == request.id => action_id,
+            _ => self.receive_human_choice(state, request)?.action_id,
+        };
         request
             .options
             .iter()
-            .position(|action| action.id == choice.action_id)
+            .position(|action| action.id == action_id)
             .ok_or_else(|| {
                 EngineError::new(format!(
                     "session action {} is not legal for {}",
-                    choice.action_id, request.id
+                    action_id, request.id
                 ))
             })
     }
@@ -1379,9 +1448,15 @@ impl DecisionProvider for InteractiveDecisionProvider {
     }
 
     fn submits_priority_actions(&self, player_id: &str) -> bool {
-        self.agent_clients
-            .get(player_id)
-            .is_some_and(WebSocketAgent::submits_priority_actions)
+        self.told_playable_cards(player_id)
+            || self
+                .agent_clients
+                .get(player_id)
+                .is_some_and(WebSocketAgent::submits_priority_actions)
+    }
+
+    fn told_playable_cards(&self, player_id: &str) -> bool {
+        self.playable_card_player_ids.contains(player_id)
     }
 
     fn propose_priority_action(
@@ -1391,6 +1466,33 @@ impl DecisionProvider for InteractiveDecisionProvider {
     ) -> Result<PriorityProposal, EngineError> {
         self.proposal_outcome = None;
         let decision = request.decision;
+        if self.told_playable_cards(&decision.player_id) {
+            let playable_cards = PlayableCardsView {
+                cards: request.playable.to_vec(),
+                opened: request.opened.cloned(),
+                refusal: request.refusal.map(ProposalRefusal::name),
+            };
+            let choice = self.receive_human_answer(state, decision, Some(playable_cards))?;
+            return Ok(if choice.close {
+                PriorityProposal::Close
+            } else if let Some(OpenCard {
+                card_instance_id,
+                choices,
+            }) = choice.open
+            {
+                if choices.is_empty() {
+                    PriorityProposal::Open(card_instance_id)
+                } else {
+                    PriorityProposal::Narrow(card_instance_id, Box::new(choices))
+                }
+            } else {
+                self.proposal_outcome = Some(ProposalOutcome {
+                    decision_id: decision.id.clone(),
+                    answer: Ok(ProposedAnswer::Action(choice.action_id.clone())),
+                });
+                PriorityProposal::Choose(choice.action_id)
+            });
+        }
         let Some(agent) = self.agent_clients.get_mut(&decision.player_id) else {
             return Ok(PriorityProposal::All);
         };
@@ -1688,6 +1790,15 @@ impl GameSessionManager {
                 "unknown human session player: {unknown}"
             )));
         }
+        if let Some(unknown) = request
+            .playable_card_player_ids
+            .iter()
+            .find(|player_id| !request.human_player_ids.contains(player_id))
+        {
+            return Err(GameSessionError::new(format!(
+                "playable-cards player is not a human session player: {unknown}"
+            )));
+        }
         for (player_id, controller_id) in &request.ai_controller_by_player_id {
             if !player_ids.contains(player_id.as_str()) {
                 return Err(GameSessionError::new(format!(
@@ -1909,6 +2020,7 @@ impl GameSessionManager {
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: None,
+            playable_cards: None,
             error: None,
             match_state: (game_mode == GameMode::Legacy).then(|| GameMatchState {
                 game_number: 1,
@@ -1959,6 +2071,11 @@ impl GameSessionManager {
         let (choice_sender, choice_receiver) = mpsc::channel();
         let human_player_ids = request
             .human_player_ids
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        let playable_card_player_ids = request
+            .playable_card_player_ids
             .iter()
             .cloned()
             .collect::<BTreeSet<_>>();
@@ -2071,6 +2188,7 @@ impl GameSessionManager {
                     choices: choice_receiver,
                     hold_priority_player_ids,
                     human_player_ids,
+                    playable_card_player_ids,
                     combat_declaration_revision_player_ids,
                     remote_ai_clients,
                     shared: Arc::clone(&shared),
@@ -2385,6 +2503,8 @@ impl GameSessionManager {
         }
         handle.send_choice(SessionChoice {
             action_id: String::new(),
+            open: None,
+            close: false,
             card_instance_ids: None,
             decision_id: String::new(),
             number_value: None,
@@ -2491,7 +2611,20 @@ impl GameSessionManager {
                 decision.id, submission.decision_id
             )));
         }
-        if !decision
+        let browses = submission.open.is_some() || submission.close;
+        if browses {
+            if current.playable_cards.is_none() {
+                return Err(GameSessionError::new(format!(
+                    "decision {} opens no card",
+                    decision.id
+                )));
+            }
+            if !submission.action_id.is_empty() || (submission.open.is_some() && submission.close) {
+                return Err(GameSessionError::new(
+                    "a session choice opens a card, closes it or takes an action, one at a time",
+                ));
+            }
+        } else if !decision
             .options
             .iter()
             .any(|action| action.id == submission.action_id)
@@ -2564,6 +2697,8 @@ impl GameSessionManager {
         }
         handle.send_choice(SessionChoice {
             action_id: submission.action_id,
+            open: submission.open,
+            close: submission.close,
             card_instance_ids: submission.card_instance_ids,
             decision_id: submission.decision_id,
             number_value: submission.number_value,
@@ -2766,6 +2901,7 @@ mod tests {
                 training_anchor_deadline_round_by_player_id: Default::default(),
                 start_with_sideboarding: false,
                 hold_priority_player_ids: Vec::new(),
+                playable_card_player_ids: Vec::new(),
                 mulligan_enabled: false,
                 free_mulligans: 0,
                 max_mulligans: None,

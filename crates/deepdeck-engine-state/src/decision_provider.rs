@@ -1,4 +1,5 @@
 use crate::{ActionSelection, DecisionChoice, EngineDecisionRequest, EngineError, GameState};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -16,12 +17,54 @@ pub enum PriorityProposal {
     /// them against the rules and applies the action; what is left open (how
     /// the mana is paid) is completed as in the list.
     Submit(String, Box<ActionSelection>),
+    /// Puts back the opened source without playing it. Nothing happened.
+    Close,
     /// Chooses an action the current round offers, by id.
     Choose(String),
     /// Asks for every legal action, as for a player that does not propose.
     All,
     /// An answer that is none of the above; it is refused.
     Malformed,
+}
+
+/// An object the player can use now, whatever the choices it then takes.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayableCard {
+    pub card_instance_id: String,
+    /// It only makes mana now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mana_only: bool,
+    /// What casting it costs, every tax and reduction applied (CR 601.2f);
+    /// an X, not announced yet, stays written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cast_cost: Option<String>,
+}
+
+/// A number the player still has to announce for the opened source.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenNumber {
+    pub decision_id: String,
+    /// The offered actions that ask for it, each shown at one of its values.
+    pub action_ids: Vec<String>,
+    /// The lowest number the rules allow, when it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<i64>,
+    /// The highest one, when the card itself bounds it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maximum: Option<i64>,
+}
+
+/// The source a player opened, and how far its choices are made.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedCard {
+    pub card_instance_id: String,
+    #[serde(skip_serializing_if = "ActionSelection::is_empty")]
+    pub choices: ActionSelection,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub numbers: Vec<OpenNumber>,
 }
 
 /// Why the engine refused a proposal.
@@ -63,6 +106,10 @@ pub struct PriorityProposalRequest<'a> {
     /// 0 for the first round of the decision.
     pub round: usize,
     pub opened_card_instance_id: Option<&'a str>,
+    /// For a player told its playable cards: those cards, and the one it
+    /// opened (see `DecisionProvider::told_playable_cards`).
+    pub playable: &'a [PlayableCard],
+    pub opened: Option<&'a OpenedCard>,
     /// Why the previous round's proposal was refused, if it was.
     pub refusal: Option<ProposalRefusal>,
 }
@@ -179,6 +226,14 @@ pub trait DecisionProvider {
         false
     }
 
+    /// Whether the player is told which cards it can use, and nothing of how,
+    /// until it opens one. Such a player answers by proposing, as often as it
+    /// likes, and an opened card asks one thing at a time: a number is
+    /// announced before what depends on it is listed.
+    fn told_playable_cards(&self, _player_id: &str) -> bool {
+        false
+    }
+
     /// One round of a priority decision without a full list. After `Pass`,
     /// `Choose` with an offered action, or a legal `Submit` (whose action is
     /// then the only option besides the pass), the engine calls `choose` with the
@@ -275,6 +330,10 @@ impl<T: DecisionProvider + ?Sized> DecisionProvider for &mut T {
 
     fn submits_priority_actions(&self, player_id: &str) -> bool {
         (**self).submits_priority_actions(player_id)
+    }
+
+    fn told_playable_cards(&self, player_id: &str) -> bool {
+        (**self).told_playable_cards(player_id)
     }
 
     fn propose_priority_action(
