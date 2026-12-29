@@ -21349,6 +21349,8 @@ mod static_permissions_batch48_runtime;
 mod alternative_stat_change_runtime;
 #[path = "tests/counter_kinds_runtime.rs"]
 mod counter_kinds_runtime;
+#[path = "tests/distinct_mode_players_runtime.rs"]
+mod distinct_mode_players_runtime;
 #[path = "tests/off_timing_cast_runtime.rs"]
 mod off_timing_cast_runtime;
 #[path = "tests/offered_unless_payment_runtime.rs"]
