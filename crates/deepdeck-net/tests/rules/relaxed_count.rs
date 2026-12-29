@@ -1,0 +1,132 @@
+use super::*;
+use deepdeck_net::build::turn::{add_control_net, rules_net};
+use deepdeck_net::constant;
+use deepdeck_net::relax::{Capped, FIRES_CAP, HResult, Relaxation};
+
+/// Each token of a step gives a thousand of the next; the last step's `asked` tokens win.
+fn growing(steps: usize, asked: f64) -> HResult {
+    let me = Some(Sym::new("me"));
+    let mut net = rules_net(&["me".into(), "you".into()], None, false);
+    for i in 0..=steps {
+        net.place(sym!("step{i}"), "rule", me);
+    }
+    for i in 0..steps {
+        net.add(Transition {
+            inputs: vec![(sym!("step{i}"), constant(1.0))],
+            outputs: vec![(sym!("step{}", i + 1), constant(1000.0))],
+            ..Transition::new(sym!("grow{i}"), "activate", me, None, "")
+        });
+    }
+    net.add(Transition {
+        inputs: vec![(sym!("step{steps}"), constant(asked))],
+        outputs: vec![(sym!("lifeLost:you"), constant(20.0))],
+        ..Transition::new("win", "activate", me, None, "")
+    });
+    add_control_net(&mut net);
+    let marking = put!(initial(&net, "me", "main1"); "step0" => 1);
+    Relaxation::new(Arc::new(net), "me".into(), true).evaluate(&marking, true)
+}
+
+#[test]
+fn counts_that_fit_are_exact() {
+    let result = growing(4, 1e9);
+    assert_eq!(
+        ["grow3", "grow2", "grow0"].map(|t| result.plan[&Sym::new(t)]),
+        [1_000_000, 1_000, 1]
+    );
+    assert!(result.capped.is_none());
+    assert_eq!(result.h, result.plan.values().sum::<i64>() as f64);
+}
+
+#[test]
+fn counts_past_the_cap_stay_there_and_say_so() {
+    let result = growing(9, 1e26);
+    assert_eq!(
+        (result.plan[&Sym::new("grow8")], result.h),
+        (FIRES_CAP, FIRES_CAP as f64)
+    ); // 1e23 firings asked
+    assert!(result.plan.values().all(|n| (1..=FIRES_CAP).contains(n)));
+    assert!(matches!(result.capped, Some(Capped::Fires)));
+    assert!(result.actions >= 0.0 && result.passes >= 0.0);
+}
+
+/// What the Python version answered: h, the last layer, and the firings of the first step to the last.
+#[test]
+fn the_same_counts_as_the_python_on_six_sizes() {
+    const CAP: i64 = 9_007_199_254_740_992;
+    let cases: [(usize, f64, i64, f64, &[i64]); 6] = [
+        (4, 1e9, 1_001_005, 7.0, &[1, 1, 1_000, 1_000_000]),
+        (
+            5,
+            1e15,
+            1_001_001_001_004,
+            8.0,
+            &[1, 1_000, 1_000_000, 1_000_000_000, 1_000_000_000_000],
+        ),
+        (
+            6,
+            9e15,
+            9_009_009_009_013,
+            9.0,
+            &[1, 9, 9_000, 9_000_000, 9_000_000_000, 9_000_000_000_000],
+        ),
+        (
+            6,
+            1e17,
+            100_100_100_100_104,
+            9.0,
+            &[
+                1,
+                100,
+                100_000,
+                100_000_000,
+                100_000_000_000,
+                100_000_000_000_000,
+            ],
+        ),
+        (
+            7,
+            1e19,
+            CAP,
+            10.0,
+            &[
+                1,
+                10,
+                9_008,
+                9_007_200,
+                9_007_199_255,
+                9_007_199_254_741,
+                CAP,
+            ],
+        ),
+        (
+            9,
+            1e26,
+            CAP,
+            12.0,
+            &[
+                1,
+                1,
+                1,
+                10,
+                9_008,
+                9_007_200,
+                9_007_199_255,
+                9_007_199_254_741,
+                CAP,
+            ],
+        ),
+    ];
+    for (steps, asked, h, hmax, firings) in cases {
+        let result = growing(steps, asked);
+        assert_eq!(
+            (result.h, result.hmax, result.actions, result.passes),
+            (h as f64, hmax, h as f64, 0.0),
+            "{asked}"
+        );
+        let grown: Vec<i64> = (0..steps).map(|i| result.plan[&sym!("grow{i}")]).collect();
+        assert_eq!(grown, firings, "{asked}");
+        assert_eq!((result.plan.len(), result.jumps), (steps + 3, 0));
+        assert_eq!(matches!(result.capped, Some(Capped::Fires)), h == CAP);
+    }
+}
