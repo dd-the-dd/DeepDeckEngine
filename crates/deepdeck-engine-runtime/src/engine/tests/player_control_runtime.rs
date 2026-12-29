@@ -235,7 +235,7 @@ fn a_combat_phase_control_lasts_that_combat_only() {
         (GameStep::PostcombatMain, "player-1"),
         (GameStep::BeginningOfCombat, "player-1"),
     ] {
-        engine.state.step = step;
+        engine.state.step = step.clone();
         engine.update_controlled_combat_phase();
         assert_eq!(decider(&engine, "player-1"), expected, "{step:?}");
     }
