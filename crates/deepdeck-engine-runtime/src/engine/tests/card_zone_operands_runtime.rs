@@ -401,6 +401,11 @@ fn terminus_puts_each_creature_under_its_owners_library_in_the_owners_order() {
     assert_eq!(effects[0]["to"]["position"], "bottom");
     assert_eq!(effects[0]["order"]["kind"], "ownerArranges");
     let mut engine = test_engine(2);
+    // The setup deals each library its undrawn fillers; only the cards this
+    // test places there are observed.
+    for player in &mut engine.state.players {
+        player.library.clear();
+    }
     let source = test_instance(
         "terminus",
         test_definition("terminus", "Sorcery"),

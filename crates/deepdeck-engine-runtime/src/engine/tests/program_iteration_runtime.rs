@@ -448,13 +448,17 @@ fn mill_until(maximum: i64) -> Value {
 
 fn run_mill_until(engine: &mut GameEngine, process: &Value) -> BTreeMap<String, RuntimeBinding> {
     // The milled player is the source's controller, the opponent here.
+    // `controllerOf self` is the resolving ability's controller (CR 113.8),
+    // so the ability itself is controlled by that player.
     let source = permanent("source", "Artifact", "player-1");
     let rule = json!({"effects": [process.clone()]});
+    let mut ability = stack_object(&source, &rule);
+    ability.controller = "player-1".to_string();
     let mut bindings = BTreeMap::new();
     engine
         .execute_effects(
             &rule["effects"],
-            &stack_object(&source, &rule),
+            &ability,
             &mut bindings,
             &mut BTreeMap::new(),
             &mut Perform,

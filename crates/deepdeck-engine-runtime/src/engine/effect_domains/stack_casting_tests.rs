@@ -1130,7 +1130,7 @@ fn resolution_cast_spell_limit_judges_the_half_that_is_cast() {
     let at_most_four = json!({"kind":"compare", "operator":"<=",
         "left":{"kind":"manaValueOf","object":{"kind":"candidate"}},
         "right":{"kind":"integer","value":4}});
-    let cast = json!({"kind":"castAnyNumber", "player":{"kind":"controller"},
+    let cast = json!({"kind":"castAnyNumber", "player":{"kind":"abilityController"},
         "where":{"kind":"canBeCastAsSpell"}, "timing":{"kind":"duringResolution"},
         "withoutPayingManaCost":true, "alternativeCostsAllowed":false,
         "additionalCostsApply":true, "variableManaValue":{"kind":"integer","value":0},
