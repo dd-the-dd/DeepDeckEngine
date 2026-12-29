@@ -68,7 +68,7 @@ fn both_attack(engine: &mut GameEngine, blocked: bool) {
 
 fn damage_probe(engine: &mut GameEngine, amount: i32) {
     engine
-        .deal_damage_amount(
+        .deal_damage(
             TargetRef::Permanent {
                 instance_id: "probe".to_string(),
             },
@@ -145,7 +145,7 @@ fn another_damaged_creature_receives_the_counters() {
         .admit_explicit_test_fixture_objects()
         .expect("fixture admission");
     engine
-        .deal_damage_amount(
+        .deal_damage(
             TargetRef::Permanent {
                 instance_id: "ward".to_string(),
             },
@@ -240,7 +240,7 @@ fn a_next_time_shield_deals_the_prevented_damage_to_the_sources_controller() {
     let before = lives(&engine);
     let hit = |engine: &mut GameEngine| {
         engine
-            .deal_damage_amount(
+            .deal_damage(
                 TargetRef::Player {
                     player_id: "player-0".to_string(),
                 },
