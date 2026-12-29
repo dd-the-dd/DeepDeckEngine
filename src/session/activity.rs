@@ -4,6 +4,7 @@
 //! frame never tells whether the game waits for a player or for the Engine.
 //! `activity`, beside the frames, does.
 
+use crate::engine::EngineDecisionRequest;
 use serde_json::{Value, json};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,6 +21,8 @@ enum Phase {
 pub(super) struct SessionActivity {
     phase: Phase,
     player_id: Option<String>,
+    /// The controlled player that `player_id` answers for (CR 724).
+    for_player_id: Option<String>,
     started: Instant,
     started_at_unix_ms: u64,
 }
@@ -29,6 +32,7 @@ impl SessionActivity {
         Self {
             phase,
             player_id,
+            for_player_id: None,
             started: Instant::now(),
             started_at_unix_ms: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -42,8 +46,15 @@ impl SessionActivity {
         Self::new(Phase::Computing, None)
     }
 
-    pub(super) fn awaiting(player_id: &str) -> Self {
-        Self::new(Phase::AwaitingDecision, Some(player_id.to_string()))
+    /// Waiting for the player who answers `decision`, and for whom when it is
+    /// not their own.
+    pub(super) fn awaiting(decision: &EngineDecisionRequest) -> Self {
+        let decider = decision.deciding_player_id();
+        let mut activity = Self::new(Phase::AwaitingDecision, Some(decider.to_string()));
+        if decider != decision.player_id {
+            activity.for_player_id = Some(decision.player_id.clone());
+        }
+        activity
     }
 
     pub(super) fn finished() -> Self {
@@ -64,6 +75,9 @@ impl SessionActivity {
         });
         if let Some(player_id) = &self.player_id {
             view["playerId"] = json!(player_id);
+        }
+        if let Some(player_id) = &self.for_player_id {
+            view["forPlayerId"] = json!(player_id);
         }
         view
     }
