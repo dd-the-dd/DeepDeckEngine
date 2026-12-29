@@ -548,6 +548,8 @@ mod disturb_runtime;
 
 #[path = "tests/casualty_runtime.rs"]
 mod casualty_runtime;
+#[path = "tests/current_objects_runtime.rs"]
+mod current_objects_runtime;
 #[path = "tests/damage_is_life_loss_runtime.rs"]
 mod damage_is_life_loss_runtime;
 #[path = "tests/payment_search_bounds_runtime.rs"]

@@ -381,6 +381,7 @@ impl GameEngine {
                     dealt_detail["sourceIsCommander"] = Value::Bool(commander);
                     dealt_detail["sourceTypes"] = types;
                 }
+                let damage_record = self.state.events.len();
                 self.record_event("damageDealt", Some(player_id.clone()), None, dealt_detail);
                 self.enqueue_source_damage_observers(
                     source,
@@ -391,6 +392,7 @@ impl GameEngine {
                     amount,
                     combat,
                 );
+                self.observe_life_lost_to_damage(&player_id, life_lost, damage_record);
                 if let Some((source_controller, _, _, _)) = &source_characteristics {
                     self.enqueue_damage_to_opponent_triggers(
                         &source_controller.clone(),
