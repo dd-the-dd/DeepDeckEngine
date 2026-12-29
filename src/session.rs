@@ -668,7 +668,7 @@ impl SharedSession {
         view.decision = Some(decision.clone());
         view.playable_cards = playable_cards;
         view.error = recovery_error;
-        self.set_activity(SessionActivity::awaiting(&decision.player_id));
+        self.set_activity(SessionActivity::awaiting(decision.deciding_player_id()));
         self.changed.notify_all();
     }
 
@@ -801,7 +801,7 @@ impl<P> HistoryDecisionProvider<P> {
     /// The game now waits for this player's answer.
     fn await_answer(&self, request: &EngineDecisionRequest) -> Instant {
         self.shared
-            .set_activity(SessionActivity::awaiting(&request.player_id));
+            .set_activity(SessionActivity::awaiting(request.deciding_player_id()));
         Instant::now()
     }
 
@@ -848,7 +848,7 @@ impl<P> HistoryDecisionProvider<P> {
         }
         history.publish_player_observation(
             "decision.resolved",
-            &request.player_id,
+            request.deciding_player_id(),
             observation,
             payload,
         );
@@ -1190,7 +1190,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                     ))
                 });
         }
-        if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
+        if let Some(agent) = self.agent_clients.get_mut(request.deciding_player_id()) {
             let proposed = self
                 .proposal_outcome
                 .take()
@@ -1237,27 +1237,27 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 "external agent failed decision {}; using deterministic random fallback: {}",
                 request.id, failure
             );
-            let seed = self.player_seed(&request.player_id);
+            let seed = self.player_seed(request.deciding_player_id());
             let choice = self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose(state, request)?;
-            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+            if let Some(agent) = self.agent_clients.get(request.deciding_player_id()) {
                 let action_id = request.options.get(choice).map(|action| action.id.as_str());
                 agent.report_resolution(&request.id, action_id, Some(&failure));
             }
             return Ok(choice);
         }
-        if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
+        if let Some(remote_ai) = self.remote_ai_clients.get_mut(request.deciding_player_id()) {
             let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose(&observation, request);
         }
-        if !self.human_player_ids.contains(&request.player_id) {
-            let seed = self.player_seed(&request.player_id);
+        if !self.human_player_ids.contains(request.deciding_player_id()) {
+            let seed = self.player_seed(request.deciding_player_id());
             return self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose(state, request);
         }
@@ -1287,7 +1287,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<i32, EngineError> {
-        if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
+        if let Some(agent) = self.agent_clients.get_mut(request.deciding_player_id()) {
             let observation = project_ai_state(state.clone(), request);
             let failure = match agent.choose_number(&observation, request) {
                 Ok(choice) => {
@@ -1301,26 +1301,26 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 "external agent failed numeric decision {}; using deterministic random fallback: {}",
                 request.id, failure
             );
-            let seed = self.player_seed(&request.player_id);
+            let seed = self.player_seed(request.deciding_player_id());
             let choice = self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose_number(state, request)?;
-            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+            if let Some(agent) = self.agent_clients.get(request.deciding_player_id()) {
                 agent.report_resolution(&request.id, None, Some(&failure));
             }
             return Ok(choice);
         }
-        if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
+        if let Some(remote_ai) = self.remote_ai_clients.get_mut(request.deciding_player_id()) {
             let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose_number(&observation, request);
         }
-        if !self.human_player_ids.contains(&request.player_id) {
-            let seed = self.player_seed(&request.player_id);
+        if !self.human_player_ids.contains(request.deciding_player_id()) {
+            let seed = self.player_seed(request.deciding_player_id());
             return self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose_number(state, request);
         }
@@ -1359,7 +1359,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<Vec<String>, EngineError> {
-        if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
+        if let Some(agent) = self.agent_clients.get_mut(request.deciding_player_id()) {
             let observation = project_ai_state(state.clone(), request);
             let failure = match agent.choose_card_instance_ids(&observation, request) {
                 Ok(choice) => {
@@ -1376,31 +1376,31 @@ impl DecisionProvider for InteractiveDecisionProvider {
             let choice = if request.kind == DecisionKind::Sideboarding {
                 Vec::new()
             } else {
-                let seed = self.player_seed(&request.player_id);
+                let seed = self.player_seed(request.deciding_player_id());
                 self.ai_clients
-                    .entry(request.player_id.clone())
+                    .entry(request.deciding_player_id().to_string())
                     .or_insert_with(|| RandomAi::seeded(seed))
                     .choose_card_instance_ids(state, request)?
             };
-            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+            if let Some(agent) = self.agent_clients.get(request.deciding_player_id()) {
                 agent.report_resolution(&request.id, None, Some(&failure));
             }
             return Ok(choice);
         }
-        if let Some(remote_ai) = self.remote_ai_clients.get_mut(&request.player_id) {
+        if let Some(remote_ai) = self.remote_ai_clients.get_mut(request.deciding_player_id()) {
             let observation = project_ai_state(state.clone(), request);
             return remote_ai.choose_card_instance_ids(&observation, request);
         }
         if request.kind == DecisionKind::Sideboarding
-            && !self.human_player_ids.contains(&request.player_id)
+            && !self.human_player_ids.contains(request.deciding_player_id())
         {
             return Ok(Vec::new());
         }
-        if !self.human_player_ids.contains(&request.player_id) {
-            let seed = self.player_seed(&request.player_id);
+        if !self.human_player_ids.contains(request.deciding_player_id()) {
+            let seed = self.player_seed(request.deciding_player_id());
             return self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose_card_instance_ids(state, request);
         }
@@ -1447,7 +1447,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
         state: &GameState,
         request: &EngineDecisionRequest,
     ) -> Result<String, EngineError> {
-        if let Some(agent) = self.agent_clients.get_mut(&request.player_id) {
+        if let Some(agent) = self.agent_clients.get_mut(request.deciding_player_id()) {
             let failure =
                 match agent.choose_card_name(&project_ai_state(state.clone(), request), request) {
                     Ok(name) => {
@@ -1461,18 +1461,18 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 "external agent failed card-name decision {}; using deterministic random fallback: {}",
                 request.id, failure
             );
-            let seed = self.player_seed(&request.player_id);
+            let seed = self.player_seed(request.deciding_player_id());
             let name = self
                 .ai_clients
-                .entry(request.player_id.clone())
+                .entry(request.deciding_player_id().to_string())
                 .or_insert_with(|| RandomAi::seeded(seed))
                 .choose_card_name(state, request)?;
-            if let Some(agent) = self.agent_clients.get(&request.player_id) {
+            if let Some(agent) = self.agent_clients.get(request.deciding_player_id()) {
                 agent.report_resolution(&request.id, None, Some(&failure));
             }
             return Ok(name);
         }
-        if !self.human_player_ids.contains(&request.player_id) {
+        if !self.human_player_ids.contains(request.deciding_player_id()) {
             let option = self.choose(state, request)?;
             let action = request.options.get(option).ok_or_else(|| {
                 EngineError::new(format!(
@@ -1527,7 +1527,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
     ) -> Result<PriorityProposal, EngineError> {
         self.proposal_outcome = None;
         let decision = request.decision;
-        if self.told_playable_cards(&decision.player_id) {
+        if self.told_playable_cards(decision.deciding_player_id()) {
             let playable_cards = PlayableCardsView {
                 cards: request.playable.to_vec(),
                 opened: request.opened.cloned(),
@@ -1554,7 +1554,7 @@ impl DecisionProvider for InteractiveDecisionProvider {
                 PriorityProposal::Choose(choice.action_id)
             });
         }
-        let Some(agent) = self.agent_clients.get_mut(&decision.player_id) else {
+        let Some(agent) = self.agent_clients.get_mut(decision.deciding_player_id()) else {
             return Ok(PriorityProposal::All);
         };
         let observation = (request.round == 0).then(|| project_ai_state(state.clone(), decision));
@@ -1628,6 +1628,7 @@ fn sideboard_decision(
         serde_json::json!(initial_main_deck_ids),
     );
     EngineDecisionRequest {
+        decided_by_player_id: None,
         id: decision_id.clone(),
         kind: DecisionKind::Sideboarding,
         player_id: player_id.to_string(),

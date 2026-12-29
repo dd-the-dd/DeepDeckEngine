@@ -504,6 +504,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("modeChooser:{}", stack_object.id),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: chooser.to_string(),
@@ -616,6 +617,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("delegatedTarget:{stack_id}:{id}"),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: chooser.to_string(),
@@ -670,6 +672,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("targetChooser:{stack_id}"),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: controller.to_string(),

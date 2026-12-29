@@ -1549,6 +1549,7 @@ fn recognize_effect_sequence_attempt_scoped(
                             || super::ring_temptation_starts(attempt)
                             || super::player_designation_follows(attempt).is_some()
                             || super::skip_turn_part_follows(attempt)
+                            || super::player_control_starts(attempt)
                             || super::defending_player_starts(attempt)
                             // `Exchange life totals with ...`, `Lose all
                             // unspent mana`: a capitalized imperative the

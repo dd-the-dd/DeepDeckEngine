@@ -14,6 +14,7 @@ impl GameEngine {
             }
             self.empty_mana_pools_as_step_ends(&step);
             self.state.step = step;
+            self.update_controlled_combat_phase();
         }
     }
 
@@ -180,6 +181,7 @@ impl GameEngine {
             let choice = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!("optionalUntap:{}:{instance_id}", self.state.turn_number),
                     kind: DecisionKind::ReplacementChoice,
                     player_id: active_player_id.clone(),
@@ -361,6 +363,7 @@ impl GameEngine {
             let action = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!(
                         "cleanupDiscard:{}:{}",
                         self.state.turn_number,

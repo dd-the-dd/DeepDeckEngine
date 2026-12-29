@@ -892,6 +892,7 @@ impl GameEngine {
             })
             .collect::<Vec<_>>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!("resolution:{}:{choice_id}", source.id),
             kind: DecisionKind::ResolutionChoice,
             player_id: player_id.to_string(),
@@ -904,7 +905,8 @@ impl GameEngine {
             }),
             options,
         };
-        let selected = provider.choose_card_name(&self.state, &request)?;
+        let selected =
+            provider.choose_card_name(&self.state, &self.state.addressed_request(&request))?;
         let selected = selected.trim();
         let name = offered
             .iter()

@@ -134,6 +134,7 @@ impl GameEngine {
         let choice = self.choose_action(
             provider,
             EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: decision_id,
                 kind: DecisionKind::ResolutionChoice,
                 player_id: player_id.to_string(),

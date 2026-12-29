@@ -347,6 +347,7 @@ fn domain(effect: &Value) -> Option<Domain> {
             | "loseGame"
             | "winGame"
             | "grantExtraTurn"
+            | "controlPlayer"
             | "ventureDungeon"
             | "restrictPlayerActions"
             | "endTurn",

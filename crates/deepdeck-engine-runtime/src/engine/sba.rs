@@ -175,6 +175,7 @@ impl GameEngine {
                 })
                 .collect::<Vec<_>>();
             let request = EngineDecisionRequest {
+                decided_by_player_id: None,
                 id: format!("legend-rule:{}:{}", player_id, self.state.events.len()),
                 kind: DecisionKind::ResolutionChoice,
                 player_id: player_id.clone(),
@@ -196,7 +197,7 @@ impl GameEngine {
                         .set(self.branching_decision_sequence.get().saturating_add(1));
                 }
                 self.check_quantity_failure()?;
-                decision_provider.choose(&self.state, &request)?
+                decision_provider.choose(&self.state, &self.state.addressed_request(&request))?
             } else {
                 0
             };

@@ -131,7 +131,7 @@ impl GameEngine {
                     }));
                     let action = self.choose_action(
                         provider,
-                        EngineDecisionRequest {
+                        EngineDecisionRequest { decided_by_player_id: None,
                             id: format!("eachPlayerRoomCost:{}:{player_id}", stack_object.id),
                             kind: DecisionKind::ResolutionChoice,
                             player_id: player_id.clone(),
@@ -279,7 +279,7 @@ impl GameEngine {
                     }));
                     let action = self.choose_action(
                         provider,
-                        EngineDecisionRequest {
+                        EngineDecisionRequest { decided_by_player_id: None,
                             id: format!("opponentCostOrEffect:{}:{player_id}", stack_object.id),
                             kind: DecisionKind::ResolutionChoice,
                             player_id: player_id.clone(),

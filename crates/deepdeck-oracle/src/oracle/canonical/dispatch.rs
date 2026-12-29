@@ -2282,10 +2282,12 @@ fn parse_existing_native_rule(
     }
 
     // `As SOURCE transforms into FACE, PROGRAM` and `Spells and abilities
-    // PLAYERS control can't cause their controller to ACTION`: each prefix
-    // commits its frame.
-    if let Some(outcome) =
-        try_parse_as_transforms(input).or_else(|| try_parse_caused_action_prohibition(input))
+    // PLAYERS control can't cause their controller to ACTION`, and what
+    // happens while opponents search their libraries: each prefix commits its
+    // frame.
+    if let Some(outcome) = try_parse_as_transforms(input)
+        .or_else(|| try_parse_caused_action_prohibition(input))
+        .or_else(|| try_parse_searching_opponents_static(input))
     {
         return match outcome {
             Ok(draft) => CanonicalParseOutcome::Parsed {

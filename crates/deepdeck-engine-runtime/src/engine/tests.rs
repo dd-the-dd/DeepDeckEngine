@@ -1025,6 +1025,7 @@ fn loop_shortcut_missing_reused_choice_falls_back_without_panicking() {
         blocker_id: None,
     };
     let request = EngineDecisionRequest {
+        decided_by_player_id: None,
         id: "resolution:room".to_string(),
         kind: DecisionKind::ResolutionChoice,
         player_id: "player-0".to_string(),
@@ -21182,6 +21183,9 @@ mod performer_subjects_runtime;
 
 #[path = "tests/player_performers_runtime.rs"]
 mod player_performers_runtime;
+
+#[path = "tests/player_control_runtime.rs"]
+mod player_control_runtime;
 
 #[path = "tests/extra_turn_runtime.rs"]
 mod extra_turn_runtime;

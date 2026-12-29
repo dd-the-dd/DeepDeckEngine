@@ -152,6 +152,7 @@ impl GameEngine {
             let choice = self.choose_action(
                 provider,
                 EngineDecisionRequest {
+                    decided_by_player_id: None,
                     id: format!(
                         "commanderZone:{}:{}:{}",
                         self.state.turn_number, commander.card_instance_id, zone_name

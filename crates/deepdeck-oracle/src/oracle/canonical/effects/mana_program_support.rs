@@ -101,6 +101,7 @@ pub(in crate::oracle::canonical) fn moves_cards_to_or_from_library(
             | SingularPlayerAction::ExtraTurn(_)
             | SingularPlayerAction::Designation(_)
             | SingularPlayerAction::Skip(_)
+            | SingularPlayerAction::Controlled(_)
             | SingularPlayerAction::Prohibition(_)
             | SingularPlayerAction::Status(_)
             | SingularPlayerAction::Resource(_)

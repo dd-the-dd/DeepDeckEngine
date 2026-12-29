@@ -51,6 +51,7 @@ impl GameEngine {
         }
         let total = outcomes.iter().map(|outcome| outcome.weight).sum::<usize>();
         let request = EngineDecisionRequest {
+            decided_by_player_id: None,
             id: format!(
                 "chance:{event}:{}:{player_id}:{}",
                 self.state.turn_number,
