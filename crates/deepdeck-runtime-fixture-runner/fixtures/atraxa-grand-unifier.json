@@ -14,6 +14,8 @@
             "id": "atraxa-grand-unifier",
             "name": "Atraxa, Grand Unifier",
             "typeLine": "Legendary Creature — Phyrexian Angel",
+            "power": "2",
+            "toughness": "2",
             "manaCost": "{3}{G}{W}{U}{B}"
           }
         ],
@@ -26,12 +28,12 @@
           {
             "id": "creature-only",
             "name": "Creature Only",
-            "typeLine": "Creature — Bear"
+            "typeLine": "Creature — Bear", "power": "2", "toughness": "2"
           },
           {
             "id": "battle-card",
             "name": "Battle Card",
-            "typeLine": "Battle — Siege"
+            "typeLine": "Battle — Siege", "defense": "4"
           },
           {
             "id": "enchantment-card",
@@ -56,7 +58,7 @@
           {
             "id": "planeswalker-card",
             "name": "Planeswalker Card",
-            "typeLine": "Legendary Planeswalker — Test"
+            "typeLine": "Legendary Planeswalker — Test", "loyalty": "4"
           },
           {
             "id": "sorcery-card",
@@ -66,7 +68,7 @@
           {
             "id": "artifact-creature",
             "name": "Artifact Creature",
-            "typeLine": "Artifact Creature — Golem"
+            "typeLine": "Artifact Creature — Golem", "power": "2", "toughness": "2"
           }
         ]
       },

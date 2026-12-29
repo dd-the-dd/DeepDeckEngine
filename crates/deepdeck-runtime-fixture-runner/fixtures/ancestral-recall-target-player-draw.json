@@ -35,7 +35,7 @@
         "library": [
           { "id": "draw-1", "name": "Draw 1", "typeLine": "Instant" },
           { "id": "draw-2", "name": "Draw 2", "typeLine": "Sorcery" },
-          { "id": "draw-3", "name": "Draw 3", "typeLine": "Creature" }
+          { "id": "draw-3", "name": "Draw 3", "typeLine": "Creature", "power": "2", "toughness": "2" }
         ]
       }
     ]

@@ -71,7 +71,7 @@
           }
         ],
         "library": [
-          { "id": "chosen-card", "name": "Chosen Card", "typeLine": "Creature" },
+          { "id": "chosen-card", "name": "Chosen Card", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "remaining-a", "name": "Remaining A", "typeLine": "Land" },
           { "id": "remaining-b", "name": "Remaining B", "typeLine": "Artifact" }
         ]

@@ -32,6 +32,7 @@
             "id": "rollick-commander",
             "name": "Rollick Commander",
             "typeLine": "Legendary Planeswalker",
+            "loyalty": "4",
             "isCommander": true,
             "counters": { "loyalty": 4 }
           }

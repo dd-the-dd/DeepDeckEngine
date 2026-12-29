@@ -45,7 +45,7 @@
           { "id": "demonic-tutor", "name": "Demonic Tutor", "typeLine": "Sorcery", "manaCost": "{1}{B}" }
         ],
         "library": [
-          { "id": "chosen-card", "name": "Chosen Card", "typeLine": "Creature" },
+          { "id": "chosen-card", "name": "Chosen Card", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "remaining-card", "name": "Remaining Card", "typeLine": "Land" }
         ]
       },

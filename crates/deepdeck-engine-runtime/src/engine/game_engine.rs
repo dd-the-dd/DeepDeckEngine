@@ -101,6 +101,29 @@ impl GameEngine {
                     untyped.into_iter().take(5).collect::<Vec<_>>().join(", ")
                 )));
             }
+            // A card that arrives without a value its type prints would be played
+            // with a silent zero: the planeswalker dies as it enters.
+            let incomplete = player
+                .cards
+                .iter()
+                .filter(|card| !card.is_token && !card.is_game_piece)
+                .filter_map(|card| {
+                    missing_printed_characteristic(card)
+                        .map(|missing| format!("{} (no {missing})", card.name))
+                })
+                .collect::<BTreeSet<_>>();
+            if !incomplete.is_empty() {
+                return Err(EngineError::new(format!(
+                    "{} has {} cards without a characteristic their type prints, so they cannot be played by the rules: {}",
+                    player.name,
+                    incomplete.len(),
+                    incomplete
+                        .into_iter()
+                        .take(5)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
             if player
                 .cards
                 .iter()

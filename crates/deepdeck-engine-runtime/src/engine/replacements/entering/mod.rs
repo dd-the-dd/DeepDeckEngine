@@ -546,7 +546,9 @@ impl GameEngine {
                 .definition
                 .printed_rules()
                 .iter()
-                .filter_map(|rule| integer_value(&rule["startingLoyalty"]))
+                .filter_map(|rule| {
+                    entering_counter_count(&rule["startingLoyalty"], initial_decisions)
+                })
                 .max()
         {
             // CR 702.150a: compleated lowers the entering loyalty.
@@ -558,6 +560,21 @@ impl GameEngine {
                 "loyalty".to_string(),
                 starting_loyalty.saturating_sub(reduction).max(0),
             );
+        }
+        // CR 310.4b: a battle enters with its printed defense.
+        if has_card_type(&card.definition, "Battle")
+            && !card.counters.contains_key("defense")
+            && let Some(starting_defense) = card
+                .definition
+                .printed_rules()
+                .iter()
+                .filter_map(|rule| {
+                    entering_counter_count(&rule["startingDefense"], initial_decisions)
+                })
+                .max()
+        {
+            card.counters
+                .insert("defense".to_string(), starting_defense.max(0));
         }
         if card.definition.printed_rules().iter().any(|rule| {
             value_kind(rule) == Some("triggeredAbility")
@@ -582,6 +599,23 @@ impl GameEngine {
         }
         Ok(())
     }
+}
+
+/// A printed loyalty or defense as the permanent enters. A printed `X` is the
+/// value chosen for the spell, and 0 when the card was not cast (CR 107.3).
+fn entering_counter_count(
+    printed: &Value,
+    initial_decisions: &BTreeMap<String, Value>,
+) -> Option<i32> {
+    if value_kind(printed) == Some("printedX") {
+        return Some(
+            initial_decisions
+                .get("xValue")
+                .and_then(integer_value)
+                .unwrap_or(0),
+        );
+    }
+    integer_value(printed)
 }
 
 /// Whether entry replacement operations make the entering object a copy

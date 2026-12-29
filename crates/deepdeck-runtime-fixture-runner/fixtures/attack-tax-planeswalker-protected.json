@@ -42,14 +42,14 @@
             "id": "protected-planeswalker",
             "name": "Protected Planeswalker",
             "typeLine": "Legendary Planeswalker - Test",
-            "rules": [],
+            "loyalty": "4", "rules": [],
             "counters": { "loyalty": 4 }
           },
           {
             "id": "unprotected-battle",
             "name": "Unprotected Battle",
             "typeLine": "Battle - Siege",
-            "rules": [],
+            "defense": "4", "rules": [],
             "counters": { "defense": 4 }
           }
         ]

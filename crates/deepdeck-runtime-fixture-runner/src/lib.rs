@@ -3,7 +3,7 @@ use deepdeck_engine_runtime::engine::{
     CanonicalRuleExecution, CanonicalSpellCast, CanonicalTargetSelection, CardDefinition,
     DecisionChoice, DecisionProvider, DeterministicGamePosition, DeterministicPlayerPosition,
     EngineDecisionRequest, EngineError, GameEngine, GameSetup, GameState, GameStep, PlayerDeck,
-    TargetRef, validate_decision_card_instance_ids,
+    TargetRef, printed_counter_value, validate_decision_card_instance_ids,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -105,6 +105,12 @@ pub struct FixtureCard {
     pub power: Option<String>,
     #[serde(default)]
     pub toughness: Option<String>,
+    /// The printed loyalty of a planeswalker, and defense of a battle: a game
+    /// refuses the card without it.
+    #[serde(default)]
+    pub loyalty: Option<String>,
+    #[serde(default)]
+    pub defense: Option<String>,
     #[serde(default)]
     pub tapped: bool,
     #[serde(default)]
@@ -1170,10 +1176,18 @@ fn apply_initial_controller_overrides(
 }
 
 fn card_definition(card: &FixtureCard, rule: Option<&Value>) -> CardDefinition {
-    let rules = match &card.rules {
+    let mut rules: Vec<Value> = match &card.rules {
         None => rule.cloned().into_iter().collect(),
         Some(rules) => rules.clone(),
     };
+    for (field, printed) in [
+        ("startingLoyalty", &card.loyalty),
+        ("startingDefense", &card.defense),
+    ] {
+        if let Some(value) = printed.as_deref().and_then(printed_counter_value) {
+            rules.push(serde_json::json!({ "kind": "rulesMarker", field: value }));
+        }
+    }
     CardDefinition {
         id: card.id.clone(),
         name: card.name.clone(),
