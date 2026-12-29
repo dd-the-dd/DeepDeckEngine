@@ -46,6 +46,10 @@ struct LoggedPlayerEvent {
 /// The decision naming the cards one published discard action discarded.
 pub(super) const DISCARDED_CARD_IDS: &str = "discardedCardIds";
 
+/// The log position where a loss of life made of several simultaneous damage
+/// records begins: every record from there on is the same occurrence.
+pub(super) const LIFE_LOSS_FIRST_RECORD: &str = "lifeLossFirstRecord";
+
 const LOGGED_PLAYER_EVENTS: [LoggedPlayerEvent; 4] = [
     LoggedPlayerEvent {
         kind: "lifeGained",
@@ -142,6 +146,11 @@ impl GameEngine {
             return true;
         };
         let kind = logged_event.log_kind;
+        // Damage that took life is a loss of life (CR 120.3a).
+        let is_occurrence = |logged: &GameEvent| {
+            logged.kind == kind
+                || kind == "lifeLost" && event_history::life_lost_to_damage(logged).is_some()
+        };
         let key = logged_event.key.map(|field| (field, event[field].clone()));
         // The supported relation names the source controller.
         let player_id = source.controller.clone();
@@ -153,7 +162,7 @@ impl GameEngine {
             .enumerate()
             .filter(|(_, logged)| {
                 logged.turn_number == turn
-                    && logged.kind == kind
+                    && is_occurrence(logged)
                     && logged.player_id.as_deref() == Some(player_id.as_str())
                     && key
                         .as_ref()
@@ -184,10 +193,17 @@ impl GameEngine {
             let mut run_start = latest;
             while logged_event.batched && run_start > 0 {
                 let previous = &self.state.events[run_start - 1];
-                if previous.turn_number != turn || previous.kind != kind {
+                if previous.turn_number != turn || !is_occurrence(previous) {
                     break;
                 }
                 run_start -= 1;
+            }
+            if kind == "lifeLost"
+                && let Some(first) = decisions
+                    .get(LIFE_LOSS_FIRST_RECORD)
+                    .and_then(Value::as_u64)
+            {
+                run_start = run_start.min(first as usize);
             }
             if records.iter().any(|index| *index < run_start) {
                 return true;

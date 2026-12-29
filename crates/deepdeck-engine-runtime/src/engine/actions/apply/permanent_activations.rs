@@ -328,6 +328,16 @@ impl GameEngine {
         Ok(())
     }
 
+    /// The counters of one kind on a permanent now; none once it has left.
+    fn counters_on_permanent(&self, instance_id: &str, counter: &str) -> i32 {
+        self.permanent_position(instance_id)
+            .and_then(|(player, index)| {
+                let permanent = &self.state.players[player].battlefield[index];
+                permanent.counters.get(counter).copied()
+            })
+            .unwrap_or(0)
+    }
+
     /// Activates an activated ability of a permanent on the battlefield.
     pub(super) fn apply_permanent_activated_ability(
         &mut self,
@@ -393,9 +403,14 @@ impl GameEngine {
         let prepared_cost_payment = self.prepare_activated_cost_payment(action, &rule)?;
         self.validate_total_power_tap_costs(action, &rule, instance_id)?;
         let mut tapped_sources = self.apply_payment(player_index, action)?;
+        // The payment may have moved permanents, the source included: from
+        // here on it is found again by its id, never by an earlier position.
+        // A source that is gone has no uses left to count.
         let activation_limit = &rule["activationLimit"];
-        if let Some(prefix) =
-            activation_limit_use_prefix(activation_limit, self.state.turn_number, rule_index)
+        let paid_source = self.permanent_position(instance_id);
+        if let Some((controller_index, card_index)) = paid_source
+            && let Some(prefix) =
+                activation_limit_use_prefix(activation_limit, self.state.turn_number, rule_index)
         {
             let use_count = activation_limit_use_count(
                 &self.state.players[controller_index].battlefield[card_index],
@@ -406,8 +421,9 @@ impl GameEngine {
             self.state.players[controller_index].battlefield[card_index]
                 .flags
                 .insert(format!("{prefix}{}", use_count + 1), true);
-        } else if let Some(flag) =
-            activation_limit_flag(activation_limit, self.state.turn_number, rule_index)
+        } else if let Some((controller_index, card_index)) = paid_source
+            && let Some(flag) =
+                activation_limit_flag(activation_limit, self.state.turn_number, rule_index)
         {
             // CR 606.3: a use beyond the first records the next extra use.
             let permanent = &self.state.players[controller_index].battlefield[card_index];
@@ -468,11 +484,7 @@ impl GameEngine {
                 provider,
             )?;
         } else if loyalty_change < 0 {
-            let current = self.state.players[controller_index].battlefield[card_index]
-                .counters
-                .get("loyalty")
-                .copied()
-                .unwrap_or(0);
+            let current = self.counters_on_permanent(instance_id, "loyalty");
             if current.saturating_add(loyalty_change) < 0 {
                 return Err(EngineError::new(
                     "player cannot pay activated ability loyalty cost",
@@ -497,19 +509,17 @@ impl GameEngine {
                 .ok_or_else(|| EngineError::new("activated ability counter cost has no choice"))?;
             let count = cost_payment::activated_cost_count(&cost["count"], &action.decisions)
                 .ok_or_else(|| EngineError::new("activated ability counter cost has no count"))?;
-            let available = self.state.players[controller_index].battlefield[card_index]
-                .counters
-                .get(&counter)
-                .copied()
-                .unwrap_or(0);
+            let available = self.counters_on_permanent(instance_id, &counter);
             if available < count {
                 return Err(EngineError::new(
                     "activated ability counter cost cannot be paid",
                 ));
             }
-            self.state.players[controller_index].battlefield[card_index]
-                .counters
-                .insert(counter, available - count);
+            if let Some((controller_index, card_index)) = self.permanent_position(instance_id) {
+                self.state.players[controller_index].battlefield[card_index]
+                    .counters
+                    .insert(counter, available - count);
+            }
         }
         if rule["costs"]
             .as_array()

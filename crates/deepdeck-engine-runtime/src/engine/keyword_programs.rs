@@ -962,23 +962,13 @@ fn casualty_minimum_powers(card: &CardDefinition) -> Vec<i32> {
         .collect()
 }
 
-/// `a creature with power N or greater` (CR 702.153a).
-fn casualty_creature_filter(minimum_power: i32) -> Value {
-    json!({
-        "kind": "and",
-        "operands": [
-            { "kind": "cardTypeContains", "value": "Creature" },
-            {
-                "kind": "compare",
-                "left": { "kind": "powerOf", "object": { "kind": "candidate" } },
-                "operator": ">=",
-                "right": { "kind": "integer", "value": minimum_power },
-            },
-        ],
-    })
-}
-
 impl GameEngine {
+    /// `a creature with power N or greater` (CR 702.153a): the type and the
+    /// power the permanent has now (CR 613.1), not the printed ones.
+    fn can_pay_casualty(&self, permanent: &CardInstance, minimum_power: i32) -> bool {
+        self.permanent_is_creature(permanent) && self.current_power(permanent) >= minimum_power
+    }
+
     /// The casting declarations of each casualty instance (CR 702.153a, CR
     /// 601.2b): unpaid, or one distinct creature the caster controls with
     /// enough power, chosen as the spell is cast.
@@ -990,7 +980,6 @@ impl GameEngine {
     ) -> Vec<CastingDeclaration> {
         for (instance, minimum_power) in casualty_minimum_powers(card).into_iter().enumerate() {
             let decision_id = casualty_decision_id(instance);
-            let filter = casualty_creature_filter(minimum_power);
             let candidates = self
                 .state
                 .players
@@ -998,7 +987,7 @@ impl GameEngine {
                 .flat_map(|player| player.battlefield.iter())
                 .filter(|permanent| {
                     permanent.controller == controller_id
-                        && self.permanent_matches_effective_filter(permanent, &filter)
+                        && self.can_pay_casualty(permanent, minimum_power)
                 })
                 .map(|permanent| permanent.instance_id.clone())
                 .collect::<Vec<_>>();
@@ -1067,13 +1056,12 @@ impl GameEngine {
                     "a paid casualty cost sacrifices one creature",
                 ));
             };
-            let filter = casualty_creature_filter(minimum_power);
             let qualifies =
                 self.permanent_position(instance_id)
                     .is_some_and(|(player_index, card_index)| {
                         let permanent = &self.state.players[player_index].battlefield[card_index];
                         permanent.controller == action.player_id
-                            && self.permanent_matches_effective_filter(permanent, &filter)
+                            && self.can_pay_casualty(permanent, minimum_power)
                             && self.permanent_can_be_sacrificed(permanent)
                     });
             if !qualifies || chosen.contains(instance_id) {

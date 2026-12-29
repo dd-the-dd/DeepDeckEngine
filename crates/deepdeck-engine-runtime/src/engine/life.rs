@@ -462,11 +462,56 @@ impl GameEngine {
                 }
             }
         }
+        self.enqueue_life_loss_observers(player_id, amount, None);
+    }
+
+    /// Life a player lost to one damage (CR 120.3a). Damage dealt at the same
+    /// time (one instruction, one combat damage step, CR 510.2) makes the
+    /// player lose its total once: the ruling on Ob Nixilis, Captive Kingpin
+    /// counts three 1/1 creatures' combat damage as a loss of 3 life.
+    /// `first_record` is the log position of the damage.
+    pub(super) fn observe_life_lost_to_damage(
+        &mut self,
+        player_id: &str,
+        amount: i32,
+        first_record: usize,
+    ) {
+        if amount <= 0 {
+            return;
+        }
+        match self.event_batches.current_damage_batch() {
+            Some(batch) => {
+                self.event_batches
+                    .defer_life_loss(batch, player_id, amount, first_record);
+            }
+            None => self.enqueue_life_loss_observers(player_id, amount, Some(first_record)),
+        }
+    }
+
+    /// Publishes the losses of an ended simultaneous damage event.
+    pub(super) fn flush_life_loss_batch(&mut self, batch: u64) {
+        for loss in self.event_batches.take_life_losses(batch) {
+            self.enqueue_life_loss_observers(&loss.player_id, loss.amount, Some(loss.first_record));
+            if self.check_quantity_failure().is_err() {
+                return;
+            }
+        }
+    }
+
+    /// `Whenever ... loses life`, for life lost to an effect or to damage
+    /// (CR 119.3, 120.3a). `first_record` is where the log of a loss made of
+    /// several damage records begins.
+    fn enqueue_life_loss_observers(
+        &mut self,
+        player_id: &str,
+        amount: i32,
+        first_record: Option<usize>,
+    ) {
         if amount > 0 {
             // CR 702.179d: the active player's inherent speed ability
             // (`speed.rs`).
             self.enqueue_speed_trigger(player_id);
-            self.enqueue_life_lost_triggers(player_id, amount);
+            self.enqueue_life_lost_triggers(player_id, amount, first_record);
         }
     }
 }
