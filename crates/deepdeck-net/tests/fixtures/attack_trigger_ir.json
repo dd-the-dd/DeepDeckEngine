@@ -1,0 +1,307 @@
+{
+ "cards": {
+  "Phelia, Exuberant Shepherd": {
+   "name": "Phelia, Exuberant Shepherd",
+   "typeLine": "Legendary Creature — Dog",
+   "manaCost": "{1}{W}",
+   "power": "2",
+   "toughness": "2",
+   "rules": [
+    {
+     "ability": {
+      "kind": "flash"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "excludeSource": true,
+         "kind": "permanents",
+         "where": {
+          "kind": "not",
+          "operand": {
+           "kind": "cardTypeContains",
+           "value": "Land"
+          }
+         }
+        },
+        "id": "targetPermanent",
+        "kind": "chooseTargets",
+        "maximum": 1,
+        "minimum": 0
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "bind": "delayedExiledPermanent",
+       "kind": "exilePermanent",
+       "permanent": {
+        "id": "targetPermanent",
+        "kind": "chosenTarget"
+       }
+      },
+      {
+       "condition": {
+        "binding": "delayedExiledPermanent",
+        "kind": "bindingNotEmpty"
+       },
+       "else": [],
+       "kind": "conditionalEffect",
+       "then": [
+        {
+         "id": "delayedExiledOwner",
+         "kind": "bind",
+         "value": {
+          "kind": "ownerOf",
+          "object": {
+           "binding": "delayedExiledPermanent",
+           "kind": "singleBoundObject"
+          }
+         }
+        },
+        {
+         "captureBindings": [
+          "delayedExiledPermanent",
+          "delayedExiledOwner"
+         ],
+         "controller": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         },
+         "effects": [
+          {
+           "bind": "delayedReturnedPermanent",
+           "cards": {
+            "binding": "delayedExiledPermanent",
+            "kind": "boundObjects"
+           },
+           "from": {
+            "kind": "exile",
+            "player": {
+             "id": "delayedExiledOwner",
+             "kind": "boundValue"
+            }
+           },
+           "kind": "moveCards",
+           "to": {
+            "kind": "battlefield",
+            "player": {
+             "id": "delayedExiledOwner",
+             "kind": "boundValue"
+            },
+            "tapped": false
+           }
+          },
+          {
+           "condition": {
+            "kind": "playersEqual",
+            "left": {
+             "kind": "controllerOf",
+             "object": {
+              "binding": "delayedReturnedPermanent",
+              "kind": "singleBoundObject"
+             }
+            },
+            "right": {
+             "kind": "controllerOf",
+             "object": {
+              "kind": "self"
+             }
+            }
+           },
+           "else": [],
+           "kind": "conditionalEffect",
+           "then": [
+            {
+             "count": {
+              "kind": "integer",
+              "value": 1
+             },
+             "counter": "+1/+1",
+             "kind": "putCounters",
+             "permanent": {
+              "kind": "self"
+             }
+            }
+           ]
+          }
+         ],
+         "kind": "installDelayedStepTrigger",
+         "step": "endStep"
+        }
+       ]
+      }
+     ],
+     "event": {
+      "kind": "declaredAttacker",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Stifle": {
+   "name": "Stifle",
+   "typeLine": "Instant",
+   "manaCost": "{U}",
+   "rules": [
+    {
+     "declaration": {
+      "decisions": [
+       {
+        "candidates": {
+         "kind": "stackItems",
+         "where": {
+          "kind": "or",
+          "operands": [
+           {
+            "kind": "isActivatedAbility"
+           },
+           {
+            "kind": "isTriggeredAbility"
+           }
+          ]
+         }
+        },
+        "id": "targetStackObject",
+        "kind": "chooseTargets",
+        "maximum": 1,
+        "minimum": 1
+       }
+      ],
+      "kind": "castingDeclaration"
+     },
+     "effects": [
+      {
+       "kind": "counterStackObject",
+       "object": {
+        "id": "targetStackObject",
+        "kind": "chosenTarget"
+       }
+      }
+     ],
+     "kind": "spellAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  },
+  "Goblin Guide": {
+   "name": "Goblin Guide",
+   "typeLine": "Creature — Goblin Scout",
+   "manaCost": "{R}",
+   "power": "2",
+   "toughness": "2",
+   "rules": [
+    {
+     "ability": {
+      "kind": "haste"
+     },
+     "kind": "keywordAbility",
+     "source": {
+      "kind": "self"
+     }
+    },
+    {
+     "effects": [
+      {
+       "id": "topCards",
+       "kind": "bind",
+       "performer": {
+        "kind": "triggeringPlayer"
+       },
+       "value": {
+        "count": {
+         "kind": "integer",
+         "value": 1
+        },
+        "kind": "libraryTopCards",
+        "zone": {
+         "kind": "library",
+         "player": {
+          "kind": "controllerOf",
+          "object": {
+           "kind": "self"
+          }
+         }
+        }
+       }
+      },
+      {
+       "cards": {
+        "binding": "topCards",
+        "kind": "boundObjects"
+       },
+       "kind": "revealCards",
+       "performer": {
+        "kind": "triggeringPlayer"
+       }
+      },
+      {
+       "condition": {
+        "kind": "objectMatchesFilter",
+        "object": {
+         "binding": "topCards",
+         "kind": "singleBoundObject"
+        },
+        "where": {
+         "kind": "cardTypeContains",
+         "value": "Land"
+        }
+       },
+       "else": [],
+       "kind": "conditional",
+       "then": [
+        {
+         "cards": {
+          "binding": "topCards",
+          "kind": "boundObjects"
+         },
+         "kind": "moveCards",
+         "performer": {
+          "kind": "triggeringPlayer"
+         },
+         "to": {
+          "kind": "hand",
+          "player": {
+           "kind": "controllerOf",
+           "object": {
+            "kind": "self"
+           }
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "event": {
+      "kind": "declaredAttacker",
+      "object": {
+       "kind": "self"
+      }
+     },
+     "kind": "triggeredAbility",
+     "source": {
+      "kind": "self"
+     }
+    }
+   ]
+  }
+ }
+}

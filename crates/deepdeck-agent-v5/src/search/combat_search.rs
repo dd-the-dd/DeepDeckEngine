@@ -7,7 +7,7 @@ use crate::search::scenarios::{
     Choice, Group, Line, OWN, Scenario, ScenarioSearch, THEIRS, in_time,
 };
 use crate::search::seat::Seat;
-use crate::search::step::Step;
+use crate::search::step::{Step, joined};
 use crate::search::win_share::{Answer, BLOCKED, Event, NATURAL, Reading, WinShare};
 use deepdeck_net::holdings::Holdings;
 use deepdeck_net::pynum::{first_max, pymax};
@@ -97,6 +97,11 @@ trait Declares {
     fn close(&self, raw: &Marking) -> Option<Marking>;
     /// Reads it.
     fn worth(&mut self, steps: &[Step], declared: Marking) -> f64;
+    /// What the declaration of `steps` is worth, `raw` the position before it ends (None: not a legal one).
+    fn value(&mut self, steps: &[Step], raw: &Marking) -> Option<f64> {
+        let declared = self.close(raw)?;
+        Some(self.worth(steps, declared))
+    }
 }
 
 /// Every set of `moves` the net allows from `start`, each once, one a `turn`: the seeds first, then the ones a move
@@ -159,9 +164,7 @@ impl Grown {
             return false;
         }
         e.check();
-        let value = on
-            .close(&raw)
-            .map_or(above, |declared| on.worth(&steps, declared));
+        let value = on.value(&steps, &raw).unwrap_or(above);
         self.ahead.push(Open {
             rank: Rank(-value, self.count),
             steps,
@@ -264,7 +267,7 @@ struct Attack<'a> {
     s: &'a ScenarioSearch,
     e: &'a WinShare,
     root: &'a Marking,
-    passing: Option<Arc<Transition>>,
+    seat: Rc<Seat>,
     full: i64,
     seeds: std::vec::IntoIter<Vec<Step>>,
     sets: &'a mut Vec<Declaration>,
@@ -275,18 +278,24 @@ impl Declares for Attack<'_> {
         self.seeds.next()
     }
     fn close(&self, raw: &Marking) -> Option<Marking> {
-        // (an attack requirement unmet: the net does not let the declaration end)
-        let after = self.e.net.try_fire(raw, self.passing.as_ref()?)?;
-        Some(self.e.net.settle(&after))
+        Some(self.seat.attack_ends(raw).into_iter().next()?.1)
+    }
+    fn value(&mut self, steps: &[Step], raw: &Marking) -> Option<f64> {
+        // (each choice of the triggers is a line of its own: the best one is what the attack is worth)
+        let ends = self.seat.attack_ends(raw);
+        ends.into_iter()
+            .map(|(more, declared)| self.read(steps, &more, declared))
+            .reduce(f64::max)
     }
     fn worth(&mut self, steps: &[Step], declared: Marking) -> f64 {
-        let whole = and(
-            steps,
-            self.passing
-                .as_ref()
-                .expect("a pass that ends the declaration")
-                .id,
-        );
+        self.read(steps, &[], declared)
+    }
+}
+
+impl Attack<'_> {
+    /// Reads the attack of `steps`, ended by the steps `more`.
+    fn read(&mut self, steps: &[Step], more: &[Step], declared: Marking) -> f64 {
+        let whole = joined(steps, more);
         let label = self.e.label(&whole);
         let label = if label.is_empty() {
             "no attack".into()
@@ -633,20 +642,20 @@ impl CombatSearch {
         let seat = e.seat(e.player);
         let theirs = s.answers(e.opponent, root, holdings, &THEIRS);
         let mine = s.answers(e.player, root, None, &OWN);
-        let everybody = seat.all_out_attack(root);
-        let seeds: Vec<Vec<Step>> = everybody
-            .into_iter()
-            .map(|(steps, _)| steps[..steps.len() - 1].to_vec())
-            .collect();
+        let seeds: Vec<Vec<Step>> = if seat.all_out_attack(root).is_empty() {
+            vec![]
+        } else {
+            seat.everybody(root)
+                .into_iter()
+                .map(|(steps, _)| steps)
+                .collect()
+        };
         let first = seeds.len();
         let mut on = Attack {
             s,
             e,
             root,
-            passing: e
-                .net
-                .transitions
-                .get(sym!("pass:{}:declareAttackers", e.player)),
+            seat: seat.clone(),
             full: e.block_sets.get(),
             seeds: seeds.into_iter(),
             sets,

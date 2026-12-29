@@ -1,7 +1,8 @@
 //! Port of `scenarios.py`: my candidate lines, each weighed over the opponent's scenarios, probability x
 //! win share. The Python module's docstring says what a line, a scenario and the order of the work are.
 
-use crate::search::step::Step;
+use crate::search::seat::Seat;
+use crate::search::step::{Step, joined};
 use crate::search::win_share::{
     ATTACK, ATTACKS, Answer, BLOCKED, EPS, MAIN, MODEL, NATURAL, OPEN, Reading, WinShare,
 };
@@ -987,13 +988,21 @@ impl ScenarioSearch {
         }
         if owner == me && index == ATTACKS {
             // the attack is declared already: the line goes on from it
-            if let Some(passing) = net
-                .transitions
-                .get(sym!("pass:{}:declareAttackers", e.player))
-                && let Some(after) = net.try_fire(&current, &passing)
-            {
-                passes.push(Step::new(passing.id));
-                current = net.settle(&after);
+            let ends = e.seat(e.player).attack_ends(&current);
+            if !ends.is_empty() {
+                return ends
+                    .into_iter()
+                    .map(|(more, end)| {
+                        let whole: Vec<Step> =
+                            steps.iter().chain(&passes).cloned().chain(more).collect();
+                        let label = or(e.label(&whole), "pass");
+                        Line {
+                            plays,
+                            walked: walked.clone(),
+                            ..Line::new(whole, end, label)
+                        }
+                    })
+                    .collect();
             }
         }
         let settled = settled && passes.is_empty();
@@ -1011,17 +1020,13 @@ impl ScenarioSearch {
     /// declaration; holding back first.
     fn attacks(&self, marking: &Marking) -> Vec<Move> {
         let e = &*self.e;
-        let net = &e.net;
-        let passing = net
-            .transitions
-            .get(sym!("pass:{}:declareAttackers", e.player));
         let seat = e.seat(e.player);
         let attacks = seat.attack_moves();
         let mut out: Vec<Move> = vec![];
         let mut seen: Set<MarkingKey> = Set::default();
         struct Walk<'a> {
             s: &'a ScenarioSearch,
-            passing: Option<std::sync::Arc<deepdeck_net::Transition>>,
+            seat: &'a Seat,
             attacks: Vec<std::sync::Arc<deepdeck_net::Transition>>,
             out: &'a mut Vec<Move>,
             seen: &'a mut Set<MarkingKey>,
@@ -1029,20 +1034,11 @@ impl ScenarioSearch {
         impl Walk<'_> {
             fn offer(&mut self, steps: &[Step], current: &Marking) {
                 self.s.e.check();
-                let net = &self.s.e.net;
-                // (an attack requirement unmet: not a legal declaration)
-                let Some(passing) = &self.passing else { return };
-                let Some(after) = net.try_fire(current, passing) else {
-                    return;
-                };
-                let declared = net.settle(&after);
-                if self.seen.insert(marking_key(&declared)) {
-                    let steps = steps
-                        .iter()
-                        .cloned()
-                        .chain([Step::new(passing.id)])
-                        .collect();
-                    self.out.push((steps, declared));
+                // (none: an attack requirement unmet, not a legal declaration)
+                for (more, declared) in self.seat.attack_ends(current) {
+                    if self.seen.insert(marking_key(&declared)) {
+                        self.out.push((joined(steps, &more), declared));
+                    }
                 }
             }
             fn walk(&mut self, current: &Marking, first: usize, steps: &[Step]) {
@@ -1063,17 +1059,15 @@ impl ScenarioSearch {
         }
         Walk {
             s: self,
-            passing,
+            seat: &seat,
             attacks: attacks.to_vec(),
             out: &mut out,
             seen: &mut seen,
         }
         .walk(marking, 0, &[]);
-        if self.truncated.get()
-            && let Some(everything) = e.seat(e.player).all_out_attack(marking)
-            && !seen.contains(&marking_key(&everything.1))
-        {
-            out.push(everything);
+        if self.truncated.get() {
+            let everything = seat.all_out_attack(marking).into_iter();
+            out.extend(everything.filter(|(_, end)| !seen.contains(&marking_key(end))));
         }
         out
     }

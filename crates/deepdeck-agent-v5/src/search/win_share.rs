@@ -880,15 +880,12 @@ impl WinShare {
         }
         let mut options: Vec<Moved> = Vec::new();
         if index == ATTACKS {
-            let passing = self
-                .net
-                .transitions
-                .get(sym!("pass:{attacker}:declareAttackers"));
-            if let Some(after) = passing.and_then(|passing| self.net.try_fire(&current, &passing)) {
-                options.push((vec![], self.net.settle(&after)));
+            // (what triggered on an attack already declared resolves as the step ends)
+            for (_, end) in seat.attack_ends(&current) {
+                options.push((vec![], end));
             }
-            if let Some(everything) = if settled {
-                None
+            for everything in if settled {
+                vec![]
             } else {
                 seat.all_out_attack(&current)
             } {

@@ -3828,26 +3828,30 @@ impl TurnTree {
                 }
             }
             if i == ATTACKS {
-                let mut choix = vec![];
-                if let Some(p) = net.transitions.get(sym!("pass:{q}:declareAttackers"))
-                    && let Some(n) = net.try_fire(&m, &p)
-                {
-                    choix.push(net.settle(&n));
-                }
                 let tous = seat.all_out_attack(&m);
-                choix.extend(tous.iter().map(|a| a.1.clone()));
-                if let Some(last) = choix.last().cloned() {
-                    // (to win this turn, all that attacks adds: no other split would do more)
-                    let x = if choix.len() == 1 || self.fonce.get() && mien {
-                        last
-                    } else {
-                        first_max(choix, |x| self.note(root, &self.blocs(q, x, root), q))
-                            .expect("an attack")
-                    };
-                    m = self.combat(q, x, root);
-                    if let Some((steps, _)) = tous.filter(|_| self.fonce.get()) {
-                        self.suite_jouee.borrow_mut().extend(steps);
+                // (to win this turn, all that attacks adds: no other split would do more)
+                let mut choix = if self.fonce.get() && mien && !tous.is_empty() {
+                    vec![]
+                } else {
+                    seat.attack_ends(&m)
+                };
+                let sans = choix.len();
+                choix.extend(tous);
+                let x = if choix.len() == 1 {
+                    Some(0)
+                } else {
+                    first_max(0..choix.len(), |i| {
+                        self.note(root, &self.blocs(q, &choix[*i].1, root), q)
+                    })
+                };
+                if let Some(x) = x {
+                    if self.fonce.get()
+                        && let Some((steps, _)) = choix.get(x.max(sans))
+                    {
+                        self.suite_jouee.borrow_mut().extend(steps.iter().cloned());
                     }
+                    let (_, end) = choix.swap_remove(x);
+                    m = self.combat(q, end, root);
                     continue;
                 }
             } else if self.actif.get() && matches!(step, "upkeep" | "draw" | "end") {
