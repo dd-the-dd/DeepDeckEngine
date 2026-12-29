@@ -29,7 +29,7 @@ impl GameEngine {
                     .enumerate()
                     .map(|(face_index, definition)| {
                         let mut casting_card = (*card).clone();
-                        casting_card.definition = definition;
+                        casting_card.definition = definition.into();
                         (casting_card, *source_zone, Some(face_index), false)
                     })
                     .collect::<Vec<_>>();
@@ -37,7 +37,7 @@ impl GameEngine {
                     && let Some(definition) = fused_split_definition(&card.definition)
                 {
                     let mut casting_card = (*card).clone();
-                    casting_card.definition = definition;
+                    casting_card.definition = definition.into();
                     sources.push((casting_card, *source_zone, None, true));
                 }
                 sources
@@ -232,6 +232,14 @@ impl GameEngine {
                     }),
                 );
             }
+            // A cost paid without mana (Force of Will's exiled card) is known
+            // at once; the payments of a mana cost have to be searched.
+            if action_selection_frame::any_way_proves(self) {
+                prepared_declarations.sort_by_key(|(declaration, _, _)| {
+                    casting_cost::CastingMode::of(&declaration.decisions).base
+                        != casting_cost::CastingBase::Waived
+                });
+            }
             // A modal spell's declarations (Eldrazi Confluence: 774) mostly
             // differ only in targets. The cost query reads the decisions, the
             // caller's adjustments and this card; the payment query reads its
@@ -245,6 +253,13 @@ impl GameEngine {
             for (declaration_index, (mut declaration, route_permission, is_miracle)) in
                 prepared_declarations.into_iter().enumerate()
             {
+                if !action_selection_frame::declaration_open(
+                    self,
+                    &declaration.decisions,
+                    &declaration.targets,
+                ) {
+                    continue;
+                }
                 let permission = route_permission.as_ref();
                 let unconditional_instant_timing = unconditional_instant_timing || is_miracle;
                 if *source_zone == "hand"
@@ -920,6 +935,9 @@ impl GameEngine {
                     attacker_id: None,
                     blocker_id: None,
                 });
+                if action_selection_frame::answered_by(self, actions.last()) {
+                    return Ok(());
+                }
             }
         }
         Ok(())

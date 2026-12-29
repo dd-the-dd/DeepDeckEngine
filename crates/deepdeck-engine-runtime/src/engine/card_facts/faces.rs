@@ -7,8 +7,8 @@ pub(in crate::engine) fn card_instance(
 ) -> CardInstance {
     let mut card = CardInstance {
         instance_id: format!("{player_id}:{}:{index}", definition.id),
-        definition: definition.clone(),
-        printed_definition: Some(definition.clone()),
+        definition: definition.clone().into(),
+        printed_definition: Some(definition.clone().into()),
         owner: player_id.to_string(),
         controller: player_id.to_string(),
         tapped: false,
@@ -87,15 +87,9 @@ pub(in crate::engine) fn apply_card_face(card: &mut CardInstance, face_index: us
             .filter(|rule| !printed.printed_rules().contains(rule))
             .cloned(),
     );
-    if let Some(starting_loyalty) = face["loyalty"]
-        .as_str()
-        .and_then(|value| value.parse::<i32>().ok())
-    {
-        definition.printed_rules_mut().push(json!({
-            "kind": "rulesMarker",
-            "activeFaceIndex": face_index,
-            "startingLoyalty": { "kind": "integer", "value": starting_loyalty },
-        }));
+    if let Some(mut counters) = face_entering_counters(face) {
+        counters["activeFaceIndex"] = Value::from(face_index as u64);
+        definition.printed_rules_mut().push(counters);
     }
     card.definition = definition;
     if face_index == 0 {
@@ -104,6 +98,23 @@ pub(in crate::engine) fn apply_card_face(card: &mut CardInstance, face_index: us
         card.flags.insert("transformed".to_string(), true);
     }
     true
+}
+
+/// The loyalty (CR 306.5b) or defense (CR 310.4b) a face states, as the marker
+/// its permanent reads when it enters.
+fn face_entering_counters(face: &Value) -> Option<Value> {
+    let printed = |field: &str| face[field].as_str().and_then(printed_counter_value);
+    let mut marker = json!({ "kind": "rulesMarker" });
+    if let Some(loyalty) = printed("loyalty") {
+        marker["startingLoyalty"] = loyalty;
+    }
+    if let Some(defense) = printed("defense") {
+        marker["startingDefense"] = defense;
+    }
+    marker
+        .as_object()
+        .is_some_and(|marker| marker.len() > 1)
+        .then_some(marker)
 }
 
 pub(in crate::engine) fn split_face_definitions(card: &CardDefinition) -> Vec<CardDefinition> {
@@ -123,7 +134,9 @@ pub(in crate::engine) fn split_face_definitions(card: &CardDefinition) -> Vec<Ca
             definition.mana_cost = face["manaCost"].as_str().unwrap_or_default().to_string();
             definition.power = face["power"].as_str().map(ToOwned::to_owned);
             definition.toughness = face["toughness"].as_str().map(ToOwned::to_owned);
-            definition.set_printed_rules(face["rules"].as_array()?.clone());
+            let mut rules = face["rules"].as_array()?.clone();
+            rules.extend(face_entering_counters(face));
+            definition.set_printed_rules(rules);
             Some(definition)
         })
         .collect()
@@ -202,6 +215,6 @@ pub(in crate::engine) fn apply_split_face(card: &mut CardInstance, face_index: u
     let Some(definition) = split_face_definitions(&printed).into_iter().nth(face_index) else {
         return false;
     };
-    card.definition = definition;
+    card.definition = definition.into();
     true
 }

@@ -198,7 +198,13 @@ impl<'a> ManaDiscoverySession<'a> {
     ) -> Result<Vec<LegalAction>, EngineError> {
         let declared = self.engine.try_mana_activation_actions_with(
             index,
-            &mut |source| self.mana_choices_for_permanent(source, None, true, true),
+            &mut |source| {
+                if action_selection_frame::mana_source_open(self.engine, source) {
+                    self.mana_choices_for_permanent(source, None, true, true)
+                } else {
+                    Ok(Vec::new())
+                }
+            },
             &mut |rule, controller, source| {
                 self.declarations_for_activated_rule(rule, controller, source)
             },

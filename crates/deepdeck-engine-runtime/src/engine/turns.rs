@@ -1,6 +1,6 @@
-use super::GameEvent;
+use super::SharedGameEvent;
 
-pub(super) fn count_turns_taken(events: &[GameEvent], player_id: &str) -> i32 {
+pub(super) fn count_turns_taken(events: &[SharedGameEvent], player_id: &str) -> i32 {
     events
         .iter()
         .filter(|event| event.kind == "turnStarted")

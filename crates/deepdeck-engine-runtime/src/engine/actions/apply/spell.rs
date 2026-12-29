@@ -53,7 +53,7 @@ impl GameEngine {
             .card_instance_id
             .as_deref()
             .and_then(|instance_id| self.card_outside_battlefield(instance_id))
-            .map(|card| card.definition.clone())
+            .map(|card| card.definition.to_definition())
             .ok_or_else(|| EngineError::new("spell source is no longer available"))?;
         let source_definition =
             adventure::casting_definition(&action.decisions, source_definition)?;
@@ -278,7 +278,8 @@ impl GameEngine {
         {
             card.definition = face_down_creature_definition(
                 card.printed_definition.as_ref().unwrap_or(&card.definition),
-            );
+            )
+            .into();
             card.flags.insert("faceDown".to_string(), true);
         }
         if action
@@ -321,7 +322,8 @@ impl GameEngine {
         }
         // CR 716.3b: on the stack, only the Adventure's characteristics.
         card.definition =
-            adventure::casting_definition(&action.decisions, card.definition.clone())?;
+            adventure::casting_definition(&action.decisions, card.definition.to_definition())?
+                .into();
         keyword_programs::apply_transformed_cast(&action.decisions, &mut card)?;
         if action
             .decisions
@@ -332,7 +334,8 @@ impl GameEngine {
             card.definition = fused_split_definition(
                 card.printed_definition.as_ref().unwrap_or(&card.definition),
             )
-            .ok_or_else(|| EngineError::new("split card can no longer be fused"))?;
+            .ok_or_else(|| EngineError::new("split card can no longer be fused"))?
+            .into();
         }
         card.definition
             .printed_rules_mut()

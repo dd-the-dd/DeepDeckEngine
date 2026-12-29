@@ -276,6 +276,7 @@ fn human_request(setup: GameSetup, seed: u64) -> CreateGameSessionRequest {
         best_of: None,
         combat_declaration_revision_player_ids: None,
         hold_priority_player_ids: Vec::new(),
+        playable_card_player_ids: Vec::new(),
         human_player_ids: setup
             .players
             .iter()
@@ -325,6 +326,8 @@ fn submit(
                 card_instance_ids: None,
                 card_name: None,
                 decision_id: decision(view).id.clone(),
+                open: None,
+                close: false,
                 number_value: None,
                 revision: view.revision,
             },
@@ -405,6 +408,8 @@ fn session_moves_starfield_shepherds_selected_card_to_hand() {
                 card_instance_ids: Some(vec![candidate.clone()]),
                 card_name: None,
                 decision_id: decision(&view).id.clone(),
+                open: None,
+                close: false,
                 number_value: None,
                 revision: view.revision,
             },

@@ -3,6 +3,8 @@
 //! activations. Gross preview output is not treated as spendable net mana.
 use super::*;
 
+mod arithmetic;
+
 pub(super) struct OrderedManaChoice {
     pub source_id: String,
     pub choice: ManaChoice,
@@ -77,6 +79,28 @@ thread_local! {
 #[cfg(test)]
 pub(super) fn projected_mana_worlds() -> usize {
     PROJECTED_MANA_WORLDS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+thread_local! {
+    static DERIVED_MANA_WORLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static DERIVATION_CHECKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn derivation_is_checked() -> bool {
+    DERIVATION_CHECKED.with(std::cell::Cell::get)
+}
+
+/// Runs `search` with every projection derived from its parent's compared to
+/// the direct one, and returns how many were.
+#[cfg(test)]
+pub(super) fn check_derived_projections(search: impl FnOnce()) -> usize {
+    DERIVED_MANA_WORLDS.with(|count| count.set(0));
+    DERIVATION_CHECKED.with(|checked| checked.set(true));
+    search();
+    DERIVATION_CHECKED.with(|checked| checked.set(false));
+    DERIVED_MANA_WORLDS.with(std::cell::Cell::get)
 }
 
 /// The worlds after each activation of the current search path, so a
@@ -743,28 +767,7 @@ impl GameEngine {
             // An unsupported producer is the search's to report. A plan
             // admits every spend restriction, so it does not depend on the
             // payment and one discovery frame reads it once per source.
-            let cached = memo.and_then(|memo| {
-                memo.borrow()
-                    .root_plans
-                    .get(&(player_index, permanent.instance_id.clone()))
-                    .cloned()
-            });
-            let plan = match cached {
-                Some(plan) => plan,
-                None => {
-                    let plan = self
-                        .ordered_mana_activation_plan(permanent, None, &context)
-                        .ok()
-                        .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices);
-                    if let Some(memo) = memo {
-                        memo.borrow_mut()
-                            .root_plans
-                            .insert((player_index, permanent.instance_id.clone()), plan.clone());
-                    }
-                    plan
-                }
-            };
-            let Some(plan) = plan else {
+            let Some(plan) = self.root_mana_plan(player_index, permanent, &context, memo) else {
                 return false;
             };
             for choice in plan {
@@ -819,6 +822,29 @@ impl GameEngine {
         )
     }
 
+    /// The producer plan of one source in the state itself, `None` when it
+    /// fails.
+    fn root_mana_plan(
+        &self,
+        player_index: usize,
+        permanent: &CardInstance,
+        context: &mana_projection_context::ManaProjectionContext<'_>,
+        memo: Option<&std::cell::RefCell<OrderedProjectionMemo>>,
+    ) -> Option<Vec<ManaChoice>> {
+        let key = (player_index, permanent.instance_id.clone());
+        let cached = memo.and_then(|memo| memo.borrow().root_plans.get(&key).cloned());
+        cached.unwrap_or_else(|| {
+            let plan = self
+                .ordered_mana_activation_plan(permanent, None, context)
+                .ok()
+                .map(mana_checked_discovery::CheckedManaActivationPlan::into_activation_choices);
+            if let Some(memo) = memo {
+                memo.borrow_mut().root_plans.insert(key, plan.clone());
+            }
+            plan
+        })
+    }
+
     pub(super) fn project_ordered_mana_prefix(
         &self,
         player_index: usize,
@@ -848,11 +874,35 @@ impl GameEngine {
         let projection = match cached {
             Some(projection) => projection,
             None => {
+                let parent = match prefix.split_last() {
+                    Some((_, before)) => {
+                        let parent = ordered_prefix_key(player_index, before)?;
+                        memo.borrow().projections.get(&parent).cloned().flatten()
+                    }
+                    None => None,
+                };
                 let shadow = self.ordered_prefix_world(player_index, prefix, cache)?;
-                let projection = shadow
-                    .project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
-                    .ok()
-                    .map(std::rc::Rc::new);
+                let after_tap = parent
+                    .as_deref()
+                    .zip(prefix.last())
+                    .and_then(|(parent, tap)| {
+                        shadow.projection_after_tap(player_index, parent, tap)
+                    });
+                #[cfg(test)]
+                if let Some(derived) = after_tap.as_ref().filter(|_| derivation_is_checked()) {
+                    let direct = shadow
+                        .project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
+                        .expect("a derived world is projectable");
+                    assert_eq!(derived.comparable(), direct.comparable());
+                    DERIVED_MANA_WORLDS.with(|count| count.set(count.get() + 1));
+                }
+                let projection = match after_tap {
+                    Some(projection) => Some(projection),
+                    None => shadow
+                        .project_ordered_mana_world_for(player_index, &BTreeSet::new(), false)
+                        .ok(),
+                }
+                .map(std::rc::Rc::new);
                 let mut memo = memo.borrow_mut();
                 // A search that exhausts its budget must not hold its whole
                 // tree for the rest of the frame.
@@ -870,6 +920,129 @@ impl GameEngine {
                 .ordered_prefix_world(player_index, prefix, cache)?
                 .project_ordered_mana_world_directly(player_index, &spending),
         }
+    }
+
+    /// The projection of `self`, the world `tap` makes of the one `parent`
+    /// projects, without reading every producer again. A commuting producer
+    /// only taps its source and adds its mana (`FixedProduction::Commuting`):
+    /// in a closed world of fixed producers, every other source keeps the
+    /// activations and outputs it had, except that the mana added may now pay
+    /// a filter's cost, so the filters alone are read again. `None` when the
+    /// whole world must be.
+    fn projection_after_tap(
+        &self,
+        player_index: usize,
+        parent: &OrderedWorldProjection,
+        tap: &ManaActivation,
+    ) -> Option<OrderedWorldProjection> {
+        let tapped = tap.source_id.as_str();
+        let declaration = tap.declaration.as_deref()?;
+        let choices = parent
+            .entries
+            .iter()
+            .map(|entry| match entry {
+                ProjectedManaEntry::Choice {
+                    source_id,
+                    declaration,
+                    commuting_rank,
+                    ..
+                } => Some((source_id, declaration, commuting_rank)),
+                ProjectedManaEntry::Deferred { .. } | ProjectedManaEntry::Failed { .. } => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let commutes = choices.iter().any(|(source_id, declared, rank)| {
+            source_id.as_str() == tapped && rank.is_some() && *declared == declaration
+        });
+        if !commutes
+            || !parent.fixed_world
+            || !parent.tapping_is_neutral
+            || !parent.source_failures.is_empty()
+            || !parent.open_producers.is_empty()
+            || parent
+                .planned_outputs
+                .iter()
+                .any(|output| output.source_id == tapped && !output.taps_source)
+        {
+            return None;
+        }
+        let player = self.state.players.get(player_index)?;
+        let filters = parent
+            .planned_outputs
+            .iter()
+            .filter(|output| output.pays_mana && output.source_id != tapped)
+            .map(|output| output.source_id.as_str())
+            .collect::<BTreeSet<_>>();
+        let mut read_again = Vec::new();
+        if !filters.is_empty() {
+            let others = player
+                .battlefield
+                .iter()
+                .map(|permanent| &permanent.instance_id)
+                .filter(|id| !filters.contains(id.as_str()))
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            let projection = self
+                .project_ordered_mana_world_for(player_index, &others, false)
+                .ok()?;
+            if !projection.source_failures.is_empty() {
+                return None;
+            }
+            read_again = projection.entries;
+        }
+        let position = player
+            .battlefield
+            .iter()
+            .enumerate()
+            .map(|(index, permanent)| (permanent.instance_id.as_str(), index))
+            .collect::<BTreeMap<_, _>>();
+        let mut entries = parent
+            .entries
+            .iter()
+            .filter(|entry| entry.source_id() != tapped && !filters.contains(entry.source_id()))
+            .cloned()
+            .chain(read_again)
+            .collect::<Vec<_>>();
+        // Battlefield order, and each source's own order within it.
+        entries.sort_by_key(|entry| position.get(entry.source_id()).copied());
+        Some(OrderedWorldProjection {
+            pool: player.mana_pool.clone(),
+            life: player.life,
+            fixed_world: true,
+            tapping_is_neutral: true,
+            source_failures: Vec::new(),
+            entries,
+            open_producers: Vec::new(),
+            planned_outputs: parent
+                .planned_outputs
+                .iter()
+                .filter(|output| output.source_id != tapped)
+                .cloned()
+                .collect(),
+        })
+    }
+
+    /// Whether nothing on the battlefield reads that a permanent is tapped.
+    fn tapping_is_neutral(&self) -> bool {
+        fn reads_tapping(value: &Value) -> bool {
+            let names = |text: &str| text.to_ascii_lowercase().contains("tapped");
+            match value {
+                Value::String(text) => names(text),
+                Value::Array(values) => values.iter().any(reads_tapping),
+                Value::Object(fields) => fields
+                    .iter()
+                    .any(|(key, value)| names(key) || (key != "text" && reads_tapping(value))),
+                _ => false,
+            }
+        }
+        !self.state.rule_modifiers.iter().any(reads_tapping)
+            && self
+                .state
+                .players
+                .iter()
+                .flat_map(|player| &player.battlefield)
+                .flat_map(|permanent| permanent.definition.printed_rules())
+                .filter(|rule| value_kind(rule) == Some("staticAbility"))
+                .all(|rule| !reads_tapping(rule))
     }
 
     /// `self` after the prefix's activations, built from the longest
@@ -1066,6 +1239,8 @@ impl GameEngine {
                     source_id: permanent.instance_id.clone(),
                     spent: mana_payment::mana_units_spent(&choice.activation_requirement),
                     pays_life: choice.life_cost > 0,
+                    pays_mana: !choice.activation_requirement.is_empty(),
+                    taps_source: choice_taps_its_source(choice, permanent),
                     cost_tier: mana_payment::mana_cost_tier(
                         choice,
                         automatically_pure(choice, permanent),
@@ -1080,6 +1255,7 @@ impl GameEngine {
             pool: player.mana_pool.clone(),
             life: player.life,
             fixed_world: fixed_world.is_some(),
+            tapping_is_neutral: fixed_world.is_some() && shadow.tapping_is_neutral(),
             source_failures,
             entries,
             open_producers,
@@ -1320,21 +1496,25 @@ impl GameEngine {
 }
 
 /// An output of a permanent's producer plan, declared or not.
+#[derive(Clone, Debug)]
 struct PlannedOutput {
     source_id: String,
     symbols: Vec<String>,
     spend_restriction: Option<Value>,
     spent: usize,
     pays_life: bool,
+    /// Its activation pays mana, Phyrexian mana included.
+    pays_mana: bool,
+    taps_source: bool,
     cost_tier: u8,
 }
 
 /// The payment an ordered projection is read for.
 pub(super) struct OrderedSpending<'s> {
-    excluded_sources: &'s BTreeSet<String>,
-    spending_card: Option<&'s CardDefinition>,
-    ability_source: Option<&'s CardDefinition>,
-    spending_source_zone: Option<&'s str>,
+    pub(super) excluded_sources: &'s BTreeSet<String>,
+    pub(super) spending_card: Option<&'s CardDefinition>,
+    pub(super) ability_source: Option<&'s CardDefinition>,
+    pub(super) spending_source_zone: Option<&'s str>,
 }
 
 /// How many projected worlds one discovery frame keeps.
@@ -1349,6 +1529,9 @@ pub(super) struct OrderedProjectionMemo {
     /// Each source's producer plan in the state itself (`None` when it
     /// fails), keyed by player and source.
     root_plans: BTreeMap<(usize, String), Option<Vec<ManaChoice>>>,
+    /// The producers of the state itself, by player, as counted without a copy
+    /// of the game (`None`: they cannot be).
+    counted: BTreeMap<usize, Option<std::rc::Rc<arithmetic::CountedMana>>>,
     /// Each payment (ordered or not) searched in the state itself.
     payments: BTreeMap<OrderedPaymentKey, Result<Option<ManaPayment>, EngineError>>,
 }
@@ -1424,6 +1607,7 @@ fn ordered_prefix_key(
     Ok((player_index, declarations))
 }
 
+#[derive(Clone, Debug)]
 enum ProjectedManaEntry {
     Choice {
         source_id: String,
@@ -1460,6 +1644,9 @@ pub(super) struct OrderedWorldProjection {
     pool: Vec<FloatingMana>,
     life: i32,
     fixed_world: bool,
+    /// Whether no effect in force reads that a permanent is tapped (read in a
+    /// fixed world only).
+    tapping_is_neutral: bool,
     /// Sources whose producer plan failed, in battlefield order.
     source_failures: Vec<(String, EngineError)>,
     entries: Vec<ProjectedManaEntry>,
@@ -1468,6 +1655,42 @@ pub(super) struct OrderedWorldProjection {
     open_producers: Vec<String>,
     /// Every output the player's plans may still make (in a fixed world).
     planned_outputs: Vec<PlannedOutput>,
+}
+
+#[cfg(test)]
+impl OrderedWorldProjection {
+    /// Everything a payment reads of it. A symmetry label only tells which
+    /// entries are alike.
+    fn comparable(&self) -> String {
+        let label = |entry: &ProjectedManaEntry| match entry {
+            ProjectedManaEntry::Choice { symmetry, .. } => symmetry.clone(),
+            _ => None,
+        };
+        let labels = self.entries.iter().map(label).collect::<Vec<_>>();
+        let entries = self
+            .entries
+            .iter()
+            .map(|entry| {
+                let alike = |known: &Option<String>| known.is_some() && *known == label(entry);
+                let first = labels.iter().position(alike);
+                // A label no other entry carries is no label.
+                let shared = labels.iter().filter(|known| alike(known)).count() > 1;
+                let mut entry = entry.clone();
+                if let ProjectedManaEntry::Choice { symmetry, .. } = &mut entry {
+                    *symmetry = first.filter(|_| shared).map(|first| first.to_string());
+                }
+                entry
+            })
+            .collect::<Vec<_>>();
+        format!(
+            "{:#?}",
+            (
+                (&self.pool, self.life, self.fixed_world),
+                (self.tapping_is_neutral, &self.source_failures),
+                (entries, &self.open_producers, &self.planned_outputs),
+            )
+        )
+    }
 }
 
 impl OrderedWorldProjection {

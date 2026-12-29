@@ -271,7 +271,7 @@ impl GameEngine {
                 graveyard
                     .iter()
                     .find(|card| card.instance_id == *instance_id)
-                    .map(|card| &card.definition)
+                    .map(|card| &*card.definition)
             }),
         )
     }

@@ -3,7 +3,8 @@
 //! `PlayersComparedWithController`, `PlayersAtExtremum`).
 use super::super::*;
 use super::{
-    ability_digest, origin_partition_binding, record_origin_partition, resolution_record_supported,
+    ability_digest, add_announced_choices, origin_partition_binding, record_origin_partition,
+    resolution_record_supported,
 };
 
 fn definition(id: &str, type_line: &str, power: Option<&str>) -> CardDefinition {
@@ -498,4 +499,32 @@ fn an_exile_records_one_part_per_origin_zone_even_when_empty() {
     assert_eq!(part("library"), vec!["deep".to_string()]);
     assert!(part("battlefield").is_empty());
     assert!(part("exile").is_empty());
+}
+
+#[test]
+fn an_ability_event_names_the_targets_and_modes_announced_with_it() {
+    let mut detail = json!({ "stackId": "stack:1" });
+    let none = BTreeMap::new();
+    add_announced_choices(&mut detail, &none, &BTreeMap::new());
+    assert_eq!(detail, json!({ "stackId": "stack:1" }));
+
+    let targets = BTreeMap::from([(
+        "targetPlayer".to_string(),
+        TargetRef::Player {
+            player_id: "player-2".to_string(),
+        },
+    )]);
+    let decisions = BTreeMap::from([
+        ("chosenModes".to_string(), json!(["mode2"])),
+        ("manaPayment".to_string(), json!(["not public words"])),
+    ]);
+    add_announced_choices(&mut detail, &targets, &decisions);
+    assert_eq!(
+        detail,
+        json!({
+            "stackId": "stack:1",
+            "targets": { "targetPlayer": { "player": { "playerId": "player-2" } } },
+            "modes": ["mode2"],
+        })
+    );
 }

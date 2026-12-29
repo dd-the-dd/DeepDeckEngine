@@ -645,8 +645,8 @@ impl GameEngine {
         );
         let mut token = CardInstance {
             instance_id,
-            printed_definition: Some(definition.clone()),
-            definition,
+            printed_definition: Some(definition.clone().into()),
+            definition: definition.into(),
             owner: owner_id.to_string(),
             controller: owner_id.to_string(),
             tapped: false,

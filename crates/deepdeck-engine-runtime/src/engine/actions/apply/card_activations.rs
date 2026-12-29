@@ -431,17 +431,23 @@ impl GameEngine {
                 engine.enqueue_permanent_tapped_triggers(&source);
             }
             engine.drain_linked_exile_returns(provider)?;
+            let mut activation_detail = json!({
+                "cardName": source.definition.name,
+                "objectKind": "activatedAbility",
+                "sourceZone": zone_name,
+                "stackId": stack_id,
+                "abilityDigest": resolution_records::ability_digest(&rule),
+            });
+            resolution_records::add_announced_choices(
+                &mut activation_detail,
+                &stack_targets,
+                &action.decisions,
+            );
             engine.record_event(
                 "activatedAbilityPutOnStack",
                 Some(action.player_id.clone()),
                 Some(source.instance_id.clone()),
-                json!({
-                    "cardName": source.definition.name,
-                    "objectKind": "activatedAbility",
-                    "sourceZone": zone_name,
-                    "stackId": stack_id,
-                    "abilityDigest": resolution_records::ability_digest(&rule),
-                }),
+                activation_detail,
             );
             engine.enqueue_nonmana_ability_activated_triggers(&action.player_id, &stack_id);
             engine.publish_committed_crime(&stack_id, &stack_targets);

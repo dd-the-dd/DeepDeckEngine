@@ -73,7 +73,7 @@
           {
             "id": "gy-artifact-creature",
             "name": "Graveyard Construct",
-            "typeLine": "Artifact Creature - Construct"
+            "typeLine": "Artifact Creature - Construct", "power": "2", "toughness": "2"
           },
           {
             "id": "gy-second-land",

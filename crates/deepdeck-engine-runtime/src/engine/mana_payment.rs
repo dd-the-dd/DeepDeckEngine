@@ -796,8 +796,21 @@ impl GameEngine {
             // fixed-output producers, at most once per source. A pass limited
             // to cheaper cost tiers only reaches its admitted producers; it
             // records the skipped ones so the next pass still runs.
-            if state.closed_production
-                && closed_production_cannot_pay(
+            let leaves_costlier_producers = state
+                .choices
+                .iter()
+                .map(|option| option.cost_tier)
+                .chain(state.dormant_outputs.iter().map(|output| output.cost_tier))
+                .any(|tier| tier > max_tier);
+            let spent_units = |spent: usize| if state.every_unit_spendable { spent } else { 0 };
+            let choice_output = |option: &mana_postcost_ordered::OrderedManaChoice| {
+                spent_units(mana_units_spent(&option.choice.activation_requirement))
+            };
+            // Whether no continuation pays, given that the next activation is
+            // `next` (`None`: any). Its source then makes that output only.
+            let cannot_pay = |next: Option<&mana_postcost_ordered::OrderedManaChoice>| {
+                let other = |source: &str| next.is_none_or(|next| next.source_id != source);
+                closed_production_cannot_pay(
                     requirement,
                     state
                         .available_mana
@@ -806,49 +819,52 @@ impl GameEngine {
                     state
                         .choices
                         .iter()
-                        .filter(|option| {
-                            option.spendable_symbols > 0 && option.cost_tier <= max_tier
-                        })
+                        .filter(|option| option.cost_tier <= max_tier && other(&option.source_id))
+                        .chain(next)
+                        .filter(|option| option.spendable_symbols > 0)
                         .map(|option| {
                             (
                                 option.source_id.as_str(),
                                 option.choice.symbols.as_slice(),
-                                mana_units_spent(&option.choice.activation_requirement),
+                                choice_output(option),
                             )
                         })
                         .chain(
                             state
                                 .dormant_outputs
                                 .iter()
-                                .filter(|output| output.cost_tier <= max_tier)
+                                .filter(|output| {
+                                    output.cost_tier <= max_tier && other(&output.source_id)
+                                })
                                 .map(|output| {
                                     (
                                         output.source_id.as_str(),
                                         output.symbols.as_slice(),
-                                        output.spent,
+                                        spent_units(output.spent),
                                     )
                                 }),
-                        )
-                        .map(|(source, symbols, spent)| {
-                            let spent = if state.every_unit_spendable { spent } else { 0 };
-                            (source, symbols, spent)
-                        }),
+                        ),
                 )
-            {
-                if state
-                    .choices
-                    .iter()
-                    .map(|option| option.cost_tier)
-                    .chain(state.dormant_outputs.iter().map(|output| output.cost_tier))
-                    .any(|tier| tier > max_tier)
-                {
-                    *skipped = true;
-                }
+            };
+            if state.closed_production && cannot_pay(None) {
+                *skipped |= leaves_costlier_producers;
                 if let Some(world) = world {
                     failed.record(world);
                 }
                 return Ok(None);
             }
+            // An activation after which nothing pays (a filter's {W} when
+            // the cost needs its {U}) is known from this world: the world it
+            // leads to is not projected.
+            let hopeless = state
+                .choices
+                .iter()
+                .map(|option| {
+                    state.closed_production
+                        && option.cost_tier <= max_tier
+                        && cannot_pay(Some(option))
+                })
+                .collect::<Vec<_>>();
             if prefix.len() >= MAX_ACTIVATIONS {
                 return Err(EngineError::new(
                     "ordered mana payment search exceeded its activation depth",
@@ -856,9 +872,13 @@ impl GameEngine {
             }
             let last_rank = ranks.last().copied().flatten();
             let mut failed_twins = BTreeSet::new();
-            for option in state.choices {
+            for (option, hopeless) in state.choices.into_iter().zip(hopeless) {
                 if option.cost_tier > max_tier {
                     *skipped = true;
+                    continue;
+                }
+                if hopeless {
+                    *skipped |= leaves_costlier_producers;
                     continue;
                 }
                 // Commuting activations are explored in battlefield order

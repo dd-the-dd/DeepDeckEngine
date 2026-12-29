@@ -128,7 +128,7 @@ impl GameEngine {
         })?;
         let card_id = link["cardInstanceId"].as_str()?;
         match self.card_outside_battlefield(card_id) {
-            Some(card) => Some(card.definition.clone()),
+            Some(card) => Some(card.definition.to_definition()),
             None => serde_json::from_value(link["lastKnownDefinition"].clone()).ok(),
         }
     }

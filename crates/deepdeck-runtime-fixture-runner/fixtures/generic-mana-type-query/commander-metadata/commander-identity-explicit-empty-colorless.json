@@ -42,6 +42,8 @@
             "id": "red-blue-commander",
             "name": "Colorless Commander",
             "typeLine": "Legendary Creature",
+            "power": "2",
+            "toughness": "2",
             "manaCost": "{4}",
             "isCommander": true,
             "rules": [

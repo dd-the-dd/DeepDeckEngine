@@ -522,3 +522,152 @@ fn closed_production_bound_counts_a_filter_net_of_the_mana_it_spends() {
     assert!(!cannot_pay("{1}{G}"));
     assert!(cannot_pay("{2}{G}"));
 }
+
+/// One source of a small model world: it makes one of its outputs, once,
+/// after spending that many units of the pool, first units first.
+type ModelSource = Vec<(usize, Vec<String>)>;
+
+/// The payment the search finds in the model, and how many worlds it read.
+/// Out of closed production it reads every world: no bound applies.
+fn model_payment(
+    sources: &[ModelSource],
+    cost: &str,
+    closed: bool,
+) -> (
+    Result<Option<Vec<(String, Vec<String>)>>, EngineError>,
+    usize,
+) {
+    let mut worlds = 0;
+    let tier = |spent: usize| if spent > 0 { 2 } else { 0 };
+    let mut project = |prefix: &[ManaActivation]| {
+        worlds += 1;
+        let mut pool = Vec::<String>::new();
+        for activation in prefix {
+            pool.drain(..mana_units_spent(&activation.activation_requirement));
+            pool.extend(activation.symbols.iter().cloned());
+        }
+        let unused = sources
+            .iter()
+            .enumerate()
+            .map(|(index, outputs)| (format!("source-{index}"), outputs))
+            .filter(|(id, _)| prefix.iter().all(|done| done.source_id != *id))
+            .collect::<Vec<_>>();
+        let mut choices = Vec::new();
+        let mut dormant_outputs = Vec::new();
+        for (id, outputs) in unused {
+            for (spent, symbols) in outputs {
+                if *spent > 0 {
+                    dormant_outputs.push(super::mana_postcost_ordered::DormantOutput {
+                        source_id: id.clone(),
+                        symbols: symbols.clone(),
+                        spent: *spent,
+                        cost_tier: tier(*spent),
+                    });
+                }
+                if *spent <= pool.len() {
+                    let symbols = symbols.iter().map(String::as_str).collect::<Vec<_>>();
+                    let mut choice = option(&id, &symbols);
+                    choice.choice.activation_requirement = requirement(&"{1}".repeat(*spent));
+                    choice.cost_tier = tier(*spent);
+                    choices.push(choice);
+                }
+            }
+        }
+        let units = pool
+            .iter()
+            .enumerate()
+            .map(|(index, symbol)| (index, symbol.as_str(), false))
+            .collect::<Vec<_>>();
+        let mut state = world(&units, choices);
+        state.pool_key = pool.join(",");
+        state.closed_production = closed;
+        state.dormant_outputs = dormant_outputs;
+        Ok(state)
+    };
+    let payment = GameEngine::try_plan_ordered_mana_requirement(&requirement(cost), &mut project);
+    let activations = payment.map(|payment| {
+        payment.map(|payment| {
+            payment
+                .activations
+                .into_iter()
+                .map(|activation| (activation.source_id, activation.symbols))
+                .collect()
+        })
+    });
+    (activations, worlds)
+}
+
+fn outputs(outputs: &[(usize, &str)]) -> ModelSource {
+    outputs
+        .iter()
+        .map(|(spent, symbols)| (*spent, symbols.chars().map(String::from).collect()))
+        .collect()
+}
+
+/// Force of Negation from two Planar Nexuses and three Eldrazi Scions: each
+/// Nexus must turn a Scion's mana blue. The search read 64 worlds, most of
+/// them after a Nexus had made a color the cost has no use for.
+#[test]
+fn an_activation_after_which_nothing_pays_is_not_projected() {
+    let nexus = outputs(&[(0, "C"), (1, "W"), (1, "U"), (1, "B"), (1, "R"), (1, "G")]);
+    let scion = outputs(&[(0, "C")]);
+    let sources = [nexus.clone(), nexus, scion.clone(), scion.clone(), scion];
+    let (payment, worlds) = model_payment(&sources, "{1}{U}{U}", true);
+    let (every, every_world) = model_payment(&sources, "{1}{U}{U}", false);
+    assert_eq!(payment, every);
+    assert_eq!(payment.unwrap().unwrap().len(), 5);
+    assert!(worlds * 4 < every_world, "{worlds} worlds of {every_world}");
+}
+
+/// Whatever the sources and the cost, leaving out the hopeless activations
+/// changes neither whether the cost is payable nor the payment found.
+#[test]
+fn hopeless_activations_never_hide_or_change_a_payment() {
+    let kinds = [
+        outputs(&[(0, "C")]),
+        outputs(&[(0, "CC")]),
+        outputs(&[(0, "U")]),
+        outputs(&[(0, "U"), (0, "G")]),
+        outputs(&[(0, "C"), (1, "U"), (1, "G")]),
+        outputs(&[(1, "U"), (1, "R")]),
+        outputs(&[(1, "UG")]),
+        outputs(&[(2, "UUG")]),
+    ];
+    let costs = [
+        "{U}",
+        "{1}{U}",
+        "{U}{U}",
+        "{1}{U}{G}",
+        "{3}",
+        "{2}{U}",
+        "{R}{U}",
+    ];
+    let mut random = 20_261_228_u64;
+    let mut next = |bound: usize| {
+        random = random
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        usize::try_from(random >> 33).unwrap() % bound
+    };
+    let (mut paid, mut unpaid, mut read, mut would_read) = (0, 0, 0, 0);
+    for _ in 0..600 {
+        let sources = (0..=next(4))
+            .map(|_| kinds[next(kinds.len())].clone())
+            .collect::<Vec<_>>();
+        let cost = costs[next(costs.len())];
+        let (every, every_world) = model_payment(&sources, cost, false);
+        // Beyond its budget the unbounded search answers nothing.
+        let Ok(every) = every else { continue };
+        let (bounded, worlds) = model_payment(&sources, cost, true);
+        assert_eq!(bounded.unwrap(), every, "{cost} from {sources:?}");
+        if every.is_some() {
+            paid += 1
+        } else {
+            unpaid += 1
+        }
+        read += worlds;
+        would_read += every_world;
+    }
+    assert!(paid > 50 && unpaid > 50, "{paid} paid, {unpaid} not");
+    assert!(read * 2 < would_read, "{read} worlds of {would_read}");
+}

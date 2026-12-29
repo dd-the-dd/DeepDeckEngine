@@ -769,7 +769,7 @@ impl GameEngine {
                 .to_string();
             let source = CardInstance {
                 instance_id: source_id.clone(),
-                definition,
+                definition: definition.into(),
                 printed_definition: None,
                 owner: player_id.clone(),
                 controller: player_id.clone(),

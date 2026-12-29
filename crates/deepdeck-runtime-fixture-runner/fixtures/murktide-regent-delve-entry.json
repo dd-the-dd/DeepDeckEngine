@@ -75,7 +75,7 @@
         "graveyard": [
           { "id": "delve-instant", "name": "Delve Instant", "typeLine": "Instant" },
           { "id": "delve-sorcery", "name": "Delve Sorcery", "typeLine": "Sorcery" },
-          { "id": "delve-creature", "name": "Delve Creature", "typeLine": "Creature" }
+          { "id": "delve-creature", "name": "Delve Creature", "typeLine": "Creature", "power": "2", "toughness": "2" }
         ]
       },
       { "id": "player-1", "name": "Opponent" }

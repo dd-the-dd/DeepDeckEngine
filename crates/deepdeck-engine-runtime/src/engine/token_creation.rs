@@ -263,7 +263,8 @@ impl GameEngine {
                         .and_then(|definition| definition.toughness.clone())
                 }),
                 rules: token_rules,
-            },
+            }
+            .into(),
             printed_definition: None,
             owner: token_controller.clone(),
             controller: token_controller.clone(),
@@ -487,7 +488,7 @@ impl GameEngine {
         definition
             .printed_rules_mut()
             .retain(|rule| !Self::is_resolved_characteristic_marker(rule));
-        definition
+        definition.into()
     }
 
     /// CR 707.9d: a copy exception that provides a specific value for a
@@ -751,8 +752,8 @@ impl GameEngine {
             );
             let mut created = CardInstance {
                 instance_id: instance_id.clone(),
-                printed_definition: Some(definition.clone()),
-                definition: definition.clone(),
+                printed_definition: Some(definition.clone().into()),
+                definition: definition.clone().into(),
                 owner: token_controller.clone(),
                 controller: token_controller.clone(),
                 tapped,

@@ -444,13 +444,13 @@ impl GameEngine {
             return Some(&self.state.players[player_index].battlefield[card_index].definition);
         }
         self.card_outside_battlefield(instance_id)
-            .map(|card| &card.definition)
+            .map(|card| &*card.definition)
             .or_else(|| {
                 self.state
                     .stack
                     .iter()
                     .find(|object| object.card.instance_id == instance_id)
-                    .map(|object| &object.card.definition)
+                    .map(|object| &*object.card.definition)
             })
     }
 
@@ -499,7 +499,7 @@ impl GameEngine {
         let definition = self.event_object_definition(instance_id).or_else(|| {
             resolving
                 .filter(|card| card.instance_id == instance_id)
-                .map(|card| &card.definition)
+                .map(|card| &*card.definition)
         })?;
         Some(matches_card_filter(definition, filter))
     }
@@ -815,7 +815,7 @@ impl GameEngine {
         if !card.flags.get("wasCast").copied().unwrap_or(false) {
             return None;
         }
-        self.state.events.iter().rev().find(|event| {
+        self.events_latest_first().find(|event| {
             event.kind == "spellCast"
                 && event.card_instance_id.as_deref() == Some(card.instance_id.as_str())
         })
@@ -829,7 +829,7 @@ impl GameEngine {
     pub(super) fn current_object_first_record(&self, card: &CardInstance) -> Option<usize> {
         self.own_cast_record(card)
             .or_else(|| {
-                self.state.events.iter().rev().find(|event| {
+                self.events_latest_first().find(|event| {
                     event.kind == "permanentEnteredBattlefield"
                         && event.card_instance_id.as_deref() == Some(card.instance_id.as_str())
                 })
@@ -839,9 +839,13 @@ impl GameEngine {
 
     /// The cast record of the stack object `stack_id`.
     pub(super) fn stack_object_cast_record(&self, stack_id: &str) -> Option<&GameEvent> {
-        self.state.events.iter().rev().find(|event| {
+        self.events_latest_first().find(|event| {
             event.kind == "spellCast" && event.detail["stackId"].as_str() == Some(stack_id)
         })
+    }
+
+    fn events_latest_first(&self) -> impl Iterator<Item = &GameEvent> {
+        self.state.events.iter().rev().map(|event| &**event)
     }
 
     /// Whether the spell is its caster's ORDINAL spell of `where` this turn

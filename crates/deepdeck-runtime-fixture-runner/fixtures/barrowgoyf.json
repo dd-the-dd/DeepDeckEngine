@@ -79,13 +79,13 @@
         }],
         "library": [
           { "id": "milled-sorcery", "name": "Milled Sorcery", "typeLine": "Sorcery" },
-          { "id": "milled-creature", "name": "Milled Creature", "typeLine": "Creature" },
+          { "id": "milled-creature", "name": "Milled Creature", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "milled-land", "name": "Milled Land", "typeLine": "Land" }
         ],
         "graveyard": [{
           "id": "artifact-creature",
           "name": "Artifact Creature",
-          "typeLine": "Artifact Creature"
+          "typeLine": "Artifact Creature", "power": "2", "toughness": "2"
         }]
       },
       {

@@ -352,6 +352,8 @@ fn submit(
                 revision: view.revision,
                 decision_id: decision.id.clone(),
                 action_id: action.id.clone(),
+                open: None,
+                close: false,
                 number_value: None,
                 card_instance_ids: None,
                 card_name: None,

@@ -13,9 +13,9 @@ use serde_json::Value;
 
 use super::mana::{color_name_to_symbol, parse_mana_symbols};
 use super::{
-    CardDefinition, CardInstance, GameEngine, StackObject, card_color_symbols, has_card_subtype,
-    has_card_type, integer_value, keyword_rule_supported, mana_value, rule_contains_keyword,
-    rule_contains_kind, type_line_contains, value_kind,
+    CardDefinition, CardInstance, GameEngine, SharedCardDefinition, StackObject,
+    card_color_symbols, has_card_subtype, has_card_type, integer_value, keyword_rule_supported,
+    mana_value, rule_contains_keyword, rule_contains_kind, type_line_contains, value_kind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +69,12 @@ impl<'a> DefinitionView<'a> {
 
 impl<'a> From<&'a CardDefinition> for DefinitionView<'a> {
     fn from(definition: &'a CardDefinition) -> Self {
+        Self::new(definition)
+    }
+}
+
+impl<'a> From<&'a SharedCardDefinition> for DefinitionView<'a> {
+    fn from(definition: &'a SharedCardDefinition) -> Self {
         Self::new(definition)
     }
 }
@@ -331,6 +337,29 @@ impl GameEngine {
     }
 }
 
+/// Whether the card's own text gives it the subtype ("This land is every
+/// nonbasic land type"): a characteristic-defining ability, which works in
+/// every zone (CR 604.3). On the battlefield the type layer reads it, as an
+/// effect may have set the subtypes there (CR 305.7).
+fn defines_own_subtype(card: &CardDefinition, subtype: &str) -> bool {
+    card.printed_rules().iter().any(|rule| {
+        value_kind(rule) == Some("staticAbility")
+            && value_kind(&rule["source"]) == Some("self")
+            && value_kind(&rule["activeWhile"]) == Some("inZone")
+            && value_kind(&rule["activeWhile"]["object"]) == Some("self")
+            && rule["condition"].is_null()
+            && rule["modifiers"].as_array().is_some_and(|modifiers| {
+                modifiers.iter().any(|modifier| {
+                    value_kind(modifier) == Some("addSubtype")
+                        && value_kind(&modifier["objects"]) == Some("self")
+                        && modifier["subtype"]
+                            .as_str()
+                            .is_some_and(|value| value.eq_ignore_ascii_case(subtype))
+                })
+            })
+    })
+}
+
 pub(super) fn matches_object_atom(view: DefinitionView<'_>, predicate: &Value) -> bool {
     let card = view.definition();
     match value_kind(predicate) {
@@ -340,6 +369,7 @@ pub(super) fn matches_object_atom(view: DefinitionView<'_>, predicate: &Value) -
         Some("subtypeContains") => predicate["value"].as_str().is_some_and(|value| {
             (is_creature_subtype(value) && view.has_keyword("changeling"))
                 || has_card_subtype(card, value)
+                || (view.permanent.is_none() && defines_own_subtype(card, value))
         }),
         Some("typeLineContains") => predicate["value"].as_str().is_some_and(|value| {
             card.type_line

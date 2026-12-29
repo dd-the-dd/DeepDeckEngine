@@ -267,7 +267,7 @@ impl GameEngine {
                 let layout = alternative_spell_layout(&card.definition)?;
                 let definition = adventure_spell_definition(&card.definition)?;
                 let mut casting = card.clone();
-                casting.definition = definition;
+                casting.definition = definition.into();
                 casting
                     .flags
                     .insert(layout.casting_flag().to_string(), true);

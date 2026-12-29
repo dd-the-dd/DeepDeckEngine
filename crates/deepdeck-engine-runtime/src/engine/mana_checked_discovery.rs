@@ -322,6 +322,7 @@ impl GameEngine {
         spending_source_zone: Option<&str>,
         context: &ManaProjectionContext<'_>,
     ) -> Result<Option<ManaPayment>, EngineError> {
+        let statement = action_selection_frame::NoStatement::enter();
         if self.requires_ordered_mana_payment(player_index)
             && !spending_card.is_some_and(mana_spending_policy::cast_prohibits_mana)
         {
@@ -333,6 +334,7 @@ impl GameEngine {
                 ability_source,
                 spending_source_zone,
                 context,
+                statement.any_way_proves(self),
             );
         }
         // The search reads only this immutable state and its arguments, so
@@ -379,7 +381,9 @@ impl GameEngine {
     /// The ordered payment of `requirement` (see
     /// `try_plan_ordered_mana_requirement`). The search reads only this
     /// immutable state and its arguments, so one discovery frame answers
-    /// each distinct payment once.
+    /// each distinct payment once. When `only_proof` is wanted, a payment told
+    /// possible by counting is returned empty: how it is made was not asked.
+    #[allow(clippy::too_many_arguments)]
     fn checked_ordered_payment(
         &self,
         player_index: usize,
@@ -389,6 +393,7 @@ impl GameEngine {
         ability_source: Option<&CardDefinition>,
         spending_source_zone: Option<&str>,
         context: &ManaProjectionContext<'_>,
+        only_proof: bool,
     ) -> Result<Option<ManaPayment>, EngineError> {
         let memo = context.ordered_projections_for(self);
         let key = match memo {
@@ -407,7 +412,7 @@ impl GameEngine {
         {
             return payment;
         }
-        let payment = if self.ordered_payment_is_unreachable(
+        let unreachable = self.ordered_payment_is_unreachable(
             player_index,
             requirement,
             excluded_sources,
@@ -415,7 +420,24 @@ impl GameEngine {
             ability_source,
             spending_source_zone,
             memo,
-        ) {
+        );
+        let counted = memo.filter(|_| !unreachable).and_then(|memo| {
+            let spending = mana_postcost_ordered::OrderedSpending {
+                excluded_sources,
+                spending_card,
+                ability_source,
+                spending_source_zone,
+            };
+            self.counted_mana_pays(player_index, requirement, &spending, memo)
+        });
+        if only_proof && counted == Some(true) {
+            // Not recorded: a later question may ask how.
+            return Ok(Some(ManaPayment {
+                ordered: true,
+                ..ManaPayment::default()
+            }));
+        }
+        let payment = if unreachable || counted == Some(false) {
             Ok(None)
         } else {
             let mut worlds = mana_postcost_ordered::OrderedWorldCache::default();

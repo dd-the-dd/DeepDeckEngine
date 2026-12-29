@@ -126,7 +126,7 @@ impl GameEngine {
         }
         let mut definition = source
             .as_ref()
-            .map(|card| card.definition.clone())
+            .map(|card| card.definition.to_definition())
             .unwrap_or(CardDefinition {
                 id: "activated-declaration".to_string(),
                 name: "Activated declaration".to_string(),
@@ -206,11 +206,21 @@ impl GameEngine {
                         && value_kind(&cost["amount"]) == Some("decisionResult")
                 }))
         {
-            let maximum = resolve_budget(controller_id, None).map_err(Failure::Dependency)?;
+            // An announced X is not looked for: its payment decides.
+            let values = match action_selection_frame::stated_number(self, &definition, "xValue") {
+                Some(x_value) => {
+                    usize::try_from(x_value).map_or(1..=0, |value| value.max(1)..=value)
+                }
+                None if action_selection_frame::lowest_number(self, "xValue") => {
+                    action_selection_frame::leave_untried(self, "xValue", 1, None);
+                    1..=1
+                }
+                None => 1..=resolve_budget(controller_id, None).map_err(Failure::Dependency)?,
+            };
             declarations = declarations
                 .into_iter()
                 .flat_map(|declaration| {
-                    (1..=maximum).map(move |x_value| {
+                    values.clone().map(move |x_value| {
                         let mut expanded = declaration.clone();
                         expanded
                             .decisions

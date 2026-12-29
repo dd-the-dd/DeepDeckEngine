@@ -50,7 +50,7 @@ fn engine() -> GameEngine {
 fn permanent(engine: &mut GameEngine, player: usize, id: &str, type_line: &str) -> CardInstance {
     let mut card = engine.state.players[player].library[0].clone();
     card.instance_id = id.to_string();
-    card.definition = definition(id, type_line);
+    card.definition = definition(id, type_line).into();
     card.printed_definition = None;
     card.flags.clear();
     card.counters.clear();

@@ -39,7 +39,7 @@ fn delve_fixture(
                     }],
                     "graveyard": [
                         { "id": "delve-card-a", "name": "Delve Card A", "typeLine": "Instant" },
-                        { "id": "delve-card-b", "name": "Delve Card B", "typeLine": "Creature" }
+                        { "id": "delve-card-b", "name": "Delve Card B", "typeLine": "Creature", "power": "2", "toughness": "2" }
                     ]
                 },
                 { "id": "player-1", "name": "Opponent" }
@@ -78,7 +78,7 @@ fn cast_action_selects_an_existing_legal_declaration_by_requested_decisions() {
                     }],
                     "graveyard": [
                         { "id": "delve-card-a", "name": "Delve Card A", "typeLine": "Instant" },
-                        { "id": "delve-card-b", "name": "Delve Card B", "typeLine": "Creature" }
+                        { "id": "delve-card-b", "name": "Delve Card B", "typeLine": "Creature", "power": "2", "toughness": "2" }
                     ]
                 },
                 { "id": "player-1", "name": "Opponent" }

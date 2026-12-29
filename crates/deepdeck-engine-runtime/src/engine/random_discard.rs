@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use super::GameEvent;
+use super::SharedGameEvent;
 
 pub(super) const RANDOM_DISCARD_EVENT_KIND: &str = "cardsDiscardedAtRandom";
 
@@ -83,7 +83,7 @@ pub(super) fn random_selection_event_detail(
 /// selecting cards at random is insufficient: at least one selected card must
 /// have been discarded by the linked consumer.
 pub(super) fn correlate_random_discard(
-    events: &[GameEvent],
+    events: &[SharedGameEvent],
     stack_id: &str,
     player_id: &str,
     provenance: &RandomDiscardProvenance,

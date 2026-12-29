@@ -60,6 +60,7 @@
             "id": "minsc-and-boo",
             "name": "Minsc & Boo, Timeless Heroes",
             "typeLine": "Legendary Planeswalker — Minsc",
+            "loyalty": "4",
             "counters": {
               "loyalty": 3
             }

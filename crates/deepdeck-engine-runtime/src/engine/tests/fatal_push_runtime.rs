@@ -56,19 +56,22 @@ fn resolve_fatal_push(target_mana_value: u32, revolt: bool) -> GameEngine {
         "player-1",
     )];
     if revolt {
-        engine.state.events.push(GameEvent {
-            sequence: engine.state.events.len() + 1,
-            turn_number: engine.state.turn_number,
-            step: GameStep::PrecombatMain,
-            kind: "permanentLeftBattlefield".to_string(),
-            player_id: Some("player-0".to_string()),
-            card_instance_id: Some("departed-permanent".to_string()),
-            detail: json!({
-                "fromZone": "battlefield",
-                "destination": "graveyard",
-                "typeLine": "Creature",
-            }),
-        });
+        engine.state.events.push(
+            GameEvent {
+                sequence: engine.state.events.len() + 1,
+                turn_number: engine.state.turn_number,
+                step: GameStep::PrecombatMain,
+                kind: "permanentLeftBattlefield".to_string(),
+                player_id: Some("player-0".to_string()),
+                card_instance_id: Some("departed-permanent".to_string()),
+                detail: json!({
+                    "fromZone": "battlefield",
+                    "destination": "graveyard",
+                    "typeLine": "Creature",
+                }),
+            }
+            .into(),
+        );
     }
     engine
         .admit_explicit_test_fixture_objects()

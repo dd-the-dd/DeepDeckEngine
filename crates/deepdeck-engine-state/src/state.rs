@@ -53,6 +53,18 @@ pub struct CardDefinition {
     pub rules: Vec<Value>,
 }
 
+/// The number of counters a printed loyalty (CR 306.5b) or defense (CR 310.4b)
+/// states: a number, or the `X` chosen as the card was cast. Anything else is
+/// not a printed value the rules can read.
+pub fn printed_counter_value(printed: &str) -> Option<Value> {
+    let printed = printed.trim();
+    if printed.eq_ignore_ascii_case("X") {
+        return Some(serde_json::json!({ "kind": "printedX" }));
+    }
+    let value = printed.parse::<i32>().ok()?;
+    Some(serde_json::json!({ "kind": "integer", "value": value }))
+}
+
 /// The `rulesMarker` that carries a card's color identity (CR 903.4) as card
 /// data. Every deck path builds it here so its shape stays the same.
 pub fn color_identity_marker<S: AsRef<str>>(colors: impl IntoIterator<Item = S>) -> Value {
@@ -376,13 +388,81 @@ pub struct GameOutcome {
     pub turn_number: u32,
 }
 
+/// A value several game states hold together: copying a state only counts one
+/// more holder, and changing it here leaves the other holders as they are.
+#[derive(Clone, Debug, Default)]
+pub struct Shared<T>(std::sync::Arc<T>);
+
+/// A card's definition, shared by the copies of a game.
+pub type SharedCardDefinition = Shared<CardDefinition>;
+
+/// A recorded event, shared by the copies of a game: the log only grows.
+pub type SharedGameEvent = Shared<GameEvent>;
+
+impl SharedCardDefinition {
+    /// The definition itself, for a caller that needs to own it.
+    pub fn to_definition(&self) -> CardDefinition {
+        CardDefinition::clone(&self.0)
+    }
+}
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Self(std::sync::Arc::new(value))
+    }
+}
+
+impl From<SharedCardDefinition> for CardDefinition {
+    fn from(shared: SharedCardDefinition) -> Self {
+        std::sync::Arc::unwrap_or_clone(shared.0)
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T: PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
+
+impl PartialEq<CardDefinition> for SharedCardDefinition {
+    fn eq(&self, other: &CardDefinition) -> bool {
+        *self.0 == *other
+    }
+}
+
+impl<T: Serialize> Serialize for Shared<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Shared<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        T::deserialize(deserializer).map(Self::from)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardInstance {
     pub instance_id: String,
-    pub definition: CardDefinition,
+    pub definition: SharedCardDefinition,
     #[serde(skip)]
-    pub printed_definition: Option<CardDefinition>,
+    pub printed_definition: Option<SharedCardDefinition>,
     pub owner: String,
     pub controller: String,
     #[serde(default)]
@@ -601,7 +681,7 @@ pub struct GameState {
     pub permissions: Vec<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rule_modifiers: Vec<Value>,
-    pub events: Vec<GameEvent>,
+    pub events: Vec<SharedGameEvent>,
     pub unsupported_rules: Vec<UnsupportedRule>,
     pub outcome: Option<GameOutcome>,
     /// For each battlefield permanent, by instance id: the current power and

@@ -341,7 +341,7 @@ impl GameEngine {
             }));
         }
         self.state.players[object_player_index].battlefield[object_card_index].definition =
-            definition;
+            definition.into();
         self.record_event(
             "permanentBecameCopy",
             Some(stack_object.controller.clone()),
@@ -499,7 +499,7 @@ impl GameEngine {
                 let mut card = CardInstance {
                     instance_id: instance_id.clone(),
                     printed_definition: None,
-                    definition,
+                    definition: definition.into(),
                     owner: player_id.clone(),
                     controller: player_id.clone(),
                     tapped: false,
@@ -757,7 +757,7 @@ impl GameEngine {
                 .push(CardInstance {
                     instance_id: instance_id.clone(),
                     printed_definition: None,
-                    definition,
+                    definition: definition.into(),
                     owner: player_id.clone(),
                     controller: player_id.clone(),
                     tapped: false,
@@ -870,7 +870,7 @@ impl GameEngine {
         if offered.is_empty() {
             return Ok(None);
         }
-        let choice_id = format!("{decision_id}:offered");
+        let choice_id = format!("{decision_id}{}", decisions::OFFERED_ONLY);
         let options = offered
             .iter()
             .enumerate()

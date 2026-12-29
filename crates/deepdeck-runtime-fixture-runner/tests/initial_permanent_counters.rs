@@ -29,6 +29,7 @@ fn fixture(counter_count: i32) -> serde_json::Value {
                         "id": "fixture-planeswalker",
                         "name": "Fixture Planeswalker",
                         "typeLine": "Legendary Planeswalker - Test",
+                        "loyalty": "4",
                         "counters": { "loyalty": counter_count }
                     }]
                 }

@@ -28,15 +28,18 @@ fn engine_with_turn_starts(turn_numbers: &[u32], active_player: usize) -> GameEn
     let mut engine = test_engine(3);
     engine.state.events.clear();
     for (index, turn_number) in turn_numbers.iter().copied().enumerate() {
-        engine.state.events.push(GameEvent {
-            sequence: index + 1,
-            turn_number,
-            step: GameStep::Untap,
-            kind: "turnStarted".to_string(),
-            player_id: Some("player-1".to_string()),
-            card_instance_id: None,
-            detail: json!({}),
-        });
+        engine.state.events.push(
+            GameEvent {
+                sequence: index + 1,
+                turn_number,
+                step: GameStep::Untap,
+                kind: "turnStarted".to_string(),
+                player_id: Some("player-1".to_string()),
+                card_instance_id: None,
+                detail: json!({}),
+            }
+            .into(),
+        );
     }
     engine.state.turn_number = turn_numbers.last().copied().unwrap_or(1);
     engine.state.active_player = active_player;

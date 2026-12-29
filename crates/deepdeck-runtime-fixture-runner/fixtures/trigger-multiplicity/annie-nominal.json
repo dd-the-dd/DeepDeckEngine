@@ -183,7 +183,7 @@
             "name": "damage-witness",
             "typeLine": "Planeswalker",
             "manaCost": "{0}",
-            "rules": [],
+            "loyalty": "4", "rules": [],
             "counters": {
               "loyalty": 10
             }

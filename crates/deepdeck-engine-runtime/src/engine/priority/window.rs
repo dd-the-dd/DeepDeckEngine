@@ -126,21 +126,90 @@ impl GameEngine {
                 );
                 // A player that proposes is asked before anything is listed.
                 // Once the window may be looping it is asked from the list
-                // like any other: loops are detected, offered and replayed by
-                // comparing the options of their iterations.
-                let asked_to_propose = provider.proposes_priority_actions(&player_id)
-                    && !replay_stopped_here
-                    && !provider.answers_from_a_loop()
-                    && action_occurrences.values().all(|count| *count < 2)
-                    && (self.state.stack.is_empty()
-                        || proposed_above
-                            .insert((priority_player, stack_top_identity(&self.state))));
-                let proposed = if asked_to_propose {
+                // like any other. One that submits never is: a loop is told
+                // from its answers alone.
+                let submits = provider.submits_priority_actions(&player_id);
+                let told = provider.told_playable_cards(&player_id);
+                let asked_to_propose = submits
+                    || (provider.proposes_priority_actions(&player_id)
+                        && !replay_stopped_here
+                        && !provider.answers_from_a_loop()
+                        && action_occurrences.values().all(|count| *count < 2)
+                        && (self.state.stack.is_empty()
+                            || proposed_above
+                                .insert((priority_player, stack_top_identity(&self.state)))));
+                // A player that submits is asked only when it can act, as
+                // when its actions are listed.
+                // The state stands still until it answers: what is learned
+                // about it now holds for everything it then states.
+                let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
+                let discovery = self.discovery();
+                let (mut playable, mut sourceless) = (Vec::new(), Vec::new());
+                let nothing_to_play = if told {
+                    (playable, sourceless) = self.playable_cards(&discovery, priority_player)?;
+                    if !refused_actions.is_empty() {
+                        // A card with nothing else than what it was refused
+                        // is not playable.
+                        let mut kept = Vec::new();
+                        for card in playable {
+                            let (left, _) = self.opened_choices(
+                                &discovery,
+                                priority_player,
+                                &card.card_instance_id,
+                                &ActionSelection::default(),
+                            )?;
+                            if left.iter().any(|action| {
+                                !super::proposals::is_refused(&refused_actions, action)
+                            }) {
+                                kept.push(card);
+                            }
+                        }
+                        playable = kept;
+                    }
+                    let acts = playable.iter().any(|card| !card.mana_only)
+                        || sourceless
+                            .iter()
+                            .any(|action| !action_selection_frame::is_mana_ability(action));
+                    // As from a list: mana alone is worth a stop only to a
+                    // player who asked to keep priority.
+                    let stops = requires_explicit_pass
+                        && (nonpass_action_taken || !playable.is_empty() || !sourceless.is_empty());
+                    !acts && !stops
+                } else {
+                    submits && !self.has_priority_action(&discovery, priority_player)?
+                };
+                let asked_to_propose = asked_to_propose && !nothing_to_play;
+                let reused = match provider.reused_priority_action(&self.state, &player_id) {
+                    Some(reused) if submits && !nothing_to_play => {
+                        self.reused_priority_options(&discovery, priority_player, reused)?
+                    }
+                    _ => None,
+                };
+                // Told of a loop with its cards, not after it chose one.
+                let mut offer_made = false;
+                if told && asked_to_propose && reused.is_none() {
+                    offer_made = true;
+                    sourceless.extend(self.offered_loop_shortcut(
+                        provider,
+                        &player_id,
+                        replay_stopped_here,
+                        &loop_iteration_allowances,
+                        action_number,
+                    ));
+                }
+                let proposed = if nothing_to_play {
+                    Some(vec![self.pass_priority_action(priority_player)])
+                } else if reused.is_some() {
+                    reused
+                } else if asked_to_propose {
                     self.proposed_priority_options(
+                        &discovery,
                         provider,
                         priority_player,
                         &decision_id,
                         &refused_actions,
+                        &playable,
+                        &sourceless,
                     )?
                 } else {
                     None
@@ -150,8 +219,7 @@ impl GameEngine {
                     Some(options) => options,
                     None => self.try_legal_priority_actions(priority_player)?,
                 };
-                options.retain(|action| !refused_actions.contains(&action.id));
-                let requires_explicit_pass = provider.requests_explicit_priority_pass(&player_id);
+                options.retain(|action| !super::proposals::is_refused(&refused_actions, action));
                 let has_non_mana_action = options.iter().any(|action| {
                     action.kind != ActionKind::PassPriority
                         && !action
@@ -183,35 +251,14 @@ impl GameEngine {
                         // CR 732.3: a shortcut cannot depend on a random result.
                         provider.stop_replay(&self.state, "randomness", None);
                     }
-                    // A replay that stopped at this decision leaves it as the
-                    // asked decision it would have been, without a checkpoint.
-                    if !provider.replay_active()
-                        && !replay_stopped_here
-                        && provider.mark_checkpoint(
-                            &self.state,
+                    if !offer_made {
+                        options.extend(self.offered_loop_shortcut(
+                            provider,
                             &player_id,
-                            self.loop_delta_snapshot(),
-                        )
-                    {
-                        // Piling up an action is repeating it: the offer
-                        // cannot exceed the repeats the player named.
-                        let repeats_left = provider
-                            .offer()
-                            .and_then(LoopOffer::held_action_ids)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|action_id| {
-                                loop_iteration_allowances
-                                    .get(&(player_id.clone(), action_id.to_string()))
-                            })
-                            .min()
-                            .copied();
-                        if let Some(repeats) = repeats_left {
-                            provider.limit_offer(i32::try_from(repeats).unwrap_or(i32::MAX));
-                        }
-                        if let Some(offer) = provider.offer() {
-                            options.push(self.loop_shortcut_offer_action(offer, action_number));
-                        }
+                            replay_stopped_here,
+                            &loop_iteration_allowances,
+                            action_number,
+                        ));
                     }
                     let request = EngineDecisionRequest {
                         id: decision_id,
@@ -356,10 +403,11 @@ impl GameEngine {
                                 candidate.kind != ActionKind::PassPriority
                                     && candidate.kind != ActionKind::ProposeLoopShortcut
                                     && candidate.id != selected.id
-                                    && !refused_actions.contains(&candidate.id)
+                                    && !super::proposals::is_refused(&refused_actions, candidate)
                             };
                             let has_alternative = self.state.stack.is_empty()
                                 && (request.options.iter().any(is_alternative)
+                                    || (actions_unlisted && submits)
                                     || (actions_unlisted
                                         && self
                                             .try_legal_priority_actions(priority_player)?
@@ -378,6 +426,7 @@ impl GameEngine {
                                     }),
                                 );
                                 provider.forget_last_answer(&player_id);
+                                refused_actions.insert(loop_action_key(&selected));
                                 refused_actions.insert(selected.id);
                                 continue;
                             }
@@ -484,6 +533,43 @@ impl GameEngine {
             }),
         );
         Ok(())
+    }
+
+    /// The loop shortcut this decision may propose, if the game loops.
+    fn offered_loop_shortcut(
+        &self,
+        provider: &mut LoopProtocol<'_>,
+        player_id: &str,
+        replay_stopped_here: bool,
+        loop_iteration_allowances: &BTreeMap<(String, String), usize>,
+        action_number: usize,
+    ) -> Option<LegalAction> {
+        // A replay that stopped at this decision leaves it as the asked
+        // decision it would have been, without a checkpoint.
+        if provider.replay_active()
+            || replay_stopped_here
+            || !provider.mark_checkpoint(&self.state, player_id, self.loop_delta_snapshot())
+        {
+            return None;
+        }
+        // Piling up an action is repeating it: the offer cannot exceed the
+        // repeats the player named.
+        let repeats_left = provider
+            .offer()
+            .and_then(LoopOffer::held_action_ids)
+            .into_iter()
+            .flatten()
+            .filter_map(|action_id| {
+                loop_iteration_allowances.get(&(player_id.to_string(), action_id.to_string()))
+            })
+            .min()
+            .copied();
+        if let Some(repeats) = repeats_left {
+            provider.limit_offer(i32::try_from(repeats).unwrap_or(i32::MAX));
+        }
+        provider
+            .offer()
+            .map(|offer| self.loop_shortcut_offer_action(offer, action_number))
     }
 
     pub(in crate::engine) fn priority_state_fingerprint(&self) -> u64 {

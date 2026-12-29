@@ -274,3 +274,84 @@ fn conditions_and_counts_read_effective_land_types() {
     assert_eq!(mana(&engine, "p0-0"), ["R"]);
     lists_are_computed(&mut engine);
 }
+
+const NEXUS: &str = "This land is every nonbasic land type. (Nonbasic land types include Cave, Desert, Gate, Lair, Locus, Mine, Power-Plant, Sphere, Tower, and Urza's.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.";
+
+/// CR 604.3: "This land is every nonbasic land type" defines a
+/// characteristic, so a search or a count reads those types in every zone;
+/// it gives no basic land type, and a set type replaces them in play.
+#[test]
+fn a_land_of_every_nonbasic_type_has_them_in_every_zone() {
+    let nexus = || compiled("Planar Nexus", "Land", "", NEXUS);
+    let is = |subtype: &str| json!({ "kind": "subtypeContains", "value": subtype });
+    let printed = nexus();
+    for subtype in [
+        "Cave",
+        "Desert",
+        "Gate",
+        "Lair",
+        "Locus",
+        "Mine",
+        "Power-Plant",
+        "Sphere",
+        "Tower",
+        "Town",
+        "Urza's",
+    ] {
+        assert!(matches_card_filter(&printed, &is(subtype)), "{subtype}");
+    }
+    for subtype in ["Forest", "Island", "Mountain", "Plains", "Swamp", "Elf"] {
+        assert!(!matches_card_filter(&printed, &is(subtype)), "{subtype}");
+    }
+    assert!(!matches_card_filter(&tower(), &is("Locus")));
+
+    let mut engine = board(vec![nexus()], vec![]);
+    let locus = |engine: &GameEngine| {
+        let permanent = &engine.state.players[0].battlefield[0];
+        engine.permanent_matches_effective_filter(permanent, &is("Locus"))
+    };
+    assert!(locus(&engine));
+    engine.state.players[1]
+        .battlefield
+        .push(test_instance("magus", magus(), "player-1"));
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    assert!(!locus(&engine), "a Mountain and nothing else");
+}
+
+/// Glimmerpost counts itself, a Planar Nexus on either side and no other land.
+#[test]
+fn life_for_each_locus_counts_a_land_of_every_nonbasic_type() {
+    let glimmerpost = compiled(
+        "Glimmerpost",
+        "Land \u{2014} Locus",
+        "",
+        "When this land enters, you gain 1 life for each Locus on the battlefield.\n{T}: Add {C}.",
+    );
+    let nexus = || compiled("Planar Nexus", "Land", "", NEXUS);
+    let mut engine = board(vec![nexus(), tower()], vec![nexus()]);
+    engine.state.players[0]
+        .hand
+        .push(test_instance("post", glimmerpost, "player-0"));
+    engine.admit_explicit_test_fixture_objects().unwrap();
+    engine.state.active_player = 0;
+    engine.state.priority_player = Some(0);
+    let before = engine.state.players[0].life;
+    let play = engine
+        .try_legal_priority_actions(0)
+        .unwrap()
+        .into_iter()
+        .find(|action| action.card_instance_id.as_deref() == Some("post"))
+        .expect("the land can be played");
+    engine
+        .apply_priority_action(&play, &mut EmeritusDecisionProvider)
+        .expect("the land is played");
+    engine
+        .commit_pending_triggered_targets(&mut EmeritusDecisionProvider)
+        .unwrap();
+    while !engine.state.stack.is_empty() {
+        engine
+            .resolve_top_stack(&mut EmeritusDecisionProvider)
+            .unwrap();
+    }
+    assert_eq!(engine.state.players[0].life, before + 3);
+}

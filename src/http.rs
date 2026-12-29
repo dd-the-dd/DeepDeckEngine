@@ -94,6 +94,8 @@ struct CreateLocalDeckGameRequest {
     #[serde(default)]
     hold_priority_player_ids: Vec<String>,
     #[serde(default)]
+    playable_card_player_ids: Vec<String>,
+    #[serde(default)]
     mulligan_enabled: bool,
     #[serde(default)]
     free_mulligans: usize,
@@ -269,7 +271,8 @@ fn hidden_card(instance: &mut crate::engine::CardInstance, zone: &str, index: us
         power: None,
         toughness: None,
         rules: Vec::new(),
-    };
+    }
+    .into();
     instance.printed_definition = None;
     instance.tapped = false;
     instance.summoning_sick = false;
@@ -305,6 +308,14 @@ fn project_session_view(mut view: GameSessionView, viewer_player_id: &str) -> Ga
         .filter(|decision| decision.player_id == viewer_player_id)
         .map(|decision| crate::engine::GameEngine::offered_target_prompts(&view.state, decision))
         .unwrap_or_default();
+    // So are the cards it can use: a hand's are nobody else's to know.
+    let answers = view
+        .decision
+        .as_ref()
+        .is_some_and(|decision| decision.player_id == viewer_player_id);
+    if !answers {
+        view.playable_cards = None;
+    }
     let mut hidden_instance_ids = BTreeSet::new();
     let viewer_is_sideboarding = view.decision.as_ref().is_some_and(|decision| {
         decision.kind == crate::engine::DecisionKind::Sideboarding
@@ -605,6 +616,7 @@ pub(crate) fn project_ai_state(
             target_prompts: BTreeMap::new(),
             chosen_values: BTreeMap::new(),
             decision: Some(request.clone()),
+            playable_cards: None,
             error: None,
             match_state: None,
         },
@@ -2101,6 +2113,7 @@ fn create_local_deck_game(body: &str) -> JsonResponse {
         training_anchor_deadline_round_by_player_id: BTreeMap::new(),
         start_with_sideboarding: false,
         hold_priority_player_ids: request.hold_priority_player_ids,
+        playable_card_player_ids: request.playable_card_player_ids,
         mulligan_enabled: request.mulligan_enabled,
         free_mulligans: request.free_mulligans,
         max_mulligans: request.max_mulligans,
@@ -3197,7 +3210,8 @@ mod tests {
                 power: None,
                 toughness: None,
                 rules: vec![json!({ "kind": "spellAbility" })],
-            },
+            }
+            .into(),
             printed_definition: None,
             owner: owner.to_string(),
             controller: owner.to_string(),
@@ -3281,6 +3295,7 @@ mod tests {
                 choice: None,
                 options: Vec::new(),
             }),
+            playable_cards: None,
             error: None,
             match_state: None,
         };

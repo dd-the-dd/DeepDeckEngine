@@ -274,6 +274,8 @@ fn learner_seat_engine(commander_identity: Option<Value>) -> GameEngine {
         "id": "b4d73cd9-1903-4bee-a8ec-204a168c846a",
         "name": "Two-Color Commander",
         "typeLine": "Legendary Creature",
+        "power": "2",
+        "toughness": "2",
         "manaCost": "{2}{G}{W}",
         "isCommander": true,
         "section": "commander",

@@ -43,6 +43,7 @@
           "id": "target-planeswalker",
           "name": "Target Planeswalker",
           "typeLine": "Legendary Planeswalker — Test",
+          "loyalty": "4",
           "counters": { "loyalty": 7 }
         }]
       }

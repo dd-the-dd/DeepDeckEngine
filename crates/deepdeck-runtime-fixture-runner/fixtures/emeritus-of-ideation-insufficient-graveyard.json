@@ -40,7 +40,7 @@
         "graveyard": [
           { "id": "grave-1", "name": "Grave 1", "typeLine": "Instant" },
           { "id": "grave-2", "name": "Grave 2", "typeLine": "Sorcery" },
-          { "id": "grave-3", "name": "Grave 3", "typeLine": "Creature" },
+          { "id": "grave-3", "name": "Grave 3", "typeLine": "Creature", "power": "2", "toughness": "2" },
           { "id": "grave-4", "name": "Grave 4", "typeLine": "Artifact" },
           { "id": "grave-5", "name": "Grave 5", "typeLine": "Enchantment" },
           { "id": "grave-6", "name": "Grave 6", "typeLine": "Land" },
