@@ -733,7 +733,7 @@
       }
     },
     {
-      "id": "reverse-damage-pinned-prevented-amount",
+      "id": "exact-reverse-damage-prevented-amount",
       "request": {
         "cardName": "Reverse Damage",
         "typeLine": "Instant",
@@ -743,12 +743,30 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure",
-            "state": "numeric.expression.object-reference"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              },
+              {
+                "pointer": "",
+                "contains": "\"nextTimeOnly\":true"
+              }
+            ]
           }
         ]
       }

@@ -609,7 +609,15 @@ impl GameEngine {
                             remaining.is_some() || shield["nextTimeOnly"].as_bool() == Some(true)
                         })
                         .map(|id| (id, prevented)),
-                    rider: None,
+                    rider: self.shield_prevention_rider(
+                        shield,
+                        &target,
+                        source,
+                        source_characteristics
+                            .as_ref()
+                            .map(|(controller, _, _, _)| controller.as_str()),
+                        prevented,
+                    )?,
                 });
             }
         }

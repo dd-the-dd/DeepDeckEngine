@@ -511,6 +511,103 @@
       }
     },
     {
+      "id": "exact-new-way-forward",
+      "request": {
+        "cardName": "New Way Forward",
+        "typeLine": "Instant",
+        "manaCost": "{2}{U}{R}{W}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. When damage is prevented this way, New Way Forward deals that much damage to that source's controller and you draw that many cards.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"requiresPrevention\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "\"createReflexiveTrigger\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"drawCards\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-bone-mask",
+      "request": {
+        "cardName": "Bone Mask",
+        "typeLine": "Artifact",
+        "manaCost": "{4}",
+        "oracleText": "{2}, {T}: The next time a source of your choice would deal damage to you this turn, prevent that damage. Exile cards from the top of your library equal to the damage prevented this way.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exact-intervention-pact",
+      "request": {
+        "cardName": "Intervention Pact",
+        "typeLine": "Instant",
+        "manaCost": "{0}",
+        "oracleText": "The next time a source of your choice would deal damage to you this turn, prevent that damage. You gain life equal to the damage prevented this way.\nAt the beginning of your next upkeep, pay {1}{W}{W}. If you don't, you lose the game.",
+        "layout": "normal",
+        "faces": []
+      },
+      "expect": {
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
+          {
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"rider\""
+              },
+              {
+                "pointer": "",
+                "contains": "\"gainLife\""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "near-miss-rider-with-a-target",
       "request": {
         "cardName": "Target Rider Probe",

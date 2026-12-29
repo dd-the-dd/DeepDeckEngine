@@ -750,7 +750,7 @@
       }
     },
     {
-      "id": "known-gap-exact-deflecting-palm-prevented-this-way",
+      "id": "exact-deflecting-palm-prevented-this-way",
       "request": {
         "cardName": "Deflecting Palm",
         "typeLine": "Instant",
@@ -760,13 +760,22 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "abilityIndex": 0,
-            "code": "oracle_machine_failure",
-            "state": "condition.sentence.atom-kind"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "\"requiresPrevention\":true"
+              },
+              {
+                "pointer": "",
+                "contains": "damageAmount"
+              }
+            ]
           }
         ]
       }

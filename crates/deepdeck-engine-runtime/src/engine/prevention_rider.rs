@@ -38,6 +38,11 @@ pub(super) fn prevention_rider_supported(rider: &PreventionRider) -> bool {
         .is_some_and(|effects| !effects.is_empty() && effects.iter().all(effect_supported))
 }
 
+pub(super) fn prevention_rider_value_supported(rider: &Value) -> bool {
+    serde_json::from_value::<PreventionRider>(rider.clone())
+        .is_ok_and(|rider| prevention_rider_supported(&rider))
+}
+
 /// One applied rider waiting for the end of its simultaneous event.
 #[derive(Clone, Debug)]
 pub(super) struct QueuedPreventionRider {
@@ -87,6 +92,50 @@ impl QueuedPreventionRider {
 }
 
 impl GameEngine {
+    /// The rider of a created prevention shield that prevents `amount`
+    /// damage. The effect's controller performs it, whatever became of the
+    /// object that created the shield (CR 611.2c).
+    pub(super) fn shield_prevention_rider(
+        &self,
+        shield: &Value,
+        target: &TargetRef,
+        damage_source: &str,
+        damage_source_controller: Option<&str>,
+        amount: i32,
+    ) -> Result<Option<QueuedPreventionRider>, EngineError> {
+        let Some(rider) = shield.get("rider") else {
+            return Ok(None);
+        };
+        let rider = serde_json::from_value::<PreventionRider>(rider.clone())
+            .map_err(|error| EngineError::new(format!("invalid prevention rider: {error}")))?;
+        let source_id = shield["riderSourceId"].as_str().unwrap_or_default();
+        let mut card = self
+            .permanent_position(source_id)
+            .map(|(player, index)| &self.state.players[player].battlefield[index])
+            .or_else(|| self.card_outside_battlefield(source_id))
+            .or_else(|| {
+                self.state
+                    .stack
+                    .iter()
+                    .map(|object| &object.card)
+                    .find(|card| card.instance_id == source_id)
+            })
+            .cloned()
+            .ok_or_else(|| EngineError::new("a prevention shield has lost its source object"))?;
+        if let Some(controller) = shield["riderControllerId"].as_str() {
+            card.controller = controller.to_string();
+        }
+        Ok(QueuedPreventionRider::new(
+            &format!("damagePreventionShield:{}", shield["shieldId"]),
+            &rider,
+            &card,
+            target,
+            damage_source,
+            damage_source_controller,
+            amount,
+        ))
+    }
+
     /// Queues one published rider in the open simultaneous event, adding its
     /// amount to the application it belongs to.
     pub(super) fn queue_prevention_rider(&mut self, mut rider: QueuedPreventionRider) {
@@ -158,13 +207,14 @@ impl GameEngine {
                 json!(controller),
             );
         }
+        let controller = rider.card.controller.clone();
         let card = self
             .permanent_position(&rider.card.instance_id)
             .map(|(player, index)| self.state.players[player].battlefield[index].clone())
             .unwrap_or(rider.card);
         let stack_object = StackObject {
             id: format!("prevention-rider:{}", rider.program_id),
-            controller: card.controller.clone(),
+            controller,
             card,
             cant_be_countered: false,
             exile_on_leave_stack: false,

@@ -462,7 +462,16 @@ pub(super) fn apply_delayed_frames(
             // it captures nothing.
             lower_created_replacement(cursor, replacement, target_bindings, &delayed)?
         } else if let EffectCreatedRuleNode::NextDamage(shield) = &frame.rule {
-            lower_next_damage_shield(cursor, shield, &delayed)?
+            let mut install = lower_next_damage_shield(cursor, shield, &delayed)?;
+            if let Some(rider) = &frame.rider {
+                cursor.enter("lower.next-damage.rider");
+                cursor.require(
+                    install.get("redirectTo").is_none(),
+                    "an additional effect of a prevention, not of a redirection",
+                )?;
+                install["rider"] = lower_prevention_rider(cursor, &rider.0)?;
+            }
+            install
         } else {
             lower_delayed_trigger(
                 cursor,

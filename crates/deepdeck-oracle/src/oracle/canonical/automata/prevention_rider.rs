@@ -178,3 +178,82 @@ pub(in crate::oracle::canonical) fn prevented_damage_is_bound(
             .binding_environment()
             .is_some_and(|environment| environment.frame.prevented_damage)
 }
+
+/// The rider of a created `the next time` prevention, shared by the clones
+/// of the frame that owns it. Two frames have the same rider only when they
+/// are clones of one reading.
+#[derive(Clone, Debug)]
+pub(in crate::oracle::canonical) struct CreatedPreventionRider(
+    pub std::sync::Arc<PreventionRiderNode>,
+);
+
+impl PartialEq for CreatedPreventionRider {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for CreatedPreventionRider {}
+
+/// The end of the sentence at the cursor, its period included, when it says
+/// what happens with damage `prevented this way`.
+fn prevented_sentence_end(cursor: &OracleTokenCursor<'_>) -> Option<usize> {
+    let length = (0..)
+        .take_while(|offset| cursor.peek_ahead(*offset).is_some_and(|raw| raw != "."))
+        .count();
+    cursor.peek_ahead(length)?;
+    (0..length)
+        .any(|at| {
+            ["prevented", "this", "way"]
+                .iter()
+                .enumerate()
+                .all(|(offset, word)| word_is(cursor, at + offset, word))
+        })
+        .then(|| cursor.position() + length + 1)
+}
+
+/// Whether the sentence at the cursor belongs to the `the next time`
+/// prevention the sentence just closed created.
+pub(in crate::oracle::canonical) fn created_prevention_rider_starts(
+    cursor: &OracleTokenCursor<'_>,
+    frame: Option<&super::DelayedFrameNode>,
+    effects_read: usize,
+) -> bool {
+    frame.is_some_and(|frame| {
+        matches!(frame.rule, super::EffectCreatedRuleNode::NextDamage(_))
+            && frame.end_effect == effects_read
+            && frame.rider.is_none()
+    }) && prevented_sentence_end(cursor).is_some()
+}
+
+/// Reads that sentence as the rider of the created prevention.
+pub(in crate::oracle::canonical) fn recognize_created_prevention_rider(
+    cursor: &mut OracleTokenCursor<'_>,
+    frame: Option<&mut super::DelayedFrameNode>,
+    name_links: &[ResolvedNameLink],
+    name_failure: Option<&NameResolutionFailure>,
+) -> MachineResult<()> {
+    cursor.enter("created-rule.prevention-rider");
+    let (Some(frame), Some(end)) = (frame, prevented_sentence_end(cursor)) else {
+        return Err(cursor.fail("the created prevention the sentence belongs to"));
+    };
+    let super::EffectCreatedRuleNode::NextDamage(shield) = &frame.rule else {
+        return Err(cursor.fail("the created prevention the sentence belongs to"));
+    };
+    let gate = recognize_gate(cursor)?;
+    let context = rider_context(&shield.event, None);
+    let binding = cursor.event_numeric_binding();
+    cursor.set_event_numeric_binding(Some(EventNumericBinding::DamageAmount));
+    let program = cursor.bounded(end, |cursor| {
+        recognize_effect_program_with_context(cursor, name_links, name_failure, &context)
+    });
+    cursor.set_event_numeric_binding(binding);
+    frame.rider = Some(CreatedPreventionRider(std::sync::Arc::new(
+        PreventionRiderNode {
+            gate,
+            program: program?,
+            per_source: true,
+        },
+    )));
+    Ok(())
+}

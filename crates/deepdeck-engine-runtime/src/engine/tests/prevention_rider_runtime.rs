@@ -201,3 +201,57 @@ fn an_instructions_damage_applies_the_rider_after_the_instruction() {
         .expect("the sweeper resolves");
     assert_eq!(counters(&engine, "probe", "+1/+1"), 1);
 }
+
+#[test]
+fn a_next_time_shield_deals_the_prevented_damage_to_the_sources_controller() {
+    let rules = parsed_rules(
+        "Rider Palm",
+        "Instant",
+        "{R}{W}",
+        "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Rider Palm deals that much damage to that source's controller.",
+    );
+    let mut engine = engine_with("Creature — Spirit", PHANTOM);
+    let spell = test_instance("palm", test_definition("palm", "Instant"), "player-0");
+    engine.state.players[0].graveyard.push(spell.clone());
+    engine
+        .admit_explicit_test_fixture_objects()
+        .expect("fixture admission");
+    let mut wanted = Wanted {
+        values: vec!["first"],
+        requests: 0,
+    };
+    engine
+        .execute_effects(
+            &rules[0]["effects"],
+            &stack_for(spell, "spellAbility"),
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            &mut wanted,
+        )
+        .expect("the shield is created");
+    let lives = |engine: &GameEngine| {
+        engine
+            .state
+            .players
+            .iter()
+            .map(|player| player.life)
+            .collect::<Vec<_>>()
+    };
+    let before = lives(&engine);
+    let hit = |engine: &mut GameEngine| {
+        engine
+            .deal_damage_amount(
+                TargetRef::Player {
+                    player_id: "player-0".to_string(),
+                },
+                3,
+                "first",
+            )
+            .expect("the damage event resolves");
+    };
+    hit(&mut engine);
+    assert_eq!(lives(&engine), vec![before[0], before[1] - 3]);
+    // The shield is used up.
+    hit(&mut engine);
+    assert_eq!(lives(&engine), vec![before[0] - 3, before[1] - 3]);
+}
