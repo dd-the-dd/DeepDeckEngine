@@ -45,23 +45,72 @@ impl GameEngine {
             instance_ids.push(instance_id);
         }
         for instance_id in instance_ids {
-            let Some((player_index, card_index)) = self.permanent_position(&instance_id) else {
-                continue;
-            };
-            let permanent = &mut self.state.players[player_index].battlefield[card_index];
-            let Some(host) = permanent.attached_to.take() else {
-                continue;
-            };
-            let controller = permanent.controller.clone();
-            self.record_event(
-                "permanentUnattached",
-                Some(controller),
-                Some(instance_id.clone()),
-                json!({ "from": host }),
-            );
-            // CR 701.3d: the attachment became unattached from its host.
-            self.publish_attachment_changed(&instance_id, Some(&host), None);
+            self.unattach_permanent(&instance_id);
         }
         Ok(true)
+    }
+
+    /// The permanent becomes attached to nothing and stays on the battlefield.
+    fn unattach_permanent(&mut self, instance_id: &str) {
+        let Some((player_index, card_index)) = self.permanent_position(instance_id) else {
+            return;
+        };
+        let permanent = &mut self.state.players[player_index].battlefield[card_index];
+        let Some(host) = permanent.attached_to.take() else {
+            return;
+        };
+        let controller = permanent.controller.clone();
+        self.record_event(
+            "permanentUnattached",
+            Some(controller),
+            Some(instance_id.to_string()),
+            json!({ "from": host }),
+        );
+        // CR 701.3d: the attachment became unattached from its host.
+        self.publish_attachment_changed(instance_id, Some(&host), None);
+    }
+
+    /// Whether `host` is protected from the Equipment or Fortification
+    /// `attachment`, which then can't be attached to it (CR 702.16d). Auras
+    /// have their own rule (`illegally_attached_auras`).
+    pub(in crate::engine) fn protection_unattaches(
+        &self,
+        host: &CardInstance,
+        attachment: &CardInstance,
+    ) -> bool {
+        let type_line = &attachment.definition.type_line;
+        (type_line_contains(type_line, "Equipment")
+            || type_line_contains(type_line, "Fortification"))
+            && !type_line_contains(type_line, "Aura")
+            && (self.permanent_is_protected_from_card(host, &attachment.definition)
+                || self.permanent_is_protected_from_player(host, &attachment.controller))
+    }
+
+    /// CR 704.5n: every Equipment and Fortification attached to a permanent
+    /// protected from it becomes unattached. Whether any did.
+    pub(in crate::engine) fn unattach_from_protected_permanents(&mut self) -> bool {
+        let unattached = self
+            .state
+            .players
+            .iter()
+            .flat_map(|player| player.battlefield.iter())
+            .filter(|attachment| !attachment.flags.get("phasedOut").copied().unwrap_or(false))
+            .filter(|attachment| {
+                attachment
+                    .attached_to
+                    .as_deref()
+                    .and_then(|host_id| self.permanent_position(host_id))
+                    .is_some_and(|(player_index, card_index)| {
+                        let host = &self.state.players[player_index].battlefield[card_index];
+                        !host.flags.get("phasedOut").copied().unwrap_or(false)
+                            && self.protection_unattaches(host, attachment)
+                    })
+            })
+            .map(|attachment| attachment.instance_id.clone())
+            .collect::<Vec<_>>();
+        for instance_id in &unattached {
+            self.unattach_permanent(instance_id);
+        }
+        !unattached.is_empty()
     }
 }
