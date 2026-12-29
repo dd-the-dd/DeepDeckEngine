@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 /// The two questions of a decision that go back to the caller.
 pub trait Table {
-    /// Playbook v2's answer to this decision (`fallback.make_decision`).
+    /// Playbook v2's answer (`fallback.make_decision`), for the choices no net is read for yet: never a priority, an attack or a block.
     fn fallback(&self, decision: &Decision) -> Ir;
     /// Playbook v2's `last_decision_explanation`.
     fn fallback_said(&self) -> Ir;
@@ -332,6 +332,13 @@ impl Decision {
     }
     pub fn is(&self, kind: &str) -> bool {
         self.kind() == *kind
+    }
+    /// The kind, and what the choice is made of: `resolutionChoice.cardSelection`.
+    pub fn asks(&self) -> String {
+        match self.choice().kind() {
+            "" => self.kind().to_string(),
+            choice => format!("{}.{choice}", self.kind()),
+        }
     }
     /// Whether legal actions exist that `actions` does not show.
     pub fn deferred(&self) -> bool {
