@@ -61,6 +61,13 @@
                                     ]
                     },
                     {
+                        "canonicalId":  "banding",
+                        "category":  "keywordAbility",
+                        "lexemes":  [
+                                        "Banding"
+                                    ]
+                    },
+                    {
                         "canonicalId":  "basic-landcycling",
                         "category":  "keywordAbility",
                         "lexemes":  [

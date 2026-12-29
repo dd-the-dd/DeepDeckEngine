@@ -608,6 +608,10 @@ pub struct CombatState {
     pub attackers: Vec<DeclaredAttacker>,
     #[serde(default)]
     pub blockers: Vec<DeclaredBlocker>,
+    /// The attacking bands of two or more creatures (CR 702.22c), each in
+    /// the order its creatures joined it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

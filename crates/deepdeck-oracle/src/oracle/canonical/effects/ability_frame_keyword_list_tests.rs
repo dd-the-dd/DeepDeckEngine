@@ -20,14 +20,11 @@ fn failure(text: &str) -> (String, String) {
 }
 
 #[test]
-fn banding_after_first_strike_is_the_reported_item() {
-    // Pikemen, real Oracle text.
-    let (state, found) = failure(
-        "First strike; banding (Any creatures with banding, and up to one without, can attack in a band. Bands are blocked as a group. If any creatures with banding you control are blocking or being blocked by a creature, you divide that creature's combat damage, not its controller, among any of the creatures it's being blocked by or is blocking.)",
-    );
+fn an_unsupported_keyword_after_first_strike_is_the_reported_item() {
+    let (state, found) = failure("First strike; absorb 2");
     assert_eq!(
         (state.as_str(), found.as_str()),
-        ("ability-frame.keyword.expansion", "banding")
+        ("ability-frame.keyword.expansion", "absorb")
     );
 }
 

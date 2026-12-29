@@ -59,6 +59,9 @@ pub(super) struct CombatEventRecord {
     pub first_block_of_attacker: bool,
     /// This is the first creature the blocker blocks this combat.
     pub first_block_by_blocker: bool,
+    /// The attacker became blocked with its band (CR 702.22h): the blocker
+    /// was not declared as blocking it.
+    pub blocked_with_band: bool,
     /// Per-turn ordinal of this lemma for the attacker: its attacks (attack
     /// records), or the combats it became blocked in (block records).
     pub attacker_turn_ordinal: Option<usize>,
@@ -923,6 +926,11 @@ impl GameEngine {
         if pattern.declared_attacker && !record.declared_attacker {
             return false;
         }
+        // CR 509.3: a creature blocks the attacker it was declared for; the
+        // rest of that attacker's band only becomes blocked by it.
+        if record.blocked_with_band && pattern.subject_role == CombatRole::Blocker {
+            return false;
+        }
         if pattern.once_per_combat {
             let first = match pattern.subject_role {
                 CombatRole::Attacker => record.first_block_of_attacker,
@@ -1258,6 +1266,7 @@ impl GameEngine {
                 attacking_alone: attacker_ids.len() == 1,
                 first_block_of_attacker: false,
                 first_block_by_blocker: false,
+                blocked_with_band: false,
                 attacker_turn_ordinal: Some(
                     self.combat_turn_ordinal("attackerDeclared", attacker_id),
                 ),
@@ -1296,6 +1305,7 @@ impl GameEngine {
                 .filter(|block| block.blocker_id == blocker_id)
                 .count()
                 == 1,
+            blocked_with_band: false,
             attacker_turn_ordinal: Some(self.attacker_blocked_turn_ordinal(attacker_id)),
             blocker_turn_ordinal: Some(self.combat_turn_ordinal("blockerDeclared", blocker_id)),
             turn_player: self.state.players[self.state.active_player].id.clone(),
@@ -1331,6 +1341,7 @@ impl GameEngine {
                 attacking_alone: declaration.len() == 1 && declaration[0] == assignment.attacker_id,
                 first_block_of_attacker: false,
                 first_block_by_blocker: false,
+                blocked_with_band: false,
                 attacker_turn_ordinal: None,
                 blocker_turn_ordinal: None,
                 turn_player: actor.clone(),

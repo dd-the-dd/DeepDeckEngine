@@ -330,6 +330,7 @@ impl GameEngine {
             .collect::<BTreeSet<_>>();
         let required_attack_available = !required_attackers.is_empty();
         self.add_enlist_attack_options(selected, &required_attackers, &mut actions);
+        self.add_band_attack_options(&mut actions);
         if allow_revisions {
             for attacker_id in selected {
                 let Some(attacker) = active
@@ -447,6 +448,7 @@ impl GameEngine {
             defender: defender.clone(),
             defending_player_id: defending_player_id.clone(),
         });
+        self.join_attacking_band(action, &attacker_id);
         let raging_ravine_triggered = self.state.rule_modifiers.iter().any(|modifier| {
             value_kind(modifier) == Some("ragingRavineAttackCounter")
                 && modifier["cardInstanceId"].as_str() == Some(attacker_id.as_str())

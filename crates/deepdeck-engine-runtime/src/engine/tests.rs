@@ -8,6 +8,9 @@ mod snapshot_bindings;
 #[path = "tests/bound_object_zone_identity.rs"]
 mod bound_object_zone_identity;
 
+#[path = "tests/banding_runtime.rs"]
+mod banding_runtime;
+
 #[path = "tests/landwalk_runtime.rs"]
 mod landwalk_runtime;
 
