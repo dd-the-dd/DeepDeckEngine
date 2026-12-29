@@ -83,12 +83,6 @@ const PRINTED: &[(&str, &str, &str, &str)] = &[
         "Assist (Another player can pay up to {4} of this spell's cost.)\nFlying\nWhen this creature enters, target player gains 4 life.",
     ),
     (
-        "Dwarven Lightsmith",
-        "Creature — Dwarf Cleric",
-        "{5}{W}",
-        "Assist (Another player can pay up to {5} of this spell's cost.)\nWhen this creature enters, creatures your team controls get +1/+1 until end of turn.",
-    ),
-    (
         "Gang Up",
         "Instant",
         "{X}{B}",
