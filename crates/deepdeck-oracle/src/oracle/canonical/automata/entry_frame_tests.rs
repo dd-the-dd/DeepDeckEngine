@@ -156,7 +156,7 @@ fn an_optional_entry_cost_reuses_the_shared_cost_outcome_and_state_children() {
 fn unsupported_entry_elements_fail_after_the_frame_committed() {
     for (text, state) in [
         (
-            "As this creature enters, choose an opponent.",
+            "As this creature enters, choose a permanent.",
             "replacement.entry-choice.domain",
         ),
         (

@@ -1,4 +1,6 @@
-use crate::oracle::syntax::{NameLinkKind, ResolvedNameLink, recognize_entities};
+use crate::oracle::syntax::{
+    NameLinkKind, ResolvedNameLink, recognize_entities, resolve_counter_name_spans,
+};
 
 use super::super::LocalObjectReference;
 use super::{OracleTokenCursor, PregameActionNode, recognize_opening_hand_frame};
@@ -140,9 +142,10 @@ fn a_reveal_from_the_hand_during_the_game_is_no_pregame_action() {
 
 #[test]
 fn the_starting_player_condition_and_the_entering_counters_are_read() {
-    let tokens = recognize_entities(
+    let mut tokens = recognize_entities(
         "If this card is in your opening hand and you're not the starting player, you may begin the game with it on the battlefield with a luck counter on it. If you do, exile a card from your hand.",
     );
+    resolve_counter_name_spans(&mut tokens);
     let mut cursor = OracleTokenCursor::new("opening-hand-battlefield-test", &tokens);
 
     let node = recognize_opening_hand_frame(&mut cursor, &[], None).expect("the frame is read");

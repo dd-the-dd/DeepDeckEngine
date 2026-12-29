@@ -149,7 +149,10 @@ fn the_source_and_a_target_share_one_written_destination() {
     .expect("the activated ability is read");
     let written = serde_json::Value::Array(effects).to_string();
     assert!(written.contains("\"library\""), "{written}");
-    assert!(written.contains("\"chosenTarget\""), "{written}");
+    assert!(
+        written.contains("\"kind\":\"chosenTargets\""),
+        "the target moves: {written}"
+    );
     assert!(
         written.contains("{\"kind\":\"self\"}"),
         "the source moves too: {written}"

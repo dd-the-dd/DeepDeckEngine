@@ -95,8 +95,13 @@ fn parse_once_boundary_preserves_other_families_before_cost_and_commits_after_it
         origin.rule
     );
     assert!(matches!(
-        attempt("Red spells you cast cost {1} less to cast.", "Emblem"),
+        attempt("Red spells you cast cost {1} less to cast.", "Sorcery"),
         StaticSpellReductionParseAttempt::NotClaimed
+    ));
+    // An emblem has its abilities in the command zone (CR 114.4).
+    assert!(matches!(
+        attempt("Red spells you cast cost {1} less to cast.", "Emblem"),
+        StaticSpellReductionParseAttempt::Parsed(_)
     ));
 
     // Every caster relation and colored delta is the cost-modification

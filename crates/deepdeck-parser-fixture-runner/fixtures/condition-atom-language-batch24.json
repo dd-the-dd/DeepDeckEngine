@@ -642,7 +642,7 @@
       }
     },
     {
-      "id": "known-gap-exact-veteran-survivor",
+      "id": "exact-veteran-survivor",
       "request": {
         "cardName": "Veteran Survivor",
         "typeLine": "Creature — Human Survivor",
@@ -652,11 +652,32 @@
         "faces": []
       },
       "expect": {
-        "outcome": "failure",
-        "cardStatus": "unsupported",
-        "diagnostics": [
+        "outcome": "success",
+        "cardStatus": "canonical",
+        "abilities": [
           {
-            "code": "oracle_machine_failure"
+            "index": 0,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "exile"
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "status": "canonical",
+            "ruleAssertions": [
+              {
+                "pointer": "",
+                "contains": "cardsExiledWithSource"
+              },
+              {
+                "pointer": "",
+                "contains": "hexproof"
+              }
+            ]
           }
         ]
       }

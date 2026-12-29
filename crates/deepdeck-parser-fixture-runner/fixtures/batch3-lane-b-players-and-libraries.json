@@ -663,7 +663,10 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "sequence.connector-or-end",
+            "found": "drawn"
           }
         ]
       }
@@ -683,7 +686,9 @@
         "cardStatus": "unsupported",
         "diagnostics": [
           {
-            "abilityIndex": 0
+            "abilityIndex": 0,
+            "code": "oracle_machine_failure",
+            "state": "lower.card-action.pay-or-place-each"
           }
         ]
       }

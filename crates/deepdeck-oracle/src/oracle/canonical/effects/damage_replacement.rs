@@ -247,6 +247,7 @@ fn lower_prevention_follow_up(
 ) -> MachineResult<Vec<Value>> {
     cursor.enter("replacement.damage-prevention.follow-up.lowering");
     let lowered = lower_effect_program(cursor, follow_up)?;
+    cursor.enter("replacement.damage-prevention.follow-up.lowering");
     cursor.require(
         lowered.decisions.is_empty() && !lowered.effects.is_empty(),
         "instructions without targets of their own after a prevention",
