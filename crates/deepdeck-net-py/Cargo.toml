@@ -1,0 +1,16 @@
+[package]
+name = "deepdeck-net-py"
+version = "0.1.0"
+edition = "2024"
+description = "Python binding of the net and of the v5 search, for DeepDeckLearner."
+
+[lib]
+name = "deepdeck_net_rs"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+deepdeck-net = { path = "../deepdeck-net" }
+deepdeck-agent-v5 = { path = "../deepdeck-agent-v5" }
+pyo3 = { version = "0.27", features = ["abi3-py310"] }
