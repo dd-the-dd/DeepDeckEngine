@@ -528,7 +528,11 @@ impl GameEngine {
                                     .unwrap_or(0);
                                 let mut costs = vec![reduce_generic_mana_cost(
                                     mana_cost,
-                                    reduction.saturating_add(counter_reduction),
+                                    reduction.saturating_add(counter_reduction).saturating_add(
+                                        self.equip_own_cost_reduction(
+                                            ability, permanent, &player.id, target_id,
+                                        ),
+                                    ),
                                 )];
                                 self.adjust_activation_mana_costs(
                                     &mut costs,

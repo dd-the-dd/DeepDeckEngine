@@ -21353,6 +21353,8 @@ mod alternative_stat_change_runtime;
 mod counter_kinds_runtime;
 #[path = "tests/distinct_mode_players_runtime.rs"]
 mod distinct_mode_players_runtime;
+#[path = "tests/equip_cost_runtime.rs"]
+mod equip_cost_runtime;
 #[path = "tests/mana_provenance_runtime.rs"]
 mod mana_provenance_runtime;
 #[path = "tests/off_timing_cast_runtime.rs"]

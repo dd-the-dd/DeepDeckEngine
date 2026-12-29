@@ -124,6 +124,7 @@ mod card_reference_stats;
 mod card_selection;
 mod color_set_query;
 mod entry_observation;
+mod equip_cost;
 mod evasion_exception;
 mod event_object;
 mod granted_mana_program;

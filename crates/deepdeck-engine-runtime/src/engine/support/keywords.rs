@@ -202,6 +202,7 @@ pub(in crate::engine) fn equip_ability_supported(value: &Value) -> bool {
             .as_array()
             .is_some_and(|costs| !costs.is_empty() && costs.iter().all(cost_supported))
         && value.get("where").is_none_or(card_filter_supported)
+        && equip_cost::equip_reduction_supported(value)
         && value
             .get("targetCounterCostReduction")
             .is_none_or(|reduction| {
