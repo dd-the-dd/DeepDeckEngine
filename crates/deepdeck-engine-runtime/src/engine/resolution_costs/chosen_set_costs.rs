@@ -275,6 +275,7 @@ impl GameEngine {
         payment: &LegalAction,
         source: &StackObject,
         decisions: &BTreeMap<String, Value>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<bool, EngineError> {
         if value_kind(cost) != Some(CHOSEN_SET_COST) {
             return Ok(false);
@@ -318,7 +319,12 @@ impl GameEngine {
         }
         match action {
             ChosenSetAction::Sacrifice => {
-                self.sacrifice_permanents_as_cost(&player_id, &source.card.instance_id, &selected)?;
+                self.sacrifice_permanents_as_cost(
+                    &player_id,
+                    &source.card.instance_id,
+                    &selected,
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
             }
             ChosenSetAction::Tap => {
                 for instance_id in &selected {
@@ -335,7 +341,11 @@ impl GameEngine {
             }
             ChosenSetAction::Discard => {
                 for instance_id in &selected {
-                    self.discard_card_as_cost(&player_id, instance_id)?;
+                    self.discard_card_as_cost_with(
+                        &player_id,
+                        instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                 }
             }
             ChosenSetAction::Exile => {

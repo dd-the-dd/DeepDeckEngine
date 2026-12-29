@@ -46,7 +46,7 @@ impl GameEngine {
             )));
         }
 
-        let mut tapped_sources = self.apply_payment(player_index, action)?;
+        let mut tapped_sources = self.apply_payment(player_index, action, Some(&mut *provider))?;
         if has_tap_cost && let Some(source) = self.tap_permanent(instance_id)? {
             tapped_sources.push(source);
         }
@@ -95,8 +95,8 @@ impl GameEngine {
             self.pay_activated_counter_costs(action, rule, provider)?;
             // `{T}, Pay {E}: Add ...`: energy leaves the activating player.
             self.pay_activated_player_counter_costs(&action.player_id, rule)?;
-            self.apply_activated_sacrifice_costs(action, rule)?;
-            self.apply_activated_chosen_object_costs(action, rule)?;
+            self.apply_activated_sacrifice_costs(action, rule, Some(&mut *provider))?;
+            self.apply_activated_chosen_object_costs(action, rule, Some(&mut *provider))?;
             if let Some(limit) = rule.get("activationLimit")
                 && let Some(flag) = granted_mana_program::mana_activation_limit_flag(
                     limit,

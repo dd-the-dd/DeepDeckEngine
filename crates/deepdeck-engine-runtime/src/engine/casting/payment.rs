@@ -476,6 +476,7 @@ impl GameEngine {
         &mut self,
         player_index: usize,
         action: &LegalAction,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<CardInstance>, EngineError> {
         if mana_postcost_ordered::is_ordered_payment(&action.decisions) {
             return self.apply_ordered_mana_payment(player_index, action);
@@ -614,7 +615,11 @@ impl GameEngine {
                 && let Some(source_id) = &source_id
                 && self.permanent_position(source_id).is_some()
             {
-                self.move_permanent_to_graveyard(source_id, "sacrificed")?;
+                self.move_permanent_to_graveyard_with(
+                    source_id,
+                    "sacrificed",
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
             }
             if let Some(source) = source {
                 let mana = activation["mana"]

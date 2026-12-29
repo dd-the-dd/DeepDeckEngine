@@ -588,6 +588,12 @@ impl GameEngine {
             self.publish_attachment_changed(&attachment_id, Some(instance_id), None);
         }
         for aura_id in auras {
+            // Nobody is asked here: an Aura whose controller has to choose
+            // between replacements stays attached to nothing until the next
+            // state-based action moves it (CR 704.5m), which asks.
+            if self.graveyard_move_needs_a_choice(&aura_id) {
+                continue;
+            }
             if let Err(error) = self.move_permanent_to_graveyard(&aura_id, "unattachedAura") {
                 self.defer_quantity_failure(error);
                 return;

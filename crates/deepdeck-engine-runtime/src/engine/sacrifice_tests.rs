@@ -445,7 +445,7 @@ fn protected_candidate_is_not_frozen_but_an_actual_cost_can_sacrifice_it() {
         blocker_id: None,
     };
     let payment = e.prepare_activated_cost_payment(&action, &rule).unwrap();
-    let committed = e.commit_activated_cost_payment(&payment).unwrap();
+    let committed = e.commit_activated_cost_payment(&payment, None).unwrap();
     e.publish_activated_cost_payment(committed);
     assert!(e.permanent_position(&victim.instance_id).is_none());
     assert_eq!(e.state.stack[0].decisions["sourceLkiDeparted"], json!(true));

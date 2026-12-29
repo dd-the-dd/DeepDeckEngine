@@ -558,6 +558,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         rule: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         let player_index = self.player_index(&action.player_id)?;
         if let Some(cost) = rule_keyword_cost(rule, TOTAL_MANA_VALUE_EXILE_COST) {
@@ -614,7 +615,11 @@ impl GameEngine {
                         "forage requires sacrificing a Food you control",
                     ));
                 }
-                self.move_permanent_to_graveyard(food, "sacrificed")?;
+                self.move_permanent_to_graveyard_with(
+                    food,
+                    "sacrificed",
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
             } else {
                 let selected = declared_card_ids(&choice["exile"]);
                 let graveyard = self.graveyard_mana_values(player_index, None);

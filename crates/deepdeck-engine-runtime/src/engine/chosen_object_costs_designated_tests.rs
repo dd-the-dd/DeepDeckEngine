@@ -120,7 +120,7 @@ fn discarding_the_hand_and_exiling_top_cards_pay_with_the_named_cards() {
     ]));
     assert!(engine.activated_chosen_object_costs_are_payable(&rule, "player-0", "aura"));
     engine
-        .apply_activated_chosen_object_costs(&activation("aura"), &rule)
+        .apply_activated_chosen_object_costs(&activation("aura"), &rule, None)
         .expect("the designated costs are paid");
     let player = &engine.state.players[0];
     assert!(player.hand.is_empty());
@@ -161,7 +161,7 @@ fn tapping_the_enchanted_creature_pays_only_while_it_is_untapped() {
     let rule = rule(json!([{ "kind": "tapAttachedPermanent" }]));
     assert!(engine.activated_chosen_object_costs_are_payable(&rule, "player-0", "aura"));
     engine
-        .apply_activated_chosen_object_costs(&activation("aura"), &rule)
+        .apply_activated_chosen_object_costs(&activation("aura"), &rule, None)
         .expect("the enchanted creature is tapped");
     let (player, index) = engine
         .permanent_position("enchanted")

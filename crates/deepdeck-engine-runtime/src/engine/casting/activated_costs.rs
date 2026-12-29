@@ -53,6 +53,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         rule: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         for cost in rule["costs"]
             .as_array()
@@ -66,9 +67,17 @@ impl GameEngine {
                     .as_deref()
                     .ok_or_else(|| EngineError::new("activated discard source is missing"))?;
                 if cycling_activation(rule) {
-                    self.discard_card_as_cost_unpublished(&action.player_id, instance_id)?;
+                    self.discard_card_as_cost_unpublished_with(
+                        &action.player_id,
+                        instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                 } else {
-                    self.discard_card_as_cost(&action.player_id, instance_id)?;
+                    self.discard_card_as_cost_with(
+                        &action.player_id,
+                        instance_id,
+                        replacement_pipeline::reborrow_chooser(&mut provider),
+                    )?;
                 }
                 continue;
             }
@@ -83,7 +92,11 @@ impl GameEngine {
                     _ => None,
                 })
                 .ok_or_else(|| EngineError::new("activated discard cost card is missing"))?;
-            self.discard_card_as_cost(&action.player_id, &instance_id)?;
+            self.discard_card_as_cost_with(
+                &action.player_id,
+                &instance_id,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }
@@ -267,6 +280,7 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         rule: &Value,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         for cost in rule["costs"]
             .as_array()
@@ -275,12 +289,13 @@ impl GameEngine {
             .filter(|cost| value_kind(cost) == Some("sacrificePermanent"))
         {
             if value_kind(&cost["permanent"]) == Some("self") {
-                self.move_permanent_to_graveyard(
+                self.move_permanent_to_graveyard_with(
                     action
                         .card_instance_id
                         .as_deref()
                         .ok_or_else(|| EngineError::new("sacrifice cost source is missing"))?,
                     "sacrificed",
+                    replacement_pipeline::reborrow_chooser(&mut provider),
                 )?;
                 continue;
             }
@@ -307,7 +322,11 @@ impl GameEngine {
                     "cannot sacrifice a permanent controlled by another player",
                 ));
             }
-            self.move_permanent_to_graveyard(&instance_id, "sacrificed")?;
+            self.move_permanent_to_graveyard_with(
+                &instance_id,
+                "sacrificed",
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?;
         }
         Ok(())
     }

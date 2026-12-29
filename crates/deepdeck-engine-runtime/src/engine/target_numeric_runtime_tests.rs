@@ -474,7 +474,7 @@ fn state_only_cost_checkpoint_also_restores_active_target_lki() {
     e.state.players[1].battlefield[0].owner = "injected-invalid-owner".into();
     let context = e.target_numeric_context(&s);
     e.with_target_numeric_context(context, |e| {
-        assert!(e.commit_activated_cost_payment(&payment).is_err());
+        assert!(e.commit_activated_cost_payment(&payment, None).is_err());
         assert!(e.permanent_position(&id).is_some());
         assert!(
             e.target_numeric_contexts

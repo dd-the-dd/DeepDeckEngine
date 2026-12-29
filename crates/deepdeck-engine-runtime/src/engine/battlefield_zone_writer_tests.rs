@@ -371,7 +371,7 @@ fn exhausted_sacrifice_cost_restores_old_live_lki_observer_and_clock() {
     e.with_immediate_source_context(&action, &old, |e, index| {
         let before = serde_json::to_value(&e.state).unwrap();
         let error = e
-            .sacrifice_permanent_as_cost("p0", "executor", &id)
+            .sacrifice_permanent_as_cost("p0", "executor", &id, None)
             .unwrap_err();
         assert!(
             error
@@ -503,7 +503,7 @@ fn late_cost_failure_restores_trigger_sequence_as_well_as_public_state() {
     let stack_sequence = e.stack_sequence;
     let copy_sequence = e.copy_sequence;
     let error = e
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .err()
         .expect("second allocation must fail");
     assert!(

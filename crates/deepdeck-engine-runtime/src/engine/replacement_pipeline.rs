@@ -797,20 +797,7 @@ impl GameEngine {
         proposals: &[ReplacementProposal<GraveyardReplacement>],
         provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Option<ReplacementProposal<GraveyardReplacement>>, EngineError> {
-        // Proposals with one outcome produce the same event and differ only
-        // in attribution: choosing between them cannot change the event (CR
-        // 616.1), so the first in precedence stands for them all (a
-        // card-specific one-shot modifier first). The chooser is asked only
-        // between different outcomes.
-        let mut distinct = Vec::<ReplacementProposal<GraveyardReplacement>>::new();
-        for proposal in proposals {
-            if !distinct
-                .iter()
-                .any(|kept| kept.program.same_outcome(&proposal.program))
-            {
-                distinct.push(proposal.clone());
-            }
-        }
+        let distinct = distinct_graveyard_outcomes(proposals);
         let chooser = if self.permanent_position(&card.instance_id).is_some() {
             card.controller.clone()
         } else {
@@ -838,6 +825,22 @@ impl GameEngine {
             },
         )?;
         Ok(selected)
+    }
+
+    /// Whether a permanent about to go to its owner's graveyard is under
+    /// replacements with different outcomes, which its controller chooses
+    /// between (CR 616.1).
+    pub(super) fn graveyard_move_needs_a_choice(&self, instance_id: &str) -> bool {
+        self.permanent_position(instance_id)
+            .is_some_and(|(player_index, card_index)| {
+                let card = &self.state.players[player_index].battlefield[card_index];
+                let proposals = self.propose_graveyard_destination_replacements(
+                    card,
+                    &card.owner,
+                    &self.shared_battlefield_static_modifiers(),
+                );
+                distinct_graveyard_outcomes(&proposals).len() > 1
+            })
     }
 
     /// Puts a card whose graveyard destination was replaced into its new
@@ -953,6 +956,25 @@ impl GameEngine {
         }
         self.state.rule_modifiers.push(installed);
     }
+}
+
+/// One proposal per outcome. Proposals with one outcome produce the same
+/// event and differ only in attribution: choosing between them cannot change
+/// the event (CR 616.1), so the first in precedence stands for them all (a
+/// card-specific one-shot modifier first).
+fn distinct_graveyard_outcomes(
+    proposals: &[ReplacementProposal<GraveyardReplacement>],
+) -> Vec<ReplacementProposal<GraveyardReplacement>> {
+    let mut distinct = Vec::<ReplacementProposal<GraveyardReplacement>>::new();
+    for proposal in proposals {
+        if !distinct
+            .iter()
+            .any(|kept| kept.program.same_outcome(&proposal.program))
+        {
+            distinct.push(proposal.clone());
+        }
+    }
+    distinct
 }
 
 /// The `graveyardDestinationReplaced` detail of a replaced move.

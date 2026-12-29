@@ -67,13 +67,18 @@ impl GameEngine {
         &mut self,
         action: &LegalAction,
         player_index: usize,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<(), EngineError> {
         if !self.planar_die_roll_allowed(player_index) {
             return Err(EngineError::new(
                 "the planar die is rolled only by the active player in a main phase with an empty stack",
             ));
         }
-        let tapped_sources = self.apply_payment(player_index, action)?;
+        let tapped_sources = self.apply_payment(
+            player_index,
+            action,
+            replacement_pipeline::reborrow_chooser(&mut provider),
+        )?;
         for source in tapped_sources {
             self.enqueue_permanent_tapped_triggers(&source);
         }

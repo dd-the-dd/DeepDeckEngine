@@ -794,6 +794,7 @@ impl GameEngine {
             .expect("test-only raw placement requires an unambiguous replacement")
     }
 
+    #[cfg(test)]
     pub(super) fn mill_cards(
         &mut self,
         player_id: &str,

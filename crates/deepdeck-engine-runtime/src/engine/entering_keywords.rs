@@ -275,6 +275,7 @@ impl GameEngine {
         card: &CardInstance,
         operation: &Value,
         decisions: &BTreeMap<String, Value>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<i64, EngineError> {
         let decision_id = operation["decisionId"].as_str().unwrap_or_default();
         let chosen = decisions
@@ -287,10 +288,17 @@ impl GameEngine {
             .collect::<Vec<_>>();
         let source = Self::entering_replacement_source(card, decision_id);
         let affected = match value_kind(operation) {
-            Some("discardEntryChoices") => self.discard_entry_choices(card, chosen)?,
-            Some("sacrificeEntryChoices") => {
-                self.sacrifice_effect_collection(chosen, &[card.controller.clone()], &source)?
-            }
+            Some("discardEntryChoices") => self.discard_entry_choices(
+                card,
+                chosen,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?,
+            Some("sacrificeEntryChoices") => self.sacrifice_effect_collection_with(
+                chosen,
+                &[card.controller.clone()],
+                &source,
+                replacement_pipeline::reborrow_chooser(&mut provider),
+            )?,
             Some("revealEntryChoices") => {
                 let player_index = self.player_index(&card.controller)?;
                 let revealed = chosen
@@ -325,6 +333,7 @@ impl GameEngine {
         &mut self,
         card: &CardInstance,
         chosen: Vec<String>,
+        mut provider: Option<&mut dyn DecisionProvider>,
     ) -> Result<Vec<String>, EngineError> {
         let player_index = self.player_index(&card.controller)?;
         let mut discards = Vec::new();
@@ -334,7 +343,10 @@ impl GameEngine {
                 .iter()
                 .any(|candidate| candidate.instance_id == id)
             {
-                let destination = self.prepare_discard_destination(&id)?;
+                let destination = self.prepare_discard_destination_with(
+                    &id,
+                    replacement_pipeline::reborrow_chooser(&mut provider),
+                )?;
                 discards.push((id, destination));
             }
         }

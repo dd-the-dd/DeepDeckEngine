@@ -119,7 +119,7 @@ fn activated_life_payment_publishes_after_the_ability_is_on_the_stack() {
         .prepare_activated_cost_payment(&action("life-cost-source", 1), &rule)
         .expect("the complete cost transaction validates before mutation");
     let payment = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("validated life payment commits");
     assert_eq!(engine.state.players[0].life, 19);
     assert!(engine.state.stack.is_empty());
@@ -295,7 +295,7 @@ fn energy_cost_refuses_an_unaffordable_activation_and_pays_an_affordable_one() {
         .prepare_activated_cost_payment(&action("energy-source", 0), &rule)
         .expect("four energy pay a three-energy cost");
     let committed = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("the energy payment commits");
     engine.publish_activated_cost_payment(committed);
     assert_eq!(engine.state.players[0].counters.get("energy"), Some(&1));
@@ -366,7 +366,7 @@ fn counted_sacrifice_cost_pays_each_declared_permanent_once() {
         .prepare_activated_cost_payment(&paid, &rule)
         .expect("two distinct creatures pay the counted sacrifice");
     let committed = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("the counted sacrifice commits");
     engine.publish_activated_cost_payment(committed);
     assert!(engine.permanent_position("bear-a").is_none());
@@ -438,7 +438,7 @@ fn random_discard_cost_discards_exactly_its_count_from_the_hand() {
         .prepare_activated_cost_payment(&action("anarch", 0), &rule)
         .expect("three cards pay a two-card random discard");
     let committed = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("the random discard commits");
     engine.publish_activated_cost_payment(committed);
     assert_eq!(engine.state.players[0].hand.len(), 1);
@@ -521,7 +521,7 @@ fn a_source_self_modification_is_a_no_op_once_the_source_left() {
         .prepare_activated_cost_payment(&paid, &rule)
         .expect("the source may pay its own chosen sacrifice");
     let committed = engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("the self-sacrifice commits");
     engine.publish_activated_cost_payment(committed);
     assert!(engine.permanent_position("husk").is_none());
@@ -591,7 +591,7 @@ fn activated_half_life_payment_rounds_an_odd_total_up() {
         .prepare_activated_cost_payment(&action("half-life-source", 7), &rule)
         .expect("half of 13 life, rounded up, is a payable 7");
     engine
-        .commit_activated_cost_payment(&payment)
+        .commit_activated_cost_payment(&payment, None)
         .expect("validated half-life payment commits");
     assert_eq!(engine.state.players[0].life, 6);
 }
