@@ -59,7 +59,9 @@ jobs:
           cd "$RUNNER_TEMP/reference"
           git checkout --quiet "$REFERENCE"
           git submodule update --quiet --init external/deepdeck-agent
-          python -m pip install --quiet -e external/deepdeck-agent -e ".[netkernel]" setuptools
+          # Its dependencies only: the package itself asks for the built web page.
+          python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; print('\n'.join(p['dependencies'] + p['optional-dependencies']['netkernel']))" > "$RUNNER_TEMP/needs.txt"
+          python -m pip install --quiet setuptools ./external/deepdeck-agent -r "$RUNNER_TEMP/needs.txt"
           python scripts/build_netkernel.py
       - name: Build the Rust side
         run: cargo build --locked --release -p deepdeck-net --example net_dump -p deepdeck-agent-v5 --example reader_dump
