@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::oracle::model::{OracleCardParseRequest, ParsedOracleAbility, ParserDiagnostic};
-use crate::oracle::{CommandZoneFace, command_zone_face};
+use crate::oracle::{CommandZoneFace, command_zone_face, emblem_face};
 
 use super::automata::{
     ObjectTypeHead, lowered_candidate_domains, lowered_candidate_type_heads, type_heads_name,
@@ -15,6 +15,22 @@ const OVERLOAD_MODE: &str = "overload";
 const FACE_LINK: &str = "face";
 /// The `link` value of `the exiled card(s)`: the one exile it is paired with.
 const PAIR_LINK: &str = "pair";
+
+/// The static abilities of an emblem's face function from the command zone
+/// (CR 114.4), where the emblem is; the shared static frame reads them with
+/// the default battlefield zone.
+fn give_emblem_zone_of_function(ability: &mut ParsedOracleAbility) {
+    if let Some(rule) = ability.rule.as_mut()
+        && rule["kind"] == "staticAbility"
+        && rule["activeWhile"] == super::active_while_battlefield()
+    {
+        rule["activeWhile"] = json!({
+            "kind": "inZone",
+            "object": { "kind": "self" },
+            "zone": { "kind": "command" },
+        });
+    }
+}
 
 /// How one lowered primitive exiles objects, for the linked-ability pass
 /// (CR 607.2a). A permanent exile records the link unless its duration
@@ -820,6 +836,9 @@ fn compose_card_rules_with_sources(
         let source_heads = type_line.as_deref().map(type_line_type_heads);
         if let Some(type_line) = type_line.as_deref() {
             validate_command_zone_function(ability, command_zone_face(type_line));
+            if emblem_face(type_line) {
+                give_emblem_zone_of_function(ability);
+            }
         }
         if let Some(rule) = ability.rule.as_mut() {
             compose_other_target_relation_for_source(rule, source_heads.as_deref());

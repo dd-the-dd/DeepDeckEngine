@@ -200,6 +200,9 @@ pub(in crate::oracle::canonical) enum KeywordIntrinsic {
     /// whose effect puts this card onto the battlefield tapped and attacking
     /// what the returned attacker was attacking.
     Ninjutsu,
+    /// CR 702.49d: ninjutsu that also functions while the card is in the
+    /// command zone: the same activated ability from each of the two zones.
+    CommanderNinjutsu,
     /// CR 702.26a: a rule of the untap step: the phased-in permanents with
     /// phasing the active player controls phase out (with their attached
     /// permanents, CR 702.26g) as that player's phased-out ones phase in.
@@ -233,7 +236,7 @@ impl KeywordIntrinsic {
             Self::Compleated => Some("compleated"),
             Self::Daybound => Some("daybound"),
             Self::Nightbound => Some("nightbound"),
-            Self::Ninjutsu => None,
+            Self::Ninjutsu | Self::CommanderNinjutsu => None,
         }
     }
 }

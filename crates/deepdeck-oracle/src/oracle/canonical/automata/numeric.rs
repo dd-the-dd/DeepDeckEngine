@@ -2675,7 +2675,9 @@ pub(in crate::oracle::canonical) fn damage_dealt_result_starts(
     };
     word_is(cursor, 0, "the")
         && word_is(cursor, offset, "damage")
-        && word_is(cursor, offset + 1, "dealt")
+        && (word_is(cursor, offset + 1, "dealt")
+            || (word_is(cursor, offset + 1, "prevented")
+                && super::prevented_damage_available(cursor)))
         && word_is(cursor, offset + 2, "this")
         && word_is(cursor, offset + 3, "way")
 }
@@ -2695,6 +2697,12 @@ pub(in crate::oracle::canonical) fn recognize_damage_dealt_result(
     cursor.consume("the")?;
     if word_is(cursor, 0, "amount") {
         cursor.consume_phrase(&["amount", "of"])?;
+    }
+    if word_is(cursor, 1, "prevented") {
+        cursor.consume_phrase(&["damage", "prevented", "this", "way"])?;
+        return Ok(NumericExpression::EventValue(
+            EventNumericBinding::PreventedDamage,
+        ));
     }
     cursor.consume_phrase(&["damage", "dealt", "this", "way"])?;
     cursor.enter("numeric.damage-dealt.reader");
@@ -2735,8 +2743,9 @@ pub(in crate::oracle::canonical) fn measure_unit_starts(cursor: &OracleTokenCurs
 /// ```
 ///
 /// A `this way` unit needs an earlier action of the program; the first
-/// action has none and fails. Damage `prevented this way` has no producer
-/// that records the prevented amount and fails explicitly.
+/// action has none and fails. Damage `prevented this way` is read only by
+/// the instructions a prevention adds; elsewhere no producer records the
+/// prevented amount and it fails explicitly.
 pub(in crate::oracle::canonical) fn recognize_measure_unit(
     cursor: &mut OracleTokenCursor<'_>,
 ) -> MachineResult<NumericExpression> {
@@ -2760,6 +2769,12 @@ pub(in crate::oracle::canonical) fn recognize_measure_unit(
         cursor.consume("damage")?;
         cursor.enter("numeric.measure-unit.participle");
         if word_is(cursor, 0, "prevented") {
+            if super::prevented_damage_available(cursor) {
+                cursor.consume_phrase(&["prevented", "this", "way"])?;
+                return Ok(NumericExpression::EventValue(
+                    EventNumericBinding::PreventedDamage,
+                ));
+            }
             return Err(cursor.fail(
                 "a measured amount an action records; the prevented amount has no producer",
             ));

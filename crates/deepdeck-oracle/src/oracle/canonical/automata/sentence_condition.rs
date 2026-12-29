@@ -583,6 +583,9 @@ fn read_condition_atom(
     if super::excess_damage_condition_starts(cursor) {
         return super::recognize_excess_damage_condition_atom(cursor);
     }
+    if super::opposing_fighter_excess_condition_starts(cursor) {
+        return super::recognize_opposing_fighter_excess_condition_atom(cursor);
+    }
     // Compare: the players an earlier damage action of the program dealt
     // damage to (`If a player is dealt damage this way`, CR 120.3).
     if super::damaged_player_condition_starts(cursor) {

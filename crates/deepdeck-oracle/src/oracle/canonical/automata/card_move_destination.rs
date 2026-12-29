@@ -412,6 +412,35 @@ pub(in crate::oracle::canonical) fn recognize_entry_modifiers(
                     "one controller of the entering permanents",
                 )?;
                 cursor.consume("under")?;
+                // `under the control of that card's owner`: the long form of
+                // `under its owner's control`, distributed over the moved
+                // cards (CR 110.2a). Only the moved `card` names that owner.
+                if ["the", "control", "of", "that"]
+                    .iter()
+                    .enumerate()
+                    .all(|(offset, word)| {
+                        cursor
+                            .peek_ahead(offset)
+                            .is_some_and(|raw| raw.eq_ignore_ascii_case(word))
+                    })
+                {
+                    cursor.enter("collection.destination.controller.moved-card-owner");
+                    cursor.consume_phrase(&["the", "control", "of", "that"])?;
+                    let possessive = cursor
+                        .peek()
+                        .filter(|raw| {
+                            ["card's", "card\u{2019}s"]
+                                .iter()
+                                .any(|form| raw.eq_ignore_ascii_case(form))
+                        })
+                        .map(str::to_owned)
+                        .ok_or_else(|| cursor.fail("the moved card's owner"))?;
+                    cursor.consume(&possessive)?;
+                    cursor.consume("owner")?;
+                    modifiers.controller = CardMoveOwnerNode::EachCardOwner;
+                    modifiers.explicit_controller = true;
+                    continue;
+                }
                 modifiers.controller = match cursor.peek().map(str::to_ascii_lowercase).as_deref() {
                     Some("your") => {
                         cursor.consume("your")?;

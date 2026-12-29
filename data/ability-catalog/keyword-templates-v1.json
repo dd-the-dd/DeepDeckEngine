@@ -794,6 +794,21 @@
       ]
     },
     {
+      "canonicalId": "ninjutsu",
+      "templateVersion": 1,
+      "lexeme": "commander ninjutsu",
+      "parameter": "manaCost",
+      "costSlot": "activationCosts",
+      "rulesClause": "ninjutsu.cr-702-49d",
+      "rulesSection": "702.49d",
+      "intrinsic": "commanderNinjutsu",
+      "activationCosts": "$cost, Reveal this card from your hand or from the command zone, Return an unblocked attacking creature you control to its owner's hand",
+      "abilities": [],
+      "reminders": [
+        "$cost, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand or the command zone tapped and attacking."
+      ]
+    },
+    {
       "canonicalId": "station",
       "templateVersion": 1,
       "lexeme": "station",

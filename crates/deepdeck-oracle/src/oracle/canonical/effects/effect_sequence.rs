@@ -753,6 +753,7 @@ fn lower_local_effect_sequence_with_collections(
             &card_target_bindings,
             PreviousActionResult {
                 action_starts: &action_starts,
+                decisions: &decisions,
                 effects: &mut effects,
             },
         )?;
@@ -4321,6 +4322,7 @@ fn lower_local_effect_sequence_with_collections(
         &card_target_bindings,
         PreviousActionResult {
             action_starts: &action_starts,
+            decisions: &decisions,
             effects: &mut effects,
         },
     )?;
@@ -4699,6 +4701,7 @@ impl ConditionalScopes {
                 bind_condition_action_result_quantities(
                     cursor,
                     previous.action_starts,
+                    previous.decisions,
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
@@ -4857,6 +4860,7 @@ impl ConditionalScopes {
                 bind_condition_action_result_quantities(
                     cursor,
                     previous.action_starts,
+                    previous.decisions,
                     previous.effects.as_mut_slice(),
                     &mut condition,
                 )?;
@@ -5183,6 +5187,8 @@ fn install_action_result_bindings(
 /// before it (`If you can't`, CR 609.3).
 struct PreviousActionResult<'a> {
     action_starts: &'a [(usize, usize)],
+    /// The targets and choices declared so far.
+    decisions: &'a [Value],
     effects: &'a mut Vec<Value>,
 }
 
@@ -5461,6 +5467,7 @@ fn install_action_result_quantities(
 fn bind_condition_action_result_quantities(
     cursor: &mut OracleTokenCursor<'_>,
     action_starts: &[(usize, usize)],
+    decisions: &[Value],
     effects: &mut [Value],
     condition: &mut Value,
 ) -> Result<(), EffectSequenceLoweringFailure> {
@@ -5501,6 +5508,15 @@ fn bind_condition_action_result_quantities(
                 cursor.fail("one top-level runtime action recording the restated quantity"),
             ));
         };
+        if *field == ActionResultField::SecondFighterExcess {
+            cursor.enter("lower.action-result.opposing-fighter");
+            cursor
+                .require(
+                    super::second_fighter_is_the_opponents(&effects[*position], decisions),
+                    "a fight between a creature you control and, second, a target an opponent controls",
+                )
+                .map_err(EffectSequenceLoweringFailure::UnsupportedSupportLimit)?;
+        }
         let binding = match effects[*position]
             .get(field.ir_field())
             .and_then(Value::as_str)

@@ -1007,6 +1007,11 @@ impl GameEngine {
             }
         }
         self.end_combat_damage_event(damage_event);
+        // The one damage event of this step ended (CR 510.2, 615.5).
+        self.perform_prevention_follow_ups(match provider.as_mut() {
+            Some(p) => Some(&mut **p),
+            None => None,
+        })?;
         for (instance_id, damage) in permanent_damage {
             self.record_event(
                 "combatDamage",

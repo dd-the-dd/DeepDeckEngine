@@ -251,6 +251,7 @@ impl GameEngine {
             Some(source.instance_id.clone()),
             json!({ "cause": "dayNight" }),
         );
+        self.refuse_as_transforms_without_decisions(&source);
         self.enqueue_permanent_transformed_triggers(&source);
     }
 }

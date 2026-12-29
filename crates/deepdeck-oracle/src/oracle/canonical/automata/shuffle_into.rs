@@ -334,6 +334,32 @@ pub(in crate::oracle::canonical) fn shuffle_object_follows(cursor: &OracleTokenC
     }
 }
 
+/// The library that operands coordinated after `shuffle` share, written once
+/// after the last of them (`into their owners' libraries`). Read on a copy:
+/// the last operand consumes the same words. Every shuffled object goes to
+/// its own owner's library (CR 400.3), so a shared destination and a
+/// restated one are the same.
+fn recognize_coordinated_library_destination(cursor: &OracleTokenCursor<'_>) -> MachineResult<()> {
+    let mut destination = cursor.clone();
+    destination.enter("effect.shuffle-source.coordinated-destination");
+    let into = (0..)
+        .map_while(|offset| cursor.peek_ahead(offset).map(|raw| (offset, raw)))
+        .take_while(|(_, raw)| !matches!(*raw, "." | ";" | ":" | ","))
+        .filter(|(_, raw)| raw.eq_ignore_ascii_case("into"))
+        .last()
+        .map(|(offset, _)| offset)
+        .ok_or_else(|| destination.fail("`into` a library after the coordinated operands"))?;
+    destination.advance_to(cursor.position() + into)?;
+    destination.enter("effect.shuffle-source.coordinated-owner");
+    destination.require(
+        destination
+            .peek_ahead(1)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("their")),
+        "the coordinated operands' own libraries",
+    )?;
+    recognize_shuffle_library_destination(&mut destination).map(|_| ())
+}
+
 /// `shuffle SOURCE into its owner's library`: the source object (a name
 /// linked to the current card or face, or `this OBJECT`) moves to its
 /// owner's library, which is then shuffled (CR 701.24b). `Ok(None)` when no
@@ -370,7 +396,18 @@ pub(in crate::oracle::canonical) fn try_recognize_shuffle_source_into_library(
     }
     trial.enter("effect.shuffle-source.source");
     let source = recognize_source_reference(&mut trial, name_links, name_failure)?;
-    recognize_shuffle_library_destination(&mut trial)?;
+    if trial
+        .peek()
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("and"))
+    {
+        // `shuffle SOURCE and OPERAND into their owners' libraries`: the
+        // cursor stays at the coordinator; the enclosing sequence reads the
+        // operand as a gapped conjunct of `shuffle` with the same
+        // destination.
+        recognize_coordinated_library_destination(&trial)?;
+    } else {
+        recognize_shuffle_library_destination(&mut trial)?;
+    }
     trial.enter("effect.shuffle-source.complete");
     *cursor = trial;
     // The source moves from wherever it is (a permanent, a card in a

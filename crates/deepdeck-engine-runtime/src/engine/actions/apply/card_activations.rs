@@ -273,7 +273,7 @@ impl GameEngine {
         Ok(())
     }
 
-    /// Activates an ability of a card in hand or graveyard.
+    /// Activates an ability of a card in hand, graveyard or command zone.
     pub(super) fn apply_off_battlefield_activation(
         &mut self,
         action: &LegalAction,
@@ -301,7 +301,7 @@ impl GameEngine {
                 .find(|card| card.instance_id == instance_id)
                 .cloned(),
             "command" => self
-                .owned_command_cards_of(&self.state.players[player_index].id)
+                .command_zone_activation_sources(&self.state.players[player_index].id)
                 .into_iter()
                 .find(|card| card.instance_id == instance_id),
             _ => None,

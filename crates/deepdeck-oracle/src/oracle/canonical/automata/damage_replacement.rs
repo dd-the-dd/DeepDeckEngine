@@ -1,7 +1,7 @@
 //! Damage-event replacement and prevention frames (CR 614.1a, 615.1a, 616.1).
 //!
 //! ```text
-//! Frame      := "if" Event "," Modification "."
+//! Frame      := "if" Event ["while" Condition] "," Modification FollowUp
 //! Event      := Source DealClause[would, active]:
 //!                 [Threshold] [Kind] "damage" ["to" Recipients]
 //!             | DealClause[would, passive, damage subject]:
@@ -14,6 +14,7 @@
 //! Modification := ["instead"] Anaphor DealClause[event quantity] ["to" Anaphor] ["instead"]
 //!               | "prevent" ("that damage" | Amount "of that damage"
 //!                            | "all" "but" N "of that damage")
+//! FollowUp   := "." | the instructions of a prevention (`prevention_follow_up.rs`)
 //! ```
 //!
 //! The event pattern (source, recipients, damage kind and amount guard) and
@@ -94,10 +95,15 @@ pub(in crate::oracle::canonical) enum DamageModificationNode {
     Prevent(NumericExpression),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(in crate::oracle::canonical) struct DamageReplacementNode {
     pub event: DamageEventNode,
     pub modification: DamageModificationNode,
+    /// `while CONDITION`: the state in which the event must happen, checked
+    /// as the replacement would apply (CR 614.1a, 616.1).
+    pub condition: Option<super::StaticConditionNode>,
+    /// The instructions a prevention adds (CR 615.5).
+    pub follow_up: Option<super::EffectProgramNode>,
 }
 
 pub(in crate::oracle::canonical) enum DamageReplacementRecognition {
@@ -228,6 +234,8 @@ fn recognize_damage_scaling(
             NumericExpression::from(factor),
             NumericExpression::EventValue(EventNumericBinding::ReplacementQuantity),
         )),
+        condition: None,
+        follow_up: None,
     })
 }
 
@@ -294,16 +302,43 @@ fn recognize_damage_replacement_inner(
     committed: &mut bool,
 ) -> MachineResult<DamageReplacementNode> {
     let event = recognize_damage_event(cursor, context, committed)?;
+    let recipient_is_source = event.recipients == [DamageEventRecipient::SourceSelf];
+    let condition = if peek_is(cursor, "while") {
+        cursor.enter("replacement.damage-event.while");
+        cursor.consume("while")?;
+        Some(super::recognize_static_condition(
+            cursor,
+            super::StaticConditionContext {
+                source_subject: recipient_is_source,
+                name_links: context.name_links,
+                name_failure: context.name_failure,
+            },
+        )?)
+    } else {
+        None
+    };
     cursor.enter("replacement.damage-event.separator");
     cursor.consume(",")?;
     let modification = recognize_damage_modification(cursor, &event, context)?;
-    cursor.enter("replacement.damage-event.terminator");
-    cursor.consume(".")?;
+    let follow_up = if matches!(modification, DamageModificationNode::Prevent(_)) {
+        super::recognize_prevention_follow_up(
+            cursor,
+            recipient_is_source,
+            context.name_links,
+            context.name_failure,
+        )?
+    } else {
+        cursor.enter("replacement.damage-event.terminator");
+        cursor.consume(".")?;
+        None
+    };
     cursor.enter("replacement.damage-event.complete");
     cursor.finish()?;
     Ok(DamageReplacementNode {
         event,
         modification,
+        condition,
+        follow_up,
     })
 }
 
@@ -891,5 +926,7 @@ fn recognize_created_damage_replacement(
     Ok(DamageReplacementNode {
         event,
         modification,
+        condition: None,
+        follow_up: None,
     })
 }

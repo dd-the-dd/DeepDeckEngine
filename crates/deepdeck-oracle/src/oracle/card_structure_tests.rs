@@ -261,3 +261,31 @@ fn reversible_cards_plan_one_printing_and_refuse_different_sides() {
         assert_eq!(failure.code, "card_face_structure_invalid");
     }
 }
+
+/// CR 114.4: the static ability an emblem's marker face prints functions in
+/// the command zone; the same sentence on a permanent does not.
+#[test]
+fn an_emblem_face_functions_in_the_command_zone() {
+    for (type_line, emblem) in [
+        ("Emblem", true),
+        ("Emblem \u{2014} Kaito", true),
+        ("Enchantment", false),
+        ("Token Creature \u{2014} Emblem", false),
+    ] {
+        assert_eq!(emblem_face(type_line), emblem, "{type_line}");
+    }
+    let zone = |type_line: &str| {
+        let parsed = parse_oracle_card_native(OracleCardParseRequest {
+            card_name: "Night Marker".to_string(),
+            type_line: type_line.to_string(),
+            mana_cost: None,
+            oracle_text: Some("Ninjas you control get +1/+1.".to_string()),
+            layout: None,
+            faces: Vec::new(),
+        });
+        assert_eq!(parsed.status, "canonical", "{type_line}");
+        parsed.abilities[0].rule.as_ref().expect("a rule")["activeWhile"]["zone"]["kind"].clone()
+    };
+    assert_eq!(zone("Emblem"), "command");
+    assert_eq!(zone("Enchantment"), "battlefield");
+}

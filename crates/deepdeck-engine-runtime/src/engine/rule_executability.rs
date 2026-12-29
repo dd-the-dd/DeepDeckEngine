@@ -22,7 +22,9 @@ pub(super) fn rule_supported(rule: &Value) -> bool {
         Some("prepareSpell") => prepare_spell_rule_supported(rule),
         Some("adventureSpell" | "omenSpell") => adventure::alternative_spell_rule_supported(rule),
         Some("manaAbility") => mana_rule_supported(rule),
-        Some("replacementEffect") => replacement_rule_supported(rule),
+        Some("replacementEffect") => {
+            replacement_rule_supported(rule) || as_transforms::as_transforms_rule_supported(rule)
+        }
         Some("activatedAbility") => activated_rule_supported(rule),
         Some("triggeredAbility") => triggered_rule_supported(rule),
         Some("dungeonRoom") => {

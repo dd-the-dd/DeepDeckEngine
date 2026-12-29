@@ -2259,6 +2259,24 @@ fn parse_existing_native_rule(
         DamageReplacementParseAttempt::NotClaimed => {}
     }
 
+    // `As SOURCE transforms into FACE, PROGRAM` and `Spells and abilities
+    // PLAYERS control can't cause their controller to ACTION`: each prefix
+    // commits its frame.
+    if let Some(outcome) =
+        try_parse_as_transforms(input).or_else(|| try_parse_caused_action_prohibition(input))
+    {
+        return match outcome {
+            Ok(draft) => CanonicalParseOutcome::Parsed {
+                draft,
+                recognizer: RecognizerProvenance::Native,
+            },
+            Err(failure) => CanonicalParseOutcome::Failed {
+                failure,
+                recognizer: RecognizerProvenance::Native,
+            },
+        };
+    }
+
     // CR 614.1a: `PLAYER would gain life` commits the life-gain replacement.
     match try_parse_life_gain_replacement(input) {
         LifeGainReplacementParseAttempt::Parsed(draft) => {
